@@ -1,0 +1,271 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cadenas NexisHub et connexion v2</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--page:#EEF2F8;--ink:#021937;--muted:#4E5B70;--card:#fff;--line:#D9E0EC}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:#070D18;--ink:#EAF0FA;--muted:#A9B4C6;--card:#0F1829;--line:#22304A}}
+:root[data-theme="dark"]{--page:#070D18;--ink:#EAF0FA;--muted:#A9B4C6;--card:#0F1829;--line:#22304A}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding:40px 16px 90px}
+h1{font:600 clamp(26px,4.4vw,38px)/1.1 Unbounded;margin:0 0 12px}
+h2.part{font:600 clamp(21px,3vw,27px)/1.15 Unbounded;margin:60px 0 8px}
+h3{font:600 17px/1.25 Unbounded;margin:0 0 6px}
+.lead{color:var(--muted);max-width:720px;margin:0 0 24px}
+nav.jump{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+nav.jump a{color:var(--ink);text-decoration:none;font-weight:600;font-size:14px;padding:8px 14px;border-radius:999px;background:var(--card);box-shadow:0 0 0 1px var(--line)}
+a:focus-visible,button:focus-visible{outline:3px solid #7FB0FF;outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:40px 28px;justify-items:center;align-items:start}
+.cell{width:340px;max-width:100%}
+.cap{margin:16px 4px 0}.cap p{margin:0;color:var(--muted);font-size:14.5px}
+.panel{background:var(--card);border-radius:22px;padding:22px;box-shadow:0 0 0 1px var(--line)}
+.bonus{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.dev{width:340px;max-width:100%;border-radius:50px;padding:9px;background:#0B0F18;box-shadow:inset 0 0 0 1.5px #2A3242,0 30px 60px -22px rgba(2,25,55,.4)}
+.app{position:relative;height:690px;border-radius:41px;overflow:hidden;background:#F3F5F9;color:#021937;display:flex;flex-direction:column;font-size:14.5px;line-height:1.4}
+.app.navy{background:#021937;color:#fff}
+.app.blue{color:#fff;background:radial-gradient(60% 38% at 50% 106%,#C4EAFF 0%,rgba(124,196,255,.5) 60%,rgba(124,196,255,0) 100%),radial-gradient(100% 70% at 50% 18%,#0A8CFF 0%,#0A63F0 58%,#0646B8 100%)}
+.st{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:8px 28px 0;font-weight:600;font-size:14px;position:relative;z-index:6}
+.st:after{content:"";position:absolute;left:50%;top:9px;transform:translateX(-50%);width:94px;height:28px;border-radius:20px;background:#0B0F18}
+.st .bt{width:23px;height:11px;border:1.5px solid currentColor;border-radius:4px;opacity:.9}
+.scr{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 18px;position:relative}
+svg{display:block}
+.ico{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sec{font:600 18px Unbounded;margin:8px 0 0}
+.pill{all:unset;cursor:pointer;display:flex;justify-content:center;align-items:center;height:48px;border-radius:15px;background:#0A63F0;color:#fff;font-weight:600;margin-top:12px;transition:background .3s}
+.vstate{display:flex;align-items:center;gap:10px;margin:12px 0 0;padding:12px 14px;border-radius:18px;background:#fff;font-weight:600}
+.vstate span{flex:1}.vstate small{display:block;font-weight:400;color:#4E5B70}
+.vdot{width:10px;height:10px;border-radius:50%;background:#0A63F0;flex:none;transition:background .3s}
+.vault{margin:10px -2px 0;background:linear-gradient(180deg,#fff,#EEF4FF);border-radius:26px;padding:10px 8px 14px}
+.vault svg.v{width:100%;height:auto;overflow:visible}
+.vault .lab{font:600 12px Inter;fill:#0646B8}
+.vault .coin{transition:transform 1s cubic-bezier(.5,0,.3,1),opacity .3s}
+.vault .sh{transition:transform .8s cubic-bezier(.5,0,.2,1);transform-box:fill-box;transform-origin:0% 100%}
+.vault.open .sh{transform:translateY(-16px) rotate(-20deg)}
+.vault .b{transition:transform .8s cubic-bezier(.5,0,.2,1)}
+.vault.p1.open .b1{transform:translateY(-8px)}.vault.p1.open .b3{transform:translateY(8px)}
+.vault .egg{transform-box:fill-box;transform-origin:50% 100%}
+.vault.p2.open .egg{animation:squash .6s .35s}
+@keyframes squash{40%{transform:scale(1.06,.94)}70%{transform:scale(.98,1.03)}}
+.vault.p3 .b1,.vault.p3 .b3{transform:translateX(0)}
+.vault.p3.open .b1,.vault.p3.open .b3{transform:translateX(-26px)}
+.vault.p3.open .b2{transform:translateX(26px)}
+.vault.p3 .rg{transition:stroke .4s}.vault.p3.open .rg{stroke:#1E7A3C}
+.vault .ring{transform-box:fill-box;transform-origin:50% 50%;opacity:0}
+.vault.pulse .ring{animation:ring 1s ease-out}
+@keyframes ring{0%{transform:scale(.7);opacity:.7}100%{transform:scale(1.6);opacity:0}}
+
+/* bulle de code (forme aimee, C2) */
+.bub{font-style:normal;width:38px;height:52px;border-radius:50% 50% 50% 50%/42% 42% 58% 58%;display:grid;place-items:center;font:600 21px Unbounded}
+.bubs{display:flex;justify-content:center;gap:9px}
+.num{display:flex;align-items:center;height:56px;border-radius:17px;background:#fff;box-shadow:0 0 0 1.5px #D5DCE8;overflow:hidden}
+.cta{display:flex;justify-content:center;align-items:center;height:54px;border-radius:17px;background:linear-gradient(135deg,#1A78FF,#0A63F0);color:#fff;font:600 16px Inter;box-shadow:0 10px 24px -10px rgba(10,99,240,.8)}
+.safe{display:flex;gap:9px;font-size:12.5px;line-height:1.4;align-items:flex-start;color:#4E5B70}.safe svg{width:17px;height:17px;flex:none;margin-top:1px}
+.pad{margin:auto -18px 0;padding:8px 10px 22px;display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.pad i{font-style:normal;height:46px;border-radius:12px;display:grid;place-items:center;font:600 21px Inter}
+.res{display:flex;justify-content:space-between;font-size:13.5px}
+
+/* D conversation (marine) */
+.D .head{display:flex;align-items:center;gap:10px;padding:6px 0 12px;border-bottom:1px solid rgba(255,255,255,.12)}
+.D .head svg{width:26px;height:26px;color:#fff}.D .head b{font:600 14px Unbounded}.D .head small{display:block;color:#9FB2D3;font-size:11.5px}
+.D .msgs{display:flex;flex-direction:column;gap:10px;padding:16px 0}
+.D .m{max-width:84%;padding:11px 14px;border-radius:20px;font-size:14.5px;line-height:1.4}
+.D .m.bot{background:#12315C;border-bottom-left-radius:6px;align-self:flex-start}
+.D .m.me{background:linear-gradient(135deg,#1A78FF,#0A63F0);border-bottom-right-radius:6px;align-self:flex-end;font-weight:600}
+.D .chips{display:flex;gap:8px;flex-wrap:wrap;align-self:flex-start}
+.D .chips span{padding:9px 14px;border-radius:999px;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.3);font-weight:600;font-size:13.5px}
+.D .chips span.on{background:#fff;color:#021937;box-shadow:none}
+.D .typing{display:flex;gap:4px;padding:14px 16px}.D .typing i{width:7px;height:7px;border-radius:50%;background:#8FA7D0}
+.D .bubs .bub{background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.25);color:#fff}
+.D .bubs .bub.ok{background:linear-gradient(160deg,#2F8BFF,#0A63F0);box-shadow:none}
+.D .bubs .bub.cur{box-shadow:inset 0 0 0 2px #6FA8FF}
+.D .composer{margin-top:auto;display:flex;gap:8px;align-items:center;padding-bottom:22px}
+.D .composer .num{flex:1;background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);color:#fff;height:50px}
+.D .composer .num .cc{padding:0 12px;border-right:1px solid rgba(255,255,255,.2);height:100%;display:flex;align-items:center;font-weight:600}
+.D .composer .num .v{padding:0 12px;font:600 17px Inter}
+.D .send{width:50px;height:50px;border-radius:50% 50% 50% 50%/42% 42% 58% 58%;background:linear-gradient(135deg,#1A78FF,#0A63F0);display:grid;place-items:center;font-size:22px}
+.D .pad i{background:#12315C;color:#fff}.D .pad{background:#0B2547}
+.D .lk{color:#6FA8FF;font-weight:600}.D .res{color:#9FB2D3}.D .res b{color:#fff}
+
+/* E tout bleu */
+.E .top{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+.E .top svg{width:30px;height:30px}
+.E .top span{font:600 12.5px Inter;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.18);box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}
+.E h2{font:600 28px/1.1 Unbounded;margin:30px 0 8px}
+.E .sub{opacity:.9;max-width:250px;margin:0 0 22px}
+.E .big{white-space:nowrap;font:600 28px Unbounded;letter-spacing:.01em;border-bottom:2px solid rgba(255,255,255,.55);padding-bottom:10px;display:flex;gap:12px;align-items:baseline;font-variant-numeric:tabular-nums}
+.E .big em{font:600 17px Inter;opacity:.8;font-style:normal}
+.E .caret{display:inline-block;width:3px;height:30px;background:#fff;margin-left:2px;align-self:center}
+.E .chs{display:flex;gap:8px;margin-top:18px}
+.E .chs span{flex:1;height:42px;display:grid;place-items:center;border-radius:999px;font-weight:600;font-size:13.5px;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.6)}
+.E .chs span.on{background:#fff;color:#0A63F0;box-shadow:none}
+.E .wcta{margin-top:18px;height:54px;border-radius:17px;background:#fff;color:#0646B8;font:600 16px Inter;display:grid;place-items:center;box-shadow:0 14px 26px -14px rgba(2,25,55,.6)}
+.E .pad i{background:rgba(255,255,255,.16);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.E .bubs{justify-content:flex-start;margin:6px 0 18px}
+.E .bubs .bub{background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.4);color:#fff}
+.E .bubs .bub.ok{background:#fff;color:#0A63F0;box-shadow:0 8px 14px -8px rgba(2,25,55,.6)}
+.E .bubs .bub.cur{box-shadow:inset 0 0 0 2.5px #fff}
+.E .res{opacity:.95}.E .lk{font-weight:700;text-decoration:underline}
+
+/* F une seule page (clair) */
+.F .hd{display:flex;align-items:center;gap:10px;margin:8px 0 4px}.F .hd svg{width:28px;height:28px;color:#0A63F0}
+.F h2{font:600 24px/1.15 Unbounded;margin:14px 0 4px}
+.F .sub{color:#4E5B70;margin:0 0 18px}
+.F .lbl{font:600 12.5px Inter;color:#4E5B70;margin:0 2px 6px}
+.F .num.f{box-shadow:0 0 0 2px #0A63F0,0 0 0 6px #E3EDFF}
+.F .num .cc{height:100%;padding:0 13px;display:flex;align-items:center;border-right:1px solid #E3E8F0;background:#F8FAFD;font:600 16px Inter}
+.F .num .v{padding:0 13px;font:600 20px Inter;letter-spacing:.02em}
+.F .via{display:flex;align-items:center;gap:6px;margin:12px 2px 0;font-size:13.5px;color:#4E5B70}.F .via b{color:#0A63F0;font-weight:600;border-bottom:1.5px solid #0A63F0}
+.F .sum{display:flex;align-items:center;gap:10px;height:54px;border-radius:17px;background:#E6F4EA;padding:0 14px;font-weight:600}
+.F .sum svg{width:22px;height:22px;color:#1E7A3C}.F .sum .mod{margin-left:auto;color:#0A63F0;font-weight:600;font-size:13.5px}
+.F .bubs{margin:6px 0 16px}.F .bubs .bub{background:#fff;box-shadow:0 0 0 1.5px #D5DCE8}
+.F .bubs .bub.ok{background:linear-gradient(160deg,#2F8BFF,#0A63F0);color:#fff;box-shadow:none}
+.F .bubs .bub.cur{box-shadow:0 0 0 2px #0A63F0,0 0 0 5px #E3EDFF}
+.F .timer{display:flex;align-items:center;gap:12px;font-size:13.5px;color:#4E5B70}
+.F .timer svg{width:44px;height:44px}
+.F .pad{background:#E9EDF4}.F .pad i{background:#fff;box-shadow:0 1px 0 rgba(2,25,55,.12)}
+.F .lk{color:#0A63F0;font-weight:600}
+
+/* signatures de rechange */
+.loader{display:flex;flex-direction:column;gap:7px;align-items:flex-start;color:#0A63F0;margin:6px 0 12px}
+.loader i{display:block;height:13px;background:currentColor;clip-path:polygon(0 0,100% 0,88% 100%,0 100%);animation:ld 1.2s infinite ease-in-out}
+.loader i:nth-child(1){width:64px}.loader i:nth-child(2){width:64px;animation-delay:.15s}.loader i:nth-child(3){width:64px;animation-delay:.3s}
+@keyframes ld{0%,100%{transform:scaleX(.35);opacity:.35}45%{transform:scaleX(1);opacity:1}}
+.shapes{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0 12px}
+.shapes .bub{width:34px;height:44px;font-size:17px;background:linear-gradient(160deg,#2F8BFF,#0A63F0);color:#fff}
+.shapes .sd{width:14px;height:18px;border-radius:50% 50% 50% 50%/42% 42% 58% 58%;background:#1E7A3C}
+.shapes .bd{min-width:24px;height:30px;padding:0 8px;border-radius:50% 50% 50% 50%/42% 42% 58% 58%;background:#B42318;color:#fff;font:700 12px Inter;display:grid;place-items:center}
+.shapes .ch{padding:7px 14px;border-radius:50% 50% 50% 50%/42% 42% 58% 58%/ ;border-radius:999px;background:#E3EDFF;color:#0646B8;font-weight:600;font-size:13px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="eg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2F8BFF"/><stop offset="1" stop-color="#0646B8"/></linearGradient>
+<symbol id="mono" viewBox="513 487 973 1026"><g fill="currentColor"><path d="M513 487H1486L1364 687H513Z"/><path d="M513 900H1486L1364 1100H513Z"/><path d="M513 1313H1486L1364 1513H513Z"/></g></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3 7.8 7.5 9.5 4.5-1.7 7.5-4.9 7.5-9.5V6Z"/><path d="m9 12 2.2 2.2L15.5 10"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+<symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.8 2.8L16 9.8"/></symbol>
+</defs></svg>
+<div class="wrap">
+<h1>Le cadenas NexisHub et la connexion, version 2</h1>
+<p class="lead">J’ai gardé ce que vous aimez : la <b>bulle du code</b> (C2) et l’<b>argent bloqué animé avec un cadenas</b>. Le reste (sceau, motif Kuba, son, illustrations, lingala, anciennes connexions A, B et C) est abandonné et remplacé par de nouvelles idées.</p>
+<nav class="jump"><a href="#cad">Cadenas : 3 dessins</a><a href="#conn">Connexion : 3 nouvelles directions</a><a href="#sig">Autres signatures</a></nav>
+
+<h2 class="part" id="cad">Le cadenas, dessiné par NexisHub</h2>
+<p class="lead">Un cadenas banal, tout le monde en a un. Ces trois-là sont construits avec vos trois barres, pour qu’on les reconnaisse sans logo. Touchez le bouton bleu pour fermer et ouvrir.</p>
+<div class="grid">
+<div class="cell"><div class="dev"><div class="app" id="ph1" style="height:480px">
+ <div class="st"><span>9:41</span><span class="bt"></span></div>
+ <div class="scr"><div class="sec">Mission NXH-0051</div>
+ <div class="vault locked p1"><svg class="v" viewBox="0 0 320 200" aria-label="Cadenas NexisHub">
+ <circle cx="34" cy="150" r="22" fill="#E3EDFF"/><text x="34" y="154" text-anchor="middle" class="lab">Vous</text>
+ <circle cx="286" cy="150" r="22" fill="#E3EDFF"/><text x="286" y="154" text-anchor="middle" class="lab">Jean</text>
+ <path d="M58 150H98M222 150H262" stroke="#B9CDEE" stroke-width="2" stroke-dasharray="3 5"/>
+ <circle class="ring" cx="160" cy="126" r="62" fill="none" stroke="#0A63F0" stroke-width="3"/>
+ <g transform="translate(80 8)"><g transform="translate(0 0)"><g transform="translate(46 88)"><g class="sh"><path d="M0 2V-26Q0-48 22-48H38Q60-48 60-26L54 2" fill="none" stroke="#021937" stroke-width="11" stroke-linejoin="round"/></g></g><g fill="#0A63F0"><path class="b b1" d="M30 86H130L116 104H30Z"/><path class="b b2" fill="#2F8BFF" d="M30 109H130L116 127H30Z"/><path class="b b3" fill="#0646B8" d="M30 132H130L116 150H30Z"/></g></g></g>
+ <circle class="coin" cx="34" cy="150" r="8" fill="#F2B632" stroke="#fff" stroke-width="2"/></svg></div>
+ <div class="vstate"><i class="vdot"></i><span class="vt">Sécurisé par NexisHub<small>5,00 USD bloqués. Jean M. sera payé quand vous confirmez.</small></span></div>
+ <button class="pill vbtn" type="button">Confirmer la fin du travail</button></div></div></div></div>
+<div class="cell"><div class="dev"><div class="app" id="ph2" style="height:480px">
+ <div class="st"><span>9:41</span><span class="bt"></span></div>
+ <div class="scr"><div class="sec">Mission NXH-0051</div>
+ <div class="vault locked p2"><svg class="v" viewBox="0 0 320 200" aria-label="Cadenas NexisHub">
+ <circle cx="34" cy="150" r="22" fill="#E3EDFF"/><text x="34" y="154" text-anchor="middle" class="lab">Vous</text>
+ <circle cx="286" cy="150" r="22" fill="#E3EDFF"/><text x="286" y="154" text-anchor="middle" class="lab">Jean</text>
+ <path d="M58 150H98M222 150H262" stroke="#B9CDEE" stroke-width="2" stroke-dasharray="3 5"/>
+ <circle class="ring" cx="160" cy="126" r="62" fill="none" stroke="#0A63F0" stroke-width="3"/>
+ <g transform="translate(80 8)"><g transform="translate(48 88)"><g class="sh"><path d="M0 2V-18a32 32 0 0 1 64 0V2" fill="none" stroke="#021937" stroke-width="11" stroke-linecap="round"/></g></g>
+<path class="egg" d="M80 70C118 70 130 100 126 128 123 150 104 162 80 162 56 162 37 150 34 128 30 100 42 70 80 70Z" fill="url(#eg)"/>
+<svg x="62" y="98" width="36" height="38" viewBox="513 487 973 1026" color="#fff"><g fill="currentColor"><path d="M513 487H1486L1364 687H513Z"/><path d="M513 900H1486L1364 1100H513Z"/><path d="M513 1313H1486L1364 1513H513Z"/></g></svg></g>
+ <circle class="coin" cx="34" cy="150" r="8" fill="#F2B632" stroke="#fff" stroke-width="2"/></svg></div>
+ <div class="vstate"><i class="vdot"></i><span class="vt">Sécurisé par NexisHub<small>5,00 USD bloqués. Jean M. sera payé quand vous confirmez.</small></span></div>
+ <button class="pill vbtn" type="button">Confirmer la fin du travail</button></div></div></div></div>
+<div class="cell"><div class="dev"><div class="app" id="ph3" style="height:480px">
+ <div class="st"><span>9:41</span><span class="bt"></span></div>
+ <div class="scr"><div class="sec">Mission NXH-0051</div>
+ <div class="vault locked p3"><svg class="v" viewBox="0 0 320 200" aria-label="Cadenas NexisHub">
+ <circle cx="34" cy="150" r="22" fill="#E3EDFF"/><text x="34" y="154" text-anchor="middle" class="lab">Vous</text>
+ <circle cx="286" cy="150" r="22" fill="#E3EDFF"/><text x="286" y="154" text-anchor="middle" class="lab">Jean</text>
+ <path d="M58 150H98M222 150H262" stroke="#B9CDEE" stroke-width="2" stroke-dasharray="3 5"/>
+ <circle class="ring" cx="160" cy="126" r="62" fill="none" stroke="#0A63F0" stroke-width="3"/>
+ <g transform="translate(80 8)"><circle cx="80" cy="112" r="58" fill="#EAF2FF"/><circle class="rg" cx="80" cy="112" r="58" fill="none" stroke="#0A63F0" stroke-width="6"/>
+<g fill="#0A63F0"><path class="b b1" d="M42 90H118L112 104H42Z"/><path class="b b2" fill="#2F8BFF" d="M42 109H118L112 123H42Z"/><path class="b b3" fill="#0646B8" d="M42 128H118L112 142H42Z"/></g></g>
+ <circle class="coin" cx="34" cy="150" r="8" fill="#F2B632" stroke="#fff" stroke-width="2"/></svg></div>
+ <div class="vstate"><i class="vdot"></i><span class="vt">Sécurisé par NexisHub<small>5,00 USD bloqués. Jean M. sera payé quand vous confirmez.</small></span></div>
+ <button class="pill vbtn" type="button">Confirmer la fin du travail</button></div></div></div></div>
+</div>
+<div class="grid" style="margin-top:-8px">
+<div class="cell"><div class="cap"><h3>1. Cadenas à barres</h3><p>Le corps est votre monogramme tel quel. L’anse est taillée avec la même inclinaison. À l’ouverture les barres s’écartent. C’est le plus fidèle à la marque.</p></div></div>
+<div class="cell"><div class="cap"><h3>2. Cadenas bulle</h3><p>Corps arrondi comme la bulle du code, monogramme au centre. Plus doux, il se retrouve avec les cases du code. Il « rebondit » en s’ouvrant.</p></div></div>
+<div class="cell"><div class="cap"><h3>3. Verrou à barres</h3><p>Sans anse : les trois barres coulissent comme les verrous d’un coffre et l’anneau passe au vert. C’est le plus original, mais le moins « cadenas ».</p></div></div>
+</div>
+
+<h2 class="part" id="conn">Trois nouvelles connexions, toutes avec la bulle</h2>
+<p class="lead">Mêmes règles : vouvoiement, code de 10 minutes, renvoi après 60 s, seulement WhatsApp, Telegram et SMS, aucun logo de canal. Chaque chiffre saisi remplit une bulle.</p>
+<h3 style="margin:26px 0 14px;font-size:19px">D. Conversation : on se connecte en discutant</h3>
+<div class="grid"><div class="cell"><div class="dev"><div class="app navy D"><div class="st" style=""><span>9:41</span><span class="bt"></span></div><div class="scr"><div class="head"><svg viewBox="513 487 973 1026"><use href="#mono"/></svg><div><b>NexisHub</b><small>Vérification de votre numéro</small></div></div>
+<div class="msgs"><div class="m bot">Bonjour ! Pour vous connecter, quel est votre numéro ?</div>
+<div class="m me">+243 81 234 5678</div>
+<div class="m bot">Merci. Où voulez-vous recevoir votre code ?</div>
+<div class="chips"><span class="on">WhatsApp</span><span>Telegram</span><span>SMS</span></div></div>
+<div class="safe" style="color:#9FB2D3;margin-bottom:10px"><svg class="ico"><use href="#i-shield"/></svg>Nous ne vous demanderons jamais ce code par téléphone.</div>
+<div class="composer"><div class="num"><span class="cc">+243</span><span class="v">81 234 5678</span></div><div class="send"><svg class="ico"><use href="#i-send"/></svg></div></div></div></div></div><div class="cap"><h3>D1. Numéro</h3><p>NexisHub pose la question comme dans WhatsApp ou Telegram. Le canal se choisit en touchant une pastille dans la conversation.</p></div></div>
+<div class="cell"><div class="dev"><div class="app navy D"><div class="st" style=""><span>9:41</span><span class="bt"></span></div><div class="scr"><div class="head"><svg viewBox="513 487 973 1026"><use href="#mono"/></svg><div><b>NexisHub</b><small>Vérification de votre numéro</small></div></div>
+<div class="msgs"><div class="m me">WhatsApp</div>
+<div class="m bot">Code envoyé au +243 81 •• •• 678. Il est valable 10 minutes.</div>
+<div class="m bot" style="padding:16px 12px"><div class="bubs"><i class="bub ok">4</i><i class="bub ok">8</i><i class="bub ok">1</i><i class="bub ok">7</i><i class="bub cur"></i><i class="bub"></i></div></div>
+<div class="res" style="padding:0 4px"><span>Pas reçu ?</span><b>Renvoyer dans 0:58</b></div>
+<div style="padding:0 4px;font-size:13.5px"><span class="lk">Recevoir par Telegram</span> · <span class="lk">par SMS</span></div></div>
+<div class="pad"><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i style="visibility:hidden"></i><i>0</i><i>⌫</i></div></div></div></div><div class="cap"><h3>D2. Code</h3><p>Les bulles du code apparaissent dans un message de NexisHub. Clavier en bas.</p></div></div></div>
+<h3 style="margin:48px 0 14px;font-size:19px">E. Tout bleu : l’écran entier aux couleurs de la marque</h3>
+<div class="grid"><div class="cell"><div class="dev"><div class="app blue E"><div class="st" style=""><span>9:41</span><span class="bt"></span></div><div class="scr"><div class="top"><svg viewBox="513 487 973 1026"><use href="#mono"/></svg><span>Français ▾</span></div>
+<h2>Votre numéro</h2><p class="sub">Nous vous envoyons un code pour vérifier que c’est bien vous.</p>
+<div class="big"><em>+243</em><span>81 234 5678</span><i class="caret"></i></div>
+<div class="chs"><span class="on">WhatsApp</span><span>Telegram</span><span>SMS</span></div>
+<div class="wcta">Recevoir le code</div>
+<div class="pad" style="padding-top:14px"><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i style="visibility:hidden"></i><i>0</i><i>⌫</i></div></div></div></div><div class="cap"><h3>E1. Numéro</h3><p>Pas de carte, pas de formulaire : un énorme numéro blanc sur le halo bleu de votre icône, avec votre clavier à vous.</p></div></div>
+<div class="cell"><div class="dev"><div class="app blue E"><div class="st" style=""><span>9:41</span><span class="bt"></span></div><div class="scr"><div class="top"><svg viewBox="513 487 973 1026"><use href="#mono"/></svg><span>Français ▾</span></div>
+<h2>Entrez le code</h2><p class="sub">Envoyé sur WhatsApp au +243 81 •• •• 678. Valable 10 minutes.</p>
+<div class="bubs"><i class="bub ok">4</i><i class="bub ok">8</i><i class="bub ok">1</i><i class="bub ok">7</i><i class="bub cur"></i><i class="bub"></i></div>
+<div class="res"><span>Pas reçu ?</span><b>Renvoyer dans 0:58</b></div>
+<div style="margin-top:12px;font-size:13.5px"><span class="lk">Recevoir par Telegram</span> · <span class="lk">par SMS</span></div>
+<div class="pad"><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i style="visibility:hidden"></i><i>0</i><i>⌫</i></div></div></div></div><div class="cap"><h3>E2. Code</h3><p>Les bulles se remplissent en blanc, comme des gouttes de lumière.</p></div></div></div>
+<h3 style="margin:48px 0 14px;font-size:19px">F. Une seule page : le numéro et le code ensemble</h3>
+<div class="grid"><div class="cell"><div class="dev"><div class="app F"><div class="st" style=""><span>9:41</span><span class="bt"></span></div><div class="scr"><div class="hd"><svg viewBox="513 487 973 1026"><use href="#mono"/></svg></div>
+<h2>Connexion</h2><p class="sub">Un code de vérification vous protège. Il arrive en quelques secondes.</p>
+<div class="lbl">Votre numéro</div><div class="num f"><span class="cc">+243</span><span class="v">81 234 5678</span></div>
+<div class="via">Code par <b>WhatsApp ▾</b></div>
+<div class="lbl" style="margin-top:26px">Code de vérification</div><div class="bubs"><i class="bub"></i><i class="bub"></i><i class="bub"></i><i class="bub"></i><i class="bub"></i><i class="bub"></i></div>
+<div class="safe" style="margin-top:auto;padding-bottom:10px"><svg class="ico"><use href="#i-shield"/></svg>Nous ne vous demanderons jamais ce code par téléphone.</div>
+<div class="cta" style="margin-bottom:24px">Recevoir le code</div></div></div></div><div class="cap"><h3>F1. Numéro</h3><p>Les bulles du code sont déjà là, vides : on voit toute la suite avant de commencer.</p></div></div>
+<div class="cell"><div class="dev"><div class="app F"><div class="st" style=""><span>9:41</span><span class="bt"></span></div><div class="scr"><div class="hd"><svg viewBox="513 487 973 1026"><use href="#mono"/></svg></div>
+<h2>Connexion</h2><p class="sub">Code envoyé sur WhatsApp. Valable 10 minutes.</p>
+<div class="lbl">Votre numéro</div><div class="sum"><svg class="ico"><use href="#i-ok"/></svg>+243 81 234 5678<span class="mod">Modifier</span></div>
+<div class="lbl" style="margin-top:26px">Code de vérification</div><div class="bubs"><i class="bub ok">4</i><i class="bub ok">8</i><i class="bub ok">1</i><i class="bub ok">7</i><i class="bub cur"></i><i class="bub"></i></div>
+<div class="timer"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" fill="none" stroke="#DCE4F2" stroke-width="4"/><circle cx="22" cy="22" r="18" fill="none" stroke="#0A63F0" stroke-width="4" stroke-linecap="round" stroke-dasharray="113" stroke-dashoffset="8" transform="rotate(-90 22 22)"/></svg><div><b style="color:#021937">Renvoyer dans 0:58</b><br><span class="lk">Recevoir par Telegram</span> · <span class="lk">SMS</span></div></div>
+<div class="pad"><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i style="visibility:hidden"></i><i>0</i><i>⌫</i></div></div></div></div><div class="cap"><h3>F2. Code</h3><p>Le numéro se verrouille en vert sans changer d’écran, un anneau compte les 60 secondes avant le renvoi.</p></div></div></div>
+
+<h2 class="part" id="sig">Autres signatures, à la place du sceau et du motif</h2>
+<div class="bonus">
+<div class="panel"><h3>La bulle comme forme de marque</h3><p class="lead" style="margin:0 0 6px">Puisque vous aimez cette forme, elle devient la vôtre : cases du code, point de statut, pastille de notification, étiquettes. Aucune autre app n’a ces coins un peu plus ronds en bas.</p>
+<div class="shapes"><i class="bub">4</i><i class="bub">8</i><span class="sd"></span><span class="bd">3</span><span class="ch">Vérifié</span></div></div>
+<div class="panel"><h3>Les trois barres qui chargent</h3><p class="lead" style="margin:0 0 6px">Chaque attente (envoi d’un code, paiement en cours) montre vos trois barres qui se remplissent l’une après l’autre, à la place du cercle qui tourne.</p>
+<div class="loader"><i></i><i></i><i></i></div></div>
+<div class="panel"><h3>Le cadenas qui s’ouvre à l’arrivée</h3><p class="lead" style="margin:0">Une seule fois par mission : au paiement de la mission le cadenas se ferme, à la libération il s’ouvre et la pièce part. On ne le répète pas ailleurs pour que ça reste spécial.</p></div>
+</div>
+<h2 class="part">Mon avis</h2>
+<div class="panel"><p class="lead" style="margin:0"><b>Cadenas 1 (à barres), connexion E (tout bleu) avec la bulle.</b> Le cadenas 1 est le plus fidèle à votre logo, E est la plus facile à reconnaître sur un téléphone et ne demande aucun mode sombre. D est la plus originale pour des gens qui vivent dans WhatsApp, et F la plus rapide à remplir.</p></div>
+</div>
+<script>
+document.querySelectorAll('.app').forEach(function(app){
+ var v=app.querySelector('.vault'); if(!v)return;
+ var b=app.querySelector('.vbtn'),t=app.querySelector('.vt'),c=app.querySelector('.coin'),manual=false;
+ function lock(){v.classList.remove('open');v.classList.add('locked','pulse');c.style.transform='translateX(126px)';c.style.opacity=0;setTimeout(function(){v.classList.remove('pulse')},1000);
+  t.innerHTML='Sécurisé par NexisHub<small>5,00 USD bloqués. Jean M. sera payé quand vous confirmez.</small>';b.textContent='Confirmer la fin du travail';b.style.background='#0A63F0';app.querySelector('.vdot').style.background='#0A63F0'}
+ function rel(){v.classList.remove('locked');v.classList.add('open');c.style.opacity=1;c.style.transform='translateX(252px)';
+  t.innerHTML='Versé au prestataire<small>5,00 USD envoyés à Jean M.</small>';b.textContent='Rejouer';b.style.background='#1E7A3C';app.querySelector('.vdot').style.background='#1E7A3C'}
+ function again(){c.style.opacity=1;c.style.transform='translateX(0)';setTimeout(lock,500)}
+ var locked=true; var o=lock; lock=function(){locked=true;o()}; var r=rel; rel=function(){locked=false;r()};
+ again();
+ var timer=setInterval(function(){if(manual)return;if(locked)rel();else again()},4200);
+ b.addEventListener('click',function(){manual=true;if(locked)rel();else again()});
+});
+</script></body></html>
