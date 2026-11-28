@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Signatures NexisHub et connexion</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--page:#EEF2F8;--ink:#021937;--muted:#4E5B70;--card:#fff;--line:#D9E0EC;--blue:#0A63F0;--navy:#021937}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:#070D18;--ink:#EAF0FA;--muted:#A9B4C6;--card:#0F1829;--line:#22304A}}
+:root[data-theme="dark"]{--page:#070D18;--ink:#EAF0FA;--muted:#A9B4C6;--card:#0F1829;--line:#22304A}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding:40px 16px 90px}
+h1{font:600 clamp(26px,4.4vw,40px)/1.1 Unbounded;margin:0 0 12px;letter-spacing:-.01em}
+h2.part{font:600 clamp(21px,3vw,28px)/1.15 Unbounded;margin:64px 0 8px}
+h3{font:600 17px/1.25 Unbounded;margin:0 0 6px}
+.intro,.lead{color:var(--muted);max-width:700px;margin:0 0 26px}
+nav.jump{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+nav.jump a{color:var(--ink);text-decoration:none;font-weight:600;font-size:14px;padding:8px 14px;border-radius:999px;background:var(--card);box-shadow:0 0 0 1px var(--line)}
+nav.jump a:focus-visible,button:focus-visible{outline:3px solid #7FB0FF;outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:40px 28px;justify-items:center;align-items:start}
+.cell{width:340px;max-width:100%}
+.cell .cap{margin:16px 4px 0}.cap p{margin:0;color:var(--muted);font-size:14.5px}
+.panel{background:var(--card);border-radius:22px;padding:22px;box-shadow:0 0 0 1px var(--line);margin:0 0 20px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.btn{all:unset;cursor:pointer;font:600 14px Inter;padding:10px 16px;border-radius:12px;background:var(--blue);color:#fff;display:inline-block}
+.btn.ghost{background:transparent;color:var(--ink);box-shadow:0 0 0 1.5px var(--line)}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+small.f{display:block;color:var(--muted);font-size:13px;margin-top:10px}
+.tagl{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;background:#FDF1D8;color:#8A5A00;margin-left:6px;vertical-align:middle}
+
+/* appareil */
+.dev{width:340px;max-width:100%;border-radius:50px;padding:9px;background:#0B0F18;box-shadow:inset 0 0 0 1.5px #2A3242,0 30px 60px -22px rgba(2,25,55,.4)}
+.app{--brand:#0A63F0;--soft:#E3EDFF;position:relative;height:690px;border-radius:41px;overflow:hidden;background:#F3F5F9;color:#021937;display:flex;flex-direction:column;font-size:14.5px;line-height:1.4}
+.app.navy{background:#021937;color:#fff}
+.st{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:8px 28px 0;font-weight:600;font-size:14px;position:relative;z-index:6}
+.st:after{content:"";position:absolute;left:50%;top:9px;transform:translateX(-50%);width:94px;height:28px;border-radius:20px;background:#0B0F18}
+.st .bt{width:23px;height:11px;border:1.5px solid currentColor;border-radius:4px;opacity:.9}
+.scr{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 18px;position:relative}
+.tabbar{flex:none;margin:0 14px 16px;height:58px;border-radius:30px;background:#fff;box-shadow:0 0 0 1px rgba(2,25,55,.06),0 10px 20px -14px rgba(2,25,55,.4);display:grid;grid-template-columns:repeat(4,1fr);align-items:center;text-align:center;font-size:11px;font-weight:600;color:#4E5B70}
+.tabbar b{color:#0A63F0}
+svg{display:block}
+.ico{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* motif Kuba */
+.kuba{position:absolute;inset:0;pointer-events:none;color:#fff;opacity:.16;-webkit-mask-image:radial-gradient(120% 90% at 100% 100%,#000 0%,transparent 70%);mask-image:radial-gradient(120% 90% at 100% 100%,#000 0%,transparent 70%)}
+.kuba.full{-webkit-mask-image:none;mask-image:none;opacity:.09}
+.kuba.ink{color:#021937;opacity:.07}
+
+/* accueil */
+.hi{font:600 21px/1.15 Unbounded;margin:6px 0 14px;display:flex;justify-content:space-between;align-items:center}
+.av{width:38px;height:38px;border-radius:50%;background:#0A63F0;color:#fff;font:600 13px Unbounded;display:grid;place-items:center}
+.wallet{position:relative;overflow:hidden;border-radius:26px;padding:18px;color:#fff;background:linear-gradient(135deg,#1A78FF 0%,#0A63F0 45%,#0646B8 100%);box-shadow:0 18px 30px -16px rgba(10,99,240,.75)}
+.wallet .l{opacity:.9;font-size:13.5px}.wallet .amt{font:600 31px/1.1 Unbounded;margin:6px 0 14px;position:relative}
+.lockchip{position:relative;display:flex;align-items:center;gap:10px;padding:9px 12px 9px 9px;border-radius:16px;background:rgba(2,25,55,.34);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);font-size:13px;line-height:1.3}
+.lockchip svg.s{width:30px;height:30px;flex:none}
+.acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:16px 0 14px;text-align:center;font-size:11.5px;font-weight:500}
+.acts i{display:grid;place-items:center;width:50px;height:50px;margin:0 auto 4px;border-radius:17px;background:#E6EEFD;color:#0A63F0;font-size:22px}
+.sec{font:600 16px Unbounded;margin:2px 0 10px}
+.item{background:#fff;border-radius:20px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start}
+.item .t{width:42px;height:42px;border-radius:13px;box-shadow:0 0 0 1.5px #DCE6F8;display:grid;place-items:center;color:#0A63F0;font-size:21px;flex:none}
+.item b{font-weight:600}.item small{color:#4E5B70;display:block}
+.item .pr{margin-left:auto;font-weight:700;white-space:nowrap}
+.sc{display:inline-flex;align-items:center;gap:5px;color:#0A63F0;font-size:12.5px;font-weight:600;margin-top:3px}
+.sc svg{width:16px;height:16px}
+
+/* badge vérifié */
+.prof{margin-top:14px;text-align:center}
+.avxl{position:relative;width:104px;height:104px;margin:10px auto 14px}
+.avxl .ph{position:absolute;inset:8px;border-radius:50%;background:linear-gradient(160deg,#BFD8FF,#7FB0FF);display:grid;place-items:center;font:600 28px Unbounded;color:#021937}
+.avxl svg.s{position:absolute;right:-4px;bottom:-4px;width:46px;height:46px;filter:drop-shadow(0 6px 8px rgba(2,25,55,.3))}
+.avxl svg.s{animation:stamp .9s .4s both cubic-bezier(.2,1.5,.4,1)}
+@keyframes stamp{0%{transform:scale(2.4) rotate(-18deg);opacity:0}60%{opacity:1}100%{transform:none}}
+.vtag{display:inline-flex;align-items:center;gap:6px;background:#E3EDFF;color:#0646B8;font-weight:700;font-size:13px;border-radius:999px;padding:5px 12px}
+.vtag svg{width:16px;height:16px}
+.facts{display:grid;gap:8px;margin-top:18px;text-align:left}
+.fact{background:#fff;border-radius:16px;padding:11px 14px;display:flex;justify-content:space-between;font-size:13.5px}
+.fact b{font-weight:600}
+
+/* argent protégé */
+.vault{margin:8px -2px 0;background:linear-gradient(180deg,#fff,#EEF4FF);border-radius:26px;padding:14px 10px 18px}
+.vault svg.v{width:100%;height:auto;overflow:visible}
+.vault .bar{transition:transform .8s cubic-bezier(.5,0,.2,1)}
+.vault .shackle{transition:transform .8s cubic-bezier(.5,0,.2,1);transform-origin:64px 50px}
+.vault.locked .bar1,.vault.locked .bar2,.vault.locked .bar3{transform:none}
+.vault.open .bar1{transform:translateY(-9px)}.vault.open .bar3{transform:translateY(9px)}
+.vault.open .shackle{transform:translateY(-15px) rotate(-26deg)}
+.vault .ring{transform-origin:160px 144px;opacity:0}
+.vault.pulse .ring{animation:ring 1s ease-out}
+@keyframes ring{0%{transform:scale(.7);opacity:.7}100%{transform:scale(1.7);opacity:0}}
+.vault .coin{transition:transform 1s cubic-bezier(.5,0,.3,1),opacity .4s}
+.vault.locked .coin{transform:translateX(0)}
+.vault .lab{font:600 11px Inter;fill:#4E5B70}
+.vstate{display:flex;align-items:center;gap:10px;margin:14px 0 0;padding:12px 14px;border-radius:18px;background:#fff;font-weight:600}
+.vstate span{flex:1}.vstate small{display:block;font-weight:400;color:#4E5B70}
+.vdot{width:10px;height:10px;border-radius:50%;background:#0A63F0;flex:none}
+.vault.open ~ .vstate .vdot{background:#1E7A3C}
+.pill{all:unset;cursor:pointer;display:flex;justify-content:center;align-items:center;height:48px;border-radius:15px;background:#0A63F0;color:#fff;font-weight:600;margin-top:12px}
+
+/* reçu */
+.rc{position:relative;margin:6px 0 0;background:#fff;border-radius:20px;padding:20px 18px 24px;overflow:hidden;box-shadow:0 20px 34px -22px rgba(2,25,55,.5)}
+.rc:after{content:"";position:absolute;left:-8px;right:-8px;bottom:-1px;height:10px;background:radial-gradient(circle at 8px 10px,#F3F5F9 7px,transparent 7.5px) 0 0/16px 10px repeat-x}
+.rc .band{height:26px;margin:-20px -18px 14px;background:#0A63F0;position:relative;overflow:hidden}
+.rc .tot{font:600 26px Unbounded;margin:2px 0 2px}
+.ln{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #D5DCE8;font-size:13.5px}.ln span{color:#4E5B70}
+.rc .stampw{position:relative;margin-top:16px;height:92px;display:flex;align-items:center;gap:14px}
+.rc .stampw svg.s{width:84px;height:84px;rotate:-12deg;opacity:.95}
+.rc .stampw p{margin:0;font-size:12.5px;color:#4E5B70}
+.rc .water{position:absolute;inset:0;color:#0A63F0;opacity:.05;pointer-events:none}
+
+/* ouverture */
+.open-s{position:absolute;inset:0;display:grid;place-items:center;color:#fff;background:radial-gradient(55% 40% at 50% 104%,#C4EAFF 0%,rgba(124,196,255,.55) 60%,rgba(124,196,255,0) 100%),radial-gradient(90% 70% at 50% 40%,#0A8CFF 0%,#0A63F0 58%,#2F8BFF 100%)}
+.open-s .m{width:96px}
+.open-s small{position:absolute;bottom:42px;font:600 15px Unbounded;opacity:.95}
+
+/* bonus */
+.bonus{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.bonus .panel{margin:0}
+.ill{background:#EEF4FF;border-radius:18px;padding:14px;margin-bottom:12px}
+.ill svg{width:100%;height:auto}
+
+/* connexion commun */
+.num{display:flex;align-items:center;height:56px;border-radius:17px;background:#fff;box-shadow:0 0 0 1.5px #D5DCE8;overflow:hidden}
+.num.f{box-shadow:0 0 0 2px #0A63F0,0 0 0 6px #E3EDFF}
+.num .cc{height:100%;padding:0 13px;display:flex;align-items:center;border-right:1px solid #E3E8F0;background:#F8FAFD;font:600 16px Inter}
+.num .v{padding:0 13px;font:600 20px Inter;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.cta{display:flex;justify-content:center;align-items:center;height:54px;border-radius:17px;background:linear-gradient(135deg,#1A78FF,#0A63F0);color:#fff;font:600 16px Inter;box-shadow:0 10px 24px -10px rgba(10,99,240,.8)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);padding:4px;border-radius:15px;background:#E6ECF6;gap:2px}
+.seg span{height:40px;display:grid;place-items:center;border-radius:12px;font-weight:600;font-size:13.5px;color:#4E5B70}
+.seg span.on{background:#fff;color:#021937;box-shadow:0 2px 6px rgba(2,25,55,.12)}
+.safe{display:flex;gap:9px;color:#4E5B70;font-size:12.5px;line-height:1.4;align-items:flex-start}.safe svg{width:17px;height:17px;flex:none;color:#0A63F0;margin-top:1px}
+.pad{margin:auto -18px 0;padding:8px 10px 22px;background:#E9EDF4;display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.pad i{font-style:normal;height:46px;border-radius:12px;background:#fff;display:grid;place-items:center;font:600 21px Inter;box-shadow:0 1px 0 rgba(2,25,55,.12)}
+.pad i.e{background:transparent;box-shadow:none}
+.res{display:flex;justify-content:space-between;font-size:13.5px;color:#4E5B70;margin-top:14px}.res b{color:#021937;font-variant-numeric:tabular-nums}
+.lk{color:#0A63F0;font-weight:600}
+
+/* A */
+.A .hero{position:relative;flex:none;height:262px;margin:0;background:radial-gradient(55% 40% at 50% 104%,#C4EAFF 0%,rgba(124,196,255,.5) 60%,rgba(124,196,255,0) 100%),radial-gradient(90% 80% at 50% 30%,#0A8CFF 0%,#0A63F0 62%,#2F8BFF 100%);color:#fff;text-align:center;padding-top:6px}
+.A .hero.s{height:150px}
+.A .hero .m{width:58px;margin:18px auto 14px}.A .hero.s .m{width:42px;margin:6px auto 0}
+.A .hero h2{font:600 22px/1.2 Unbounded;margin:0 24px}
+.A .sheet{position:relative;margin:-30px 0 0;flex:1;background:#fff;border-radius:30px 30px 0 0;padding:22px 20px 0;display:flex;flex-direction:column;box-shadow:0 -14px 30px -18px rgba(2,25,55,.4)}
+.A .pad{margin:auto -20px 0}.A .sheet h3{font:600 19px Unbounded;margin:0 0 4px}.A .sheet p{margin:0 0 14px;color:#4E5B70;font-size:13.5px}
+.A .cells{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;margin:6px 0 0}
+.A .cells i{font-style:normal;height:56px;border-radius:14px;background:#F3F5F9;display:grid;place-items:center;font:600 23px Unbounded}
+.A .cells i.cur{background:#fff;box-shadow:0 0 0 2px #0A63F0,0 0 0 5px #E3EDFF}
+
+/* B */
+.B{background:#fff}
+.B .prog{display:flex;gap:6px;margin:6px 0 26px}.B .prog i{flex:1;height:4px;border-radius:2px;background:#E3E8F0}.B .prog i.on{background:#0A63F0}
+.B h2{font:600 30px/1.08 Unbounded;margin:0 0 10px;letter-spacing:-.01em}
+.B .sub{color:#4E5B70;margin:0 0 26px;max-width:260px}
+.B .big{display:flex;align-items:baseline;gap:12px;border-bottom:2.5px solid #0A63F0;padding-bottom:8px}
+.B .big em{font-style:normal;font:600 17px Inter;color:#4E5B70}
+.B .big b{font:600 28px Unbounded;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+.B .via{margin-top:22px;display:flex;align-items:center;justify-content:space-between;font-size:14.5px}
+.B .via .lk{display:flex;align-items:center;gap:6px}
+.B .via svg{width:14px;height:14px}
+.B .cells{display:flex;gap:10px;margin-top:6px}
+.B .cells i{font-style:normal;flex:1;height:64px;border-bottom:3px solid #D5DCE8;display:grid;place-items:end center;padding-bottom:6px;font:600 31px Unbounded}
+.B .cells i.cur{border-color:#0A63F0}
+.B .strip{position:absolute;left:0;right:0;top:0;height:120px;color:#0A63F0;opacity:.07;pointer-events:none}
+
+/* C */
+.C .kuba{opacity:.07;color:#6FA8FF}
+.C .center{display:grid;place-items:center;margin:20px 0 14px;position:relative}
+.C .center svg.s{width:128px;height:128px;filter:drop-shadow(0 18px 30px rgba(10,99,240,.55))}
+.C .center .halo{position:absolute;width:210px;height:210px;border-radius:50%;background:radial-gradient(circle,rgba(10,99,240,.55),transparent 68%)}
+.C h2{font:600 22px/1.2 Unbounded;text-align:center;margin:0 0 6px}
+.C .sub{text-align:center;color:#A9B8D2;margin:0 12px 20px;font-size:13.5px}
+.C .glass{background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);border-radius:22px;padding:14px;backdrop-filter:blur(6px)}
+.C .num{background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);color:#fff}
+.C .num .cc{background:transparent;border-color:rgba(255,255,255,.2)}
+.C .num.f{box-shadow:0 0 0 2px #4FA0FF}
+.C .seg{background:rgba(255,255,255,.1);margin-top:12px}.C .seg span{color:#C3D0E6}.C .seg span.on{background:#fff;color:#021937}
+.C .cta{margin-top:14px}
+.C .safe{color:#A9B8D2}.C .safe svg{color:#6FA8FF}
+.C .dots{display:flex;justify-content:center;gap:10px;margin:8px 0 18px}
+.C .dots i{font-style:normal;width:40px;height:52px;border-radius:50% 50% 50% 50%/42% 42% 58% 58%;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.25);display:grid;place-items:center;font:600 21px Unbounded;color:#fff}
+.C .dots i.ok{background:linear-gradient(160deg,#2F8BFF,#0A63F0);box-shadow:none}
+.C .dots i.cur{box-shadow:inset 0 0 0 2px #6FA8FF}
+.C .res{color:#A9B8D2}.C .res b{color:#fff}.C .lk{color:#6FA8FF}
+.C .pad{background:#0B2547}.C .pad i{background:#12315C;color:#fff;box-shadow:none}.C .pad i.e{background:transparent}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+ <linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2F8BFF"/><stop offset="1" stop-color="#0646B8"/></linearGradient>
+ <symbol id="mono" viewBox="513 487 973 1026"><g fill="currentColor"><path d="M513 487H1486L1364 687H513Z"/><path d="M513 900H1486L1364 1100H513Z"/><path d="M513 1313H1486L1364 1513H513Z"/></g></symbol>
+ <symbol id="seal" viewBox="0 0 100 100">
+  <path d="M96.60 50.00 L96.58 50.41 L96.52 50.81 L96.41 51.22 L96.27 51.62 L96.09 52.01 L95.87 52.40 L95.62 52.79 L95.34 53.17 L95.04 53.54 L94.72 53.91 L94.38 54.27 L94.03 54.63 L93.67 54.98 L93.31 55.32 L92.96 55.66 L92.61 55.99 L92.27 56.32 L91.95 56.64 L91.65 56.97 L91.37 57.29 L91.12 57.62 L90.90 57.95 L90.71 58.28 L90.55 58.62 L90.43 58.96 L90.34 59.31 L90.29 59.67 L90.27 60.04 L90.28 60.42 L90.33 60.81 L90.40 61.20 L90.50 61.61 L90.62 62.03 L90.76 62.46 L90.92 62.90 L91.08 63.35 L91.26 63.80 L91.43 64.27 L91.60 64.73 L91.77 65.20 L91.93 65.68 L92.06 66.15 L92.18 66.62 L92.28 67.08 L92.35 67.54 L92.39 67.99 L92.39 68.43 L92.37 68.86 L92.30 69.28 L92.20 69.68 L92.06 70.06 L91.88 70.43 L91.66 70.77 L91.41 71.10 L91.12 71.41 L90.80 71.69 L90.44 71.96 L90.06 72.21 L89.66 72.44 L89.23 72.65 L88.79 72.85 L88.33 73.03 L87.86 73.20 L87.39 73.36 L86.92 73.52 L86.45 73.67 L85.99 73.82 L85.53 73.97 L85.09 74.12 L84.67 74.28 L84.27 74.45 L83.90 74.63 L83.54 74.82 L83.21 75.03 L82.92 75.26 L82.64 75.50 L82.40 75.77 L82.18 76.06 L82.00 76.38 L81.83 76.71 L81.70 77.07 L81.58 77.45 L81.48 77.86 L81.41 78.28 L81.34 78.72 L81.29 79.18 L81.24 79.65 L81.20 80.13 L81.16 80.62 L81.11 81.11 L81.06 81.61 L81.00 82.10 L80.93 82.59 L80.84 83.07 L80.73 83.54 L80.61 83.99 L80.46 84.42 L80.28 84.83 L80.08 85.22 L79.85 85.58 L79.60 85.91 L79.32 86.20 L79.01 86.47 L78.67 86.70 L78.31 86.90 L77.93 87.07 L77.52 87.20 L77.10 87.30 L76.66 87.37 L76.20 87.41 L75.72 87.43 L75.24 87.42 L74.75 87.40 L74.26 87.35 L73.76 87.30 L73.27 87.24 L72.78 87.17 L72.29 87.10 L71.82 87.04 L71.35 86.98 L70.90 86.93 L70.46 86.90 L70.03 86.89 L69.62 86.90 L69.23 86.94 L68.85 87.00 L68.49 87.09 L68.15 87.22 L67.82 87.37 L67.51 87.56 L67.22 87.78 L66.93 88.03 L66.66 88.31 L66.39 88.62 L66.13 88.95 L65.88 89.31 L65.64 89.69 L65.39 90.09 L65.14 90.50 L64.89 90.92 L64.64 91.35 L64.38 91.77 L64.12 92.20 L63.85 92.61 L63.56 93.01 L63.27 93.39 L62.96 93.76 L62.64 94.09 L62.31 94.40 L61.97 94.68 L61.62 94.92 L61.25 95.12 L60.87 95.28 L60.48 95.40 L60.08 95.49 L59.68 95.53 L59.26 95.53 L58.84 95.49 L58.42 95.41 L57.99 95.29 L57.55 95.15 L57.12 94.97 L56.69 94.76 L56.26 94.54 L55.83 94.29 L55.41 94.03 L54.99 93.76 L54.57 93.49 L54.16 93.22 L53.76 92.95 L53.36 92.69 L52.97 92.44 L52.58 92.22 L52.20 92.01 L51.83 91.83 L51.46 91.68 L51.09 91.56 L50.72 91.47 L50.36 91.42 L50.00 91.40 L49.64 91.42 L49.28 91.47 L48.91 91.56 L48.54 91.68 L48.17 91.83 L47.80 92.01 L47.42 92.22 L47.03 92.44 L46.64 92.69 L46.24 92.95 L45.84 93.22 L45.43 93.49 L45.01 93.76 L44.59 94.03 L44.17 94.29 L43.74 94.54 L43.31 94.76 L42.88 94.97 L42.45 95.15 L42.01 95.29 L41.58 95.41 L41.16 95.49 L40.74 95.53 L40.32 95.53 L39.92 95.49 L39.52 95.40 L39.13 95.28 L38.75 95.12 L38.38 94.92 L38.03 94.68 L37.69 94.40 L37.36 94.09 L37.04 93.76 L36.73 93.39 L36.44 93.01 L36.15 92.61 L35.88 92.20 L35.62 91.77 L35.36 91.35 L35.11 90.92 L34.86 90.50 L34.61 90.09 L34.36 89.69 L34.12 89.31 L33.87 88.95 L33.61 88.62 L33.34 88.31 L33.07 88.03 L32.78 87.78 L32.49 87.56 L32.18 87.37 L31.85 87.22 L31.51 87.09 L31.15 87.00 L30.77 86.94 L30.38 86.90 L29.97 86.89 L29.54 86.90 L29.10 86.93 L28.65 86.98 L28.18 87.04 L27.71 87.10 L27.22 87.17 L26.73 87.24 L26.24 87.30 L25.74 87.35 L25.25 87.40 L24.76 87.42 L24.28 87.43 L23.80 87.41 L23.34 87.37 L22.90 87.30 L22.48 87.20 L22.07 87.07 L21.69 86.90 L21.33 86.70 L20.99 86.47 L20.68 86.20 L20.40 85.91 L20.15 85.58 L19.92 85.22 L19.72 84.83 L19.54 84.42 L19.39 83.99 L19.27 83.54 L19.16 83.07 L19.07 82.59 L19.00 82.10 L18.94 81.61 L18.89 81.11 L18.84 80.62 L18.80 80.13 L18.76 79.65 L18.71 79.18 L18.66 78.72 L18.59 78.28 L18.52 77.86 L18.42 77.45 L18.30 77.07 L18.17 76.71 L18.00 76.38 L17.82 76.06 L17.60 75.77 L17.36 75.50 L17.08 75.26 L16.79 75.03 L16.46 74.82 L16.10 74.63 L15.73 74.45 L15.33 74.28 L14.91 74.12 L14.47 73.97 L14.01 73.82 L13.55 73.67 L13.08 73.52 L12.61 73.36 L12.14 73.20 L11.67 73.03 L11.21 72.85 L10.77 72.65 L10.34 72.44 L9.94 72.21 L9.56 71.96 L9.20 71.69 L8.88 71.41 L8.59 71.10 L8.34 70.77 L8.12 70.43 L7.94 70.06 L7.80 69.68 L7.70 69.28 L7.63 68.86 L7.61 68.43 L7.61 67.99 L7.65 67.54 L7.72 67.08 L7.82 66.62 L7.94 66.15 L8.07 65.68 L8.23 65.20 L8.40 64.73 L8.57 64.27 L8.74 63.80 L8.92 63.35 L9.08 62.90 L9.24 62.46 L9.38 62.03 L9.50 61.61 L9.60 61.20 L9.67 60.81 L9.72 60.42 L9.73 60.04 L9.71 59.67 L9.66 59.31 L9.57 58.96 L9.45 58.62 L9.29 58.28 L9.10 57.95 L8.88 57.62 L8.63 57.29 L8.35 56.97 L8.05 56.64 L7.73 56.32 L7.39 55.99 L7.04 55.66 L6.69 55.32 L6.33 54.98 L5.97 54.63 L5.62 54.27 L5.28 53.91 L4.96 53.54 L4.66 53.17 L4.38 52.79 L4.13 52.40 L3.91 52.01 L3.73 51.62 L3.59 51.22 L3.48 50.81 L3.42 50.41 L3.40 50.00 L3.42 49.59 L3.48 49.19 L3.59 48.78 L3.73 48.38 L3.91 47.99 L4.13 47.60 L4.38 47.21 L4.66 46.83 L4.96 46.46 L5.28 46.09 L5.62 45.73 L5.97 45.37 L6.33 45.02 L6.69 44.68 L7.04 44.34 L7.39 44.01 L7.73 43.68 L8.05 43.36 L8.35 43.03 L8.63 42.71 L8.88 42.38 L9.10 42.05 L9.29 41.72 L9.45 41.38 L9.57 41.04 L9.66 40.69 L9.71 40.33 L9.73 39.96 L9.72 39.58 L9.67 39.19 L9.60 38.80 L9.50 38.39 L9.38 37.97 L9.24 37.54 L9.08 37.10 L8.92 36.65 L8.74 36.20 L8.57 35.73 L8.40 35.27 L8.23 34.80 L8.07 34.32 L7.94 33.85 L7.82 33.38 L7.72 32.92 L7.65 32.46 L7.61 32.01 L7.61 31.57 L7.63 31.14 L7.70 30.72 L7.80 30.32 L7.94 29.94 L8.12 29.57 L8.34 29.23 L8.59 28.90 L8.88 28.59 L9.20 28.31 L9.56 28.04 L9.94 27.79 L10.34 27.56 L10.77 27.35 L11.21 27.15 L11.67 26.97 L12.14 26.80 L12.61 26.64 L13.08 26.48 L13.55 26.33 L14.01 26.18 L14.47 26.03 L14.91 25.88 L15.33 25.72 L15.73 25.55 L16.10 25.37 L16.46 25.18 L16.79 24.97 L17.08 24.74 L17.36 24.50 L17.60 24.23 L17.82 23.94 L18.00 23.62 L18.17 23.29 L18.30 22.93 L18.42 22.55 L18.52 22.14 L18.59 21.72 L18.66 21.28 L18.71 20.82 L18.76 20.35 L18.80 19.87 L18.84 19.38 L18.89 18.89 L18.94 18.39 L19.00 17.90 L19.07 17.41 L19.16 16.93 L19.27 16.46 L19.39 16.01 L19.54 15.58 L19.72 15.17 L19.92 14.78 L20.15 14.42 L20.40 14.09 L20.68 13.80 L20.99 13.53 L21.33 13.30 L21.69 13.10 L22.07 12.93 L22.48 12.80 L22.90 12.70 L23.34 12.63 L23.80 12.59 L24.28 12.57 L24.76 12.58 L25.25 12.60 L25.74 12.65 L26.24 12.70 L26.73 12.76 L27.22 12.83 L27.71 12.90 L28.18 12.96 L28.65 13.02 L29.10 13.07 L29.54 13.10 L29.97 13.11 L30.38 13.10 L30.77 13.06 L31.15 13.00 L31.51 12.91 L31.85 12.78 L32.18 12.63 L32.49 12.44 L32.78 12.22 L33.07 11.97 L33.34 11.69 L33.61 11.38 L33.87 11.05 L34.12 10.69 L34.36 10.31 L34.61 9.91 L34.86 9.50 L35.11 9.08 L35.36 8.65 L35.62 8.23 L35.88 7.80 L36.15 7.39 L36.44 6.99 L36.73 6.61 L37.04 6.24 L37.36 5.91 L37.69 5.60 L38.03 5.32 L38.38 5.08 L38.75 4.88 L39.13 4.72 L39.52 4.60 L39.92 4.51 L40.32 4.47 L40.74 4.47 L41.16 4.51 L41.58 4.59 L42.01 4.71 L42.45 4.85 L42.88 5.03 L43.31 5.24 L43.74 5.46 L44.17 5.71 L44.59 5.97 L45.01 6.24 L45.43 6.51 L45.84 6.78 L46.24 7.05 L46.64 7.31 L47.03 7.56 L47.42 7.78 L47.80 7.99 L48.17 8.17 L48.54 8.32 L48.91 8.44 L49.28 8.53 L49.64 8.58 L50.00 8.60 L50.36 8.58 L50.72 8.53 L51.09 8.44 L51.46 8.32 L51.83 8.17 L52.20 7.99 L52.58 7.78 L52.97 7.56 L53.36 7.31 L53.76 7.05 L54.16 6.78 L54.57 6.51 L54.99 6.24 L55.41 5.97 L55.83 5.71 L56.26 5.46 L56.69 5.24 L57.12 5.03 L57.55 4.85 L57.99 4.71 L58.42 4.59 L58.84 4.51 L59.26 4.47 L59.68 4.47 L60.08 4.51 L60.48 4.60 L60.87 4.72 L61.25 4.88 L61.62 5.08 L61.97 5.32 L62.31 5.60 L62.64 5.91 L62.96 6.24 L63.27 6.61 L63.56 6.99 L63.85 7.39 L64.12 7.80 L64.38 8.23 L64.64 8.65 L64.89 9.08 L65.14 9.50 L65.39 9.91 L65.64 10.31 L65.88 10.69 L66.13 11.05 L66.39 11.38 L66.66 11.69 L66.93 11.97 L67.22 12.22 L67.51 12.44 L67.82 12.63 L68.15 12.78 L68.49 12.91 L68.85 13.00 L69.23 13.06 L69.62 13.10 L70.03 13.11 L70.46 13.10 L70.90 13.07 L71.35 13.02 L71.82 12.96 L72.29 12.90 L72.78 12.83 L73.27 12.76 L73.76 12.70 L74.26 12.65 L74.75 12.60 L75.24 12.58 L75.72 12.57 L76.20 12.59 L76.66 12.63 L77.10 12.70 L77.52 12.80 L77.93 12.93 L78.31 13.10 L78.67 13.30 L79.01 13.53 L79.32 13.80 L79.60 14.09 L79.85 14.42 L80.08 14.78 L80.28 15.17 L80.46 15.58 L80.61 16.01 L80.73 16.46 L80.84 16.93 L80.93 17.41 L81.00 17.90 L81.06 18.39 L81.11 18.89 L81.16 19.38 L81.20 19.87 L81.24 20.35 L81.29 20.82 L81.34 21.28 L81.41 21.72 L81.48 22.14 L81.58 22.55 L81.70 22.93 L81.83 23.29 L82.00 23.62 L82.18 23.94 L82.40 24.23 L82.64 24.50 L82.92 24.74 L83.21 24.97 L83.54 25.18 L83.90 25.37 L84.27 25.55 L84.67 25.72 L85.09 25.88 L85.53 26.03 L85.99 26.18 L86.45 26.33 L86.92 26.48 L87.39 26.64 L87.86 26.80 L88.33 26.97 L88.79 27.15 L89.23 27.35 L89.66 27.56 L90.06 27.79 L90.44 28.04 L90.80 28.31 L91.12 28.59 L91.41 28.90 L91.66 29.23 L91.88 29.57 L92.06 29.94 L92.20 30.32 L92.30 30.72 L92.37 31.14 L92.39 31.57 L92.39 32.01 L92.35 32.46 L92.28 32.92 L92.18 33.38 L92.06 33.85 L91.93 34.32 L91.77 34.80 L91.60 35.27 L91.43 35.73 L91.26 36.20 L91.08 36.65 L90.92 37.10 L90.76 37.54 L90.62 37.97 L90.50 38.39 L90.40 38.80 L90.33 39.19 L90.28 39.58 L90.27 39.96 L90.29 40.33 L90.34 40.69 L90.43 41.04 L90.55 41.38 L90.71 41.72 L90.90 42.05 L91.12 42.38 L91.37 42.71 L91.65 43.03 L91.95 43.36 L92.27 43.68 L92.61 44.01 L92.96 44.34 L93.31 44.68 L93.67 45.02 L94.03 45.37 L94.38 45.73 L94.72 46.09 L95.04 46.46 L95.34 46.83 L95.62 47.21 L95.87 47.60 L96.09 47.99 L96.27 48.38 L96.41 48.78 L96.52 49.19 L96.58 49.59Z" fill="url(#sg)"/>
+  <circle cx="50" cy="50" r="37" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.2" stroke-dasharray="1.6 2.6"/>
+  <svg x="29" y="30" width="42" height="40" viewBox="513 487 973 1026" color="#fff"><g fill="currentColor"><path d="M513 487H1486L1364 687H513Z"/><path d="M513 900H1486L1364 1100H513Z"/><path d="M513 1313H1486L1364 1513H513Z"/></g></svg>
+ </symbol>
+ <pattern id="kuba" width="48" height="48" patternUnits="userSpaceOnUse">
+  <g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+   <path d="M24 3 45 24 24 45 3 24Z"/><path d="M24 12 36 24 24 36 12 24Z"/>
+   <path d="M0 0 9 0 0 9M48 0 39 0 48 9M0 48 9 48 0 39M48 48 39 48 48 39"/>
+   <path d="M20 24H28M24 20V28"/>
+  </g></pattern>
+ <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol>
+ <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3 7.8 7.5 9.5 4.5-1.7 7.5-4.9 7.5-9.5V6Z"/><path d="m9 12 2.2 2.2L15.5 10"/></symbol>
+ <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+ <symbol id="i-up" viewBox="0 0 24 24"><path d="M5 4h14M12 20V8M7 13l5-5 5 5"/></symbol>
+ <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+ <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></symbol>
+ <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0 4.8 4.8L20 12l-8 8a2.1 2.1 0 0 1-3-3l8-8Z"/></symbol>
+ <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+</defs></svg>
+
+<div class="wrap">
+<h1>Signatures de marque et connexion</h1>
+<p class="intro">Ces maquettes reprennent les vrais écrans de l’app native (accueil, profil, paiement, reçu) et ajoutent ce qui rendrait NexisHub reconnaissable au premier coup d’œil. La seconde partie propose trois directions très différentes pour la page de connexion. Rien n’est codé dans l’app : ce sont des maquettes à choisir.</p>
+<nav class="jump" aria-label="Sections"><a href="#sig">Signatures de marque</a><a href="#bonus">Son, illustrations, voix</a><a href="#conn">Trois connexions</a><a href="#choix">Votre choix</a></nav>
+
+<h2 class="part" id="sig">Signatures de marque</h2>
+<p class="lead">Le sceau reprend les trois barres du monogramme dans un cachet dentelé. Le motif s’inspire des tissus Kuba (losanges et angles imbriqués), toujours discret. L’animation montre l’argent qui entre dans le coffre et en sort vers le prestataire.</p>
+
+<div class="grid">
+ <!-- 1 accueil -->
+ <div class="cell"><div class="dev"><div class="app">
+  <div class="st"><span>9:41</span><span class="bt"></span></div>
+  <div class="scr">
+   <div class="hi">Bonsoir, Grâce <span class="av">GN</span></div>
+   <div class="wallet">
+    <svg class="kuba" width="100%" height="100%"><rect width="100%" height="100%" fill="url(#kuba)"/></svg>
+    <div class="l">Disponible</div><div class="amt">45 000 FC</div>
+    <div class="lockchip"><svg class="s"><use href="#seal"/></svg><span>35 000 FC bloqués pour vos missions en cours</span></div>
+   </div>
+   <div class="acts"><div><i><svg class="ico"><use href="#i-grid"/></svg></i>Services</div><div><i><svg class="ico"><use href="#i-up"/></svg></i>Retrait</div><div><i><svg class="ico"><use href="#i-clock"/></svg></i>Historique</div><div><i><svg class="ico"><use href="#i-more"/></svg></i>Plus</div></div>
+   <div class="sec">Dernières prestations</div>
+   <div class="item"><div class="t"><svg class="ico"><use href="#i-wrench"/></svg></div><div><b>Plomberie</b><small>Gombe · NXH-0051</small><span class="sc"><svg><use href="#seal"/></svg>Sécurisé par NexisHub</span></div><div class="pr">5,00 USD</div></div>
+  </div>
+  <div class="tabbar"><span><b>Accueil</b></span><span>Missions</span><span>Portefeuille</span><span>Profil</span></div>
+ </div></div>
+ <div class="cap"><h3>Accueil : le sceau marque l’argent protégé</h3><p>Le sceau remplace le simple cadenas devant « bloqués » et « Sécurisé par NexisHub ». Le motif Kuba apparaît en filigrane dans le coin de la carte.</p></div></div>
+
+ <!-- 2 badge -->
+ <div class="cell"><div class="dev"><div class="app">
+  <div class="st"><span>9:41</span><span class="bt"></span></div>
+  <div class="scr"><div class="prof">
+   <div class="avxl"><div class="ph">JM</div><svg class="s"><use href="#seal"/></svg></div>
+   <div style="font:600 21px Unbounded">Jean Mukendi</div>
+   <div style="color:#4E5B70;margin:3px 0 10px">Plombier · Gombe</div>
+   <span class="vtag"><svg class="ico"><use href="#i-shield"/></svg>Vérifié par NexisHub</span>
+   <div class="facts">
+    <div class="fact"><span>Pièce d’identité</span><b>Contrôlée</b></div>
+    <div class="fact"><span>Missions terminées</span><b>48</b></div>
+    <div class="fact"><span>Note moyenne</span><b>4,8 sur 5</b></div>
+   </div>
+   <p style="color:#4E5B70;font-size:12.5px;margin:16px 6px 0">Le sceau n’apparaît que sur les prestataires dont l’équipe a vérifié l’identité. Il se pose en tamponnant la photo, une seule fois.</p>
+  </div></div>
+ </div></div>
+ <div class="cap"><h3>Badge « vérifié » : un cachet qu’on reconnaît</h3><p>Même forme que le sceau de l’argent : le client apprend un seul signe de confiance. Il se « tamponne » à l’ouverture du profil.</p></div></div>
+
+ <!-- 3 coffre -->
+ <div class="cell"><div class="dev"><div class="app">
+  <div class="st"><span>9:41</span><span class="bt"></span></div>
+  <div class="scr">
+   <div class="sec" style="margin-top:8px;font-size:18px">Mission NXH-0051</div>
+   <div class="vault locked" id="vault">
+    <svg class="v" viewBox="0 0 320 200" aria-label="Coffre NexisHub">
+     <!-- noeuds -->
+     <circle cx="34" cy="144" r="22" fill="#E3EDFF"/><text x="34" y="148" text-anchor="middle" class="lab" style="font-size:12px;fill:#0646B8">Vous</text>
+     <circle cx="286" cy="144" r="22" fill="#E3EDFF"/><text x="286" y="148" text-anchor="middle" class="lab" style="font-size:12px;fill:#0646B8">Jean</text>
+     <path d="M58 144H100M220 144H262" stroke="#B9CDEE" stroke-width="2" stroke-dasharray="3 5"/>
+     <!-- coffre -->
+     <circle class="ring" cx="160" cy="144" r="70" fill="none" stroke="#0A63F0" stroke-width="3"/>
+     <g transform="translate(60 18) scale(1.8)">
+      <g class="shackle"><path d="M42 52V38a18 18 0 0 1 36 0v18" fill="none" stroke="#021937" stroke-width="6" stroke-linecap="round" transform="scale(.9)"/></g>
+      <g fill="#0A63F0">
+       <path class="bar bar1" d="M24 50H88L82 62H24Z" transform="translate(-2 0)"/>
+       <path class="bar bar2" d="M24 64H88L82 76H24Z" transform="translate(-2 0)" fill="#2F8BFF"/>
+       <path class="bar bar3" d="M24 78H88L82 90H24Z" transform="translate(-2 0)" fill="#0646B8"/>
+      </g>
+     </g>
+     <circle class="coin" id="coin" cx="34" cy="144" r="8" fill="#F2B632" stroke="#fff" stroke-width="2"/>
+    </svg>
+   </div>
+   <div class="vstate"><i class="vdot"></i><span id="vt">Sécurisé par NexisHub<small>5,00 USD bloqués. Jean M. sera payé quand vous confirmez.</small></span></div>
+   <button class="pill" id="vbtn" type="button">Confirmer la fin du travail</button>
+   <small class="f" style="color:#4E5B70">Les trois barres du monogramme forment le coffre. À la libération elles s’écartent, le cadenas s’ouvre et la pièce part vers le prestataire.</small>
+  </div>
+ </div></div>
+ <div class="cap"><h3>Animation « argent protégé »</h3><p>Touchez le bouton bleu pour voir le coffre s’ouvrir, puis se refermer. Dans l’app, elle joue une seule fois (≈ 1,2 s), sans boucle, et se réduit à un simple fondu si l’utilisateur a coupé les animations.</p></div></div>
+
+ <!-- 4 reçu -->
+ <div class="cell"><div class="dev"><div class="app">
+  <div class="st"><span>9:41</span><span class="bt"></span></div>
+  <div class="scr">
+   <div class="rc">
+    <div class="band"><svg class="kuba" style="opacity:.3;-webkit-mask-image:none;mask-image:none" width="100%" height="100%"><rect width="100%" height="100%" fill="url(#kuba)"/></svg></div>
+    <svg class="water" width="100%" height="100%"><rect width="100%" height="100%" fill="url(#kuba)"/></svg>
+    <div style="position:relative">
+     <div style="color:#4E5B70;font-size:13px">Reçu de paiement</div>
+     <div class="tot">5,00 USD</div>
+     <div style="color:#1E7A3C;font-weight:600;font-size:13.5px;margin-bottom:8px">Versé au prestataire</div>
+     <div class="ln"><span>Mission</span><b>Plomberie · NXH-0051</b></div>
+     <div class="ln"><span>Prestataire</span><b>Jean M. (vérifié)</b></div>
+     <div class="ln"><span>Bloqué le</span><b>26 nov. 2026</b></div>
+     <div class="ln"><span>Libéré le</span><b>28 nov. 2026</b></div>
+     <div class="ln"><span>Référence</span><b>NXH-0051-7F3A</b></div>
+     <div class="stampw"><svg class="s"><use href="#seal"/></svg><p>Paiement sécurisé et libéré par NexisHub. Gardez ce reçu en cas de question.</p></div>
+    </div>
+   </div>
+  </div>
+ </div></div>
+ <div class="cap"><h3>Reçu : bandeau Kuba et cachet</h3><p>Le sceau est apposé comme un tampon, légèrement penché. Le motif court en bandeau et en filigrane très pâle derrière le texte.</p></div></div>
+
+ <!-- 5 ouverture -->
+ <div class="cell"><div class="dev"><div class="app">
+  <div class="open-s">
+   <svg class="kuba full" style="opacity:.07" width="100%" height="100%"><rect width="100%" height="100%" fill="url(#kuba)"/></svg>
+   <svg class="m" viewBox="513 487 973 1026" style="position:relative"><use href="#mono"/></svg>
+   <small>NexisHub</small>
+  </div>
+ </div></div>
+ <div class="cap"><h3>Écran d’ouverture et carte portefeuille</h3><p>Le motif est tissé en filigrane derrière le monogramme (10 % d’opacité). Même traitement sur la carte portefeuille, à droite en bas.</p></div></div>
+</div>
+
+<h2 class="part" id="bonus">Bonus légers</h2>
+<div class="bonus">
+ <div class="panel"><h3>Signature sonore et tactile</h3><p class="lead" style="margin-bottom:6px">Deux notes montantes, courtes et douces, avec une vibration brève. Toujours les mêmes à chaque paiement libéré, dans l’app et dans les annonces.</p>
+  <div class="row"><button class="btn" id="snd" type="button">Écouter le son</button><button class="btn ghost" id="vib" type="button">Tester la vibration</button></div>
+  <small class="f">Le son est une idée provisoire à valider : un vrai son maison sera composé après votre choix.</small></div>
+ <div class="panel"><h3>Illustrations maison</h3>
+  <div class="ill"><svg viewBox="0 0 300 130" role="img" aria-label="Quartier de Kinshasa stylisé"><rect width="300" height="130" fill="#EEF4FF"/><circle cx="238" cy="34" r="16" fill="#FFD27A"/><path d="M0 104H300V130H0Z" fill="#0646B8"/><path d="M18 104V70h30v34M52 104V50h24v54M82 104V76h34v-0V104M120 104V40h18v64M142 104V66h30v38M178 104V56h22v48" fill="#2F8BFF"/><path d="M129 40V22" stroke="#021937" stroke-width="3"/><rect x="204" y="78" width="40" height="26" fill="#0A63F0"/><path d="M258 104V80M258 80c-12-2-18 4-22 10M258 80c12-2 18 4 22 10M258 80c0-12-8-16-14-18M258 80c0-12 8-16 14-18" stroke="#021937" stroke-width="3" fill="none" stroke-linecap="round"/></svg></div>
+  <p class="lead" style="margin:0">Écran vide : « Aucune mission pour l’instant. Demandez un service, un prestataire vérifié vous répond. » Quartiers de Kinshasa en aplats bleus, sans visages.</p></div>
+ <div class="panel"><h3>Une voix à vous <span class="tagl">Lingala à relire</span></h3>
+  <p class="lead" style="margin-bottom:8px">Un mot chaleureux à l’ouverture, ensuite le français clair.</p>
+  <div class="item" style="background:#EEF4FF;margin-bottom:8px"><div><b>Mbote, Grâce !</b><small>Votre argent est en sécurité.</small></div></div>
+  <div class="item" style="background:#EEF4FF"><div><b>Mosala esili.</b><small>Confirmez pour payer Jean M.</small></div></div>
+  <small class="f">Les phrases en lingala restent à valider par vous avant tout usage.</small></div>
+</div>
+
+<h2 class="part" id="conn">Trois connexions, trois ambiances</h2>
+<p class="lead">Chaque direction montre l’écran numéro puis l’écran code. Points communs : vouvoiement, code valable 10 minutes, renvoi possible après 60 secondes, 5 essais puis 15 minutes de blocage, aucun logo de canal, et seulement les canaux que le serveur accepte (ici WhatsApp, Telegram et SMS).</p>
+
+<div class="panel"><h3>Ce que je n’aime pas dans l’actuelle (à corriger dans les trois)</h3><p class="lead" style="margin:0">Trois grosses cartes de choix empilées dominent l’écran avant même que l’on tape son numéro, et le canal ressemble à un formulaire. Aucune trace de marque, les écrans sont génériques.</p></div>
+
+<h3 style="margin:30px 0 14px;font-size:19px">A. Halo : le bleu de marque, une feuille qui monte</h3>
+<div class="grid">
+ <div class="cell"><div class="dev"><div class="app A">
+  <div class="st" style="position:absolute;left:0;right:0;color:#fff"><span>9:41</span><span class="bt"></span></div>
+  <div class="hero"><svg class="kuba full" style="opacity:.14" width="100%" height="100%"><rect width="100%" height="100%" fill="url(#kuba)"/></svg><svg class="m" viewBox="513 487 973 1026" style="position:relative;margin-top:62px"><use href="#mono"/></svg><h2 style="position:relative">Là où la confiance rencontre le service</h2></div>
+  <div class="sheet">
+   <h3>Votre numéro</h3><p>Nous vous envoyons un code pour vérifier que c’est bien vous.</p>
+   <div class="num f"><span class="cc">+243</span><span class="v">81 234 5678</span></div>
+   <div style="font:600 13px Inter;margin:16px 2px 7px">Recevoir le code par</div>
+   <div class="seg"><span class="on">WhatsApp</span><span>Telegram</span><span>SMS</span></div>
+   <div class="safe" style="margin-top:auto;padding-bottom:10px"><svg class="ico"><use href="#i-shield"/></svg>Nous ne vous demanderons jamais ce code par téléphone.</div>
+   <div class="cta" style="margin-bottom:22px">Recevoir le code</div>
+  </div>
+ </div></div><div class="cap"><h3>A1. Numéro</h3><p>Le monogramme et le slogan ouvrent l’écran, le formulaire est réduit à un champ et un sélecteur à trois segments.</p></div></div>
+
+ <div class="cell"><div class="dev"><div class="app A">
+  <div class="st" style="position:absolute;left:0;right:0;color:#fff"><span>9:41</span><span class="bt"></span></div>
+  <div class="hero s"><svg class="kuba full" style="opacity:.14" width="100%" height="100%"><rect width="100%" height="100%" fill="url(#kuba)"/></svg><svg class="m" viewBox="513 487 973 1026" style="position:relative;margin-top:62px"><use href="#mono"/></svg></div>
+  <div class="sheet">
+   <h3>Entrez le code</h3><p>Envoyé sur WhatsApp au +243 81 •• •• 678.</p>
+   <div class="cells"><i>4</i><i>8</i><i>1</i><i>7</i><i class="cur"></i><i></i></div>
+   <div class="res"><span>Pas reçu ?</span><b>Renvoyer dans 0:58</b></div>
+   <div style="font-size:12.5px;color:#4E5B70;margin-top:10px">Valable 10 minutes. <span class="lk">Recevoir par Telegram</span> · <span class="lk">SMS</span></div>
+   <div class="pad"><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i class="e"></i><i>0</i><i>⌫</i></div>
+  </div>
+ </div></div><div class="cap"><h3>A2. Code</h3><p>La bande bleue se réduit, le clavier reste, les cases sont des tuiles grises sans bordure.</p></div></div>
+</div>
+
+<h3 style="margin:48px 0 14px;font-size:19px">B. Une question à la fois : sobre, typographique</h3>
+<div class="grid">
+ <div class="cell"><div class="dev"><div class="app B">
+  <div class="st"><span>9:41</span><span class="bt"></span></div>
+  <div class="scr">
+   <svg class="strip" width="100%" height="100%"><rect width="100%" height="120" fill="url(#kuba)"/></svg>
+   <div class="prog" style="position:relative"><i class="on"></i><i></i></div>
+   <h2 style="position:relative">Quel est votre numéro&nbsp;?</h2>
+   <p class="sub">Nous vous envoyons un code pour vérifier que c’est bien vous.</p>
+   <div class="big"><em>+243</em><b>81 234 5678</b></div>
+   <div class="via"><span style="color:#4E5B70">Code reçu par</span><span class="lk">WhatsApp <svg class="ico"><use href="#i-chev"/></svg></span></div>
+   <div class="safe" style="margin-top:auto;padding-bottom:12px"><svg class="ico"><use href="#i-shield"/></svg>Nous ne vous demanderons jamais ce code par téléphone.</div>
+   <div class="cta" style="margin-bottom:24px">Continuer</div>
+  </div>
+ </div></div><div class="cap"><h3>B1. Numéro</h3><p>Pas de cartes : une grande question, un chiffre énorme sur une ligne. Le canal tient en une ligne et s’ouvre en petite feuille au toucher.</p></div></div>
+
+ <div class="cell"><div class="dev"><div class="app B">
+  <div class="st"><span>9:41</span><span class="bt"></span></div>
+  <div class="scr">
+   <div class="prog"><i class="on"></i><i class="on"></i></div>
+   <h2>Entrez le code reçu</h2>
+   <p class="sub">Sur WhatsApp, au +243 81 •• •• 678. Il vérifie tout seul à la dernière case.</p>
+   <div class="cells"><i>4</i><i>8</i><i>1</i><i>7</i><i class="cur"></i><i></i></div>
+   <div class="res"><span>Valable 10 minutes</span><b>Renvoyer dans 0:58</b></div>
+   <div style="margin-top:10px;font-size:13.5px"><span class="lk">Recevoir par Telegram</span> · <span class="lk">par SMS</span></div>
+   <div class="pad"><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i class="e"></i><i>0</i><i>⌫</i></div>
+  </div>
+ </div></div><div class="cap"><h3>B2. Code</h3><p>Chiffres soulignés, sans bouton : la connexion se déclenche à la sixième case. Deux barres en haut montrent qu’il ne reste qu’une étape.</p></div></div>
+</div>
+
+<h3 style="margin:48px 0 14px;font-size:19px">C. Sceau : sombre, le cachet de confiance en vedette</h3>
+<div class="grid">
+ <div class="cell"><div class="dev"><div class="app C navy">
+  <svg class="kuba full" width="100%" height="100%"><rect width="100%" height="100%" fill="url(#kuba)"/></svg>
+  <div class="st"><span>9:41</span><span class="bt"></span></div>
+  <div class="scr">
+   <div class="center"><span class="halo"></span><svg class="s"><use href="#seal"/></svg></div>
+   <h2>Connectez-vous</h2>
+   <p class="sub">Un code de vérification vous protège. Il arrive en quelques secondes.</p>
+   <div class="glass">
+    <div class="num f"><span class="cc">+243</span><span class="v">81 234 5678</span></div>
+    <div class="seg"><span class="on">WhatsApp</span><span>Telegram</span><span>SMS</span></div>
+    <div class="cta">Recevoir le code</div>
+   </div>
+   <div class="safe" style="margin-top:auto;padding-bottom:26px"><svg class="ico"><use href="#i-shield"/></svg>Nous ne vous demanderons jamais ce code par téléphone.</div>
+  </div>
+ </div></div><div class="cap"><h3>C1. Numéro</h3><p>Fond marine, sceau géant en vedette, formulaire dans une carte de verre. L’ambiance « coffre-fort » donne l’impression d’entrer dans un lieu sûr.</p></div></div>
+
+ <div class="cell"><div class="dev"><div class="app C navy">
+  <svg class="kuba full" width="100%" height="100%"><rect width="100%" height="100%" fill="url(#kuba)"/></svg>
+  <div class="st"><span>9:41</span><span class="bt"></span></div>
+  <div class="scr">
+   <div class="center" style="margin-bottom:6px"><span class="halo" style="width:150px;height:150px"></span><svg class="s" style="width:84px;height:84px"><use href="#seal"/></svg></div>
+   <h2>Entrez le code</h2>
+   <p class="sub">Envoyé sur WhatsApp au +243 81 •• •• 678.</p>
+   <div class="dots"><i class="ok">4</i><i class="ok">8</i><i class="ok">1</i><i class="ok">7</i><i class="cur"></i><i></i></div>
+   <div class="res" style="margin-top:0"><span>Valable 10 minutes</span><b>Renvoyer dans 0:58</b></div>
+   <div style="margin-top:8px;font-size:13.5px"><span class="lk">Recevoir par Telegram</span> · <span class="lk">par SMS</span></div>
+   <div class="pad"><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i class="e"></i><i>0</i><i>⌫</i></div>
+  </div>
+ </div></div><div class="cap"><h3>C2. Code</h3><p>Chaque chiffre saisi « scelle » une case bleue. À la sixième, le sceau se pose et l’app s’ouvre.</p></div></div>
+</div>
+
+<h2 class="part" id="choix">Mon avis</h2>
+<div class="panel"><p class="lead" style="margin:0"><b>Ma recommandation : A pour la connexion, avec le sceau et le motif Kuba des signatures.</b> A garde le bleu et le slogan déjà validés, reste lisible en plein soleil et se code vite en SwiftUI et Compose. B est la plus sobre et la plus rapide à remplir. C est la plus mémorable mais ajoute un mode sombre à maintenir en plus de la charte actuelle.</p></div>
+</div>
+
+<script>
+(function(){
+ var v=document.getElementById('vault'),b=document.getElementById('vbtn'),t=document.getElementById('vt'),c=document.getElementById('coin');
+ var locked=true,timer=null,manual=false;
+ function lock(){locked=true;v.classList.remove('open');v.classList.add('locked','pulse');c.style.transform='translateX(126px)';c.style.opacity=0;setTimeout(function(){v.classList.remove('pulse')},1000);
+  t.innerHTML='Sécurisé par NexisHub<small>5,00 USD bloqués. Jean M. sera payé quand vous confirmez.</small>';b.textContent='Confirmer la fin du travail';b.style.background='#0A63F0'}
+ function release(){locked=false;v.classList.remove('locked');v.classList.add('open');c.style.opacity=1;c.style.transform='translateX(252px)';
+  t.innerHTML='Versé au prestataire<small>5,00 USD envoyés à Jean M.</small>';b.textContent='Rejouer depuis le début';b.style.background='#1E7A3C'}
+ function start(){c.style.opacity=1;c.style.transform='translateX(0)';setTimeout(lock,600)}
+ b.addEventListener('click',function(){manual=true;clearInterval(timer);if(locked)release();else{c.style.opacity=1;c.style.transform='translateX(0)';setTimeout(lock,500)}});
+ start();
+ timer=setInterval(function(){if(manual)return;if(locked)release();else{c.style.opacity=1;c.style.transform='translateX(0)';setTimeout(lock,500)}},4200);
+ var ctx;
+ function tone(f,t0,d){var o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=f;o.connect(g);g.connect(ctx.destination);var n=ctx.currentTime+t0;g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(.22,n+.02);g.gain.exponentialRampToValueAtTime(.001,n+d);o.start(n);o.stop(n+d+.05)}
+ document.getElementById('snd').addEventListener('click',function(){try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();tone(659.25,0,.35);tone(987.77,.14,.55)}catch(e){}});
+ document.getElementById('vib').addEventListener('click',function(){try{navigator.vibrate&&navigator.vibrate([30,40,60])}catch(e){}});
+})();
+</script>
+</body></html>
