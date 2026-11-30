@@ -24,6 +24,10 @@ class PlaceType(StrEnum):
 class BotMission(Base):
     __tablename__ = "bot_missions"
     __table_args__ = (
+        CheckConstraint(
+            _in("place_type", tuple(place.value for place in PlaceType)),
+            name="ck_bot_missions_place_type",
+        ),
         # Une demande de création rejouée (réseau coupé, double clic) retrouve
         # la mission déjà créée au lieu d'en créer une seconde.
         UniqueConstraint("client_account_id", "creation_key", name="uq_bot_missions_client_creation_key"),
@@ -55,6 +59,7 @@ class BotMission(Base):
     service: Mapped[str] = mapped_column(String(255))
     # Copie de la fiche montrée au client au moment de la commande.
     service_scope: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    place_type: Mapped[str | None] = mapped_column(String(24), nullable=True)
     commune: Mapped[str] = mapped_column(String(255))
     currency: Mapped[str] = mapped_column(String(3), default="USD")
     description: Mapped[str] = mapped_column(Text, default="")

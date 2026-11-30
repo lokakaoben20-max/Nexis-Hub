@@ -17,6 +17,7 @@ from backend.app.models import (
     MissionAlert,
     MissionMedia,
     NexisAccount,
+    PlaceType,
     ProviderProfile,
     ProviderServiceRequest,
 )
@@ -183,6 +184,7 @@ def add_mission(
     destination_longitude: float | None = None,
     destination_landmark: str | None = None,
     scope_version: str | None = None,
+    place_type: str | None = None,
 ) -> tuple[BotMission, bool]:
     """Crée une mission : le backend lui donne son numéro, le client est la
     personne pour qui le canal agit. Mission, médias et prestataires prévenus
@@ -228,6 +230,7 @@ def add_mission(
     request = {
         "service": service,
         "scope_version": scope_version,
+        "place_type": place_type,
         "commune": commune,
         "currency": currency,
         "description": description,
@@ -246,6 +249,7 @@ def add_mission(
         same_request = {
             "service": existing.service,
             "scope_version": (existing.service_scope or {}).get("version"),
+            "place_type": existing.place_type,
             "commune": existing.commune,
             "currency": existing.currency,
             "description": existing.description,
@@ -259,6 +263,11 @@ def add_mission(
     existing = already_created()
     if existing is not None:
         return existing, False
+
+    try:
+        place = PlaceType(place_type) if place_type is not None else None
+    except ValueError as error:
+        raise MissionRefused("invalid_place_type", 400) from error
 
     try:
         scope = service_scopes.scope_for_request(db, service, scope_version)
@@ -280,6 +289,7 @@ def add_mission(
                 creation_key=creation_key,
                 service=service,
                 service_scope=scope,
+                place_type=place.value if place is not None else None,
                 commune=commune,
                 currency=currency,
                 description=description,
@@ -294,7 +304,9 @@ def add_mission(
             for position, (kind, external_id) in enumerate(media):
                 db.add(MissionMedia(mission_id=mission.mission_id, channel=channel, kind=kind, external_id=external_id, position=position))
             alerted: list[int] = []
-            for provider in profils.eligible_providers(db, service, commune, exclude_account_id=client_account_id):
+            for provider in profils.eligible_providers(
+                db, service, commune, exclude_account_id=client_account_id, place_type=place
+            ):
                 if len(alerted) == ALERTS_PER_MISSION:
                     break
                 # Un prestataire est prévenu sur Telegram (seul canal des
@@ -401,7 +413,7 @@ def mission_viewer_role(db: Session, mission: BotMission, account_id: int | None
     )
     if quoted is not None:
         return "provider"
-    if was_alerted(db, mission.mission_id, account_id):
+    if was_alerted(db, mission.mission_id, account_id) and profils.can_quote_at_place(db, account_id, mission.place_type):
         return "alerted"
     return None
 
@@ -467,6 +479,8 @@ def create_quote(
     if not was_alerted(db, mission_id, provider_account_id):
         # Seul un prestataire prévenu de la mission y répond.
         raise MissionRefused("provider_not_alerted", 403)
+    if not profils.can_quote_at_place(db, provider_account_id, mission.place_type, lock=True):
+        raise MissionRefused("provider_place_not_eligible", 403)
     quote = BotQuote(
         mission_id=mission_id,
         # Affichage du bot Telegram seulement ; aucun s'il n'a pas de Telegram.

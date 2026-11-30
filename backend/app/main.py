@@ -414,6 +414,7 @@ class MissionCreatePayload(BaseModel):
     # Vérifié par crud.checked_destination (zone servie, repère non vide).
     destination: MissionDestinationPayload
     scope_version: str | None = Field(default=None, min_length=1, max_length=30)
+    place_type: PlaceType | None = None
 
 
 class ProviderServicesPayload(BaseModel):
@@ -592,6 +593,7 @@ def _mission_to_dict(mission: BotMission) -> dict:
         "provider_account_id": mission.provider_account_id,
         "service": mission.service,
         "service_scope": mission.service_scope,
+        "place_type": mission.place_type,
         "commune": mission.commune,
         "currency": mission.currency,
         "description": mission.description,
@@ -1169,6 +1171,7 @@ def create_bot_mission(
                 destination_longitude=payload.destination.longitude,
                 destination_landmark=payload.destination.landmark,
                 scope_version=payload.scope_version,
+                place_type=payload.place_type,
             )
         except crud.MissionRefused as refusal:
             raise HTTPException(status_code=refusal.http_status, detail={"code": refusal.code}) from refusal
@@ -1182,6 +1185,8 @@ def create_bot_mission(
     if payload.scope_version is None:
         # Les rejeux des messages antérieurs à la publication gardent leur empreinte.
         fingerprint_body.pop("scope_version")
+    if payload.place_type is None:
+        fingerprint_body.pop("place_type")
     return _run_idempotent(request, response, actor, idempotency_key, fingerprint_body, action)
 
 

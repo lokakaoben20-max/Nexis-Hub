@@ -797,13 +797,33 @@ def matching_score(provider: ProviderProfile) -> float:
     return score
 
 
+def can_quote_at_place(
+    db: Session, account_id: int, place_type: str | None, *, lock: bool = False
+) -> bool:
+    """Le choix du lieu est vérifié à nouveau, même si une alerte a été reçue."""
+    if place_type is None:
+        # Une demande historique conserve les règles sous lesquelles elle est née.
+        return True
+    if place_type == PlaceType.INDUSTRIAL_SITE:
+        # Les profils individuels ne portent aucune preuve d'entreprise.
+        return False
+    profile = db.get(ProviderProfile, account_id, with_for_update=lock, populate_existing=lock)
+    return (
+        profile is not None and profile.verified_at is not None and not profile.is_suspended
+        and db.get(ProviderPlaceType, (account_id, place_type), populate_existing=lock) is not None
+    )
+
+
 def eligible_providers(
-    db: Session, service: str, commune: str, *, exclude_account_id: int | None = None
+    db: Session, service: str, commune: str, *, exclude_account_id: int | None = None,
+    place_type: PlaceType | None = None
 ) -> list[ProviderProfile]:
     """Prestataires à qui proposer une mission, du mieux classé au moins bien
     classé (à égalité, le plus ancien inscrit d'abord). Seuls ceux qui ont
     coché les versions en vigueur des conditions des prestataires sont
     proposés ; si aucune n'est publiée, personne ne l'est."""
+    if place_type == PlaceType.INDUSTRIAL_SITE:
+        return []
     try:
         terms_accepted = conditions.accepted_clauses(db, ProviderProfile.account_id, conditions.PROVIDER)
     except conditions.ConditionsError:
@@ -823,6 +843,10 @@ def eligible_providers(
         )
         .order_by(ProviderProfile.created_at, ProviderProfile.account_id)
     )
+    if place_type is not None:
+        query = query.join(
+            ProviderPlaceType, ProviderPlaceType.account_id == ProviderProfile.account_id,
+        ).where(ProviderPlaceType.place_type == place_type.value)
     if exclude_account_id is not None:
         query = query.where(ProviderProfile.account_id != exclude_account_id)
     providers = list(db.scalars(query))
