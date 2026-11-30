@@ -467,7 +467,7 @@ def verify_code(
     )
     if challenge is None or challenge.consumed_at is not None:
         raise AuthError("invalid_code")
-    if not source_identity_active(db, challenge.source_identity_id, challenge.account_id):
+    if not source_identity_active(db, challenge.source_identity_id, challenge.account_id, challenge.created_at):
         raise AuthError("invalid_code")
     _lock_phone(db, challenge.phone_e164)
     if challenge.attempts >= MAX_CODE_ATTEMPTS or _phone_locked(db, challenge.phone_e164, now):
@@ -505,12 +505,19 @@ def verify_code(
     )
 
 
-def source_identity_active(db: Session, identity_id: int | None, account_id: int | None) -> bool:
+def source_identity_active(
+    db: Session, identity_id: int | None, account_id: int | None, credential_created_at: datetime
+) -> bool:
     """Un code ou une session historique peut ne pas avoir de provenance."""
     if identity_id is None:
         return True
     identity = db.get(ChannelIdentity, identity_id)
-    return identity is not None and identity.suspended_at is None and identity.account_id == account_id
+    return (
+        identity is not None
+        and identity.suspended_at is None
+        and identity.account_id == account_id
+        and (identity.reauthenticate_after is None or credential_created_at > identity.reauthenticate_after)
+    )
 
 
 def telegram_start_payload(token: str) -> str:

@@ -223,3 +223,203 @@ def test_number_change_refuses_a_number_owned_by_another_account(client, backend
     assert fixtures.register(client, bsuid=OTHER_BSUID, phone=new_phone).status_code == 200
     new_bsuid = "CD.987654321"
     assert _post(client, "start", bsuid=new_bsuid, phone=new_phone, previous_phone=PHONE) == "unavailable"
+
+
+def _linked_account(client, backend, monkeypatch):
+    from backend.app import admins
+
+    account_id = _prepare(client, backend, monkeypatch)
+    with backend.database.SessionLocal() as db:
+        reviewer_id = admins.grant(db, 99, "Examiner les contestations WhatsApp").account_id
+    assert _post(client, "start") == "sent"
+    link_id, code = _read_code(backend, monkeypatch)
+    assert _post(client, "confirm", code=code) == "linked"
+    return account_id, reviewer_id, link_id
+
+
+def _contest_routes(link_id):
+    return (
+        f"/api/bot/whatsapp-links/{link_id}/contest",
+        f"/api/bot/admin/whatsapp-links/{link_id}/contest",
+    )
+
+
+def test_admin_can_confirm_contest_once_and_client_can_prove_replacement(client, backend, monkeypatch):
+    from backend.app.models import AuthEvent, Notification
+
+    account_id, reviewer_id, link_id = _linked_account(client, backend, monkeypatch)
+    user_url, review_url = _contest_routes(link_id)
+    headers = as_telegram(99)
+    payload = {"decision": "confirmed", "reason": "Le titulaire confirme la fraude."}
+    assert client.get(review_url, headers=headers).status_code == 404
+    assert client.post(review_url, headers=headers, json=payload).status_code == 404
+    assert client.post(user_url, headers=as_telegram()).status_code == 200
+    for unprivileged in (as_telegram(), as_whatsapp()):
+        assert client.get(review_url, headers=unprivileged).status_code == 403
+        assert client.post(review_url, headers=unprivileged, json=payload).status_code == 403
+
+    new_phone = "+243810000090"
+    assert _post(client, "start", bsuid=OTHER_BSUID, phone=new_phone, previous_phone=PHONE) == "unavailable"
+    assert client.get(review_url, headers=headers).json()["contest"]["decision"] is None
+    assert client.post(review_url, headers=headers, json={**payload, "reason": "  "}).status_code == 400
+    assert client.post(review_url, headers=headers, json=payload).json()["changed"] is True
+    assert client.post(review_url, headers=headers, json=payload).json()["changed"] is False
+    assert client.post(review_url, headers=headers, json={**payload, "decision": "rejected"}).status_code == 409
+    review = client.get(review_url, headers=headers).json()["contest"]
+    assert review["decided_by"] == reviewer_id
+    assert review["decision"] == "confirmed"
+    assert review["reason"] == payload["reason"]
+    assert PHONE not in str(review) and fixtures.BSUID not in str(review)
+
+    with backend.database.SessionLocal() as db:
+        assert db.query(AuthEvent).filter_by(type="wa_link_reviewed", account_id=account_id).count() == 1
+        assert db.query(Notification).filter_by(event_key=f"wa_link_reviewed:{link_id}").one().channel == "telegram"
+    assert client.get("/api/me/wallet", headers=as_whatsapp()).status_code == 403
+
+    assert _post(client, "start", bsuid=OTHER_BSUID, phone=new_phone, previous_phone=PHONE) == "sent"
+    _, code = _read_code(backend, monkeypatch)
+    assert _post(client, "confirm", bsuid=OTHER_BSUID, phone=new_phone, code=code) == "linked"
+    assert client.get("/api/me/wallet", headers=as_whatsapp()).status_code == 403
+    assert client.get("/api/me/wallet", headers=as_whatsapp(OTHER_BSUID)).json() == client.get(
+        "/api/me/wallet", headers=as_telegram(),
+    ).json()
+
+
+def test_restoration_requires_fresh_credentials_from_whatsapp(client, backend, monkeypatch):
+    from backend.app import app_auth, app_sessions
+    from backend.tests.test_app_sessions import Phone, refused, refresh
+
+    account_id, _, link_id = _linked_account(client, backend, monkeypatch)
+    user_url, review_url = _contest_routes(link_id)
+    monkeypatch.setattr(app_auth, "available_deliveries", lambda: ("telegram", "whatsapp"))
+    now = whatsapp_links._now()
+    phone = Phone()
+
+    def issue(db, at):
+        challenge = app_auth.create_challenge(
+            db, phone=PHONE, delivery="whatsapp", device_key_thumbprint=phone.thumbprint, now=at,
+        )
+        issued = app_auth.issue_code_for_whatsapp(
+            db, start_token=challenge.start_token, bsuid=fixtures.BSUID, phone=PHONE, now=at,
+        )
+        return challenge, issued
+
+    def sign_in(db, challenge, issued, at):
+        return app_sessions.sign_in(
+            db, challenge_public_id=challenge.public_id, code=issued.code, public_key=phone.public_key,
+            signature=phone.sign(app_sessions.login_message(challenge.public_id)), platform="android",
+            app_version="1.0.0", now=at,
+        )
+
+    before = now - timedelta(minutes=2)
+    with backend.database.SessionLocal() as db:
+        tokens = sign_in(db, *issue(db, before), before)
+        old_challenge, old_code = issue(db, before + timedelta(minutes=1))
+
+    assert client.post(user_url, headers=as_telegram()).status_code == 200
+    monkeypatch.setattr(whatsapp_links, "_now", lambda: now)
+    response = client.post(review_url, headers=as_telegram(99), json={
+        "decision": "rejected", "reason": "Le titulaire confirme le contrôle des deux canaux.",
+    })
+    assert response.json()["changed"] is True
+    assert client.post(user_url, headers=as_telegram()).status_code == 404
+    assert client.get("/api/me/wallet", headers=as_whatsapp()).status_code == 200
+
+    with backend.database.SessionLocal() as db:
+        refused("unauthorized", app_sessions.authenticate, db, tokens.access_token, now=now)
+        refused("unauthorized", refresh, db, phone, tokens, now=now)
+        refused("invalid_code", sign_in, db, old_challenge, old_code, now)
+        after = now + timedelta(seconds=1)
+        new = sign_in(db, *issue(db, after), after)
+        assert app_sessions.authenticate(db, new.access_token, now=after).account_id == account_id
+
+
+def test_admin_cannot_restore_obsolete_phone_or_review_a_replacement_as_contest(client, backend, monkeypatch):
+    account_id, _, link_id = _linked_account(client, backend, monkeypatch)
+    user_url, review_url = _contest_routes(link_id)
+    assert _post(client, "start", bsuid=OTHER_BSUID, phone="+243810000090", previous_phone=PHONE) == "sent"
+    second_id, code = _read_code(backend, monkeypatch)
+    assert _post(client, "confirm", bsuid=OTHER_BSUID, phone="+243810000090", code=code) == "linked"
+    assert client.post(user_url, headers=as_telegram()).status_code == 404
+    assert client.get(review_url, headers=as_telegram(99)).status_code == 404
+
+    user_url, review_url = _contest_routes(second_id)
+    assert client.post(user_url, headers=as_telegram()).status_code == 200
+    with backend.database.SessionLocal() as db:
+        assert backend.app_auth.prove_phone(db, account_id, "+243810000091")
+        db.commit()
+    response = client.post(review_url, headers=as_telegram(99), json={
+        "decision": "rejected", "reason": "Tentative de rétablissement.",
+    })
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "contest_identity_changed"
+    assert client.get("/api/me/wallet", headers=as_whatsapp(OTHER_BSUID)).status_code == 403
+
+
+def test_concurrent_opposite_decisions_commit_only_once(client, backend, monkeypatch, backend_db_url):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    import pytest
+
+    from backend.app import admins
+    from backend.app.models import AuthEvent, Notification
+
+    if not backend_db_url.startswith("postgresql"):
+        pytest.skip("Ce test vérifie les verrous de lignes PostgreSQL.")
+    account_id, _, link_id = _linked_account(client, backend, monkeypatch)
+    with backend.database.SessionLocal() as db:
+        admins.grant(db, 98, "Examiner les contestations WhatsApp")
+    user_url, review_url = _contest_routes(link_id)
+    assert client.post(user_url, headers=as_telegram()).status_code == 200
+
+    ready = Barrier(2)
+
+    def decide(admin_id, decision):
+        ready.wait(timeout=10)
+        return client.post(review_url, headers=as_telegram(admin_id), json={
+            "decision": decision, "reason": "Contrôle du dossier",
+        })
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        confirm = executor.submit(decide, 98, "confirmed")
+        reject = executor.submit(decide, 99, "rejected")
+        assert sorted([confirm.result(timeout=20).status_code, reject.result(timeout=20).status_code]) == [200, 409]
+
+    with backend.database.SessionLocal() as db:
+        assert db.query(AuthEvent).filter_by(type="wa_link_reviewed", account_id=account_id).count() == 1
+        assert db.query(Notification).filter_by(event_key=f"wa_link_reviewed:{link_id}").count() == 1
+
+
+def test_admin_telegram_command_reads_and_decides_a_contest(client, backend, monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from telegram_bot import admin
+
+    _, _, link_id = _linked_account(client, backend, monkeypatch)
+    user_url, review_url = _contest_routes(link_id)
+    assert client.post(user_url, headers=as_telegram()).status_code == 200
+
+    async def details(admin_id, requested_id):
+        assert requested_id == link_id
+        return client.get(review_url, headers=as_telegram(admin_id)).json()["contest"]
+
+    async def decide(admin_id, requested_id, decision, reason):
+        assert requested_id == link_id
+        response = client.post(review_url, headers=as_telegram(admin_id), json={"decision": decision, "reason": reason})
+        return response.json()["changed"]
+
+    monkeypatch.setattr(admin, "_access_refusal", AsyncMock(return_value=None))
+    monkeypatch.setattr(admin.backend_client, "whatsapp_contest_details", details)
+    monkeypatch.setattr(admin.backend_client, "decide_whatsapp_contest", decide)
+    message = SimpleNamespace(
+        from_user=SimpleNamespace(id=99), text=f"/liaison_whatsapp {link_id}", answer=AsyncMock(),
+    )
+    asyncio.run(admin.cmd_liaison_whatsapp(message))
+    assert "En attente d’examen" in message.answer.await_args.args[0]
+
+    message.text += " confirmer   Le titulaire confirme la fraude.  "
+    asyncio.run(admin.cmd_liaison_whatsapp(message))
+    assert "accès suspendu" in message.answer.await_args.args[0]
+    assert client.get(review_url, headers=as_telegram(99)).json()["contest"]["reason"] == "Le titulaire confirme la fraude."

@@ -246,6 +246,69 @@ async def cmd_couper_rouvrir(message: Message):
     # (backend/app/interrupteurs.py).
 
 
+WHATSAPP_CONTEST_DECISIONS = {"confirmer": "confirmed", "rejeter": "rejected"}
+WHATSAPP_CONTEST_LABELS = {
+    None: "En attente d’examen",
+    "confirmed": "Contestation confirmée · accès suspendu",
+    "rejected": "Contestation rejetée · accès rétabli au moment de la décision",
+}
+WHATSAPP_CONTEST_REFUSALS = {
+    "contest_not_found": "Cette contestation est introuvable.",
+    "contest_already_decided": "Cette contestation a déjà été tranchée.",
+    "contest_identity_changed": "Le compte a changé depuis la liaison. L’accès n’a pas été rétabli.",
+    "reason_required": "Un motif de 1 à 500 caractères est obligatoire.",
+    "not_admin": "Cette commande est réservée aux admins de NexisHub.",
+}
+
+
+@router.message(Command("liaison_whatsapp"), F.chat.type == "private")
+async def cmd_liaison_whatsapp(message: Message):
+    if refusal := await _access_refusal(message.from_user.id):
+        await message.answer(refusal)
+        return
+    args = (message.text or "").split(maxsplit=3)[1:]
+    if not args or not args[0].isascii() or not args[0].isdecimal() or len(args[0]) > 9:
+        await message.answer("Pour consulter une contestation, écris /liaison_whatsapp suivi de son numéro.")
+        return
+    link_id = int(args[0])
+    try:
+        if len(args) == 1:
+            detail = await backend_client.whatsapp_contest_details(message.from_user.id, link_id)
+            linked = detail["linked_at"].replace("T", " ", 1)[:16]
+            contested = detail["contested_at"].replace("T", " ", 1)[:16]
+            kind = "Changement de numéro" if detail["number_change"] else "Première liaison"
+            lines = [
+                f"Liaison WhatsApp n°{link_id} · compte n°{detail['account_id']}", kind,
+                f"Liaison le {linked} UTC", f"Contestation le {contested} UTC", WHATSAPP_CONTEST_LABELS[detail["decision"]],
+            ]
+            if detail["decision"] is None:
+                lines += [
+                    "",
+                    f"/liaison_whatsapp {link_id} confirmer <motif> garde l’accès suspendu.",
+                    "Vérifie auprès du titulaire du compte qu’il contrôle bien les deux canaux avant tout rétablissement.",
+                    f"/liaison_whatsapp {link_id} rejeter <motif> rétablit l’accès.",
+                ]
+            else:
+                decided = detail["decided_at"].replace("T", " ", 1)[:16]
+                lines += [f"Décision du compte admin n°{detail['decided_by']} le {decided} UTC", detail["reason"]]
+            await message.answer("\n".join(lines), parse_mode=None)
+            return
+        decision = WHATSAPP_CONTEST_DECISIONS.get(args[1].lower())
+        reason = args[2].strip() if len(args) == 3 else ""
+        if decision is None or not reason or len(reason) > 500:
+            await message.answer(
+                f"Écris /liaison_whatsapp {link_id} confirmer ou rejeter, puis un motif de 1 à 500 caractères."
+            )
+            return
+        changed = await backend_client.decide_whatsapp_contest(message.from_user.id, link_id, decision, reason)
+    except MoneyRefused as error:
+        await message.answer(WHATSAPP_CONTEST_REFUSALS.get(error.code, "La décision a été refusée."))
+    except BackendUnavailable:
+        await message.answer("Le service est indisponible. Consulte la contestation avant de réessayer.")
+    else:
+        await message.answer(WHATSAPP_CONTEST_LABELS[decision] if changed else "Cette décision est déjà enregistrée.")
+
+
 @router.callback_query(F.data == "admin_home")
 async def admin_home(callback: CallbackQuery):
     if refusal := await _access_refusal(callback.from_user.id):

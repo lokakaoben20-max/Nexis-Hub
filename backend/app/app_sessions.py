@@ -287,7 +287,7 @@ def authenticate(db: Session, access_token: str | None, *, now: datetime | None 
     session, device = row
     if (
         session.revoked_at is not None or device.revoked_at is not None or session.access_expires_at <= now
-        or not app_auth.source_identity_active(db, session.source_identity_id, device.account_id)
+        or not app_auth.source_identity_active(db, session.source_identity_id, device.account_id, session.created_at)
     ):
         raise AuthError("unauthorized", 401)
     identity = (
@@ -333,7 +333,7 @@ def refresh(db: Session, *, refresh_token: str, signature: str, now: datetime | 
         raise AuthError("unauthorized", 401)
     if (
         session.revoked_at is not None or session.refresh_expires_at <= now
-        or not app_auth.source_identity_active(db, session.source_identity_id, device.account_id)
+        or not app_auth.source_identity_active(db, session.source_identity_id, device.account_id, session.created_at)
     ):
         raise AuthError("unauthorized", 401)
 

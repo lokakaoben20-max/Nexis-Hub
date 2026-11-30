@@ -176,8 +176,18 @@ confirmation, une seule transaction suspend l’ancienne identité, vérifie le 
 rattache la nouvelle identité au même compte. Un nouveau numéro déjà vérifié sur un autre
 compte est refusé. Le bouton de contestation sur Telegram vise l’identité nouvellement liée.
 
-La résolution des contestations par l’équipe, la récupération sans accès à Telegram,
-la réattribution d’un numéro déjà vérifié et le regroupement restent à implémenter.
+L’alerte admin indique la commande Telegram privée `/liaison_whatsapp <id>`. Elle affiche le
+compte, les dates de liaison et de contestation, et la décision éventuelle. Un admin actif peut
+confirmer la contestation avec un motif. L’accès reste suspendu et le titulaire peut lier un
+nouveau numéro par code Telegram. Après vérification auprès du titulaire des deux canaux,
+l’admin peut rejeter la contestation et rétablir le WhatsApp, si le numéro vérifié et la liaison
+sont toujours ceux du dossier. Les codes et les sessions d’application antérieurs au
+rétablissement ne redeviennent pas valides. Le serveur conserve l’auteur, la date, le motif
+et le résultat de la décision et informe le client sur Telegram. Une décision rejouée à
+l’identique ne produit qu’un événement. Une décision opposée sur le même dossier est refusée.
+
+La récupération sans accès à Telegram, la réattribution d’un numéro déjà vérifié et le
+regroupement restent à implémenter.
 
 Deux canaux ne sont reliés à un même compte que si la personne prouve qu'elle contrôle les deux. Le numéro seul ne suffit jamais.
 

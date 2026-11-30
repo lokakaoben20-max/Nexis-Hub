@@ -303,6 +303,8 @@ class ChannelIdentity(Base):
     last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Une identité suspendue garde son identifiant pour empêcher sa réinscription.
     suspended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Les identifiants de connexion émis avant une réactivation restent inutilisables.
+    reauthenticate_after: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class WhatsAppLink(Base):
@@ -311,6 +313,14 @@ class WhatsAppLink(Base):
     __tablename__ = "whatsapp_links"
     __table_args__ = (
         CheckConstraint("attempts BETWEEN 0 AND 5", name="ck_whatsapp_links_attempts"),
+        CheckConstraint("contested_at IS NULL OR linked_at IS NOT NULL", name="ck_whatsapp_links_contest"),
+        CheckConstraint(
+            "(decision IS NULL AND decided_at IS NULL AND decided_by IS NULL AND decision_reason IS NULL) OR "
+            "(decision IS NOT NULL AND decision IN ('confirmed', 'rejected') AND contested_at IS NOT NULL "
+            "AND decided_at IS NOT NULL AND decided_by IS NOT NULL AND decision_reason IS NOT NULL "
+            "AND length(trim(decision_reason)) BETWEEN 1 AND 500)",
+            name="ck_whatsapp_links_decision",
+        ),
         Index("ix_whatsapp_links_sender_latest", "wa_bsuid", "id"),
         Index("ix_whatsapp_links_account_latest", "account_id", "id"),
     )
@@ -330,6 +340,13 @@ class WhatsAppLink(Base):
     )
     previous_phone_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
     linked_identity_id: Mapped[int | None] = mapped_column(ForeignKey("channel_identities.id"), nullable=True)
+    contested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decided_by: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", name="fk_whatsapp_links_decided_by"), nullable=True
+    )
+    decision: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    decision_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
 
 class MoneyOperation(Base):

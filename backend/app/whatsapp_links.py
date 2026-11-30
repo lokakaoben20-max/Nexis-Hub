@@ -8,7 +8,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.app import app_auth, ledger, notifications, profils
+from backend.app import admins, app_auth, ledger, notifications, profils
 from backend.app.models import ChannelIdentity, ClientProfile, NexisAccount, WhatsAppLink
 
 CODE_TTL = timedelta(minutes=10)
@@ -17,6 +17,12 @@ CONTEST_TIME = timedelta(days=30)
 MAX_ATTEMPTS = 5
 CODE_NOTIFICATION = "wa_link_telegram_code"
 CONTEST_PREFIX = "wa_link_not_me:"
+
+
+class ReviewError(Exception):
+    def __init__(self, code: str, status: int):
+        self.code = code
+        self.status = status
 
 
 def _now() -> datetime:
@@ -112,6 +118,20 @@ def _active_whatsapp(db: Session, account_id: int) -> ChannelIdentity | None:
     ).with_for_update())
 
 
+def _replaceable_whatsapp(db: Session, account: NexisAccount) -> ChannelIdentity | None:
+    identity = _active_whatsapp(db, account.id)
+    if identity is not None:
+        return identity
+    # Après confirmation d'une contestation, le client peut relier un nouveau
+    # numéro grâce au code Telegram. La liaison frauduleuse reste suspendue.
+    link = db.scalar(select(WhatsAppLink).where(
+        WhatsAppLink.account_id == account.id, WhatsAppLink.linked_at.is_not(None),
+    ).order_by(WhatsAppLink.id.desc()).limit(1))
+    if link is None or link.decision != "confirmed" or link.phone_digest != _phone_digest(account.phone_e164):
+        return None
+    return db.get(ChannelIdentity, link.linked_identity_id, with_for_update=True)
+
+
 def _new_phone_is_free(db: Session, phone: str) -> bool:
     return app_auth.account_with_proven_phone(db, phone) is None
 
@@ -142,7 +162,7 @@ def start(db: Session, bsuid: str, phone: str | None, previous_phone: str | None
             or ledger.channel_identity(db, ledger.WHATSAPP, bsuid) is not None
         ):
             return "unavailable"
-        previous = _active_whatsapp(db, target.id)
+        previous = _replaceable_whatsapp(db, target)
         if previous is None:
             return "unavailable"
         previous_digest = _phone_digest(old)
@@ -230,7 +250,7 @@ def confirm(db: Session, bsuid: str, phone: str | None, code: str) -> str:
         if _wa_exists(db, target.id, bsuid):
             return "unavailable"
     else:
-        previous = _active_whatsapp(db, target.id)
+        previous = _replaceable_whatsapp(db, target)
         if (
             previous is None or previous.id != link.previous_identity_id
             or target.phone_verified_at is None
@@ -253,7 +273,7 @@ def confirm(db: Session, bsuid: str, phone: str | None, code: str) -> str:
         with db.begin_nested():
             if not app_auth.prove_phone(db, target.id, normalized, now=now):
                 return "unavailable"
-            if previous is not None:
+            if previous is not None and previous.suspended_at is None:
                 previous.suspended_at = now
                 db.flush()
             identity = ChannelIdentity(
@@ -279,26 +299,89 @@ def contest(db: Session, link_id: int, telegram_id: str) -> bool:
     telegram = ledger.channel_identity(db, ledger.TELEGRAM, telegram_id)
     if telegram is None or telegram.suspended_at is not None:
         return False
+    db.get(NexisAccount, telegram.account_id, with_for_update=True)
     link = db.scalar(select(WhatsAppLink).where(
         WhatsAppLink.id == link_id, WhatsAppLink.telegram_identity_id == telegram.id,
         WhatsAppLink.account_id == telegram.account_id,
     ).with_for_update())
     now = _now()
-    if link is None or link.linked_at is None:
+    if link is None or link.linked_at is None or link.decision == "rejected":
         return False
+    if link.contested_at is not None:
+        return True
     identity = db.get(ChannelIdentity, link.linked_identity_id, with_for_update=True)
     if identity is None or identity.account_id != telegram.account_id:
         return False
     if identity.suspended_at is not None:
-        return True
+        return False
     if now >= link.linked_at + CONTEST_TIME:
         return False
 
     identity.suspended_at = now
+    link.contested_at = now
     app_auth.record_event(db, "wa_link_contested", "suspended", account_id=telegram.account_id)
     notifications.enqueue_admins(
         db, event_key=f"admin_wa_link_contested:{link.id}", message_key="admin_wa_link_contested",
         params={"link_id": link.id, "account_id": telegram.account_id},
+    )
+    return True
+
+
+def review_details(db: Session, link_id: int) -> dict:
+    link = db.get(WhatsAppLink, link_id)
+    if link is None or link.contested_at is None:
+        raise ReviewError("contest_not_found", 404)
+    return {
+        "link_id": link.id, "account_id": link.account_id, "linked_at": link.linked_at,
+        "contested_at": link.contested_at, "number_change": link.previous_identity_id is not None,
+        "decision": link.decision, "decided_at": link.decided_at, "decided_by": link.decided_by,
+        "reason": link.decision_reason,
+    }
+
+
+def decide_contest(db: Session, link_id: int, telegram_id: int, decision: str, reason: str) -> bool:
+    admin_id = ledger.account_id_for(db, ledger.TELEGRAM, telegram_id)
+    if not admins.is_admin_account(db, admin_id, lock=True):
+        raise ReviewError("not_admin", 403)
+    reason = reason.strip()
+    if not reason or len(reason) > admins.MAX_REASON_LENGTH:
+        raise ReviewError("reason_required", 400)
+    if decision not in ("confirmed", "rejected"):
+        raise ReviewError("invalid_decision", 400)
+    pending = db.get(WhatsAppLink, link_id)
+    if pending is None:
+        raise ReviewError("contest_not_found", 404)
+    account = db.get(NexisAccount, pending.account_id, with_for_update=True, populate_existing=True)
+    link = db.get(WhatsAppLink, link_id, with_for_update=True, populate_existing=True)
+    if link.contested_at is None:
+        raise ReviewError("contest_not_found", 404)
+    if link.decision is not None:
+        if (link.decision, link.decision_reason, link.decided_by) == (decision, reason, admin_id):
+            return False
+        raise ReviewError("contest_already_decided", 409)
+
+    now = _now()
+    if decision == "rejected":
+        identity = db.get(ChannelIdentity, link.linked_identity_id, with_for_update=True)
+        if (
+            identity is None or identity.account_id != account.id or identity.channel != ledger.WHATSAPP
+            or identity.suspended_at is None or account.phone_verified_at is None
+            or not hmac.compare_digest(link.phone_digest, _phone_digest(account.phone_e164))
+            or _active_whatsapp(db, account.id) is not None
+        ):
+            raise ReviewError("contest_identity_changed", 409)
+        identity.reauthenticate_after = now
+        identity.suspended_at = None
+    link.decision, link.decision_reason = decision, reason
+    link.decided_by, link.decided_at = admin_id, now
+    app_auth.record_event(db, "wa_link_reviewed", decision, account_id=account.id)
+    if decision == "rejected":
+        # La résolution doit pouvoir être contestée à son tour via le support.
+        message_key = "wa_link_review_restored"
+    else:
+        message_key = "wa_link_review_suspended"
+    notifications.enqueue(
+        db, event_key=f"wa_link_reviewed:{link.id}", account_id=account.id, message_key=message_key,
     )
     return True
 

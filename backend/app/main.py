@@ -1754,6 +1754,36 @@ def _is_admin(actor: Actor) -> bool:
         return admins.is_admin_telegram(db, actor.external_id)
 
 
+class WhatsAppContestDecisionPayload(BaseModel):
+    decision: Literal["confirmed", "rejected"]
+    reason: str = Field(max_length=admins.MAX_REASON_LENGTH)
+
+
+@router.get("/api/bot/admin/whatsapp-links/{link_id}/contest")
+@terms_exempt
+def admin_whatsapp_contest(link_id: int, actor: Actor = Depends(current_actor)):
+    _require_admin(actor)
+    with SessionLocal() as db:
+        try:
+            return {"status": "ok", "contest": whatsapp_links.review_details(db, link_id)}
+        except whatsapp_links.ReviewError as error:
+            raise HTTPException(status_code=error.status, detail={"code": error.code}) from error
+
+
+@router.post("/api/bot/admin/whatsapp-links/{link_id}/contest")
+@terms_exempt
+def admin_decide_whatsapp_contest(
+    link_id: int, payload: WhatsAppContestDecisionPayload, actor: Actor = Depends(current_actor)
+):
+    with SessionLocal() as db:
+        try:
+            changed = whatsapp_links.decide_contest(db, link_id, actor.telegram_id, payload.decision, payload.reason)
+        except whatsapp_links.ReviewError as error:
+            raise HTTPException(status_code=error.status, detail={"code": error.code}) from error
+        db.commit()
+    return {"status": "ok", "changed": changed}
+
+
 @router.get("/api/bot/admin/me")
 @terms_exempt
 def admin_me(actor: Actor = Depends(current_actor)):

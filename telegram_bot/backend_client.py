@@ -308,6 +308,17 @@ async def contest_whatsapp_link(telegram_id: int, link_id: int) -> dict:
     )
 
 
+async def whatsapp_contest_details(admin_id: int, link_id: int) -> dict:
+    path = f"/api/bot/admin/whatsapp-links/{link_id}/contest"
+    return (await _payout_call("GET", path, admin_id, keys=("contest",)))["contest"]
+
+
+async def decide_whatsapp_contest(admin_id: int, link_id: int, decision: str, reason: str) -> bool:
+    path = f"/api/bot/admin/whatsapp-links/{link_id}/contest"
+    payload = {"decision": decision, "reason": reason}
+    return (await _payout_call("POST", path, admin_id, payload, keys=("changed",)))["changed"]
+
+
 async def app_device_not_me(telegram_id: int, device_id: int) -> dict:
     """« Ce n'est pas moi » : coupe ce téléphone du compte de la personne.
     Rend `{"revoked": True, "already": bool}`, ou lève `MoneyRefused`

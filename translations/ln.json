@@ -643,7 +643,9 @@
   "wa_link_not_me": "Koboya bokangisi",
   "wa_link_contest_unavailable": "Okoki koboya bokangisi na bouton oyo lisusu te.",
   "wa_link_contest_done": "Bokɔti ya WhatsApp ekangami. Équipe NexisHub ezwi nsango.",
-  "admin_wa_link_contested": "Bokangisi WhatsApp {link_id} ya compte {account_id} ebotami ntembe. Bokɔti ekangami.",
+  "admin_wa_link_contested": "Bokangisi WhatsApp {link_id} ya compte {account_id} ebotami ntembe. Bokɔti ekangami. Mpo na kotala likambo, komá /liaison_whatsapp {link_id}.",
+  "wa_link_review_suspended": "Nsima ya kotalela likambo, bokɔti na WhatsApp etikali kokangama. Okoki kokangisa nimero ya sika na nzela ya compte Telegram na yo.",
+  "wa_link_review_restored": "Nsima ya kotalela likambo, bokɔti na WhatsApp efungwami. Mpo na kokɔta na appli na nzela ya WhatsApp, senga code ya sika. Soki ozali na ntembe, sololá na NexisHub.",
   "admin_wa_legacy_phone_conflict": "Compte WhatsApp mosusu efungwami na nimero ya profil Telegram ya kala. Compte ya kotala : {account_id}.",
   "wa_link_change": "Kobongola nimero",
   "wa_link_previous_phone": "Komá nimero na yo ya kala na code ya mboka, ndakisa +243."
