@@ -302,6 +302,12 @@ async def app_login_telegram_contact(telegram_id: int, start_token: str, phone: 
     return await _payout_call("POST", "/api/bot/app-login/telegram-contact", telegram_id, payload, keys=("code",))
 
 
+async def contest_whatsapp_link(telegram_id: int, link_id: int) -> dict:
+    return await _payout_call(
+        "POST", f"/api/bot/whatsapp-links/{link_id}/contest", telegram_id, {}, keys=("suspended",)
+    )
+
+
 async def app_device_not_me(telegram_id: int, device_id: int) -> dict:
     """« Ce n'est pas moi » : coupe ce téléphone du compte de la personne.
     Rend `{"revoked": True, "already": bool}`, ou lève `MoneyRefused`

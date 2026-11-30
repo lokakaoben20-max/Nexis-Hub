@@ -427,6 +427,7 @@ class Outcome:
     - `retry` : refusé avant d'être accepté (fournisseur injoignable avant
       l'envoi, surcharge, erreur du fournisseur) : on peut réessayer ;
     - `uncertain` : requête partie, réponse perdue ;
+    - `obsolete` : envoi devenu inutile, arrêté sans alerte admin ;
     - `refused` : refus définitif (personne qui a bloqué le bot...) ;
     - `unconfigured` : l'expéditeur ne peut rien envoyer (jeton absent ou
       refusé, modèle WhatsApp en pause) : la notification attend, sans
@@ -554,6 +555,10 @@ def _apply(db: Session, notification: Notification, outcome: Outcome, now: datet
             report.failed += 1
         else:
             report.uncertain += 1
+    elif outcome.kind == "obsolete":
+        notification.status = FAILED
+        notification.next_attempt_at = None
+        notification.last_error = outcome.error or "obsolete"
     elif outcome.kind == "refused":
         _note_failed(db, notification, outcome.error or "refused", now)
         report.failed += 1

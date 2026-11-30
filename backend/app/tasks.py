@@ -4,7 +4,7 @@ deux exécutions simultanées sont dans `taches.py`."""
 import logging
 from datetime import datetime, timedelta
 
-from backend.app import app_auth, app_sessions, crud, evenements, idempotency, ledger, mobile_money, notifications, reconciliation
+from backend.app import app_auth, app_sessions, crud, evenements, idempotency, ledger, mobile_money, notifications, reconciliation, whatsapp_links
 from backend.app.database import SessionLocal
 from backend.app.models import BotMission, Payout
 
@@ -258,7 +258,7 @@ def purge_login_failures() -> int:
     d'un numéro n'en lit que 25 minutes)."""
     db = SessionLocal()
     try:
-        return app_auth.purge_login_failures(db)
+        return app_auth.purge_login_failures(db) + whatsapp_links.purge_expired_codes(db)
     finally:
         db.close()
 

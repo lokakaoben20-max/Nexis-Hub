@@ -152,7 +152,20 @@ qui a fourni la preuve. Les sessions obtenues avec ce code conservent cette prov
 renouvellement. Une identité suspendue cesse de donner accès au compte par ce canal, à ses codes
 non consommés et aux sessions qui en dérivent. L'identifiant reste réservé en base. Les codes et
 sessions antérieurs à la migration, sans provenance enregistrée, restent valides jusqu'à leur
-expiration ordinaire. Le parcours de liaison et sa contestation restent à construire.
+expiration ordinaire.
+
+**Parcours dans le brouillon #73.** Lorsqu’une inscription WhatsApp rencontre un numéro déjà
+vérifié sur un compte Telegram NexisHub, le bot propose « Lier mon compte ». Le serveur transmet
+un code à six chiffres au compte Telegram. Le code est utilisable pendant dix minutes uniquement
+depuis l’identité WhatsApp qui a demandé la liaison. Cinq échecs bloquent la liaison pendant une
+heure. La notification contient une référence interne. Le code est dérivé au moment de l’envoi
+et n’apparaît ni dans la boîte de notifications ni dans les réponses de l’API. Les secrets de
+dérivation expirés sont purgés avec les échecs de connexion.
+
+Telegram reçoit aussi un bouton de contestation valable trente jours. Une contestation suspend
+l’identité WhatsApp et alerte les administrateurs. Le compte et son solde restent rattachés au
+même identifiant NexisHub. La liaison des anciens numéros non vérifiés, les changements de numéro,
+la résolution par l’équipe, la récupération d’accès et le regroupement restent à implémenter.
 
 Deux canaux ne sont reliés à un même compte que si la personne prouve qu'elle contrôle les deux. Le numéro seul ne suffit jamais.
 

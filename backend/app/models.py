@@ -301,6 +301,29 @@ class ChannelIdentity(Base):
     suspended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+class WhatsAppLink(Base):
+    """Preuve Telegram et trace de la liaison d'une nouvelle identité WhatsApp."""
+
+    __tablename__ = "whatsapp_links"
+    __table_args__ = (
+        CheckConstraint("attempts BETWEEN 0 AND 5", name="ck_whatsapp_links_attempts"),
+        Index("ix_whatsapp_links_sender_latest", "wa_bsuid", "id"),
+        Index("ix_whatsapp_links_account_latest", "account_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    telegram_identity_id: Mapped[int] = mapped_column(ForeignKey("channel_identities.id"))
+    wa_bsuid: Mapped[str] = mapped_column(String(160))
+    phone_digest: Mapped[str] = mapped_column(String(64))
+    nonce: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    linked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    linked_identity_id: Mapped[int | None] = mapped_column(ForeignKey("channel_identities.id"), nullable=True)
+
+
 class MoneyOperation(Base):
     """Une opération d'argent (paiement, libération, remboursement, partage,
     solde d'ouverture). Écrite uniquement par backend/app/ledger.py.
