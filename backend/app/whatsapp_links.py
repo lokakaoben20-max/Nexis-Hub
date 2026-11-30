@@ -4,12 +4,12 @@ from datetime import datetime, timedelta, timezone
 import hmac
 import secrets
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app import app_auth, ledger, notifications, profils
-from backend.app.models import ChannelIdentity, NexisAccount, WhatsAppLink
+from backend.app.models import ChannelIdentity, ClientProfile, NexisAccount, WhatsAppLink
 
 CODE_TTL = timedelta(minutes=10)
 BLOCK_TIME = timedelta(hours=1)
@@ -43,18 +43,48 @@ def _latest(db: Session, column, value) -> WhatsAppLink | None:
     return db.scalar(select(WhatsAppLink).where(column == value).order_by(WhatsAppLink.id.desc()).limit(1))
 
 
-def _target(db: Session, phone: str | None) -> NexisAccount | None:
-    if not phone:
-        return None
+def legacy_phone_accounts(db: Session, normalized: str, *, lock: bool = False) -> list[NexisAccount]:
+    """Cherche au plus deux anciens clients Telegram pour distinguer un numéro ambigu."""
+    digits = normalized[1:]
+    formats = [normalized, digits, "00" + digits]
+    if normalized.startswith("+243") and len(digits) == 12:
+        formats.append("0" + digits[3:])
+    phone = ClientProfile.phone_number
+    for separator in " -(). ":
+        phone = func.replace(phone, separator, "")
+    query = (
+        select(NexisAccount)
+        .join(ClientProfile, ClientProfile.account_id == NexisAccount.id)
+        .join(ChannelIdentity, ChannelIdentity.account_id == NexisAccount.id)
+        .where(
+            NexisAccount.phone_verified_at.is_(None),
+            ChannelIdentity.channel == ledger.TELEGRAM,
+            ChannelIdentity.suspended_at.is_(None),
+            ChannelIdentity.verified_at.is_not(None),
+            phone.in_(formats),
+        )
+        .order_by(NexisAccount.id)
+        .limit(2)
+    )
+    if lock:
+        query = query.with_for_update(of=NexisAccount)
+    return list(db.scalars(query))
+
+
+def _target(db: Session, phone: str | None) -> tuple[NexisAccount | None, str | None]:
     try:
         normalized = app_auth.normalize_phone(phone)
     except app_auth.AuthError:
-        return None
+        return None, None
     app_auth._lock_phone(db, normalized)
-    return db.scalar(select(NexisAccount).where(
+    holder = db.scalar(select(NexisAccount).where(
         NexisAccount.phone_e164 == normalized,
         NexisAccount.phone_verified_at.is_not(None),
     ).with_for_update())
+    if holder is not None:
+        return holder, normalized
+    legacy = legacy_phone_accounts(db, normalized, lock=True)
+    return (legacy[0] if len(legacy) == 1 else None), normalized
 
 
 def _active_telegram(db: Session, account_id: int) -> ChannelIdentity | None:
@@ -77,8 +107,8 @@ def _wa_exists(db: Session, account_id: int, bsuid: str) -> bool:
 def start(db: Session, bsuid: str, phone: str | None) -> str:
     app_auth._code_key()
     app_auth._lock_phone(db, f"wa-link:{bsuid}")
-    target = _target(db, phone)
-    if target is None or profils.client_profile(db, target.id) is None or _wa_exists(db, target.id, bsuid):
+    target, normalized = _target(db, phone)
+    if target is None or normalized is None or profils.client_profile(db, target.id) is None or _wa_exists(db, target.id, bsuid):
         return "unavailable"
     telegram = _active_telegram(db, target.id)
     if telegram is None:
@@ -93,13 +123,16 @@ def start(db: Session, bsuid: str, phone: str | None) -> str:
         if previous.locked_until is not None and previous.locked_until > now:
             return "locked"
         if previous.nonce is not None and previous.expires_at > now:
-            return "sent" if previous.account_id == target.id and previous.wa_bsuid == bsuid else "unavailable"
+            return "sent" if (
+                previous.account_id == target.id and previous.wa_bsuid == bsuid
+                and hmac.compare_digest(previous.phone_digest, _phone_digest(normalized))
+            ) else "unavailable"
         # Une preuve expirée est inutilisable et son secret de dérivation est effacé.
         previous.nonce = None
 
     link = WhatsAppLink(
         account_id=target.id, telegram_identity_id=telegram.id, wa_bsuid=bsuid,
-        phone_digest=_phone_digest(target.phone_e164),
+        phone_digest=_phone_digest(normalized),
         nonce=secrets.token_hex(32), attempts=0, expires_at=now + CODE_TTL,
     )
     db.add(link)
@@ -124,14 +157,14 @@ def code_to_deliver(db: Session, link_id: int, account_id: int, chat_id: str) ->
 
 def confirm(db: Session, bsuid: str, phone: str | None, code: str) -> str:
     app_auth._lock_phone(db, f"wa-link:{bsuid}")
-    target = _target(db, phone)
-    if target is None or profils.client_profile(db, target.id) is None:
+    target, normalized = _target(db, phone)
+    if target is None or normalized is None or profils.client_profile(db, target.id) is None:
         return "unavailable"
     link = db.scalar(select(WhatsAppLink).where(
         WhatsAppLink.account_id == target.id, WhatsAppLink.wa_bsuid == bsuid
     ).order_by(WhatsAppLink.id.desc()).limit(1).with_for_update())
     now = _now()
-    if link is None or not hmac.compare_digest(link.phone_digest, _phone_digest(target.phone_e164)):
+    if link is None or not hmac.compare_digest(link.phone_digest, _phone_digest(normalized)):
         return "unavailable"
     if link.locked_until is not None and link.locked_until > now:
         return "locked"
@@ -153,6 +186,8 @@ def confirm(db: Session, bsuid: str, phone: str | None, code: str) -> str:
 
     try:
         with db.begin_nested():
+            if not app_auth.prove_phone(db, target.id, normalized, now=now):
+                return "unavailable"
             identity = ChannelIdentity(
                 account_id=target.id, channel=ledger.WHATSAPP, external_id=bsuid, verified_at=now,
             )

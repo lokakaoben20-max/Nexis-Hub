@@ -641,7 +641,7 @@
   "wa_link_code_prompt": "Nous avons lancé l’envoi du code sur Telegram. Écris ici le code à 6 chiffres.",
   "wa_link_code_invalid": "Ce code est incorrect. Vérifie le message reçu sur Telegram et réessaie.",
   "wa_link_locked": "La liaison est bloquée pendant une heure après plusieurs essais. Réessaie plus tard.",
-  "wa_link_unavailable": "La liaison est indisponible. Vérifie que ton numéro a été vérifié sur ton compte Telegram NexisHub.",
+  "wa_link_unavailable": "La liaison est indisponible. Vérifie que ce numéro figure sur ton profil NexisHub sur Telegram.",
   "wa_link_expired": "Ce code a expiré. Relance la liaison pour recevoir un nouveau code.",
   "wa_link_done": "Ton compte Telegram est maintenant lié à WhatsApp.",
   "wa_link_telegram_code": "Code NexisHub pour lier WhatsApp : {code}. Saisis-le sur WhatsApp sous 10 minutes. Garde ce code pour toi.",
@@ -649,5 +649,6 @@
   "wa_link_not_me": "Contester la liaison",
   "wa_link_contest_unavailable": "Cette liaison ne peut plus être contestée depuis ce bouton.",
   "wa_link_contest_done": "L’accès WhatsApp lié est suspendu. L’équipe NexisHub est prévenue.",
-  "admin_wa_link_contested": "Liaison WhatsApp {link_id} contestée sur le compte {account_id}. Accès suspendu."
+  "admin_wa_link_contested": "Liaison WhatsApp {link_id} contestée sur le compte {account_id}. Accès suspendu.",
+  "admin_wa_legacy_phone_conflict": "Un compte WhatsApp distinct a été ouvert malgré un ancien numéro Telegram déclaré. Compte à vérifier : {account_id}."
 }

@@ -128,3 +128,63 @@ def test_whatsapp_conversation_accepts_the_telegram_code(client, backend, monkey
     confirmed = asyncio.run(enter())
     assert confirmed.state == {}
     assert isinstance(confirmed.messages[-1], meta.Menu)
+
+
+def _legacy_client(client, backend, monkeypatch, telegram_id=42):
+    monkeypatch.setenv("APP_CODE_HMAC_KEY", "cle-de-test-liaison-whatsapp-0123456789")
+    headers = as_telegram(telegram_id)
+    response = client.put("/api/me/client-profile", headers=headers, json={
+        "first_name": "Mado", "phone_number": "081 (000)-00 01",
+    })
+    assert response.status_code == 200, response.json()
+    with backend.database.SessionLocal() as db:
+        account_id = ledger.account_id_for(db, ledger.TELEGRAM, telegram_id)
+        assert backend.app_auth.account_with_proven_phone(db, PHONE) is None
+    return account_id
+
+
+def test_legacy_phone_only_becomes_verified_after_telegram_proof(client, backend, monkeypatch):
+    from backend.app.models import NexisAccount
+
+    account_id = _legacy_client(client, backend, monkeypatch)
+    assert _post(client, "start") == "sent"
+    with backend.database.SessionLocal() as db:
+        assert db.get(NexisAccount, account_id).phone_verified_at is None
+        assert ledger.account_id_for(db, ledger.WHATSAPP, fixtures.BSUID) is None
+
+    _, code = _read_code(backend, monkeypatch)
+    assert _post(client, "confirm", code=code) == "linked"
+    with backend.database.SessionLocal() as db:
+        assert backend.app_auth.account_with_proven_phone(db, PHONE).id == account_id
+        assert ledger.account_id_for(db, ledger.WHATSAPP, fixtures.BSUID) == account_id
+
+
+def test_ambiguous_legacy_phone_does_not_choose_a_telegram_account(client, backend, monkeypatch):
+    from backend.app.models import WhatsAppLink
+
+    _legacy_client(client, backend, monkeypatch)
+    _legacy_client(client, backend, monkeypatch, telegram_id=43)
+    assert _post(client, "start") == "unavailable"
+    with backend.database.SessionLocal() as db:
+        assert db.query(WhatsAppLink).count() == 0
+
+
+def test_separate_legacy_registration_alerts_admin_and_keeps_balances_separate(client, backend, monkeypatch):
+    from backend.app import admins
+    from backend.app.models import Notification
+
+    legacy_id = _legacy_client(client, backend, monkeypatch)
+    with backend.database.SessionLocal() as db:
+        admins.grant(db, 99, "Gérer les liaisons")
+        ledger.record_opening_balance(db, legacy_id, "USD", 25)
+        db.commit()
+
+    for _ in range(2):
+        assert fixtures.register(client, phone=PHONE, key="wamid.separate").status_code == 200
+    with backend.database.SessionLocal() as db:
+        separate_id = ledger.account_id_for(db, ledger.WHATSAPP, fixtures.BSUID)
+        assert separate_id != legacy_id
+        notices = db.query(Notification).filter_by(event_key=f"admin_wa_legacy_phone_conflict:{separate_id}").all()
+        assert len(notices) == 1
+        assert notices[0].params == {"account_id": separate_id}
+    assert _post(client, "start") == "unavailable"

@@ -633,7 +633,7 @@
   "wa_link_code_prompt": "We requested a code for you on Telegram. Enter the 6-digit code here.",
   "wa_link_code_invalid": "This code is incorrect. Check your Telegram message and try again.",
   "wa_link_locked": "Linking is locked for one hour after several attempts. Try again later.",
-  "wa_link_unavailable": "Linking is unavailable. Check that your number has been verified on your NexisHub Telegram account.",
+  "wa_link_unavailable": "Linking is unavailable. Check that this number is on your NexisHub profile on Telegram.",
   "wa_link_expired": "This code expired. Start linking again to get a new code.",
   "wa_link_done": "Your Telegram account is now linked to WhatsApp.",
   "wa_link_telegram_code": "NexisHub WhatsApp linking code: {code}. Enter it in WhatsApp within 10 minutes. Keep this code to yourself.",
@@ -641,5 +641,6 @@
   "wa_link_not_me": "Dispute the link",
   "wa_link_contest_unavailable": "This link can no longer be disputed from this button.",
   "wa_link_contest_done": "The linked WhatsApp access is suspended. The NexisHub team has been notified.",
-  "admin_wa_link_contested": "WhatsApp link {link_id} disputed on account {account_id}. Access suspended."
+  "admin_wa_link_contested": "WhatsApp link {link_id} disputed on account {account_id}. Access suspended.",
+  "admin_wa_legacy_phone_conflict": "A separate WhatsApp account was opened for a number declared on an older Telegram profile. Account to review: {account_id}."
 }

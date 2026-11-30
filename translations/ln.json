@@ -635,7 +635,7 @@
   "wa_link_code_prompt": "Totindi code na Telegram. Komá awa code ya mituya 6.",
   "wa_link_code_invalid": "Code oyo ezali malamu te. Talá message ya Telegram mpe meká lisusu.",
   "wa_link_locked": "Bokangisi ekangami na ngonga moko nsima ya komeka mbala mingi. Meká lisusu nsima.",
-  "wa_link_unavailable": "Okoki kokangisa compte sikoyo te. Talá soki numéro na yo esi etalelami na compte Telegram ya NexisHub.",
+  "wa_link_unavailable": "Okoki kokangisa compte sikoyo te. Talá soki nimero oyo ezali na profil NexisHub na yo na Telegram.",
   "wa_link_expired": "Code oyo esili ngonga. Bandá bokangisi lisusu mpo na kozwa code ya sika.",
   "wa_link_done": "Compte Telegram na yo ekangisami na WhatsApp.",
   "wa_link_telegram_code": "Code NexisHub mpo na kokangisa WhatsApp : {code}. Komá yango na WhatsApp liboso ya miniti 10. Pesa code oyo na moto te.",
@@ -643,5 +643,6 @@
   "wa_link_not_me": "Koboya bokangisi",
   "wa_link_contest_unavailable": "Okoki koboya bokangisi na bouton oyo lisusu te.",
   "wa_link_contest_done": "Bokɔti ya WhatsApp ekangami. Équipe NexisHub ezwi nsango.",
-  "admin_wa_link_contested": "Bokangisi WhatsApp {link_id} ya compte {account_id} ebotami ntembe. Bokɔti ekangami."
+  "admin_wa_link_contested": "Bokangisi WhatsApp {link_id} ya compte {account_id} ebotami ntembe. Bokɔti ekangami.",
+  "admin_wa_legacy_phone_conflict": "Compte WhatsApp mosusu efungwami na nimero ya profil Telegram ya kala. Compte ya kotala : {account_id}."
 }

@@ -154,9 +154,10 @@ non consommés et aux sessions qui en dérivent. L'identifiant reste réservé e
 sessions antérieurs à la migration, sans provenance enregistrée, restent valides jusqu'à leur
 expiration ordinaire.
 
-**Parcours dans le brouillon #73.** Lorsqu’une inscription WhatsApp rencontre un numéro déjà
-vérifié sur un compte Telegram NexisHub, le bot propose « Lier mon compte ». Le serveur transmet
-un code à six chiffres au compte Telegram. Le code est utilisable pendant dix minutes uniquement
+**Parcours dans le brouillon #73.** WhatsApp propose « Lier mon compte » avant l’inscription.
+Le serveur utilise le compte qui détient le numéro vérifié ou retrouve un seul ancien profil
+Telegram qui a déclaré ce numéro. Un numéro déclaré par plusieurs profils reste ambigu.
+Le serveur transmet un code à six chiffres au compte Telegram. Le code est utilisable pendant dix minutes uniquement
 depuis l’identité WhatsApp qui a demandé la liaison. Cinq échecs bloquent la liaison pendant une
 heure. La notification contient une référence interne. Le code est dérivé au moment de l’envoi
 et n’apparaît ni dans la boîte de notifications ni dans les réponses de l’API. Les secrets de
@@ -164,8 +165,10 @@ dérivation expirés sont purgés avec les échecs de connexion.
 
 Telegram reçoit aussi un bouton de contestation valable trente jours. Une contestation suspend
 l’identité WhatsApp et alerte les administrateurs. Le compte et son solde restent rattachés au
-même identifiant NexisHub. La liaison des anciens numéros non vérifiés, les changements de numéro,
-la résolution par l’équipe, la récupération d’accès et le regroupement restent à implémenter.
+même identifiant NexisHub. Si la personne s’inscrit avec un ancien numéro déclaré sans
+confirmer le code, elle ouvre un compte WhatsApp distinct. L’équipe reçoit une seule alerte
+et aucun solde ne change de compte. Les changements de numéro, la résolution par l’équipe,
+la récupération d’accès et le regroupement restent à implémenter.
 
 Deux canaux ne sont reliés à un même compte que si la personne prouve qu'elle contrôle les deux. Le numéro seul ne suffit jamais.
 

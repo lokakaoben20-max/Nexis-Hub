@@ -145,9 +145,9 @@ class Conversation:
             answer = await self.backend.start_link(message.bsuid, message.message_id, message.phone)
             if answer.get("link_result") == "sent":
                 return self._link_prompt("wa_link_code_prompt", lang)
-            if answer.get("link_result") == "locked":
-                return Outcome([meta.Text(text("wa_link_locked", lang))], {})
-            return Outcome([meta.Text(text("wa_link_unavailable", lang))], {})
+            key = "wa_link_locked" if answer.get("link_result") == "locked" else "wa_link_unavailable"
+            prompt = self._link_offer("wa_ask_name", lang)
+            return Outcome([meta.Text(text(key, lang)), prompt], {"step": STEP_NAME, "language": lang})
         if step == STEP_LINK_CODE:
             if choice == LINK_CANCEL:
                 return Outcome([_welcome()], {})
@@ -172,7 +172,8 @@ class Conversation:
         if choice and choice.startswith(LANGUAGE_PREFIX) and _language_of(choice):
             # Aussi depuis un ancien bouton : la langue choisie est reprise.
             lang = _language_of(choice)
-            return Outcome([meta.Text(text("wa_ask_name", lang))], {"step": STEP_NAME, "language": lang})
+            prompt = self._link_offer("wa_ask_name", lang) if message.phone else meta.Text(text("wa_ask_name", lang))
+            return Outcome([prompt], {"step": STEP_NAME, "language": lang})
 
         if step == STEP_NAME and message.kind == meta.TEXT:
             name = " ".join((message.text or "").split())
