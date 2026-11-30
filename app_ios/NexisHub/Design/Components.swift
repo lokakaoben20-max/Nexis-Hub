@@ -70,11 +70,10 @@ struct WideLabel: View {
     }
 }
 
-// MARK: - Services (Phosphor Duotone, bleu Nexis)
+// MARK: - Services
 
-/// Pastille de service : pictogramme Phosphor bleu sur carré blanc bordé
-/// (direction B choisie par Ben). Quand `tour` change, le carré montre un à
-/// un les autres objets de son service, puis revient à l'icône principale.
+/// Pastille bicolore. Un changement de `tour` déclenche le défilement
+/// des pictogrammes du service et le retour à l'icône principale.
 struct ServiceTile: View {
     /// Icône principale d'abord, puis les objets du tour.
     let icons: [String]
@@ -90,37 +89,41 @@ struct ServiceTile: View {
     /// Durée d'affichage de chaque objet pendant le tour.
     static let step: Duration = .milliseconds(3500)
 
+    private struct AnimationRequest: Equatable {
+        let tour: Int
+        let icons: [String]
+        let reduceMotion: Bool
+    }
+
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-            .fill(Nexis.surface)
-            .overlay(RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                .strokeBorder(Nexis.tileLine, lineWidth: 1))
-            .frame(width: size, height: size)
-            .overlay {
-                Image(icons[index])
-                    .resizable()
-                    .renderingMode(.template)
-                    .scaledToFit()
-                    .frame(width: size * 0.5, height: size * 0.5)
-                    .foregroundStyle(Nexis.accent)
-                    .id(index)
-                    .transition(.blurReplace)
-            }
-            .animation(.smooth(duration: 0.84), value: index)
-            .accessibilityHidden(true)
-            .task(id: tour) {
-                guard tour > 0, icons.count > 1, !reduceMotion else { return }
-                do {
-                    try await Task.sleep(for: .seconds(delay))
-                    for next in icons.indices.dropFirst() {
-                        index = next
-                        try await Task.sleep(for: Self.step)
-                    }
-                } catch {
-                    // Feuille fermée pendant le tour : on revient à l'icône principale.
+        let currentIcon = !reduceMotion && icons.indices.contains(index)
+            ? icons[index]
+            : (icons.first ?? Pictogrammes.fallback[0])
+
+        ZStack {
+            Image(currentIcon)
+                .resizable()
+                .renderingMode(.original)
+                .scaledToFit()
+                .frame(width: size, height: size)
+                .id(currentIcon)
+                .transition(reduceMotion ? .identity : .blurReplace)
+        }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.84), value: currentIcon)
+        .accessibilityHidden(true)
+        .task(id: AnimationRequest(tour: tour, icons: icons, reduceMotion: reduceMotion)) {
+            guard tour > 0, icons.count > 1, !reduceMotion else { return }
+            do {
+                try await Task.sleep(for: .seconds(delay))
+                for next in icons.indices.dropFirst() {
+                    index = next
+                    try await Task.sleep(for: Self.step)
                 }
-                index = 0
+            } catch {
+                // Feuille fermée pendant le tour : on revient à l'icône principale.
             }
+            index = 0
+        }
     }
 }
 
