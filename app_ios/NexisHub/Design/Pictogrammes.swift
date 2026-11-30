@@ -1,28 +1,74 @@
 import Foundation
 
-/// Pictogrammes de services : Phosphor Icons (duotone) et Tabler Icons,
-/// licence MIT, dans Resources/Pictogrammes.xcassets.
-///
-/// Pour chaque service, la première icône est l'icône principale ; les
-/// suivantes forment le tour animé de « Quel service ? ». Même liste que
-/// outils/pictogrammes_apps_natives.py et l'app Android (Pictogrammes.kt).
+/// Pictogrammes bicolores de la variante 03 dans Resources/Pictogrammes.xcassets.
+/// L'ordre correspond à l'app Android : l'icône principale ouvre et clôt le tour.
 enum Pictogrammes {
     static let byService: [String: [String]] = [
-        "plomberie": ["ph_wrench", "ph_pipe", "ph_shower", "ph_toilet"],
-        "electricite": ["ph_lightning", "ph_plug", "ph_lightbulb", "ph_power"],
-        "climatisation": ["ph_snowflake", "ph_fan", "ph_wind", "ph_thermometer"],
-        "informatique": ["ph_laptop", "ph_monitor", "ph_printer", "ph_wifi_high"],
-        "graphisme": ["ph_pen_nib", "ph_palette", "ph_paint_brush", "ph_image"],
-        "coiffure": ["ph_scissors", "tb_razor_electric", "ph_hair_dryer", "ph_armchair"],
-        "nettoyage": ["ph_broom", "ph_spray_bottle", "ph_washing_machine", "ph_hand_soap"],
-        "jardinage": ["ph_plant", "ph_flower", "ph_tree_palm", "ph_shovel"],
-        "autre": ["ph_squares_four"],
-        "peinture": ["ph_paint_roller", "ph_paint_bucket", "ph_palette", "ph_paint_brush_household"],
-        "demenagement": ["ph_truck", "ph_package", "ph_key", "ph_truck_trailer"],
+        "plomberie": [
+            "service_2d_plomberie_tuyau",
+            "service_2d_plomberie_cle_plate",
+            "service_2d_plomberie_douche",
+            "service_2d_plomberie_toilettes",
+        ],
+        "electricite": [
+            "service_2d_electricite_eclair",
+            "service_2d_electricite_prise",
+            "service_2d_electricite_ampoule",
+            "service_2d_electricite_marche_arret",
+        ],
+        "climatisation": [
+            "service_2d_climatisation_flocon",
+            "service_2d_climatisation_ventilateur",
+            "service_2d_climatisation_souffle_air",
+            "service_2d_climatisation_thermometre",
+        ],
+        "informatique": [
+            "service_2d_informatique_ordinateur_portable",
+            "service_2d_informatique_ecran",
+            "service_2d_informatique_imprimante",
+            "service_2d_informatique_wifi",
+        ],
+        "graphisme": [
+            "service_2d_graphisme_plume",
+            "service_2d_graphisme_palette",
+            "service_2d_graphisme_pinceau",
+            "service_2d_graphisme_image",
+        ],
+        "coiffure": [
+            "service_2d_coiffure_ciseaux",
+            "service_2d_coiffure_rasoir_electrique",
+            "service_2d_coiffure_seche_cheveux",
+            "service_2d_coiffure_fauteuil",
+        ],
+        "nettoyage": [
+            "service_2d_nettoyage_vaporisateur",
+            "service_2d_nettoyage_balai",
+            "service_2d_nettoyage_machine_laver",
+            "service_2d_nettoyage_distributeur_savon",
+        ],
+        "jardinage": [
+            "service_2d_jardinage_arrosoir",
+            "service_2d_jardinage_pelle",
+            "service_2d_jardinage_secateur",
+            "service_2d_jardinage_pot_fleurs",
+        ],
+        "autre": ["service_2d_autre_grille"],
+        "peinture": [
+            "service_2d_peinture_rouleau",
+            "service_2d_peinture_seau",
+            "service_2d_peinture_palette",
+            "service_2d_peinture_pinceau_large",
+        ],
+        "demenagement": [
+            "service_2d_demenagement_camion",
+            "service_2d_demenagement_carton",
+            "service_2d_demenagement_cle",
+            "service_2d_demenagement_camion_remorque",
+        ],
     ]
 
     /// Icône d'un service que l'app ne connaît pas encore (publié par le serveur).
-    static let fallback = ["ph_squares_four"]
+    static let fallback = ["service_2d_autre_grille"]
 
     static func icons(for service: Service) -> [String] {
         byService[service.rawValue] ?? fallback

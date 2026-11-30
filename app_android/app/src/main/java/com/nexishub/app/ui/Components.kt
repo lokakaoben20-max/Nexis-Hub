@@ -8,6 +8,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -66,15 +67,13 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** Pastille de service : pictogramme Phosphor bleu sur carré blanc bordé
- * (direction B choisie par Ben). Quand `tour` change, le carré montre un à
- * un les autres objets de son service, puis revient à l'icône principale. */
+/** Pastille bicolore. Un changement de tour déclenche le défilement
+ * des pictogrammes du service et le retour à l'icône principale. */
 @Composable
 fun ServiceTile(icons: List<Int>, size: Dp = 46.dp, tour: Int = 0, delayMs: Long = 0) {
-    val p = LocalPalette.current
     val reduceMotion = rememberReduceMotion()
     var index by remember(icons) { mutableIntStateOf(0) }
-    LaunchedEffect(tour) {
+    LaunchedEffect(tour, icons, reduceMotion) {
         if (tour == 0 || icons.size < 2 || reduceMotion) return@LaunchedEffect
         try {
             delay(delayMs)
@@ -87,24 +86,21 @@ fun ServiceTile(icons: List<Int>, size: Dp = 46.dp, tour: Int = 0, delayMs: Long
             index = 0
         }
     }
-    val shape = RoundedCornerShape(size * 0.32f)
-    Box(
-        modifier = Modifier
-            .size(size)
-            .background(p.surface, shape)
-            .border(1.dp, p.tileLine, shape)
-            .clearAndSetSemantics { },
-        contentAlignment = Alignment.Center,
-    ) {
+    val currentIcon = icons.getOrNull(if (reduceMotion) 0 else index) ?: Pictogrammes.fallback.first()
+    val modifier = Modifier.size(size).clearAndSetSemantics { }
+    if (reduceMotion) {
+        Image(painterResource(currentIcon), contentDescription = null, modifier = modifier)
+    } else {
         AnimatedContent(
-            targetState = index,
+            targetState = currentIcon,
+            modifier = modifier,
             transitionSpec = {
                 (fadeIn(tween(840)) + scaleIn(tween(840), initialScale = 0.6f)) togetherWith
                     (fadeOut(tween(840)) + scaleOut(tween(840), targetScale = 1.25f))
             },
             label = "pictogramme",
         ) { shown ->
-            Icon(painterResource(icons[shown]), contentDescription = null, tint = p.accent, modifier = Modifier.size(size * 0.5f))
+            Image(painterResource(shown), contentDescription = null, modifier = Modifier.size(size))
         }
     }
 }
