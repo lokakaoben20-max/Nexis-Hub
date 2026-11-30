@@ -37,7 +37,9 @@ from backend.app.models import (
     ClientProfile,
     Commune,
     NexisAccount,
+    PlaceType,
     ProviderCommune,
+    ProviderPlaceType,
     ProviderProfile,
     ProviderService,
     ProviderServiceAddition,
@@ -284,6 +286,30 @@ def _locked_provider(db: Session, account_id: int | None) -> ProviderProfile:
     if provider is None:
         raise ProfileRefused("provider_not_found", 404)
     return provider
+
+
+def provider_place_types(db: Session, account_id: int) -> list[str]:
+    saved = set(db.scalars(select(ProviderPlaceType.place_type).where(ProviderPlaceType.account_id == account_id)))
+    return [place.value for place in PlaceType if place.value in saved]
+
+
+def set_provider_place_types(db: Session, account_id: int, places: list[PlaceType]) -> None:
+    profile = db.get(ProviderProfile, account_id, with_for_update=True, populate_existing=True)
+    if profile is None:
+        raise ProfileRefused("provider_not_found", 404)
+    chosen = {PlaceType(place) for place in places}
+    if PlaceType.INDUSTRIAL_SITE in chosen:
+        # Ce profil est celui d'une personne. Les entreprises auront leur propre preuve serveur.
+        raise ProfileRefused("verified_company_required", 403)
+    existing = {
+        row.place_type: row
+        for row in db.scalars(select(ProviderPlaceType).where(ProviderPlaceType.account_id == account_id))
+    }
+    for place, row in existing.items():
+        if place not in chosen:
+            db.delete(row)
+    for place in chosen - existing.keys():
+        db.add(ProviderPlaceType(account_id=account_id, place_type=place.value))
 
 
 def provider_services(db: Session, account_id: int) -> list[str]:

@@ -5,7 +5,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.app import app_auth, evenements, ledger, profils, transactions
+from backend.app import app_auth, evenements, ledger, profils, service_scopes, transactions
 from backend.app.models import (
     SERVICE_REQUEST_STATUSES,
     BotMission,
@@ -182,6 +182,7 @@ def add_mission(
     destination_latitude: float | None = None,
     destination_longitude: float | None = None,
     destination_landmark: str | None = None,
+    scope_version: str | None = None,
 ) -> tuple[BotMission, bool]:
     """Crée une mission : le backend lui donne son numéro, le client est la
     personne pour qui le canal agit. Mission, médias et prestataires prévenus
@@ -226,6 +227,7 @@ def add_mission(
     client_account_id = ledger.account_id_for(db, channel, client_external_id, create=True)
     request = {
         "service": service,
+        "scope_version": scope_version,
         "commune": commune,
         "currency": currency,
         "description": description,
@@ -243,6 +245,7 @@ def add_mission(
             return None
         same_request = {
             "service": existing.service,
+            "scope_version": (existing.service_scope or {}).get("version"),
             "commune": existing.commune,
             "currency": existing.currency,
             "description": existing.description,
@@ -258,12 +261,25 @@ def add_mission(
         return existing, False
 
     try:
+        scope = service_scopes.scope_for_request(db, service, scope_version)
+    except service_scopes.ScopeError as error:
+        # Si un premier appel a fini entre-temps, son résultat prime sur le catalogue.
+        existing = already_created()
+        if existing is not None:
+            return existing, False
+        raise MissionRefused(error.code, error.status) from error
+    # Un deuxième appel peut avoir créé la demande pendant l'attente du verrou du service.
+    existing = already_created()
+    if existing is not None:
+        return existing, False
+    try:
         with db.begin_nested():
             mission = BotMission(
                 telegram_id=ledger.telegram_id_of(db, client_account_id) if channel == ledger.TELEGRAM else None,
                 client_account_id=client_account_id,
                 creation_key=creation_key,
                 service=service,
+                service_scope=scope,
                 commune=commune,
                 currency=currency,
                 description=description,

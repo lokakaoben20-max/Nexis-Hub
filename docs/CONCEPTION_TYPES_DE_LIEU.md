@@ -18,3 +18,9 @@ Sur iOS puis Android, le choix du lieu précède le service. Le récapitulatif m
 ## Vérification
 
 Tester le lieu absent ou invalide, le prestataire sans choix et le refus d’un devis direct malgré un accès hors du parcours. Tester une entreprise vérifiée, la perte de vérification, les écritures concurrentes et le rejeu. Vérifier la migration depuis une base avec des demandes en cours et la conservation de la fiche après modification du catalogue. Compiler iOS puis Android et capturer sur simulateur ou émulateur le choix du lieu, la fiche et le récapitulatif.
+
+## État du brouillon
+
+Le serveur peut publier et relire les fiches de service, valider la version présentée au client et enregistrer sa copie dans la demande. Il enregistre aussi les lieux déclarés par un profil prestataire et refuse les sites industriels aux profils individuels. Le typage obligatoire des demandes et le filtrage des demandes et des devis restent à raccorder.
+
+La publication d’une fiche se fait avec `python -m backend.app.service_scopes <service> <version> <fichier.json>`. Le fichier associe chaque langue fournie à deux listes `included` et `excluded`. Le français est requis. Une version déjà publiée ne change pas. Avant de publier en production, chaque parcours doit montrer la fiche et transmettre la version confirmée.
