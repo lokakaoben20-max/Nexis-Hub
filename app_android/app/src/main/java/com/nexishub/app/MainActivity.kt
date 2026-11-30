@@ -35,6 +35,7 @@ import com.nexishub.app.data.AppSecurity
 import com.nexishub.app.data.DemoRepository
 import com.nexishub.app.data.KeystoreCodeVault
 import com.nexishub.app.data.MemoryCodeVault
+import com.nexishub.app.data.OrgDemo
 import com.nexishub.app.data.Texts
 import com.nexishub.app.screens.EntryFlow
 import com.nexishub.app.screens.GateSheet
@@ -65,9 +66,14 @@ class MainActivity : FragmentActivity() {
         } else {
             AppSecurity(KeystoreCodeVault(applicationContext), AndroidBiometrics(applicationContext))
         }
-        val app = AppModel(DemoRepository(), texts, security, intent.getStringExtra("language") ?: AppModel.defaultLanguage())
+        val repository = DemoRepository()
+        val app = AppModel(repository, texts, security, intent.getStringExtra("language") ?: AppModel.defaultLanguage())
         app.capture = capture?.code
         if (capture?.signedIn == true) app.signIn()
+        capture?.code?.let { code ->
+            if (code in OrgDemo.profileCaptures || code in OrgDemo.spaceCaptures) repository.demoPreset(code)
+            if (code in OrgDemo.spaceCaptures) app.openOrgSpace(1)
+        }
         // L'émulateur n'a pas d'empreinte : les captures font comme si.
         when (capture) {
             null, Capture.PROTECT -> Unit

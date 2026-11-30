@@ -97,8 +97,6 @@ import com.nexishub.app.AppModel
 import com.nexishub.app.Capture
 import com.nexishub.app.LocalApp
 import com.nexishub.app.data.Currency
-import com.nexishub.app.data.DemoRepository
-import com.nexishub.app.data.OrgDemo
 import com.nexishub.app.data.OrgStatus
 import com.nexishub.app.data.Organization
 import com.nexishub.app.data.DrcPhone
@@ -139,19 +137,6 @@ fun Shell(start: Capture?) {
     // Captures de la CI : l'espace et l'écran de mission demandés.
     LaunchedEffect(Unit) {
         if (start?.provider == true) app.providerSpace = true
-        // Captures de l'espace entreprise : l'entreprise est ouverte d'emblée.
-        app.capture?.let { c ->
-            if (c in OrgDemo.profileCaptures) (app.repository as? DemoRepository)?.demoPreset(c)
-            if (c in OrgDemo.spaceCaptures) {
-                (app.repository as? DemoRepository)?.demoPreset(c)
-                app.openOrgSpace(1)
-                app.requestedTab = when (c) {
-                    "org-assign", "org-worker" -> 1
-                    "org-space-profile", "org-photo" -> 3
-                    else -> 0
-                }
-            }
-        }
         MissionRoute.forCapture(app.capture)?.let { flow.path.addAll(it) }
     }
     // Changer d'espace ramène à son accueil.
