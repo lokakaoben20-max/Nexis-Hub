@@ -1,11 +1,38 @@
-# Types de lieu et périmètre des demandes NexisHub
+# Types de lieu, spécialités et périmètre des demandes NexisHub
 
 ## Règles serveur
 
-- Une nouvelle demande indique séparément le service et exactement un lieu parmi maison, appartement, bureau, commerce et site industriel. Le serveur valide le code du lieu sur chaque entrée de création. Les demandes historiques sans lieu connu gardent leur historique. La migration interdit aux nouvelles écritures de créer une demande sans lieu.
-- Le prestataire enregistre les types qu’il accepte. Un choix vide ne donne aucune candidature. Le même contrôle d’éligibilité sert à la recherche, aux notifications, à l’accès aux demandes ouvertes et à la création d’un devis. Il s’ajoute aux règles de service, de commune et de disponibilité. Les demandes déjà prises en charge restent consultables par leurs participants.
+- Une nouvelle demande porte un service, exactement une spécialité de ce service et exactement un type de lieu parmi maison, appartement, bureau, commerce et site industriel. Le serveur valide ces trois éléments sur chaque entrée de création. En base, une clé étrangère composite garantit l’appartenance de la spécialité au service.
+- Le prestataire choisit ses spécialités parmi celles de ses services autorisés. Pour chaque spécialité, il coche les lieux où il l’exerce parmi les lieux acceptés par son profil. Un prestataire peut déclarer le débouchage dans les commerces et la recherche de fuite en maison sans recevoir de demande de recherche de fuite en commerce. La limite existante de trois services par prestataire s’applique toujours aux services.
+- Le serveur ne retient que les prestataires ayant une combinaison explicite pour le service, la spécialité et le type de lieu demandés, en plus des conditions actuelles de commune, de disponibilité et de vérification. Le même contrôle couvre la recherche, les notifications, l’accès aux demandes ouvertes et la création de devis. Sans correspondance, la demande peut être enregistrée sans destinataire et le client en est informé. Les demandes déjà prises en charge restent consultables par leurs participants.
 - Un site industriel exige un espace entreprise vérifié, utilisé par un membre autorisé. Le statut doit venir de la vérification serveur de l’entreprise. Lorsque cette preuve manque, le serveur refuse l’accès et le devis pour ce lieu. La règle précise des bureaux est à confirmer.
 - Les contrôles au moment d’écrire le devis et la création du devis sont dans la même transaction. Une course avec un changement d’éligibilité se règle par un verrou côté serveur. Le rejeu garde un seul résultat. Un devis déjà accepté et les opérations financières engagées suivent leurs règles actuelles.
+
+## Catalogue et migration
+
+- PostgreSQL conserve les spécialités dans une table rattachée à celle des services. Chaque ligne possède un identifiant stable, un code unique dans son service, des libellés pour les langues prises en charge, un ordre et un état actif ou archivé. Seule l’équipe autorisée crée, renomme, ordonne ou archive les spécialités, avec une trace de l’auteur et de la modification. Le service parent et le code sont immuables. Un futur service alimente la même table et les clients lisent le catalogue via l’API.
+- Le serveur enregistre les combinaisons spécialité et lieu sélectionnées par chaque prestataire, avec une contrainte d’unicité. Retirer un service ou un lieu supprime les combinaisons concernées dans la même transaction. Un nouveau choix de spécialité ne confère aucune autorisation sur le service parent ni sur un site industriel.
+- Une spécialité archivée disparaît des choix de nouvelles demandes et de profils. Sa référence et le libellé confirmé restent dans l’historique des demandes. Les demandes déjà ouvertes et qualifiées gardent leur spécialité et peuvent suivre leur cours avec les prestataires qui l’avaient déclarée et restent éligibles. Un rejeu à l’identique renvoie la demande d’origine même après archivage ou renommage. Réutiliser sa clé avec un autre lieu ou une autre spécialité est refusé.
+- La migration Alembic préserve les demandes antérieures avec une classification incomplète quand la donnée manque. Les demandes historiques ouvertes sans classification complète requièrent une confirmation explicite du client avant toute nouvelle mise en relation ou nouveau devis. Les missions engagées poursuivent leur cycle. Les profils existants renseignent leurs combinaisons avant de recevoir des demandes qualifiées.
+- À la bascule, la base exige les trois éléments sur toute nouvelle demande. Préparer cette bascule avec l’import du catalogue validé et la mise à jour de tous les points d’entrée, y compris Telegram, WhatsApp et la Mini App. Une demande dont la classification manque ou est incohérente ne crée ni devis, ni notification, ni mouvement d’argent.
+
+## Spécialités proposées à la validation
+
+Les huit services sélectionnables viennent du [catalogue serveur](../backend/app/catalogue_initial.py). Les libellés ci-dessous sont proposés en français. Les déclinaisons en lingala et en anglais seront relues avant publication.
+
+| Service | Spécialités proposées |
+| --- | --- |
+| Plomberie | Recherche et réparation de fuites · Débouchage de canalisations · Installation et réparation de robinets et sanitaires · Installation et réparation de pompes à eau · Installation et réparation de chauffe-eau |
+| Électricité | Dépannage électrique · Installation de prises et d’interrupteurs · Installation de luminaires · Tableaux électriques et disjoncteurs · Onduleurs et alimentation de secours |
+| Climatisation | Installation et mise en service · Entretien et nettoyage · Diagnostic et réparation · Déplacement et réinstallation |
+| Informatique | Dépannage d’ordinateurs · Installation et configuration de logiciels · Réseaux Wi-Fi et câblés · Installation d’imprimantes et périphériques · Sauvegarde et récupération de données |
+| Graphisme | Logo et identité visuelle · Affiches et flyers · Visuels pour réseaux sociaux · Mise en page de documents et brochures · Maquettes d’emballages et d’étiquettes |
+| Coiffure | Coupe et entretien des cheveux · Tresses et nattes · Pose et coiffage de perruques · Coiffure de cérémonie · Soins capillaires |
+| Nettoyage | Entretien courant · Nettoyage en profondeur · Nettoyage après travaux · Nettoyage de vitres · Nettoyage de canapés, tapis et matelas |
+| Jardinage | Tonte et entretien des pelouses · Taille de haies et arbustes · Plantation et entretien des massifs · Désherbage et remise en état · Entretien de l’arrosage |
+| Autre service | Entrée historique exclue de la création de demandes et des choix prestataires. « Mon besoin n’est pas dans la liste » transmet le besoin à l’équipe, sans mise en relation automatique. |
+
+À valider par Ben avant le développement de la fonctionnalité iOS puis Android. Pour le graphisme et les autres prestations pouvant se faire à distance, confirmer l’usage du type de lieu du client tant que les cinq lieux restent la règle commune.
 
 ## Périmètre du service
 
@@ -13,11 +40,14 @@ Le catalogue serveur publie une version de la fiche « Inclus / Non inclus » pa
 
 ## Parcours et cas limites
 
-Sur iOS puis Android, le choix du lieu précède le service. Le récapitulatif montre le lieu et la fiche du service tels que le serveur les connaît. Un retour arrière permet de corriger le choix avant l’envoi. Tous les autres points de création doivent aussi fournir un lieu explicite pour conserver leurs parcours.
+Sur iOS puis Android, le client choisit le lieu, puis le service et enfin sa spécialité parmi celles renvoyées par le serveur. Changer de service efface la spécialité choisie. Le récapitulatif montre le triplet et la fiche du service. Le prestataire choisit ses spécialités et les lieux correspondants dans la configuration de ses services.
 
 ## Vérification
 
-Tester le lieu absent ou invalide, le prestataire sans choix et le refus d’un devis direct malgré un accès hors du parcours. Tester une entreprise vérifiée, la perte de vérification, les écritures concurrentes et le rejeu. Vérifier la migration depuis une base avec des demandes en cours et la conservation de la fiche après modification du catalogue. Compiler iOS puis Android et capturer sur simulateur ou émulateur le choix du lieu, la fiche et le récapitulatif.
+- Tester un triplet valide, un lieu absent ou invalide, puis une spécialité absente, inconnue, archivée ou rattachée à un autre service. Couvrir l’ajout d’un futur service et les droits de gestion du catalogue.
+- Tester l’exclusion sur chacune des trois dimensions, y compris le prestataire qui couvre la spécialité et le lieu séparément. Vérifier le refus d’un devis direct, l’éligibilité d’une entreprise vérifiée et le retrait de sa vérification.
+- Sous PostgreSQL, tester les écritures concurrentes, le rejeu à l’identique après modification du catalogue et le refus d’un rejeu avec un autre triplet. Vérifier la migration depuis une base avec des demandes ouvertes et engagées, ainsi que la conservation du libellé et de la fiche après une modification du catalogue.
+- Après validation, compiler iOS puis Android et capturer sur simulateur ou émulateur le choix du lieu, du service et de la spécialité, la fiche et le récapitulatif.
 
 ## État du brouillon
 
