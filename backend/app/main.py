@@ -920,9 +920,11 @@ def register_whatsapp_client(
 
 class WhatsAppLinkStartPayload(BaseModel):
     phone: str | None = Field(default=None, max_length=32)
+    previous_phone: str | None = Field(default=None, max_length=32)
 
 
-class WhatsAppLinkConfirmPayload(WhatsAppLinkStartPayload):
+class WhatsAppLinkConfirmPayload(BaseModel):
+    phone: str | None = Field(default=None, max_length=32)
     code: str = Field(pattern=r"^[0-9]{6}$")
 
 
@@ -937,12 +939,15 @@ def start_whatsapp_link(
 ):
     def action(db):
         try:
-            result = whatsapp_links.start(db, actor.external_id, payload.phone)
+            result = whatsapp_links.start(db, actor.external_id, payload.phone, payload.previous_phone)
         except app_auth.AuthError as error:
             raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
         return {"status": "ok", "link_result": result}
 
-    return _run_idempotent(request, response, actor, idempotency_key, payload.model_dump(), action)
+    body = payload.model_dump()
+    if payload.previous_phone is None:
+        body.pop("previous_phone")
+    return _run_idempotent(request, response, actor, idempotency_key, body, action)
 
 
 @router.post("/api/whatsapp/link/confirm")

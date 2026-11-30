@@ -280,7 +280,11 @@ class ChannelIdentity(Base):
     __tablename__ = "channel_identities"
     __table_args__ = (
         UniqueConstraint("channel", "external_id", name="uq_channel_identities_channel_external_id"),
-        UniqueConstraint("account_id", "channel", name="uq_channel_identities_account_channel"),
+        Index(
+            "uq_channel_identities_account_channel_active", "account_id", "channel", unique=True,
+            postgresql_where=text("channel <> 'whatsapp' OR suspended_at IS NULL"),
+            sqlite_where=text("channel <> 'whatsapp' OR suspended_at IS NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -321,6 +325,10 @@ class WhatsAppLink(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     linked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    previous_identity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channel_identities.id", name="fk_whatsapp_links_previous_identity"), nullable=True
+    )
+    previous_phone_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
     linked_identity_id: Mapped[int | None] = mapped_column(ForeignKey("channel_identities.id"), nullable=True)
 
 

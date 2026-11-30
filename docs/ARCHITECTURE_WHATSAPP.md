@@ -167,8 +167,17 @@ Telegram reçoit aussi un bouton de contestation valable trente jours. Une conte
 l’identité WhatsApp et alerte les administrateurs. Le compte et son solde restent rattachés au
 même identifiant NexisHub. Si la personne s’inscrit avec un ancien numéro déclaré sans
 confirmer le code, elle ouvre un compte WhatsApp distinct. L’équipe reçoit une seule alerte
-et aucun solde ne change de compte. Les changements de numéro, la résolution par l’équipe,
-la récupération d’accès et le regroupement restent à implémenter.
+et aucun solde ne change de compte.
+
+Lors d’un changement de numéro, le client choisit « Changer de numéro » depuis sa nouvelle
+identité WhatsApp et indique son ancien numéro vérifié. Le backend envoie le code au Telegram
+de son compte. Il réserve le code à la nouvelle identité et au numéro reçu de Meta. Après
+confirmation, une seule transaction suspend l’ancienne identité, vérifie le nouveau numéro et
+rattache la nouvelle identité au même compte. Un nouveau numéro déjà vérifié sur un autre
+compte est refusé. Le bouton de contestation sur Telegram vise l’identité nouvellement liée.
+
+La résolution des contestations par l’équipe, la récupération sans accès à Telegram,
+la réattribution d’un numéro déjà vérifié et le regroupement restent à implémenter.
 
 Deux canaux ne sont reliés à un même compte que si la personne prouve qu'elle contrôle les deux. Le numéro seul ne suffit jamais.
 

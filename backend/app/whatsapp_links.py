@@ -104,11 +104,50 @@ def _wa_exists(db: Session, account_id: int, bsuid: str) -> bool:
     ) is not None
 
 
-def start(db: Session, bsuid: str, phone: str | None) -> str:
+def _active_whatsapp(db: Session, account_id: int) -> ChannelIdentity | None:
+    return db.scalar(select(ChannelIdentity).where(
+        ChannelIdentity.account_id == account_id,
+        ChannelIdentity.channel == ledger.WHATSAPP,
+        ChannelIdentity.suspended_at.is_(None),
+    ).with_for_update())
+
+
+def _new_phone_is_free(db: Session, phone: str) -> bool:
+    return app_auth.account_with_proven_phone(db, phone) is None
+
+
+def start(db: Session, bsuid: str, phone: str | None, previous_phone: str | None = None) -> str:
     app_auth._code_key()
     app_auth._lock_phone(db, f"wa-link:{bsuid}")
-    target, normalized = _target(db, phone)
-    if target is None or normalized is None or profils.client_profile(db, target.id) is None or _wa_exists(db, target.id, bsuid):
+    previous = None
+    previous_digest = None
+    if previous_phone is None:
+        target, normalized = _target(db, phone)
+        if target is None or normalized is None or _wa_exists(db, target.id, bsuid):
+            return "unavailable"
+    else:
+        try:
+            normalized = app_auth.normalize_phone(phone)
+            old = app_auth.normalize_phone(previous_phone)
+        except app_auth.AuthError:
+            return "unavailable"
+        if old == normalized:
+            return "unavailable"
+        for number in sorted((old, normalized)):
+            app_auth._lock_phone(db, number)
+        target, _ = _target(db, old)
+        if (
+            target is None or target.phone_verified_at is None or target.phone_e164 != old
+            or not _new_phone_is_free(db, normalized)
+            or ledger.channel_identity(db, ledger.WHATSAPP, bsuid) is not None
+        ):
+            return "unavailable"
+        previous = _active_whatsapp(db, target.id)
+        if previous is None:
+            return "unavailable"
+        previous_digest = _phone_digest(old)
+
+    if profils.client_profile(db, target.id) is None:
         return "unavailable"
     telegram = _active_telegram(db, target.id)
     if telegram is None:
@@ -117,6 +156,7 @@ def start(db: Session, bsuid: str, phone: str | None) -> str:
     now = _now()
     account_last = _latest(db, WhatsAppLink.account_id, target.id)
     sender_last = _latest(db, WhatsAppLink.wa_bsuid, bsuid)
+    previous_id = previous.id if previous is not None else None
     for previous in (account_last, sender_last):
         if previous is None:
             continue
@@ -126,13 +166,14 @@ def start(db: Session, bsuid: str, phone: str | None) -> str:
             return "sent" if (
                 previous.account_id == target.id and previous.wa_bsuid == bsuid
                 and hmac.compare_digest(previous.phone_digest, _phone_digest(normalized))
+                and previous.previous_phone_digest == previous_digest
             ) else "unavailable"
         # Une preuve expirée est inutilisable et son secret de dérivation est effacé.
         previous.nonce = None
 
     link = WhatsAppLink(
         account_id=target.id, telegram_identity_id=telegram.id, wa_bsuid=bsuid,
-        phone_digest=_phone_digest(normalized),
+        phone_digest=_phone_digest(normalized), previous_identity_id=previous_id, previous_phone_digest=previous_digest,
         nonce=secrets.token_hex(32), attempts=0, expires_at=now + CODE_TTL,
     )
     db.add(link)
@@ -157,12 +198,23 @@ def code_to_deliver(db: Session, link_id: int, account_id: int, chat_id: str) ->
 
 def confirm(db: Session, bsuid: str, phone: str | None, code: str) -> str:
     app_auth._lock_phone(db, f"wa-link:{bsuid}")
-    target, normalized = _target(db, phone)
-    if target is None or normalized is None or profils.client_profile(db, target.id) is None:
+    # Le défi du BSUID détermine s’il s’agit d’une liaison ou d’un remplacement.
+    pending = _latest(db, WhatsAppLink.wa_bsuid, bsuid)
+    if pending is None:
         return "unavailable"
-    link = db.scalar(select(WhatsAppLink).where(
-        WhatsAppLink.account_id == target.id, WhatsAppLink.wa_bsuid == bsuid
-    ).order_by(WhatsAppLink.id.desc()).limit(1).with_for_update())
+    previous = None
+    if pending.previous_identity_id is None:
+        target, normalized = _target(db, phone)
+    else:
+        try:
+            normalized = app_auth.normalize_phone(phone)
+        except app_auth.AuthError:
+            return "unavailable"
+        app_auth._lock_phone(db, normalized)
+        target = db.get(NexisAccount, pending.account_id, with_for_update=True, populate_existing=True)
+    if target is None or normalized is None or target.id != pending.account_id or profils.client_profile(db, target.id) is None:
+        return "unavailable"
+    link = db.get(WhatsAppLink, pending.id, with_for_update=True, populate_existing=True)
     now = _now()
     if link is None or not hmac.compare_digest(link.phone_digest, _phone_digest(normalized)):
         return "unavailable"
@@ -172,8 +224,21 @@ def confirm(db: Session, bsuid: str, phone: str | None, code: str) -> str:
         link.nonce = None
         return "expired"
     telegram = _active_telegram(db, target.id)
-    if telegram is None or telegram.id != link.telegram_identity_id or _wa_exists(db, target.id, bsuid):
+    if telegram is None or telegram.id != link.telegram_identity_id:
         return "unavailable"
+    if link.previous_identity_id is None:
+        if _wa_exists(db, target.id, bsuid):
+            return "unavailable"
+    else:
+        previous = _active_whatsapp(db, target.id)
+        if (
+            previous is None or previous.id != link.previous_identity_id
+            or target.phone_verified_at is None
+            or not hmac.compare_digest(link.previous_phone_digest or "", _phone_digest(target.phone_e164))
+            or not _new_phone_is_free(db, normalized)
+            or ledger.channel_identity(db, ledger.WHATSAPP, bsuid) is not None
+        ):
+            return "unavailable"
 
     if not hmac.compare_digest(_code(link.nonce), code):
         link.attempts += 1
@@ -188,6 +253,9 @@ def confirm(db: Session, bsuid: str, phone: str | None, code: str) -> str:
         with db.begin_nested():
             if not app_auth.prove_phone(db, target.id, normalized, now=now):
                 return "unavailable"
+            if previous is not None:
+                previous.suspended_at = now
+                db.flush()
             identity = ChannelIdentity(
                 account_id=target.id, channel=ledger.WHATSAPP, external_id=bsuid, verified_at=now,
             )
@@ -198,7 +266,8 @@ def confirm(db: Session, bsuid: str, phone: str | None, code: str) -> str:
     link.linked_identity_id = identity.id
     link.linked_at = now
     link.nonce = None
-    app_auth.record_event(db, "wa_link_completed", "accepted", account_id=target.id)
+    event = "wa_number_changed" if previous is not None else "wa_link_completed"
+    app_auth.record_event(db, event, "accepted", account_id=target.id)
     notifications.enqueue(
         db, event_key=f"wa_link_done:{link.id}", account_id=target.id, message_key="wa_link_telegram_confirmed",
         buttons=[[{"label": "wa_link_not_me", "action": f"{CONTEST_PREFIX}{link.id}"}]],

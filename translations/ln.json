@@ -644,5 +644,7 @@
   "wa_link_contest_unavailable": "Okoki koboya bokangisi na bouton oyo lisusu te.",
   "wa_link_contest_done": "Bokɔti ya WhatsApp ekangami. Équipe NexisHub ezwi nsango.",
   "admin_wa_link_contested": "Bokangisi WhatsApp {link_id} ya compte {account_id} ebotami ntembe. Bokɔti ekangami.",
-  "admin_wa_legacy_phone_conflict": "Compte WhatsApp mosusu efungwami na nimero ya profil Telegram ya kala. Compte ya kotala : {account_id}."
+  "admin_wa_legacy_phone_conflict": "Compte WhatsApp mosusu efungwami na nimero ya profil Telegram ya kala. Compte ya kotala : {account_id}.",
+  "wa_link_change": "Kobongola nimero",
+  "wa_link_previous_phone": "Komá nimero na yo ya kala na code ya mboka, ndakisa +243."
 }

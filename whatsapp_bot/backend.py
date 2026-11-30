@@ -100,8 +100,11 @@ class Backend:
             body["phone"] = phone
         return await self._call("POST", "/api/whatsapp/client", bsuid, body=body, key=key)
 
-    async def start_link(self, bsuid: str, key: str, phone: str | None) -> dict:
-        return await self._call("POST", "/api/whatsapp/link/start", bsuid, body={"phone": phone}, key=key)
+    async def start_link(self, bsuid: str, key: str, phone: str | None, previous_phone: str | None = None) -> dict:
+        body = {"phone": phone}
+        if previous_phone is not None:
+            body["previous_phone"] = previous_phone
+        return await self._call("POST", "/api/whatsapp/link/start", bsuid, body=body, key=key)
 
     async def confirm_link(self, bsuid: str, key: str, phone: str | None, code: str) -> dict:
         return await self._call("POST", "/api/whatsapp/link/confirm", bsuid, body={"phone": phone, "code": code}, key=key)

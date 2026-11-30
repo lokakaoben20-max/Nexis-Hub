@@ -650,5 +650,7 @@
   "wa_link_contest_unavailable": "Cette liaison ne peut plus être contestée depuis ce bouton.",
   "wa_link_contest_done": "L’accès WhatsApp lié est suspendu. L’équipe NexisHub est prévenue.",
   "admin_wa_link_contested": "Liaison WhatsApp {link_id} contestée sur le compte {account_id}. Accès suspendu.",
-  "admin_wa_legacy_phone_conflict": "Un compte WhatsApp distinct a été ouvert malgré un ancien numéro Telegram déclaré. Compte à vérifier : {account_id}."
+  "admin_wa_legacy_phone_conflict": "Un compte WhatsApp distinct a été ouvert malgré un ancien numéro Telegram déclaré. Compte à vérifier : {account_id}.",
+  "wa_link_change": "Changer de numéro",
+  "wa_link_previous_phone": "Indique ton ancien numéro avec l’indicatif du pays, par exemple +243."
 }

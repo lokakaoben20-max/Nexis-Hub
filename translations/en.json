@@ -642,5 +642,7 @@
   "wa_link_contest_unavailable": "This link can no longer be disputed from this button.",
   "wa_link_contest_done": "The linked WhatsApp access is suspended. The NexisHub team has been notified.",
   "admin_wa_link_contested": "WhatsApp link {link_id} disputed on account {account_id}. Access suspended.",
-  "admin_wa_legacy_phone_conflict": "A separate WhatsApp account was opened for a number declared on an older Telegram profile. Account to review: {account_id}."
+  "admin_wa_legacy_phone_conflict": "A separate WhatsApp account was opened for a number declared on an older Telegram profile. Account to review: {account_id}.",
+  "wa_link_change": "Change my number",
+  "wa_link_previous_phone": "Enter your previous phone number with its country code, for example +243."
 }

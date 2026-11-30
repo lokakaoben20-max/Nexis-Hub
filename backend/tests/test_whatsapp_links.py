@@ -25,8 +25,8 @@ def _prepare(client, backend, monkeypatch):
     return account_id
 
 
-def _post(client, path, *, key=None, **body):
-    headers = {**as_whatsapp(), "Idempotency-Key": key or f"wamid.{uuid.uuid4().hex}"}
+def _post(client, path, *, key=None, bsuid=fixtures.BSUID, **body):
+    headers = {**as_whatsapp(bsuid), "Idempotency-Key": key or f"wamid.{uuid.uuid4().hex}"}
     response = client.post(f"/api/whatsapp/link/{path}", headers=headers, json={"phone": PHONE, **body})
     assert response.status_code == 200, response.json()
     return response.json()["link_result"]
@@ -43,7 +43,7 @@ def _read_code(backend, monkeypatch):
 
     monkeypatch.setattr(notify.TelegramTransport, "_call", send)
     with backend.database.SessionLocal() as db:
-        link = db.query(WhatsAppLink).one()
+        link = db.query(WhatsAppLink).order_by(WhatsAppLink.id.desc()).first()
         notice = db.query(Notification).filter_by(event_key=f"wa_link_code:{link.id}").one()
         assert notice.params == {"link_id": link.id}
         assert notify.TelegramTransport().send(db, notice).kind == "sent"
@@ -188,3 +188,38 @@ def test_separate_legacy_registration_alerts_admin_and_keeps_balances_separate(c
         assert len(notices) == 1
         assert notices[0].params == {"account_id": separate_id}
     assert _post(client, "start") == "unavailable"
+
+
+def test_changed_number_replaces_only_the_whatsapp_identity(client, backend, monkeypatch):
+    new_phone = "+243810000090"
+    account_id = _prepare(client, backend, monkeypatch)
+    assert _post(client, "start") == "sent"
+    _, first_code = _read_code(backend, monkeypatch)
+    assert _post(client, "confirm", code=first_code) == "linked"
+    assert _post(client, "start", bsuid=OTHER_BSUID, phone=new_phone, previous_phone=PHONE) == "sent"
+    link_id, code = _read_code(backend, monkeypatch)
+
+    assert _post(client, "confirm", bsuid=OTHER_BSUID, phone="+243810000091", code=code) == "unavailable"
+    assert client.get("/api/me/wallet", headers=as_whatsapp()).status_code == 200
+    for _ in range(2):
+        assert _post(client, "confirm", bsuid=OTHER_BSUID, phone=new_phone, code=code, key="wamid.replace") == "linked"
+    assert client.get("/api/me/wallet", headers=as_whatsapp()).status_code == 403
+    assert client.get("/api/me/wallet", headers=as_whatsapp(OTHER_BSUID)).json() == client.get(
+        "/api/me/wallet", headers=as_telegram()
+    ).json()
+    with backend.database.SessionLocal() as db:
+        assert backend.app_auth.account_with_proven_phone(db, PHONE) is None
+        assert backend.app_auth.account_with_proven_phone(db, new_phone).id == account_id
+    assert client.post(f"/api/bot/whatsapp-links/{link_id}/contest", headers=as_telegram()).status_code == 200
+    assert client.get("/api/me/wallet", headers=as_whatsapp(OTHER_BSUID)).status_code == 403
+
+
+def test_number_change_refuses_a_number_owned_by_another_account(client, backend, monkeypatch):
+    new_phone = "+243810000090"
+    _prepare(client, backend, monkeypatch)
+    assert _post(client, "start") == "sent"
+    _, code = _read_code(backend, monkeypatch)
+    assert _post(client, "confirm", code=code) == "linked"
+    assert fixtures.register(client, bsuid=OTHER_BSUID, phone=new_phone).status_code == 200
+    new_bsuid = "CD.987654321"
+    assert _post(client, "start", bsuid=new_bsuid, phone=new_phone, previous_phone=PHONE) == "unavailable"
