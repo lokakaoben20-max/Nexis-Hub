@@ -133,7 +133,9 @@ def recipient_channel(db: Session, account_id: int) -> str | None:
     channels = {
         channel
         for (channel,) in db.query(ChannelIdentity.channel).filter(
-            ChannelIdentity.account_id == account_id, ChannelIdentity.channel.in_(CHANNELS)
+            ChannelIdentity.account_id == account_id,
+            ChannelIdentity.channel.in_(CHANNELS),
+            ChannelIdentity.suspended_at.is_(None),
         )
     }
     for channel in CHANNELS:

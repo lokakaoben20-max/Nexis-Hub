@@ -121,6 +121,7 @@ class VerifiedChallenge:
 
     account_id: int
     existing_account: bool
+    source_identity_id: int | None = None
 
 
 def _utcnow() -> datetime:
@@ -398,7 +399,10 @@ def _issue_code(db: Session, *, start_token: str, channel: str, external_id, pho
     if _phone_locked(db, phone, now):
         raise AuthError("too_many_attempts", 429)
 
-    channel_account_id = ledger.account_id_for(db, channel, external_id)
+    try:
+        channel_account_id = ledger.account_id_for(db, channel, external_id)
+    except ledger.ChannelIdentitySuspended as error:
+        raise AuthError("channel_identity_suspended", 403) from error
     holder = account_with_proven_phone(db, phone)
     if holder is not None:
         # Numéro déjà prouvé sur un compte : le code ne va qu'au Telegram ou
@@ -422,6 +426,10 @@ def _issue_code(db: Session, *, start_token: str, channel: str, external_id, pho
         existing = False
 
     code = f"{secrets.randbelow(10 ** CODE_DIGITS):0{CODE_DIGITS}d}"
+    identity = ledger.channel_identity(db, channel, external_id)
+    if identity is None or identity.suspended_at is not None or identity.account_id != account_id:
+        raise AuthError("channel_identity_suspended", 403)
+    challenge.source_identity_id = identity.id
     challenge.account_id = account_id
     challenge.purpose = "login" if existing else "signup"
     challenge.code_hash = _code_hash(challenge.public_id, code)
@@ -459,6 +467,8 @@ def verify_code(
     )
     if challenge is None or challenge.consumed_at is not None:
         raise AuthError("invalid_code")
+    if not source_identity_active(db, challenge.source_identity_id, challenge.account_id):
+        raise AuthError("invalid_code")
     _lock_phone(db, challenge.phone_e164)
     if challenge.attempts >= MAX_CODE_ATTEMPTS or _phone_locked(db, challenge.phone_e164, now):
         raise AuthError("too_many_attempts", 429)
@@ -489,7 +499,18 @@ def verify_code(
     _event(db, "code_verified", "accepted", account_id=challenge.account_id, now=now)
     if commit:
         db.commit()
-    return VerifiedChallenge(challenge.account_id, existing_account=challenge.purpose == "login")
+    return VerifiedChallenge(
+        challenge.account_id, existing_account=challenge.purpose == "login",
+        source_identity_id=challenge.source_identity_id,
+    )
+
+
+def source_identity_active(db: Session, identity_id: int | None, account_id: int | None) -> bool:
+    """Un code ou une session historique peut ne pas avoir de provenance."""
+    if identity_id is None:
+        return True
+    identity = db.get(ChannelIdentity, identity_id)
+    return identity is not None and identity.suspended_at is None and identity.account_id == account_id
 
 
 def telegram_start_payload(token: str) -> str:
@@ -501,7 +522,11 @@ def telegram_start_payload(token: str) -> str:
 def has_identity(db: Session, account_id: int, channel: str) -> bool:
     return (
         db.query(ChannelIdentity.id)
-        .filter(ChannelIdentity.account_id == account_id, ChannelIdentity.channel == channel)
+        .filter(
+            ChannelIdentity.account_id == account_id,
+            ChannelIdentity.channel == channel,
+            ChannelIdentity.suspended_at.is_(None),
+        )
         .first()
         is not None
     )

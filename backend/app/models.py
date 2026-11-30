@@ -297,6 +297,8 @@ class ChannelIdentity(Base):
     # Meta. Ouvre la fenêtre de 24 h où un message libre est permis ; en
     # dehors, seul un modèle validé par Meta part (backend/app/notify_whatsapp.py).
     last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Une identité suspendue garde son identifiant pour empêcher sa réinscription.
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class MoneyOperation(Base):
@@ -707,6 +709,9 @@ class AppSession(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"), index=True)
     family_id: Mapped[str] = mapped_column(String(32), index=True)
+    source_identity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channel_identities.id", name="fk_app_sessions_source_identity"), nullable=True, index=True
+    )
     access_hash: Mapped[str] = mapped_column(String(64))
     access_expires_at: Mapped[datetime] = mapped_column(DateTime)
     refresh_hash: Mapped[str] = mapped_column(String(64))
@@ -747,6 +752,9 @@ class LoginChallenge(Base):
     delivery: Mapped[str] = mapped_column(String(10))
     account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True, index=True)
     device_key_thumbprint: Mapped[str] = mapped_column(String(64))
+    source_identity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channel_identities.id", name="fk_login_challenges_source_identity"), nullable=True, index=True
+    )
     code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     telegram_start_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

@@ -62,6 +62,12 @@ async def _lifespan(_app: FastAPI):
 app = FastAPI(title="Nexis Hub V5 Backend", lifespan=_lifespan)
 
 
+@app.exception_handler(ledger.ChannelIdentitySuspended)
+async def channel_identity_suspended(_request: Request, _error: ledger.ChannelIdentitySuspended):
+    return JSONResponse(status_code=403, content={"detail": {"code": "channel_identity_suspended"}})
+
+
+
 @app.middleware("http")
 async def send_notifications_after_response(request: Request, call_next):
     """Les notifications sont écrites dans la transaction de l'événement
@@ -319,6 +325,9 @@ def _run_idempotent(
     except idempotency.IdempotencyError as error:
         raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
     with SessionLocal() as db, transactions.deferring(db):
+        if actor.channel == ledger.WHATSAPP and actor.external_id != META_ACTOR.external_id:
+            # Même un rejeu doit respecter la suspension de l'identité.
+            ledger.account_id_for(db, actor.channel, actor.external_id)
         # Les règles écrites pour valider elles-mêmes (registre, arrivée,
         # avis) n'écrivent ici que dans la transaction : une seule validation,
         # avec la clé (backend/app/transactions.py).

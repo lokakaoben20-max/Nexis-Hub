@@ -176,11 +176,14 @@ def _ensure_app_identity(db: Session, account_id: int, now: datetime) -> str:
     return identity.external_id
 
 
-def _new_session(db: Session, device: Device, family_id: str, now: datetime) -> tuple[AppSession, str, str]:
+def _new_session(
+    db: Session, device: Device, family_id: str, now: datetime, *, source_identity_id: int | None
+) -> tuple[AppSession, str, str]:
     access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     session = AppSession(
         device_id=device.id,
         family_id=family_id,
+        source_identity_id=source_identity_id,
         access_hash=_sha256(access),
         access_expires_at=now + ACCESS_TTL,
         refresh_hash=_sha256(refresh),
@@ -259,7 +262,9 @@ def sign_in(
         _event(db, "device_added", "accepted", account_id=device.account_id, device_id=device.id, now=now)
     device.app_version = app_version
     device.last_seen_at = now
-    session, access, refresh = _new_session(db, device, secrets.token_hex(16), now)
+    session, access, refresh = _new_session(
+        db, device, secrets.token_hex(16), now, source_identity_id=verified.source_identity_id
+    )
     _event(db, "signed_in", "accepted", account_id=device.account_id, device_id=device.id, now=now)
     db.commit()
     return _tokens(session, access, refresh, device, new_device)
@@ -280,7 +285,10 @@ def authenticate(db: Session, access_token: str | None, *, now: datetime | None 
     if row is None:
         raise AuthError("unauthorized", 401)
     session, device = row
-    if session.revoked_at is not None or device.revoked_at is not None or session.access_expires_at <= now:
+    if (
+        session.revoked_at is not None or device.revoked_at is not None or session.access_expires_at <= now
+        or not app_auth.source_identity_active(db, session.source_identity_id, device.account_id)
+    ):
         raise AuthError("unauthorized", 401)
     identity = (
         db.query(ChannelIdentity)
@@ -323,10 +331,15 @@ def refresh(db: Session, *, refresh_token: str, signature: str, now: datetime | 
         _event(db, "session_refreshed", "token_reuse", account_id=device.account_id, device_id=device.id, now=now)
         db.commit()
         raise AuthError("unauthorized", 401)
-    if session.revoked_at is not None or session.refresh_expires_at <= now:
+    if (
+        session.revoked_at is not None or session.refresh_expires_at <= now
+        or not app_auth.source_identity_active(db, session.source_identity_id, device.account_id)
+    ):
         raise AuthError("unauthorized", 401)
 
-    new_session, access, new_refresh = _new_session(db, device, session.family_id, now)
+    new_session, access, new_refresh = _new_session(
+        db, device, session.family_id, now, source_identity_id=session.source_identity_id
+    )
     session.replaced_by_id = new_session.id
     session.revoked_at, session.revoked_reason = now, "rotated"
     device.last_seen_at = now

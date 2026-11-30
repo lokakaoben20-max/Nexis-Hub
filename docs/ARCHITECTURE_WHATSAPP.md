@@ -147,6 +147,13 @@ Le paiement réel est un prérequis commun : aujourd'hui il est simulé (`telegr
 
 ## Liaison Telegram et WhatsApp, refus prestataire
 
+**Protection préalable à la liaison.** Un code de connexion à l'app porte l'identité de canal
+qui a fourni la preuve. Les sessions obtenues avec ce code conservent cette provenance à chaque
+renouvellement. Une identité suspendue cesse de donner accès au compte par ce canal, à ses codes
+non consommés et aux sessions qui en dérivent. L'identifiant reste réservé en base. Les codes et
+sessions antérieurs à la migration, sans provenance enregistrée, restent valides jusqu'à leur
+expiration ordinaire. Le parcours de liaison et sa contestation restent à construire.
+
 Deux canaux ne sont reliés à un même compte que si la personne prouve qu'elle contrôle les deux. Le numéro seul ne suffit jamais.
 
 ### Ce que vaut un numéro

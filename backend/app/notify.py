@@ -58,7 +58,11 @@ class TelegramTransport:
     def _chat_id(self, db: Session, account_id: int) -> str | None:
         row = (
             db.query(ChannelIdentity.external_id)
-            .filter(ChannelIdentity.account_id == account_id, ChannelIdentity.channel == notifications.TELEGRAM)
+            .filter(
+                ChannelIdentity.account_id == account_id,
+                ChannelIdentity.channel == notifications.TELEGRAM,
+                ChannelIdentity.suspended_at.is_(None),
+            )
             .one_or_none()
         )
         return row[0] if row else None

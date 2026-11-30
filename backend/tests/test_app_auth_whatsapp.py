@@ -96,6 +96,19 @@ def whatsapp_client(db, phone=PHONE, bsuid=BSUID):
 # --- Règles (app_auth) ----------------------------------------------------------------
 
 
+def test_whatsapp_identity_suspension_blocks_issued_and_new_codes(db):
+    created = ask(db)
+    issued = write(db, created)
+    identity = ledger.channel_identity(db, ledger.WHATSAPP, BSUID)
+    identity.suspended_at = NOW
+    db.commit()
+
+    assert refused(lambda: verify(db, created, issued.code)).code == "invalid_code"
+    later = NOW + timedelta(minutes=1)
+    next_challenge = ask(db, now=later)
+    assert refused(lambda: write(db, next_challenge, now=later)).code == "channel_identity_suspended"
+
+
 def test_whatsapp_is_offered_only_when_the_backend_can_answer_and_knows_the_number(db, monkeypatch):
     assert app_auth.available_deliveries() == ("telegram", "whatsapp")
     monkeypatch.setenv(app_auth.WHATSAPP_NUMBER_ENV, "pas-un-numero")

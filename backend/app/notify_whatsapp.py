@@ -233,6 +233,7 @@ class WhatsAppTransport:
             .filter(
                 ChannelIdentity.account_id == notification.recipient_account_id,
                 ChannelIdentity.channel == notifications.WHATSAPP,
+                ChannelIdentity.suspended_at.is_(None),
             )
             .one_or_none()
         )

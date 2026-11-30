@@ -337,6 +337,25 @@ def test_refresh_without_the_device_signature_is_refused(db):
     assert refresh(db, phone, tokens)
 
 
+def test_suspending_identity_blocks_its_code_and_renewed_session(db):
+    phone = Phone()
+    first = sign_in(db, phone)
+    renewed = refresh(db, phone, first, now=LATER)
+    public_id, code = code_for(db, phone, now=LATER)
+    identity = ledger.channel_identity(db, ledger.TELEGRAM, 601)
+    identity.suspended_at = LATER
+    db.commit()
+
+    refused("unauthorized", app_sessions.authenticate, db, renewed.access_token, now=LATER)
+    refused("unauthorized", refresh, db, phone, renewed, now=LATER)
+    refused(
+        "invalid_code", app_auth.verify_code, db, public_id=public_id, code=code,
+        device_key_thumbprint=phone.thumbprint, now=LATER,
+    )
+    with pytest.raises(ledger.ChannelIdentitySuspended):
+        ledger.account_id_for(db, ledger.TELEGRAM, 601, create=True)
+
+
 def test_a_login_signature_cannot_be_reused_to_refresh(db):
     phone = Phone()
     tokens = sign_in(db, phone)
