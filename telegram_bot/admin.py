@@ -309,6 +309,30 @@ async def cmd_liaison_whatsapp(message: Message):
         await message.answer(WHATSAPP_CONTEST_LABELS[decision] if changed else "Cette décision est déjà enregistrée.")
 
 
+@router.message(Command("recuperation_whatsapp"), F.chat.type == "private")
+async def cmd_recuperation_whatsapp(message: Message):
+    if refusal := await _access_refusal(message.from_user.id):
+        await message.answer(refusal)
+        return
+    case_id = (message.text or "").partition(" ")[2].strip()
+    if not case_id.isascii() or not case_id.isdecimal() or len(case_id) > 9:
+        await message.answer("Pour consulter une demande, écris /recuperation_whatsapp suivi du numéro de dossier.")
+        return
+    try:
+        case = await backend_client.whatsapp_recovery_details(message.from_user.id, int(case_id))
+    except MoneyRefused:
+        await message.answer("Cette demande est introuvable ou ton accès a changé.")
+    except BackendUnavailable:
+        await message.answer("Le service est indisponible. Réessaie plus tard.")
+    else:
+        received = case["created_at"].replace("T", " ", 1)[:16]
+        await message.answer(
+            f"Récupération WhatsApp n°{case['id']} · compte n°{case['account_id']}\n"
+            f"Reçue le {received} UTC\n"
+            "Les réponses correspondent à une même mission payée. Aucun accès n’a été modifié."
+        )
+
+
 @router.callback_query(F.data == "admin_home")
 async def admin_home(callback: CallbackQuery):
     if refusal := await _access_refusal(callback.from_user.id):

@@ -68,6 +68,7 @@ WHATSAPP_ROUTES = {
     ("POST", "/api/whatsapp/app-login"),
     ("POST", "/api/whatsapp/link/start"),
     ("POST", "/api/whatsapp/link/confirm"),
+    ("POST", "/api/whatsapp/recovery"),
 }
 
 # Actions de prestataire : jamais depuis WhatsApp, refus explicite.

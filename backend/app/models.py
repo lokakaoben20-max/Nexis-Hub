@@ -349,6 +349,28 @@ class WhatsAppLink(Base):
     decision_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
 
+class WhatsAppRecovery(Base):
+    """Preuve examinée et trace d'une demande de récupération depuis WhatsApp."""
+
+    __tablename__ = "whatsapp_recoveries"
+    __table_args__ = (
+        Index("ix_whatsapp_recoveries_sender_date", "sender_digest", "created_at"),
+        Index("ix_whatsapp_recoveries_previous_date", "previous_phone_digest", "created_at"),
+        CheckConstraint(
+            "NOT evidence_matches OR (account_id IS NOT NULL AND new_phone_digest IS NOT NULL)",
+            name="ck_whatsapp_recoveries_matched_identity",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    sender_digest: Mapped[str] = mapped_column(String(64))
+    previous_phone_digest: Mapped[str] = mapped_column(String(64))
+    new_phone_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    evidence_matches: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class MoneyOperation(Base):
     """Une opération d'argent (paiement, libération, remboursement, partage,
     solde d'ouverture). Écrite uniquement par backend/app/ledger.py.

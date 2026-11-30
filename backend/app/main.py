@@ -37,6 +37,7 @@ from backend.app import (
     service_keys,
     transactions,
     whatsapp_links,
+    whatsapp_recovery,
 )
 from backend.app.database import SessionLocal
 from backend.app.models import BotMission, BotQuote, ChannelIdentity, BotReview, PaymentIntent, Payout, PayoutDestination, ProviderProfile, ProviderServiceRequest, StoredFile
@@ -973,6 +974,41 @@ def confirm_whatsapp_link(
     return _run_idempotent(request, response, actor, idempotency_key, body, action)
 
 
+class WhatsAppRecoveryPayload(BaseModel):
+    phone: str | None = Field(default=None, max_length=32)
+    previous_phone: str = Field(max_length=32)
+    paid_on: str = Field(max_length=10)
+    amount: str = Field(max_length=24)
+    commune: str = Field(max_length=255)
+    provider: str = Field(max_length=255)
+
+
+@router.post("/api/whatsapp/recovery")
+@terms_exempt
+@open_to(ledger.WHATSAPP)
+@idempotent
+def submit_whatsapp_recovery(
+    payload: WhatsAppRecoveryPayload, request: Request, response: Response,
+    actor: Actor = Depends(current_actor),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+):
+    fields = (payload.previous_phone, payload.paid_on, payload.amount, payload.commune, payload.provider)
+    try:
+        answers = whatsapp_recovery.Answers.parse(*fields)
+        fingerprint = whatsapp_recovery.idempotency_fingerprint(actor.external_id, payload.phone, fields)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail={"code": "invalid_recovery_format"}) from error
+    except app_auth.AuthError as error:
+        raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+
+    def action(db):
+        whatsapp_recovery.submit(db, actor.external_id, payload.phone, answers)
+        # Même réponse pour un dossier concordant, inconnu ou limité.
+        return {"status": "ok", "received": True}
+
+    return _run_idempotent(request, response, actor, idempotency_key, {"proof_digest": fingerprint}, action)
+
+
 @router.post("/api/bot/whatsapp-links/{link_id}/contest")
 @terms_exempt
 def contest_whatsapp_link(link_id: int, actor: Actor = Depends(current_actor)):
@@ -1757,6 +1793,17 @@ def _is_admin(actor: Actor) -> bool:
 class WhatsAppContestDecisionPayload(BaseModel):
     decision: Literal["confirmed", "rejected"]
     reason: str = Field(max_length=admins.MAX_REASON_LENGTH)
+
+
+@router.get("/api/bot/admin/whatsapp-recoveries/{case_id}")
+@terms_exempt
+def admin_whatsapp_recovery(case_id: int, actor: Actor = Depends(current_actor)):
+    _require_admin(actor)
+    with SessionLocal() as db:
+        case = whatsapp_recovery.review_details(db, case_id)
+        if case is None:
+            raise HTTPException(status_code=404, detail={"code": "recovery_not_found"})
+        return {"status": "ok", "case": case}
 
 
 @router.get("/api/bot/admin/whatsapp-links/{link_id}/contest")

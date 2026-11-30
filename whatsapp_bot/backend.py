@@ -109,6 +109,11 @@ class Backend:
     async def confirm_link(self, bsuid: str, key: str, phone: str | None, code: str) -> dict:
         return await self._call("POST", "/api/whatsapp/link/confirm", bsuid, body={"phone": phone, "code": code}, key=key)
 
+    async def submit_recovery(self, bsuid: str, key: str, phone: str | None, answers: list[str]) -> dict:
+        keys = ("previous_phone", "paid_on", "amount", "commune", "provider")
+        body = {"phone": phone, **dict(zip(keys, answers, strict=True))}
+        return await self._call("POST", "/api/whatsapp/recovery", bsuid, body=body, key=key)
+
     async def app_login(self, bsuid: str, key: str, *, start_token: str, phone: str | None, language: str) -> dict:
         """Connexion à l'app : le backend envoie lui-même le code à `bsuid`
         (jamais dans cette réponse)."""

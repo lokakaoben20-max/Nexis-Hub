@@ -313,6 +313,11 @@ async def whatsapp_contest_details(admin_id: int, link_id: int) -> dict:
     return (await _payout_call("GET", path, admin_id, keys=("contest",)))["contest"]
 
 
+async def whatsapp_recovery_details(admin_id: int, case_id: int) -> dict:
+    path = f"/api/bot/admin/whatsapp-recoveries/{case_id}"
+    return (await _payout_call("GET", path, admin_id, keys=("case",)))["case"]
+
+
 async def decide_whatsapp_contest(admin_id: int, link_id: int, decision: str, reason: str) -> bool:
     path = f"/api/bot/admin/whatsapp-links/{link_id}/contest"
     payload = {"decision": decision, "reason": reason}

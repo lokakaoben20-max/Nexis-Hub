@@ -186,8 +186,20 @@ rétablissement ne redeviennent pas valides. Le serveur conserve l’auteur, la 
 et le résultat de la décision et informe le client sur Telegram. Une décision rejouée à
 l’identique ne produit qu’un événement. Une décision opposée sur le même dossier est refusée.
 
-La récupération sans accès à Telegram, la réattribution d’un numéro déjà vérifié et le
-regroupement restent à implémenter.
+La réception des dossiers de récupération sans accès à Telegram est en place dans le brouillon.
+Le client peut choisir « Récupérer un compte » depuis une nouvelle identité WhatsApp. Il
+indique l’ancien numéro et les informations d’une seule mission récemment payée. Le backend
+compare la date locale du paiement et le total dans le registre, la commune et le nom du
+prestataire sur la même mission, parmi les vingt dernières missions financées du client.
+Il limite les essais à trois par période glissante de 24 heures pour l’expéditeur et pour
+l’ancien numéro. La réponse ne révèle ni l’existence du compte, ni le résultat, ni l’application
+du quota. Le dossier conserve le résultat de la vérification et des empreintes calculées avec
+une clé serveur. Les réponses saisies restent hors de la base, de l’état de conversation et
+des notifications. L’équipe reçoit la référence du dossier si toutes les réponses concordent,
+et peut le consulter sur Telegram via `/recuperation_whatsapp <id>`.
+
+La décision admin et le rattachement avec un délai de sécurité de 72 heures restent à
+implémenter, ainsi que la réattribution d’un numéro déjà vérifié et le regroupement.
 
 Deux canaux ne sont reliés à un même compte que si la personne prouve qu'elle contrôle les deux. Le numéro seul ne suffit jamais.
 

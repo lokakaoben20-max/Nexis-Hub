@@ -654,5 +654,10 @@
   "wa_link_review_restored": "Après examen, l’accès WhatsApp a été rétabli. Pour te connecter à l’application depuis WhatsApp, demande un nouveau code. Si cette liaison te paraît suspecte, contacte NexisHub.",
   "admin_wa_legacy_phone_conflict": "Un compte WhatsApp distinct a été ouvert malgré un ancien numéro Telegram déclaré. Compte à vérifier : {account_id}.",
   "wa_link_change": "Changer de numéro",
-  "wa_link_previous_phone": "Indique ton ancien numéro avec l’indicatif du pays, par exemple +243."
+  "wa_link_previous_phone": "Indique ton ancien numéro avec l’indicatif du pays, par exemple +243.",
+  "wa_recovery_start": "Récupérer un compte",
+  "wa_recovery_phone_hidden": "Partage ton numéro avec WhatsApp pour nous écrire depuis ce numéro et demander la récupération.",
+  "wa_recovery_questions": "Tu n’as plus accès à Telegram ? Réponds en un message, une réponse par ligne. Choisis une seule demande payée récemment.\n\n1. Numéro sur ton ancien compte, avec l’indicatif du pays\n2. Date du paiement à Kinshasa (JJ/MM/AAAA)\n3. Montant total et devise (par exemple 20 USD)\n4. Commune de la demande\n5. Nom complet du prestataire tel qu’il apparaissait dans NexisHub\n\nNe partage aucun code ni mot de passe.",
+  "wa_recovery_received": "Ton message a été reçu. Si les informations permettent de retrouver ton compte, l’équipe NexisHub pourra examiner la demande.",
+  "admin_wa_recovery": "Dossier de récupération WhatsApp {recovery_id}. Les réponses correspondent à une mission payée. Pour consulter le dossier, écris /recuperation_whatsapp {recovery_id}."
 }
