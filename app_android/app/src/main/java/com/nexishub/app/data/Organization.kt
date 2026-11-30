@@ -223,7 +223,7 @@ data class OrgDraft(
 object OrgDemo {
     /** Écrans du parcours de création et de la demande, ouverts depuis le Profil. */
     val profileCaptures = setOf(
-        "org-intro", "org-step1", "org-rep-unverified", "org-docs", "org-terms", "org-pending", "org-correction", "org-approved",
+        "org-intro", "org-step1", "org-rep-verified", "org-rep-unverified", "org-docs", "org-terms", "org-pending", "org-correction", "org-approved",
     )
 
     /** Un brouillon complet pour les captures (« Kasa Services SARLU »). */
@@ -236,7 +236,7 @@ object OrgDemo {
     /** Écrans de l'espace entreprise ouvert, pour le représentant. */
     val representativeCaptures = setOf(
         "org-switch", "org-home", "org-team", "org-invite", "org-roles", "org-numbers", "org-number-add",
-        "org-withdraw", "org-member", "org-space-profile", "org-assign",
+        "org-withdraw", "org-member", "org-photo", "org-space-profile", "org-assign",
     )
 
     /** Vues d'un autre rôle. */

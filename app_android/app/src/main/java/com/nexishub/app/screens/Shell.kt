@@ -145,9 +145,9 @@ fun Shell(start: Capture?) {
             if (c in OrgDemo.spaceCaptures) {
                 (app.repository as? DemoRepository)?.demoPreset(c)
                 app.openOrgSpace(1)
-                tab = when (c) {
+                app.requestedTab = when (c) {
                     "org-assign", "org-worker" -> 1
-                    "org-space-profile" -> 3
+                    "org-space-profile", "org-photo" -> 3
                     else -> 0
                 }
             }

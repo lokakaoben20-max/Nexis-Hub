@@ -2,9 +2,11 @@ package com.nexishub.app
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.ImageBitmap
 import com.nexishub.app.data.AppSecurity
 import com.nexishub.app.data.CodeRules
 import com.nexishub.app.data.Currency
@@ -36,6 +38,16 @@ class AppModel(
 
     /** Espace d'une entreprise ouvert (numéro de l'entreprise), ou aucun. */
     var orgSpaceId by mutableStateOf<Int?>(null)
+
+    // Comme sur iOS, les photos de démonstration restent en mémoire de session.
+    private val orgPhotos = mutableStateMapOf<Int, ImageBitmap>()
+
+    fun orgPhoto(id: Int): ImageBitmap? = orgPhotos[id]
+
+    fun setOrgPhoto(id: Int, photo: ImageBitmap?) {
+        if (!signedIn) return
+        if (photo == null) orgPhotos.remove(id) else orgPhotos[id] = photo
+    }
 
     fun openClientSpace() {
         providerSpace = false
@@ -149,6 +161,7 @@ class AppModel(
         finishingProtection = false
         leftAt = null
         signedIn = false
+        orgPhotos.clear()
         amountsHidden = false
         walletCurrency = Currency.CDF
         providerSpace = false

@@ -48,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -214,7 +215,7 @@ fun OrgCreateScreen() {
         mutableStateOf(
             when (app.capture) {
                 "org-step1" -> 1
-                "org-rep-unverified" -> 2
+                "org-rep-verified", "org-rep-unverified" -> 2
                 "org-docs" -> 3
                 "org-terms" -> 4
                 else -> 0
@@ -224,7 +225,7 @@ fun OrgCreateScreen() {
     var draft by remember {
         mutableStateOf(
             when (app.capture) {
-                "org-rep-unverified" -> OrgDemo.draft(documents = false)
+                "org-rep-verified", "org-rep-unverified" -> OrgDemo.draft(documents = false)
                 "org-docs" -> OrgDemo.draft(documents = false).copy(documents = setOf(OrgDocKind.RCCM, OrgDocKind.IDNAT))
                 "org-terms" -> OrgDemo.draft(documents = true)
                 else -> OrgDraft()
@@ -239,7 +240,7 @@ fun OrgCreateScreen() {
     var failed by remember { mutableStateOf(false) }
     var sent by remember { mutableStateOf<Organization?>(null) }
     LaunchedEffect(Unit) { profile = attempt { app.repository.profile() } }
-    BackHandler(enabled = step > 0 && sent == null && !busy) { step -= 1 }
+    BackHandler(enabled = step > 0 && sent == null) { if (!busy) step -= 1 }
 
     sent?.let { org ->
         OrgStatusBody(org)
@@ -273,51 +274,53 @@ fun OrgCreateScreen() {
         3 -> draft.step3Ready
         else -> accepted
     }
-    FlowScaffold(
-        app.t("orgTitle"), onBack = { if (!busy) step -= 1 },
-        bottom = {
-            PrimaryButton(app.t(if (step == 4) "becomeSend" else "nextStep"), {
-                if (step < 4) {
-                    step += 1
-                } else {
-                    busy = true
-                    failed = false
-                    scope.launch {
-                        try {
-                            val org = app.repository.createOrganization(
-                                draft, if (accepted) app.repository.orgTermsVersion else null,
-                                // Une personne déjà vérifiée n'envoie rien de plus.
-                                if (draft.representativeIsMe && !identityVerified) identity.capture else null,
-                            )
-                            app.dataChanged()
-                            sent = org
-                        } catch (cancel: CancellationException) {
-                            throw cancel
-                        } catch (_: Exception) {
-                            failed = true
-                        } finally {
-                            busy = false
+    key(step) {
+        FlowScaffold(
+            app.t("orgTitle"), onBack = { if (!busy) step -= 1 },
+            bottom = {
+                PrimaryButton(app.t(if (step == 4) "becomeSend" else "nextStep"), {
+                    if (step < 4) {
+                        step += 1
+                    } else {
+                        busy = true
+                        failed = false
+                        scope.launch {
+                            try {
+                                val org = app.repository.createOrganization(
+                                    draft, if (accepted) app.repository.orgTermsVersion else null,
+                                    // Une personne déjà vérifiée n'envoie rien de plus.
+                                    if (draft.representativeIsMe && !identityVerified) identity.capture else null,
+                                )
+                                app.dataChanged()
+                                sent = org
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (_: Exception) {
+                                failed = true
+                            } finally {
+                                busy = false
+                            }
                         }
                     }
-                }
-            }, enabled = ready, loading = busy)
-            if (step >= 2) OutlineButton(app.t("back"), { step -= 1 }, enabled = !busy)
-        },
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(app.t("becomeStep", "step" to step.toString(), "total" to ORG_STEPS.toString()), style = body(13, FontWeight.SemiBold, p.accent))
-            LinearProgressIndicator(
-                progress = { step / ORG_STEPS.toFloat() }, color = Nexis.brand, trackColor = p.soft,
-                modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
-            )
+                }, enabled = ready, loading = busy)
+                if (step >= 2) OutlineButton(app.t("back"), { step -= 1 }, enabled = !busy)
+            },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(app.t("becomeStep", "step" to step.toString(), "total" to ORG_STEPS.toString()), style = body(13, FontWeight.SemiBold, p.accent))
+                LinearProgressIndicator(
+                    progress = { step / ORG_STEPS.toFloat() }, color = Nexis.brand, trackColor = p.soft,
+                    modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
+                )
+            }
+            when (step) {
+                1 -> CompanyStep(draft) { draft = it }
+                2 -> RepresentativeStep(draft, profile, identityVerified, identity, { draft = it }) { identity = it }
+                3 -> DocumentsStep(draft) { draft = it }
+                else -> TermsStep(draft, profile, accepted, busy, { accepted = it }, { step = 1 }) { readingTerms = true }
+            }
+            if (failed) Text(app.t("orgFailed"), style = body(14, color = Nexis.danger))
         }
-        when (step) {
-            1 -> CompanyStep(draft) { draft = it }
-            2 -> RepresentativeStep(draft, profile, identityVerified, identity, { draft = it }) { identity = it }
-            3 -> DocumentsStep(draft) { draft = it }
-            else -> TermsStep(draft, profile, accepted, busy, { accepted = it }, { step = 1 }) { readingTerms = true }
-        }
-        if (failed) Text(app.t("orgFailed"), style = body(14, color = Nexis.danger))
     }
     if (readingTerms) LegalReader(LegalDocumentKey.ORG_TERMS) { readingTerms = false }
 }
