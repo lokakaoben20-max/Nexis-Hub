@@ -3,7 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 
-from sqlalchemy import JSON, BigInteger, Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, text
+from sqlalchemy import JSON, BigInteger, Boolean, CheckConstraint, DateTime, Float, ForeignKey, ForeignKeyConstraint, Index, Integer, Numeric, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.app.database import Base
@@ -883,6 +883,35 @@ class ServiceScope(Base):
     version: Mapped[str] = mapped_column(String(30))
     content: Mapped[dict] = mapped_column(JSON)
     published_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Specialty(Base):
+    """Spécialité identifiée par son service et son code stable."""
+
+    __tablename__ = "specialties"
+    __table_args__ = (CheckConstraint("position >= 0", name="ck_specialties_position"),)
+
+    service_key: Mapped[str] = mapped_column(ForeignKey("services.key"), primary_key=True)
+    code: Mapped[str] = mapped_column(String(64), primary_key=True)
+    names: Mapped[dict] = mapped_column(JSON)
+    position: Mapped[int] = mapped_column(Integer)
+    is_active: Mapped[bool] = mapped_column(Boolean)
+
+
+class SpecialtyChange(Base):
+    """Trace des modifications du catalogue par l'équipe."""
+
+    __tablename__ = "specialty_changes"
+    __table_args__ = (
+        ForeignKeyConstraint(["service_key", "code"], ["specialties.service_key", "specialties.code"]),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    service_key: Mapped[str] = mapped_column(String(64))
+    code: Mapped[str] = mapped_column(String(64))
+    admin_role_id: Mapped[int] = mapped_column(ForeignKey("admin_roles.id"))
+    state: Mapped[dict] = mapped_column(JSON)
+    changed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class Commune(Base):

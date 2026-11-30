@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Annotated, Literal
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Path, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints, field_validator
@@ -36,6 +36,7 @@ from backend.app import (
     sante,
     service_keys,
     service_scopes,
+    specialties,
     transactions,
 )
 from backend.app.database import SessionLocal
@@ -2481,6 +2482,7 @@ def list_services():
     personne."""
     with SessionLocal() as db:
         scopes = service_scopes.current_scopes(db)
+        catalogue_specialties = specialties.active_catalogue(db)
         return {
             "status": "ok",
             "services": [
@@ -2493,6 +2495,7 @@ def list_services():
                     "requires_inspection": service.requires_inspection,
                     "visit_fee_usd": str(service.visit_fee_usd),
                     "scope": scopes.get(service.key),
+                    "specialties": catalogue_specialties.get(service.key, []),
                 }
                 for service in profils.active_services(db)
             ],
@@ -2504,6 +2507,45 @@ def list_services():
             "provider_excluded_services": list(profils.PROVIDER_EXCLUDED_SERVICES),
             "client_excluded_services": list(profils.CLIENT_EXCLUDED_SERVICES),
         }
+
+
+SpecialtyName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class SpecialtyNames(BaseModel):
+    fr: SpecialtyName
+    ln: SpecialtyName
+    en: SpecialtyName
+
+
+class SpecialtyPublication(BaseModel):
+    names: SpecialtyNames
+    position: int = Field(ge=0, le=2_147_483_647)
+    is_active: bool
+
+
+@router.put("/api/admin/services/{service_key}/specialties/{code}")
+@terms_exempt
+def admin_publish_specialty(
+    service_key: Annotated[str, Path(min_length=1, max_length=64)],
+    code: Annotated[str, Path(min_length=1, max_length=64, pattern=r"^[a-z0-9]+(?:_[a-z0-9]+)*$")],
+    payload: SpecialtyPublication,
+    actor: Actor = Depends(current_actor),
+):
+    if actor.channel != ledger.TELEGRAM:
+        raise HTTPException(status_code=403, detail={"code": "not_admin"})
+    with SessionLocal() as db:
+        account_id = ledger.account_id_for(db, actor.channel, actor.external_id)
+        try:
+            specialty = specialties.publish(
+                db, admin_account_id=account_id, service_key=service_key, code=code,
+                names=payload.names.model_dump(), position=payload.position, is_active=payload.is_active,
+            )
+        except specialties.SpecialtyError as error:
+            raise HTTPException(status_code=error.status, detail={"code": error.code}) from error
+        result = specialties.view(specialty)
+        db.commit()
+        return {"status": "ok", "specialty": result}
 
 
 @router.get("/api/me/profile")
