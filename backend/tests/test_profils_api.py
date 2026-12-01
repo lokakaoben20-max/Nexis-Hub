@@ -256,6 +256,60 @@ def test_without_a_configured_admin_nobody_is_admin(api, backend):
     assert code(api.get("/api/admin/providers", headers=tg(ADMIN))) == "not_admin"
 
 
+def test_the_team_publishes_and_archives_specialties_per_service(api, backend):
+    from backend.app.models import Service, SpecialtyChange
+
+    service = "service_futur"
+    with backend.database.SessionLocal() as db:
+        db.add(Service(
+            key=service, name_fr="Service futur", name_ln="Mosala", name_en="Future service",
+            category="Maison", icon_emoji="🔧", module="A",
+            requires_inspection=False, visit_fee_usd=0, position=100,
+        ))
+        db.commit()
+
+    path = f"/api/admin/services/{service}/specialties/entretien"
+    payload = {
+        "names": {"fr": "Entretien", "ln": "Bobateli", "en": "Maintenance"},
+        "position": 2,
+        "is_active": True,
+    }
+
+    refused = api.put(path, json=payload, headers=tg(CLIENT))
+    assert (refused.status_code, code(refused)) == (403, "not_admin")
+    for excluded_key in ("service_autre", "service_inexistant"):
+        refused = api.put(path.replace(service, excluded_key), json=payload, headers=tg(ADMIN))
+        assert (refused.status_code, code(refused)) == (404, "specialty_service_unavailable")
+    assert api.put(path + " incorrect", json=payload, headers=tg(ADMIN)).status_code == 422
+
+    expected = {"code": "entretien", **payload}
+    for _ in range(2):
+        published = api.put(path, json=payload, headers=tg(ADMIN))
+        assert published.status_code == 200
+        assert published.json()["specialty"] == expected
+    another = {**payload, "position": 1}
+    assert api.put(path.replace("entretien", "inspection"), json=another, headers=tg(ADMIN)).status_code == 200
+
+    def catalogue(headers):
+        entries = api.get("/api/services", headers=headers).json()["services"]
+        return next(item["specialties"] for item in entries if item["key"] == service)
+
+    assert [item["code"] for item in catalogue(wa())] == ["inspection", "entretien"]
+    renamed = {**payload, "names": {**payload["names"], "fr": "Entretien périodique"}}
+    assert api.put(path, json=renamed, headers=tg(ADMIN)).status_code == 200
+    assert catalogue(tg(CLIENT))[1]["names"]["fr"] == "Entretien périodique"
+    assert api.put(path, json={**renamed, "is_active": False}, headers=tg(ADMIN)).status_code == 200
+    assert [item["code"] for item in catalogue(tg(CLIENT))] == ["inspection"]
+    with backend.database.SessionLocal() as db:
+        changes = db.query(SpecialtyChange).filter_by(service_key=service, code="entretien").order_by(SpecialtyChange.id).all()
+        assert [change.state["is_active"] for change in changes] == [True, True, False]
+        assert [change.state["names"]["fr"] for change in changes] == ["Entretien", "Entretien périodique", "Entretien périodique"]
+        assert len({change.admin_role_id for change in changes}) == 1
+        admins.revoke(db, ADMIN, "Fin du test")
+    refused = api.put(path, json=payload, headers=tg(ADMIN))
+    assert (refused.status_code, code(refused)) == (403, "not_admin")
+
+
 def test_the_admin_lists_verifies_rejects_and_suspends(api):
     register(api)
     register(api, 8)
