@@ -30,13 +30,28 @@ def fail(label, tree):
     raise AssertionError(f"Contrôle introuvable : {label}. Contrôles visibles : {visible}")
 
 
+def dismiss_system_dialog(tree):
+    """Un émulateur qui démarre peut afficher « … isn't responding » (ANR d'une
+    app système, par exemple le lanceur). Ce n'est pas l'app testée : on
+    répond « Wait » et on reprend."""
+    if not any("isn't responding" in (n.get("text") or "") for n in tree):
+        return False
+    wait = matching(tree, "Wait")
+    if wait is None:
+        return False
+    tap_node(wait)
+    time.sleep(1)
+    return True
+
+
 def find(label):
-    for _ in range(5):
+    for _ in range(8):
         tree = nodes()
         node = matching(tree, label)
         if node is not None:
             return node
-        time.sleep(0.3)
+        if not dismiss_system_dialog(tree):
+            time.sleep(0.3)
     fail(label, tree)
 
 
