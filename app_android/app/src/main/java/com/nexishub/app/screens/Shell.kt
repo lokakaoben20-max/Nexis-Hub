@@ -97,6 +97,7 @@ import com.nexishub.app.AppModel
 import com.nexishub.app.Capture
 import com.nexishub.app.LocalApp
 import com.nexishub.app.data.Currency
+import com.nexishub.app.data.DemoRepository
 import com.nexishub.app.data.OrgStatus
 import com.nexishub.app.data.Organization
 import com.nexishub.app.data.DrcPhone
