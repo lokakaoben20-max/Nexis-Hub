@@ -42,6 +42,8 @@ from telegram_bot.keyboards import (
     clavier_communes,
     clavier_devises,
     clavier_devises_devis,
+    clavier_fiche_specialite,
+    clavier_fiches_specialites,
     clavier_disponibilite,
     clavier_fin_explication,
     clavier_modes,
@@ -52,6 +54,7 @@ from telegram_bot.keyboards import (
     clavier_specialites,
     clavier_types_lieu,
     clavier_urgence,
+    sheet_message,
 )
 
 router = Router()
@@ -75,7 +78,7 @@ DESTINATION_REFUSALS = {"destination_outside_service_area", "invalid_destination
 # Refus du backend qui portent sur la spécialité (publiée, retirée ou
 # changée depuis la lecture du catalogue) : le bot relit le catalogue et la
 # personne choisit de nouveau, le reste de la demande est gardé.
-SPECIALTY_REFUSALS = {"specialty_required", "invalid_specialty", "mode_not_offered"}
+SPECIALTY_REFUSALS = {"specialty_required", "invalid_specialty", "mode_not_offered", "sheet_version_outdated"}
 
 
 class ClientNeed(StatesGroup):
@@ -268,7 +271,7 @@ async def service_selectionne(callback: CallbackQuery, state: FSMContext):
         # Ancien bouton « Autre service » : le besoin part à l'équipe.
         await _ask_client_need(callback, state)
         return
-    await state.update_data(service=callback.data, specialty_code=None, mode=None, place_type=None)
+    await state.update_data(service=callback.data, specialty_code=None, mode=None, place_type=None, sheet_version=None)
     lang = await get_state_language(state)
     if catalogue.specialties_of(callback.data):
         # Seuls les prestataires de la spécialité choisie seront prévenus.
@@ -311,7 +314,12 @@ async def specialite_choisie(callback: CallbackQuery, state: FSMContext):
         # Ancien bouton : demande terminée, ou spécialité retirée.
         await callback.answer()
         return
-    await state.update_data(specialty_code=code, mode=None, place_type=None)
+    # La version de la fiche « i » part avec la demande : c'est celle que le
+    # client a pu lire, la demande en garde la copie.
+    await state.update_data(
+        specialty_code=code, mode=None, place_type=None,
+        sheet_version=item["sheet"]["version"] if item["sheet"] else None,
+    )
     lang = await get_state_language(state)
     if len(item["modes"]) > 1:
         await callback.message.edit_text(
@@ -322,6 +330,55 @@ async def specialite_choisie(callback: CallbackQuery, state: FSMContext):
         await callback.answer()
         return
     await _mode_chosen(callback, state, item["modes"][0], lang)
+
+
+# ── Fiche « i » d'une spécialité : description, Inclus, Non inclus ────────
+
+
+@router.callback_query(F.data == "req_si_list")
+async def fiches_specialites(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    service = data.get("service")
+    lang = await get_state_language(state)
+    if not catalogue.is_service_key(service) or not any(item["sheet"] for item in catalogue.specialties_of(service)):
+        await callback.answer()
+        return
+    await callback.message.edit_text(
+        get_message("specialty_info_choose", lang), parse_mode="HTML",
+        reply_markup=clavier_fiches_specialites(service, lang),
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith(catalogue.SHEET_PREFIX))
+async def fiche_specialite(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    service = data.get("service")
+    code = callback.data.removeprefix(catalogue.SHEET_PREFIX)
+    lang = await get_state_language(state)
+    text = sheet_message(service, code, lang) if catalogue.is_service_key(service) else None
+    if text is None:
+        # Ancien bouton, ou fiche retirée entre-temps.
+        await callback.answer()
+        return
+    await callback.message.edit_text(text, parse_mode="HTML", reply_markup=clavier_fiche_specialite(code, lang))
+    await callback.answer()
+
+
+@router.callback_query(F.data == "req_si_back")
+async def retour_specialites(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    service = data.get("service")
+    lang = await get_state_language(state)
+    if not catalogue.is_service_key(service) or not catalogue.specialties_of(service):
+        await callback.answer()
+        return
+    await callback.message.edit_text(
+        get_message("choose_specialty", lang, service=catalogue.service_label(service, lang)),
+        parse_mode="HTML",
+        reply_markup=clavier_specialites(service, lang),
+    )
+    await callback.answer()
 
 
 @router.callback_query(F.data.startswith("req_mode:"))
@@ -683,7 +740,9 @@ async def mission_confirmer(callback: CallbackQuery, state: FSMContext):
             # client choisit de nouveau (même clé : la demande corrigée n'a
             # jamais été enregistrée), le reste de sa demande est gardé.
             await catalogue.refresh(force=True)
-            await state.update_data(specialty_code=None, mode=None, place_type=None, specialty_back_to_recap=True)
+            await state.update_data(
+                specialty_code=None, mode=None, place_type=None, sheet_version=None, specialty_back_to_recap=True,
+            )
             service = data["service"]
             if catalogue.specialties_of(service):
                 await callback.message.edit_text(

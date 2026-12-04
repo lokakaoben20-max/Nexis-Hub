@@ -61,8 +61,8 @@ def tick(state, screen, *data):
         press(registration.cocher_specialite, state, item, screen)
 
 
-FUITES = {"code": "fuites", "names": {"fr": "Fuites", "ln": "Mai", "en": "Leaks"}, "modes": ["sur_place", "a_distance"]}
-CONSEIL = {"code": "conseil", "names": {"fr": "Conseil", "ln": "Toli", "en": "Advice"}, "modes": ["a_distance"]}
+FUITES = {"code": "fuites", "names": {"fr": "Fuites", "ln": "Mai", "en": "Leaks"}, "modes": ["sur_place", "a_distance"], "sheet": None}
+CONSEIL = {"code": "conseil", "names": {"fr": "Conseil", "ln": "Toli", "en": "Advice"}, "modes": ["a_distance"], "sheet": None}
 
 
 def test_the_choice_sent_keeps_only_what_each_specialty_allows():
@@ -249,3 +249,29 @@ def test_a_specialty_withdrawn_while_choosing_is_dropped_and_the_screen_shown_ag
         assert "pspec:conseil" not in screen.buttons()
     finally:
         catalogue.SPECIALTIES.pop("service_plomberie")
+
+
+def test_the_provider_can_read_a_sheet_and_never_sees_industrial_sites(plumbing):  # noqa: F811
+    """« ℹ️ Voir le détail d'une prestation » montre les fiches, puis revient
+    à l'écran sans rien perdre. Le site industriel n'est jamais proposé à un
+    particulier (réservé aux entreprises vérifiées)."""
+    from backend.app import specialty_sheets
+
+    sheet = {"fr": {"description": "Trouver la fuite.", "included": ["Recherche"], "excluded": ["Carrelage"]}}
+    with plumbing.database.SessionLocal() as db:
+        specialty_sheets.publish(db, "service_plomberie", "fuites", "v1", sheet)
+        db.commit()
+    asyncio.run(catalogue.refresh(force=True))
+
+    state, screen = _registration_state(), Screen()
+    press(registration.terminer_services_prestataire, state, "provider_services_done", screen)
+    tick(state, screen, "pspec:fuites", "pmode:sur_place")
+    assert "pplace:industrial_site" not in screen.buttons()
+    assert "pplace:shop" in screen.buttons()
+
+    press(registration.fiches_specialites_prestataire, state, specialites.INFO, screen)
+    assert set(screen.buttons()) == {"psheet:fuites", specialites.BACK}
+    press(registration.fiche_specialite_prestataire, state, "psheet:fuites", screen)
+    assert "Trouver la fuite." in screen.text and "Carrelage" in screen.text
+    press(registration.retour_ecran_specialites, state, specialites.BACK, screen)
+    assert screen.buttons()["pspec:fuites"].startswith("✅"), "le choix en cours est gardé"

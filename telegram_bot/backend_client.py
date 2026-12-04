@@ -183,6 +183,9 @@ async def create_mission(client_telegram_id: int, data: dict, creation_key: str)
     if data.get("specialty_code") is not None:
         payload["specialty_code"] = data["specialty_code"]
         payload["mode"] = data["mode"]
+        if data.get("sheet_version") is not None:
+            # Fiche « i » que le client a pu lire : la demande en garde la copie.
+            payload["sheet_version"] = data["sheet_version"]
     if data.get("place_type") is not None:
         payload["place_type"] = data["place_type"]
     # À distance, personne ne se déplace : aucun lieu n'est envoyé.

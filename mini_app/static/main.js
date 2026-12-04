@@ -893,65 +893,125 @@ function specialtyName(service, code) {
   return item.names?.[state.lang] || item.names?.fr || code;
 }
 
-// Choix enregistrés (profil du backend), regroupés par service. Une
-// spécialité retirée du catalogue n'est pas reprise.
+// Choix enregistrés (profil du backend), regroupés par service puis par
+// spécialité : bâtiments où il travaille sur place, et à distance ou non.
+// Une spécialité retirée du catalogue n'est pas reprise.
 function savedSpecialtyChoices(saved) {
   const choices = {};
   for (const row of saved || []) {
     if (!specialtiesOf(row.service_key).some((item) => item.code === row.specialty_code)) continue;
-    const choice = choices[row.service_key] || { codes: new Set(), modes: new Set(), places: new Set() };
-    choice.codes.add(row.specialty_code);
-    row.modes.forEach((mode) => choice.modes.add(mode));
-    row.place_types.forEach((place) => choice.places.add(place));
-    choices[row.service_key] = choice;
+    const byCode = choices[row.service_key] || new Map();
+    byCode.set(row.specialty_code, {
+      places: new Set(row.place_types),
+      remote: row.modes.includes("a_distance"),
+    });
+    choices[row.service_key] = byCode;
   }
   return choices;
 }
 
+// Fiche « i » d'une spécialité (description, Inclus, Non inclus), dans la
+// langue de la personne, en français tant que la sienne n'est pas publiée.
+function sheetTexts(service, code) {
+  const sheet = specialtiesOf(service).find((item) => item.code === code)?.sheet;
+  if (!sheet) return null;
+  return sheet.content?.[state.lang] || sheet.content?.fr || null;
+}
+
+function openSheet(service, code) {
+  const texts = sheetTexts(service, code);
+  if (!texts) return;
+  const close = () => overlay.remove();
+  const list = (items, cls) => el("ul", { class: `sheet-list ${cls}` }, items.map((entry) => el("li", { text: entry })));
+  const panel = el("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": specialtyName(service, code) },
+    el("div", { class: "sheet-head" },
+      el("b", { text: specialtyName(service, code) }),
+      el("button", { type: "button", class: "sheet-close", "aria-label": t("sheet_close"), text: "✕", onclick: close })),
+    el("p", { text: texts.description }),
+    el("div", { class: "lbl" }, el("span", { text: t("sheet_included") })),
+    list(texts.included, "included"),
+    ...(texts.excluded.length
+      ? [el("div", { class: "lbl" }, el("span", { text: t("sheet_excluded") })), list(texts.excluded, "excluded")]
+      : []),
+    button(t("sheet_close"), close, { cls: "btn ghost" }));
+  const overlay = el("div", { class: "sheet-overlay", onclick: (event) => { if (event.target === overlay) close(); } }, panel);
+  document.body.append(overlay);
+}
+
+// Éditeur des spécialités d'un prestataire : pour chaque service choisi qui
+// en a, il coche ses prestations (ℹ︎ ouvre la fiche), puis, pour chacune, les
+// bâtiments où il travaille sur place et « À distance » si la prestation le
+// permet. Le site industriel n'est jamais proposé à un particulier : le
+// backend le réserve aux entreprises vérifiées.
 function specialtyEditor(initial = {}) {
   const choices = initial;
   const node = el("div", { class: "specialties" });
 
-  const choiceOf = (service) => {
-    if (!choices[service]) choices[service] = { codes: new Set(), modes: new Set(), places: new Set() };
+  const byCodeOf = (service) => {
+    if (!choices[service]) choices[service] = new Map();
     return choices[service];
   };
-  const toggleChip = (set, value, label, after) => el("button", {
+  const toggleChip = (pressed, label, onToggle) => el("button", {
     type: "button",
-    "aria-pressed": set.has(value) ? "true" : "false",
+    "aria-pressed": pressed ? "true" : "false",
     text: label,
     onclick: (event) => {
-      if (set.has(value)) set.delete(value);
-      else set.add(value);
-      event.currentTarget.setAttribute("aria-pressed", set.has(value) ? "true" : "false");
-      if (after) after();
+      const now = onToggle();
+      event.currentTarget.setAttribute("aria-pressed", now ? "true" : "false");
     },
   });
 
-  const block = (service) => {
-    const choice = choiceOf(service);
-    // Une spécialité retirée du catalogue depuis le choix n'est plus gardée.
-    for (const code of [...choice.codes]) {
-      if (!specialtiesOf(service).some((item) => item.code === code)) choice.codes.delete(code);
+  const where = (service, item, choice) => {
+    const chips = [];
+    if (item.modes.includes("sur_place")) {
+      for (const place of state.data.provider_place_types || []) {
+        chips.push(toggleChip(choice.places.has(place), t(`place_${place}`), () => {
+          if (choice.places.has(place)) choice.places.delete(place);
+          else choice.places.add(place);
+          return choice.places.has(place);
+        }));
+      }
     }
-    const places = el("div", { class: "chips" });
-    const placeLabel = el("p", { class: "note", text: t("specialties_places") });
-    const showPlaces = () => {
-      const onSite = choice.modes.has("sur_place");
-      if (!onSite) choice.places.clear();
-      places.replaceChildren(...(onSite
-        ? (state.data.provider_place_types || []).map((place) => toggleChip(choice.places, place, t(`place_${place}`)))
-        : []));
-      placeLabel.hidden = !onSite;
-    };
-    showPlaces();
+    if (item.modes.includes("a_distance")) {
+      chips.push(toggleChip(choice.remote, t("mode_a_distance"), () => {
+        choice.remote = !choice.remote;
+        return choice.remote;
+      }));
+    }
+    return el("div", { class: "spec-where" },
+      el("p", { class: "note", text: t("specialties_where", { specialty: specialtyName(service, item.code) }) }),
+      el("div", { class: "chips" }, chips));
+  };
+
+  const block = (service) => {
+    const byCode = byCodeOf(service);
+    // Une spécialité retirée du catalogue depuis le choix n'est plus gardée.
+    for (const code of [...byCode.keys()]) {
+      if (!specialtiesOf(service).some((item) => item.code === code)) byCode.delete(code);
+    }
+    const details = el("div", { class: "spec-details" });
+    const showDetails = () => details.replaceChildren(...specialtiesOf(service)
+      .filter((item) => byCode.has(item.code))
+      .map((item) => where(service, item, byCode.get(item.code))));
+    const rows = specialtiesOf(service).map((item) => el("div", { class: "spec-row" },
+      toggleChip(byCode.has(item.code), specialtyName(service, item.code), () => {
+        if (byCode.has(item.code)) byCode.delete(item.code);
+        else byCode.set(item.code, { places: new Set(), remote: false });
+        showDetails();
+        return byCode.has(item.code);
+      }),
+      ...(item.sheet
+        ? [el("button", {
+          type: "button", class: "spec-info", text: "ℹ︎",
+          "aria-label": t("sheet_open", { specialty: specialtyName(service, item.code) }),
+          onclick: () => openSheet(service, item.code),
+        })]
+        : [])));
+    showDetails();
     return el("div", { class: "spec-block" },
       el("div", { class: "lbl" }, el("span", { text: t("specialties_for", { service: serviceName(service) }) })),
-      el("div", { class: "chips" }, specialtiesOf(service).map((item) => toggleChip(choice.codes, item.code, specialtyName(service, item.code)))),
-      el("p", { class: "note", text: t("specialties_how") }),
-      el("div", { class: "chips" }, MODES.map((mode) => toggleChip(choice.modes, mode, t(`mode_${mode}`), showPlaces))),
-      placeLabel,
-      places);
+      el("div", { class: "spec-rows" }, rows),
+      details);
   };
 
   const editor = {
@@ -967,33 +1027,30 @@ function specialtyEditor(initial = {}) {
     // Pourquoi le choix ne peut pas partir, ou null.
     problem() {
       for (const service of editor.services) {
-        const choice = choiceOf(service);
-        const name = serviceName(service);
-        if (!choice.codes.size) return t("specialties_pick_one", { service: name });
-        if (!choice.modes.size) return t("specialties_pick_mode", { service: name });
-        if (choice.modes.has("sur_place") && !choice.places.size) return t("specialties_pick_place", { service: name });
-        for (const code of choice.codes) {
-          const offered = specialtiesOf(service).find((item) => item.code === code)?.modes || [];
-          if (!offered.some((mode) => choice.modes.has(mode))) {
-            return t("specialties_mismatch", { specialty: specialtyName(service, code) });
+        const byCode = byCodeOf(service);
+        if (!byCode.size) return t("specialties_pick_one", { service: serviceName(service) });
+        for (const [code, choice] of byCode) {
+          if (!choice.places.size && !choice.remote) {
+            const remoteOffered = specialtiesOf(service).find((item) => item.code === code)?.modes.includes("a_distance");
+            return t(remoteOffered ? "specialties_pick_place" : "specialties_pick_building", { specialty: specialtyName(service, code) });
           }
         }
       }
       return null;
     },
-    // Ce que le backend enregistre : pour chaque spécialité, les façons de
-    // travailler qu'elle permet parmi celles cochées, et les lieux s'il se
-    // déplace.
+    // Ce que le backend enregistre : pour chaque spécialité, sur place si un
+    // bâtiment est coché, à distance si c'est coché (et permis).
     selections() {
       const result = [];
       for (const service of editor.services) {
-        const choice = choiceOf(service);
+        const byCode = byCodeOf(service);
         for (const item of specialtiesOf(service)) {
-          if (!choice.codes.has(item.code)) continue;
-          const modes = MODES.filter((mode) => choice.modes.has(mode) && item.modes.includes(mode));
-          const places = modes.includes("sur_place")
+          const choice = byCode.get(item.code);
+          if (!choice) continue;
+          const places = item.modes.includes("sur_place")
             ? (state.data.provider_place_types || []).filter((place) => choice.places.has(place))
             : [];
+          const modes = MODES.filter((mode) => (mode === "sur_place" ? places.length > 0 : choice.remote && item.modes.includes(mode)));
           result.push({ service_key: service, specialty_code: item.code, modes, place_types: places });
         }
       }
@@ -1065,7 +1122,7 @@ function specialtiesSummary(me) {
       el("div", {},
         el("b", { text: serviceName(service) }),
         el("small", { text: chosen[service]
-          ? [...chosen[service].codes].map((code) => specialtyName(service, code)).join(", ")
+          ? [...chosen[service].keys()].map((code) => specialtyName(service, code)).join(", ")
           : t("specialties_none") }))))),
     button(t("specialties_edit"), () => open({ name: "specialties" }), { cls: "btn ghost", iconId: "i-plus" }),
   ];

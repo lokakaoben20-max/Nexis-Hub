@@ -124,7 +124,9 @@ def test_an_on_site_request_asks_for_the_place_type_then_the_place(plumbing):
             await plumbing.tap("menu:new_request")
             await plumbing.tap("svc:service_plomberie")
             places = await plumbing.tap("spc:debouchage")
-            assert _choices(places) == ["plc:house", "plc:apartment", "plc:office", "plc:shop", demande.BACK, demande.CANCEL]
+            assert _choices(places) == [
+                "plc:house", "plc:apartment", "plc:office", "plc:shop", "plc:industrial_site", demande.BACK, demande.CANCEL,
+            ], "tous les bâtiments, site industriel compris"
             await plumbing.tap("plc:apartment")
             assert _choices(await plumbing.tap(demande.BACK)) == _choices(places), "« Retour » : le type de lieu"
             await plumbing.tap("plc:apartment")
@@ -202,3 +204,41 @@ def test_a_specialty_withdrawn_before_confirming_is_chosen_again_without_losing_
     run(scenario)
     (mission,) = _missions(plumbing.main)
     assert (mission.specialty_code, mission.place_type, mission.destination_landmark) == ("fuites", "house", LANDMARK)
+
+
+def test_the_client_reads_a_sheet_chooses_it_and_the_request_keeps_its_copy(plumbing):
+    from backend.app import specialty_sheets
+
+    sheet = {"fr": {"description": "Trouver la fuite et la réparer.", "included": ["Recherche"], "excluded": ["Carrelage"]}}
+    with plumbing.main.database.SessionLocal() as db:
+        specialty_sheets.publish(db, "service_plomberie", "fuites", "v1", sheet)
+        db.commit()
+    _specialist(plumbing.main, 7, [("fuites", ["a_distance"], [])])
+
+    async def scenario():
+        async with plumbing:
+            await plumbing.register()
+            await plumbing.tap("menu:new_request")
+            specialties = await plumbing.tap("svc:service_plomberie")
+            assert _choices(specialties) == [
+                "spc:debouchage", "spc:fuites", demande.SHEETS_ROW, demande.MISSING_ROW, demande.BACK,
+            ]
+            sheets = await plumbing.tap(demande.SHEETS_ROW)
+            assert _choices(sheets) == ["inf:fuites", demande.BACK], "seulement les spécialités qui ont une fiche"
+            shown = await plumbing.tap("inf:fuites")
+            assert "Trouver la fuite et la réparer." in shown[0].text and "Carrelage" in shown[0].text
+            assert _choices(shown) == ["spc:fuites", demande.BACK]
+            assert _choices(await plumbing.tap(demande.BACK)) == _choices(sheets)
+            await plumbing.tap("inf:fuites")
+            await plumbing.tap("spc:fuites")
+            await plumbing.tap("m:mode:a_distance")
+            await plumbing.tap(demande.URGENT_NO)
+            await plumbing.tap("com:Gombe")
+            await plumbing.tap("m:cur:USD")
+            recap = (await plumbing.say(DESCRIPTION))[-1]
+            assert "Aucun paiement maintenant" in recap.text
+            await plumbing.tap(demande.CONFIRM)
+
+    run(scenario)
+    (mission,) = _missions(plumbing.main)
+    assert mission.specialty_sheet == {"version": "v1", "content": sheet}

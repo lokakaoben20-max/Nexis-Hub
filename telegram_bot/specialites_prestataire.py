@@ -20,6 +20,10 @@ SPECIALTY = "pspec:"
 MODE = "pmode:"
 PLACE = "pplace:"
 DONE = "pspec_done"
+# Fiches « i » : la liste des spécialités qui en ont, une fiche, le retour.
+INFO = "pspec_info"
+SHEET = "psheet:"
+BACK = "pspec_back"
 
 # Erreurs du backend sur les spécialités envoyées : le catalogue a changé
 # depuis sa lecture, le prestataire revoit ses choix.
@@ -59,7 +63,7 @@ def from_saved(saved: list[dict], services) -> dict[str, dict]:
         choices[service] = {
             "codes": [row["specialty_code"] for row in rows],
             "modes": [mode for mode in catalogue.MODES if mode in modes],
-            "places": [place for place in catalogue.CLIENT_PLACE_TYPES if place in places],
+            "places": [place for place in catalogue.PROVIDER_PLACE_TYPES if place in places],
         }
     return choices
 
@@ -90,7 +94,7 @@ def toggle(service: str, choice: dict, data: str) -> dict | None:
             return None
     elif data.startswith(PLACE):
         key, value = "places", data.removeprefix(PLACE)
-        if value not in catalogue.CLIENT_PLACE_TYPES or catalogue.ON_SITE not in choice["modes"]:
+        if value not in catalogue.PROVIDER_PLACE_TYPES or catalogue.ON_SITE not in choice["modes"]:
             return None
     else:
         return None
@@ -154,13 +158,36 @@ def screen(service: str, choice: dict, lang: str, position: int, total: int):
         builder.button(text=f"{_box(mode in choice['modes'])} {get_message(MODE_BUTTONS[mode], lang)}", callback_data=f"{MODE}{mode}")
     rows.append(2)
     if catalogue.ON_SITE in choice["modes"]:
-        for place in catalogue.CLIENT_PLACE_TYPES:
+        for place in catalogue.PROVIDER_PLACE_TYPES:
             builder.button(
                 text=f"{_box(place in choice['places'])} {get_message(f'button_place_{place}', lang)}",
                 callback_data=f"{PLACE}{place}",
             )
         rows.extend([2, 2])
+    if any(item["sheet"] for item in catalogue.specialties_of(service)):
+        builder.button(text=get_message("button_specialty_info", lang), callback_data=INFO)
+        rows.append(1)
     builder.button(text=get_message("button_specialties_continue", lang), callback_data=DONE)
     rows.append(1)
     builder.adjust(*rows)
     return text, builder.as_markup()
+
+
+def sheets_list(service: str, lang: str):
+    """Spécialités du service qui ont une fiche « i »."""
+    builder = InlineKeyboardBuilder()
+    for item in catalogue.specialties_of(service):
+        if item["sheet"]:
+            builder.button(
+                text=f"ℹ️ {catalogue.specialty_label(service, item['code'], lang)}",
+                callback_data=f"{SHEET}{item['code']}",
+            )
+    builder.button(text=get_message("button_back_to_specialties", lang), callback_data=BACK)
+    builder.adjust(1)
+    return get_message("specialty_info_choose", lang), builder.as_markup()
+
+
+def back_only(lang: str):
+    builder = InlineKeyboardBuilder()
+    builder.button(text=get_message("button_back_to_specialties", lang), callback_data=BACK)
+    return builder.as_markup()

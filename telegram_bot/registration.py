@@ -29,6 +29,7 @@ from telegram_bot.backend_client import (
     money_failure_text,
 )
 from telegram_bot.keyboards import (
+    sheet_message,
     clavier_client,
     clavier_communes_prestataire,
     clavier_contact,
@@ -479,6 +480,38 @@ async def cocher_specialite(callback: CallbackQuery, state: FSMContext):
     await state.update_data(pspec_choices={**data["pspec_choices"], service: updated})
     _, markup = specialites.screen(service, updated, lang, index + 1, len(services))
     await callback.message.edit_reply_markup(reply_markup=markup)
+    await callback.answer()
+
+
+@router.callback_query(ProviderSpecialtiesStep.choosing, F.data == specialites.INFO)
+async def fiches_specialites_prestataire(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    lang = data.get("language", "fr")
+    service = data["pspec_services"][data["pspec_index"]]
+    if not any(item["sheet"] for item in catalogue.specialties_of(service)):
+        await callback.answer()
+        return
+    text, markup = specialites.sheets_list(service, lang)
+    await callback.message.edit_text(text, parse_mode="HTML", reply_markup=markup)
+    await callback.answer()
+
+
+@router.callback_query(ProviderSpecialtiesStep.choosing, F.data.startswith(specialites.SHEET))
+async def fiche_specialite_prestataire(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    lang = data.get("language", "fr")
+    service = data["pspec_services"][data["pspec_index"]]
+    text = sheet_message(service, callback.data.removeprefix(specialites.SHEET), lang)
+    if text is None:
+        await callback.answer()
+        return
+    await callback.message.edit_text(text, parse_mode="HTML", reply_markup=specialites.back_only(lang))
+    await callback.answer()
+
+
+@router.callback_query(ProviderSpecialtiesStep.choosing, F.data == specialites.BACK)
+async def retour_ecran_specialites(callback: CallbackQuery, state: FSMContext):
+    await _show_specialty_screen(callback, state, (await state.get_data()).get("language", "fr"))
     await callback.answer()
 
 

@@ -58,11 +58,14 @@ MODE = PREFIX + "mode"
 PLACE = PREFIX + "place"
 MISSING_NAME = PREFIX + "missing_name"
 MISSING_DESCRIPTION = PREFIX + "missing_description"
+SHEETS = PREFIX + "sheets"
+SHEET = PREFIX + "sheet"
 # « Retour » mène à la question d'avant (`_previous` pour celles qui
 # dépendent de la spécialité choisie).
 PREVIOUS = {
     SPECIALTY: SERVICE, MODE: SPECIALTY, COMMUNE: URGENT, LOCATION: COMMUNE, LANDMARK: LOCATION,
     DESCRIPTION: CURRENCY, MISSING_NAME: SPECIALTY, MISSING_DESCRIPTION: MISSING_NAME,
+    SHEETS: SPECIALTY, SHEET: SHEETS,
 }
 
 # Identifiants des boutons et lignes.
@@ -72,6 +75,8 @@ PAGE_ROW = "page:"
 SPECIALTY_ROW = "spc:"
 PLACE_ROW = "plc:"
 MISSING_ROW = "m:spc_missing"
+SHEETS_ROW = "m:sheets"
+SHEET_ROW = "inf:"
 MODE_BUTTON = "m:mode:"
 URGENT_YES = "m:urgent:yes"
 URGENT_NO = "m:urgent:no"
@@ -84,13 +89,12 @@ TERMS_ACCEPT = "m:terms:accept"
 TERMS_DECLINE = "m:terms:decline"
 
 CURRENCIES = ("USD", "CDF")
-# Façons d'intervenir (backend, models.MISSION_MODES) et types de lieu qu'un
-# client choisit (le site industriel n'est pas proposé : aucun prestataire
-# particulier ne le prend).
+# Façons d'intervenir (backend, models.MISSION_MODES) et types de bâtiment :
+# le client les voit tous, site industriel compris (Ben, 04/12).
 ON_SITE = "sur_place"
 REMOTE = "a_distance"
 MODES = (ON_SITE, REMOTE)
-CLIENT_PLACE_TYPES = ("house", "apartment", "office", "shop")
+CLIENT_PLACE_TYPES = ("house", "apartment", "office", "shop", "industrial_site")
 # Mêmes bornes que le backend (ClientRequestPayload, crud.MIN_CLIENT_REQUEST_LENGTH).
 MIN_SPECIALTY_NAME_LENGTH = 2
 MAX_SPECIALTY_NAME_LENGTH = 100
@@ -111,7 +115,7 @@ CATALOGUE_REFUSALS = frozenset({"invalid_mission", "service_not_requestable"})
 TERMS_REFUSALS = frozenset({"terms_not_accepted", "terms_version_outdated", "terms_version_not_found"})
 # La spécialité choisie n'est plus (ou pas encore) celle du catalogue publié :
 # la personne choisit de nouveau, le reste de sa demande est gardé.
-SPECIALTY_REFUSALS = frozenset({"specialty_required", "invalid_specialty", "mode_not_offered"})
+SPECIALTY_REFUSALS = frozenset({"specialty_required", "invalid_specialty", "mode_not_offered", "sheet_version_outdated"})
 
 
 def text(key: str, lang: str, **values) -> str:
@@ -157,6 +161,8 @@ class MissionFlow:
             SPECIALTY: self._on_specialty,
             MODE: self._on_mode,
             PLACE: self._on_place,
+            SHEETS: self._on_sheets,
+            SHEET: self._on_sheet,
             MISSING_NAME: self._on_missing_name,
             MISSING_DESCRIPTION: self._on_missing_description,
             URGENT: self._on_urgent,
@@ -200,13 +206,30 @@ class MissionFlow:
     async def _on_specialty(self, message, state, lang, name, choice, typed):
         if choice == MISSING_ROW:
             return await self._ask(MISSING_NAME, message.bsuid, lang, state)
+        if choice == SHEETS_ROW:
+            return await self._ask(SHEETS, message.bsuid, lang, state)
         if choice and choice.startswith(PAGE_ROW):
             return await self._ask(SPECIALTY, message.bsuid, lang, state, page=_page(choice))
         if not (choice and choice.startswith(SPECIALTY_ROW)):
             return None
+        return await self._specialty_chosen(message, state, lang, choice[len(SPECIALTY_ROW) :])
+
+    async def _on_sheets(self, message, state, lang, name, choice, typed):
+        if choice and choice.startswith(PAGE_ROW):
+            return await self._ask(SHEETS, message.bsuid, lang, state, page=_page(choice))
+        if not (choice and choice.startswith(SHEET_ROW)):
+            return None
+        return await self._ask(SHEET, message.bsuid, lang, {**state, "sheet_code": choice[len(SHEET_ROW) :]})
+
+    async def _on_sheet(self, message, state, lang, name, choice, typed):
+        if choice != f"{SPECIALTY_ROW}{state.get('sheet_code')}":
+            return None
+        return await self._specialty_chosen(message, state, lang, state["sheet_code"])
+
+    async def _specialty_chosen(self, message, state, lang, code):
         draft = state.get("draft") or {}
         catalogue = await self.backend.services(message.bsuid)
-        item = _specialty(catalogue, draft.get("service"), choice[len(SPECIALTY_ROW) :])
+        item = _specialty(catalogue, draft.get("service"), code)
         if item is None:
             # Spécialité retirée entre-temps : la liste à jour est remontrée.
             messages, state = await self._ask(SPECIALTY, message.bsuid, lang, state)
@@ -214,6 +237,9 @@ class MissionFlow:
         state = _with(
             state, specialty_code=item["code"], specialty_name=_name(item, lang), specialty_modes=item["modes"],
             mode=None, place_type=None,
+            # Version de la fiche « i » que le client a pu lire : la demande
+            # en garde la copie.
+            sheet_version=(item.get("sheet") or {}).get("version"),
         )
         if len(item["modes"]) > 1:
             return await self._ask(MODE, message.bsuid, lang, state)
@@ -374,6 +400,8 @@ class MissionFlow:
             }
             if draft.get("specialty_code"):
                 request.update(specialty_code=draft["specialty_code"], mode=draft["mode"])
+                if draft.get("sheet_version"):
+                    request["sheet_version"] = draft["sheet_version"]
             if draft.get("place_type"):
                 request["place_type"] = draft["place_type"]
             # À distance, personne ne se déplace : aucun lieu n'est envoyé.
@@ -406,7 +434,8 @@ class MissionFlow:
         """Rien n'est créé : le catalogue a changé depuis le choix. La
         personne choisit de nouveau ; la commune, le lieu et la description
         sont gardés (même clé : la demande refusée n'a jamais été enregistrée)."""
-        state = {**_with(state, specialty_code=None, specialty_name=None, specialty_modes=None, mode=None, place_type=None),
+        state = {**_with(state, specialty_code=None, specialty_name=None, specialty_modes=None, mode=None, place_type=None,
+                         sheet_version=None),
                  "specialty_back_to_recap": True}
         catalogue = await self.backend.services(message.bsuid)
         if _specialties(catalogue, (state.get("draft") or {}).get("service")):
@@ -467,8 +496,31 @@ class MissionFlow:
                 detail = _cut(label, meta.MAX_ROW_DESCRIPTION) if len(label) > meta.MAX_ROW_TITLE else ""
                 rows.append((f"{SPECIALTY_ROW}{item['code']}", _cut(label, meta.MAX_ROW_TITLE), detail))
             extra = ((MISSING_ROW, text("wa_row_missing_specialty", lang), ""), (BACK, text("wa_row_back", lang), ""))
+            if any(item.get("sheet") for item in specialties):
+                extra = ((SHEETS_ROW, text("wa_row_specialty_info", lang), ""), *extra)
             body = text("wa_choose_specialty", lang, service=draft.get("service_name") or "")
             return [_list(body, text("wa_list_specialties", lang), rows, extra, page, lang)], state
+        if step == SHEETS:
+            catalogue = await self.backend.services(bsuid)
+            rows = []
+            for item in _specialties(catalogue, draft.get("service")):
+                if item.get("sheet"):
+                    label = _name(item, lang)
+                    detail = _cut(label, meta.MAX_ROW_DESCRIPTION) if len(label) > meta.MAX_ROW_TITLE else ""
+                    rows.append((f"{SHEET_ROW}{item['code']}", _cut(f"ℹ️ {label}", meta.MAX_ROW_TITLE), detail))
+            if not rows:
+                return await self._ask(SPECIALTY, bsuid, lang, state)
+            extra = ((BACK, text("wa_row_back", lang), ""),)
+            return [_list(text("wa_specialty_info_choose", lang), text("wa_list_specialty_sheets", lang), rows, extra, page, lang)], state
+        if step == SHEET:
+            catalogue = await self.backend.services(bsuid)
+            item = _specialty(catalogue, draft.get("service"), state.get("sheet_code") or "")
+            sheet = _sheet_text(item, lang) if item is not None else None
+            if sheet is None:
+                # Fiche retirée entre-temps : la liste à jour.
+                return await self._ask(SPECIALTY, bsuid, lang, state)
+            buttons = ((f"{SPECIALTY_ROW}{item['code']}", text("wa_btn_choose_specialty", lang)), (BACK, text("wa_btn_back", lang)))
+            return [meta.Text(sheet), meta.Buttons(body=text("wa_specialty_sheet_actions", lang), buttons=buttons)], state
         if step == MODE:
             buttons = (
                 (f"{MODE_BUTTON}{ON_SITE}", text("wa_btn_on_site", lang)),
@@ -477,7 +529,10 @@ class MissionFlow:
             )
             return [meta.Buttons(body=text("wa_choose_mode", lang, specialty=draft.get("specialty_name") or ""), buttons=buttons)], state
         if step == PLACE:
-            rows = [(f"{PLACE_ROW}{place}", text(f"button_place_{place}", lang), "") for place in CLIENT_PLACE_TYPES]
+            rows = [
+                (f"{PLACE_ROW}{place}", text(f"button_place_{place}", lang), text(f"place_example_{place}", lang))
+                for place in CLIENT_PLACE_TYPES
+            ]
             extra = ((BACK, text("wa_row_back", lang), ""), (CANCEL, text("wa_row_cancel", lang), ""))
             return [_list(text("wa_choose_place", lang), text("wa_list_places", lang), rows, extra, page, lang)], state
         if step == MISSING_NAME:
@@ -549,6 +604,27 @@ def _specialties(catalogue: dict, service: str | None) -> list[dict]:
         for specialty in item.get("specialties") or []
         if specialty.get("modes") and set(specialty["modes"]) <= set(MODES)
     ]
+
+
+def _sheet_text(item: dict, lang: str) -> str | None:
+    """Fiche « i » de la spécialité dans la langue de la personne (français
+    tant que la sienne n'est pas publiée), ou None."""
+    sheet = item.get("sheet") or {}
+    content = sheet.get("content") or {}
+    texts = content.get(lang) or content.get("fr")
+    if not texts:
+        return None
+    excluded = texts.get("excluded") or []
+    body = text(
+        "wa_specialty_sheet", lang,
+        name=_name(item, lang),
+        description=texts["description"],
+        included="\n".join(f"✔️ {entry}" for entry in texts["included"]),
+        excluded_block=text(
+            "wa_specialty_sheet_excluded", lang, excluded="\n".join(f"✖️ {entry}" for entry in excluded),
+        ) if excluded else "",
+    )
+    return _cut(body, meta.MAX_TEXT_BODY)
 
 
 def _specialty(catalogue: dict, service: str | None, code: str) -> dict | None:

@@ -100,10 +100,19 @@ def test_an_on_site_only_specialty_goes_straight_to_the_place_type(plumbing):
     assert callback.message.edited_text.startswith("✅")  # urgence
 
 
-def test_a_place_type_the_client_cannot_choose_is_ignored(plumbing):
+def test_every_building_type_is_offered_to_the_client_including_industrial_sites(plumbing):
+    """Ben, 04/12 : le client voit aussi « Site industriel » ; un type inconnu
+    (ancien bouton) ne fait rien."""
+    from telegram_bot.keyboards import clavier_types_lieu
+
+    assert _buttons(clavier_types_lieu("fr"))[:5] == [
+        "req_place:house", "req_place:apartment", "req_place:office", "req_place:shop", "req_place:industrial_site",
+    ]
     state = DummyState(data={"language": "fr", "service": "service_plomberie", "specialty_code": "debouchage", "mode": "sur_place"})
-    _press(mission.type_lieu_choisi, state, "req_place:industrial_site")
+    _press(mission.type_lieu_choisi, state, "req_place:hangar")
     assert state._data.get("place_type") is None
+    _press(mission.type_lieu_choisi, state, "req_place:industrial_site")
+    assert state._data["place_type"] == "industrial_site"
 
 
 def test_a_remote_request_never_asks_for_the_place(plumbing):
@@ -162,7 +171,7 @@ def test_the_remote_request_has_no_place_and_reaches_remote_providers(plumbing):
 
 
 def test_the_recap_names_the_specialty_and_leaves_out_a_remote_place():
-    catalogue.SPECIALTIES["service_plomberie"] = [{"code": "fuites", "names": {"fr": "Fuites", "ln": "Mai", "en": "Leaks"}, "modes": ["sur_place", "a_distance"]}]
+    catalogue.SPECIALTIES["service_plomberie"] = [{"code": "fuites", "names": {"fr": "Fuites", "ln": "Mai", "en": "Leaks"}, "modes": ["sur_place", "a_distance"], "sheet": None}]
     try:
         remote = mission.format_recap(_mission_request(specialty_code="fuites", mode="a_distance", destination_landmark=None))
         assert "Spécialité : <b>Fuites</b>" in remote and "Intervention : <b>À distance</b>" in remote
@@ -224,3 +233,73 @@ def test_a_missing_specialty_goes_to_the_team_once(plumbing):
         assert [(r.service_key, r.requested_specialty) for r in requests] == [("service_plomberie", "Chauffe-eau solaire")]
         assert db.query(BotMission).count() == 0
     assert plumbing.sent == [], "aucun prestataire prévenu"
+
+
+# --- Fiche « i » d'une spécialité ----------------------------------------------
+
+SHEET = {
+    "fr": {"description": "Trouver et réparer la fuite.", "included": ["Recherche de la fuite"], "excluded": ["Carrelage"]},
+    "en": {"description": "Find and fix the leak.", "included": ["Finding the leak"], "excluded": []},
+}
+
+
+@pytest.fixture
+def with_sheet(plumbing):
+    from backend.app import specialty_sheets
+
+    with plumbing.database.SessionLocal() as db:
+        specialty_sheets.publish(db, "service_plomberie", "fuites", "2026-12-04.3", SHEET)
+        db.commit()
+    asyncio.run(catalogue.refresh(force=True))
+    return plumbing
+
+
+def test_the_client_can_read_a_sheet_then_choose_it(with_sheet):
+    from telegram_bot.keyboards import clavier_specialites
+
+    assert "req_si_list" in _buttons(clavier_specialites("service_plomberie", "fr"))
+    state = DummyState(data={"language": "fr", "service": "service_plomberie"})
+    callback = _press(mission.fiches_specialites, state, "req_si_list")
+    # Seules les spécialités qui ont une fiche sont proposées.
+    assert _buttons(callback.message.edited_markup) == ["req_si:fuites", "req_si_back"]
+
+    callback = _press(mission.fiche_specialite, state, "req_si:fuites")
+    text = callback.message.edited_text
+    assert "Trouver et réparer la fuite." in text and "Recherche de la fuite" in text and "Carrelage" in text
+    assert _buttons(callback.message.edited_markup) == ["req_sp:fuites", "req_si_back"]
+
+    # Anglais : sa propre fiche ; « Non inclus » vide n'est pas affiché.
+    english = _press(mission.fiche_specialite, DummyState(data={"language": "en", "service": "service_plomberie"}), "req_si:fuites")
+    assert "Find and fix the leak." in english.message.edited_text and "Not included" not in english.message.edited_text
+    # Lingala pas encore publié : la fiche française est montrée.
+    lingala = _press(mission.fiche_specialite, DummyState(data={"language": "ln", "service": "service_plomberie"}), "req_si:fuites")
+    assert "Trouver et réparer la fuite." in lingala.message.edited_text
+
+    _press(mission.specialite_choisie, state, "req_sp:fuites")
+    assert (state._data["specialty_code"], state._data["sheet_version"]) == ("fuites", "2026-12-04.3")
+
+    back = _press(mission.retour_specialites, state, "req_si_back")
+    assert back.message.edited_text == get_message("choose_specialty", "fr", service=catalogue.service_label("service_plomberie"))
+
+
+def test_the_request_keeps_a_copy_of_the_sheet_the_client_saw(with_sheet):
+    _with_specialties(with_sheet, 901, [("fuites", ["sur_place"], ["house"])])
+    data = _mission_request(specialty_code="fuites", mode="sur_place", place_type="house", sheet_version="2026-12-04.3")
+    asyncio.run(mission.mission_confirmer(DummyCallback(CLIENT, data="mission_confirmer", bot=DummyBot()), DummyState(data=data)))
+    assert with_sheet.mission(1).specialty_sheet == {"version": "2026-12-04.3", "content": SHEET}
+
+
+def test_a_new_sheet_version_makes_the_client_choose_again(with_sheet):
+    """Une nouvelle version publiée pendant la demande : le backend refuse,
+    le bot relit le catalogue et redemande la spécialité (rien n'est créé)."""
+    from backend.app import specialty_sheets
+
+    with with_sheet.database.SessionLocal() as db:
+        specialty_sheets.publish(db, "service_plomberie", "fuites", "2026-12-04.4", SHEET)
+        db.commit()
+    state = DummyState(data=_mission_request(specialty_code="fuites", mode="sur_place", place_type="house", sheet_version="2026-12-04.3"))
+    callback = _press(mission.mission_confirmer, state, "mission_confirmer")
+    assert with_sheet.mission(1) is None
+    assert callback.message.edited_text == get_message("choose_specialty", "fr", service=catalogue.service_label("service_plomberie"))
+    assert catalogue.sheet("service_plomberie", "fuites")["version"] == "2026-12-04.4"
+    assert state._data["sheet_version"] is None

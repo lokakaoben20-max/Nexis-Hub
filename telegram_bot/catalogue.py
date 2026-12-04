@@ -30,22 +30,27 @@ PROVIDER_RULES: dict = {"max_services": None, "excluded_services": ()}
 # son besoin part à l'équipe, mission.client_need).
 CLIENT_EXCLUDED_SERVICES: list[str] = []
 # Spécialités publiées de chaque service (clé du service -> liste de
-# {"code", "names", "modes"}), dans l'ordre du catalogue. Un service absent
+# {"code", "names", "modes", "sheet"}), dans l'ordre du catalogue. `sheet` :
+# dernière version de la fiche « i » (description, Inclus, Non inclus), ou
+# None tant que l'équipe ne l'a pas publiée. Un service absent
 # n'a pas de spécialité : sa demande part sans spécialité ni mode.
 SPECIALTIES: dict[str, list[dict]] = {}
 
 # Façons d'intervenir connues du bot (backend, models.MISSION_MODES) et types
-# de lieu qu'un client choisit (le site industriel n'est pas proposé : aucun
-# prestataire particulier ne le prend).
+# de bâtiment. Le client les voit tous (Ben, 04/12) ; un prestataire
+# particulier ne choisit jamais le site industriel, réservé aux entreprises
+# vérifiées (le backend le refuse : verified_company_required).
 MODES = ("sur_place", "a_distance")
 ON_SITE = "sur_place"
 REMOTE = "a_distance"
-CLIENT_PLACE_TYPES = ("house", "apartment", "office", "shop")
 PLACE_TYPES = ("house", "apartment", "office", "shop", "industrial_site")
+CLIENT_PLACE_TYPES = PLACE_TYPES
+PROVIDER_PLACE_TYPES = ("house", "apartment", "office", "shop")
 
-# Préfixe du bouton d'une spécialité : `callback_data` de Telegram tient en
-# 64 octets.
+# Préfixes des boutons d'une spécialité (la choisir, voir sa fiche) :
+# `callback_data` de Telegram tient en 64 octets. Même longueur pour les deux.
 SPECIALTY_PREFIX = "req_sp:"
+SHEET_PREFIX = "req_si:"
 MAX_CALLBACK_BYTES = 64
 
 # Le catalogue est relu au plus une fois par minute à l'ouverture d'une
@@ -127,8 +132,36 @@ def _specialties(items: list) -> list[dict]:
         if len(f"{SPECIALTY_PREFIX}{code}".encode()) > MAX_CALLBACK_BYTES:
             logger.error("Spécialité ignorée (code trop long pour un bouton Telegram) : %r", code)
             continue
-        kept.append({"code": code, "names": names, "modes": [mode for mode in MODES if mode in modes]})
+        kept.append({
+            "code": code, "names": names, "modes": [mode for mode in MODES if mode in modes],
+            "sheet": _sheet(code, item.get("sheet")),
+        })
     return kept
+
+
+def _sheet(code: str, sheet) -> dict | None:
+    """Fiche « i » telle que le backend la publie ; une fiche illisible n'est
+    pas montrée (la demande part alors sans version et le backend, seul juge,
+    la refuse : le catalogue est relu)."""
+    if sheet is None:
+        return None
+    try:
+        version, content = sheet["version"], sheet["content"]
+        if not isinstance(version, str) or not version:
+            raise ValueError(version)
+        texts = {}
+        for language, sections in content.items():
+            texts[language] = {
+                "description": str(sections["description"]),
+                "included": [str(entry) for entry in sections["included"]],
+                "excluded": [str(entry) for entry in sections["excluded"]],
+            }
+        if "fr" not in texts:
+            raise ValueError("fr")
+    except (KeyError, TypeError, ValueError, AttributeError):
+        logger.error("Fiche de spécialité illisible : %r", code)
+        return None
+    return {"version": version, "content": texts}
 
 
 async def load(base_url: str, headers: dict, attempts: int = 10, delay: float = 3.0) -> None:
@@ -181,6 +214,20 @@ def specialty_label(service: str, code: str, lang: str = "fr") -> str:
     if item is None:
         return code
     return item["names"].get(lang) or item["names"]["fr"]
+
+
+def sheet(service: str, code: str) -> dict | None:
+    item = specialty(service, code)
+    return item["sheet"] if item is not None else None
+
+
+def sheet_texts(service: str, code: str, lang: str = "fr") -> dict | None:
+    """Description, Inclus et Non inclus dans la langue de la personne
+    (français tant que sa langue n'est pas relue)."""
+    found = sheet(service, code)
+    if found is None:
+        return None
+    return found["content"].get(lang) or found["content"]["fr"]
 
 
 def is_service_key(value) -> bool:
