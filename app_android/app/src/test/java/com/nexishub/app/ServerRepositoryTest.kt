@@ -307,8 +307,13 @@ class ServerRepositoryTest {
 
     @Test
     fun serverDatesWithMicroseconds() {
-        assertEquals(ServerDate.parse("2026-12-04T08:30:00"), ServerDate.parse("2026-12-04T08:30:00.123456"))
-        assertEquals(Instant.parse("2026-12-04T08:30:00Z"), ServerDate.parse("2026-12-04T08:30:00+00:00"))
+        val wholeSecond = Instant.parse("2026-12-04T08:30:00Z")
+        val microseconds = wholeSecond.plusNanos(123_456_000)
+        assertEquals(wholeSecond, ServerDate.parse("2026-12-04T08:30:00"))
+        assertEquals(wholeSecond, ServerDate.parse("2026-12-04T08:30:00+00:00"))
+        assertEquals(microseconds, ServerDate.parse("2026-12-04T08:30:00.123456"))
+        assertEquals(microseconds, ServerDate.parse("2026-12-04T08:30:00.123456Z"))
+        assertEquals(microseconds, ServerDate.parse("2026-12-04T08:30:00.123456+00:00"))
         assertNull(ServerDate.parse("demain"))
     }
 
