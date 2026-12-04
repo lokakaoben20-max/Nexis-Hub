@@ -229,6 +229,28 @@ def held_roles(db: Session, account_id: int | None) -> list[str]:
     return [role for role in LEGAL_ROLES if role in roles]
 
 
+def documents_of(db: Session, account_id: int, now: datetime | None = None) -> list[dict]:
+    """Les documents qui concernent ce compte (les CGU toujours, puis ceux de
+    ses rôles), chacun avec sa version en vigueur et la date à laquelle le
+    compte l'a acceptée (`None` s'il ne l'a pas encore fait). Un document sans
+    version publiée n'apparaît pas : rien n'est inventé."""
+    now = now or _utcnow()
+    roles = held_roles(db, account_id)
+    keys = [key for key in REQUIRED_DOCUMENTS[PROVIDER] if key == CGU or any(key in REQUIRED_DOCUMENTS[role] for role in roles)]
+    documents = []
+    for key in keys:
+        version = current_version(db, key, now)
+        if version is None:
+            continue
+        accepted_at = db.scalar(
+            select(LegalAcceptance.accepted_at).where(
+                LegalAcceptance.account_id == account_id, LegalAcceptance.version_id == version.id
+            )
+        )
+        documents.append({**version_view(version), "accepted_at": accepted_at.isoformat() if accepted_at else None})
+    return documents
+
+
 def status(db: Session, account_id: int | None, now: datetime | None = None) -> dict:
     """Ce qu'un compte doit accepter : pour les rôles qu'il a (`missing`), et
     pour chaque rôle s'il le prenait (`by_role`, pour l'écran d'inscription ou

@@ -115,7 +115,7 @@ def test_the_catalogue_lists_services_in_three_languages_and_the_served_communes
         assert plomberie["names"] == {"fr": "Plomberie", "ln": "Plomberie", "en": "Plumbing"}
         assert (plomberie["module"], plomberie["requires_inspection"], plomberie["visit_fee_usd"]) == ("B", True, "5.00")
         assert [service["key"] for service in body["services"]][0] == "service_plomberie"
-        assert body["communes"][0] == "Gombe" and body["communes"][-1] == "Autre commune"
+        assert body["communes"][0] == "Bandalungwa" and body["communes"][-1] == "Selembao" and len(body["communes"]) == 24
 
 
 def test_the_catalogue_needs_a_service_key(api):
@@ -202,7 +202,7 @@ def test_a_suspended_provider_cannot_become_available(api):
 
 def test_registration_refuses_services_and_communes_outside_the_catalogue(api):
     assert code(register(api, services=["service_peinture"])) == "unknown_service"
-    assert code(register(api, communes=["Kintambo"])) == "unknown_commune"
+    assert code(register(api, communes=["Paris"])) == "unknown_commune"
     assert code(register(api, services=[])) == "services_required"
     assert api.get("/api/me/profile", headers=tg(PROVIDER)).json()["provider"] is None, "refus : rien d'écrit"
 

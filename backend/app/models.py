@@ -949,6 +949,12 @@ class ClientProfile(Base):
 
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), primary_key=True, autoincrement=False)
     first_name: Mapped[str] = mapped_column(String(255))
+    # Nom et commune : demandés par l'app à l'inscription ; vides pour un
+    # client inscrit par Telegram ou WhatsApp, qui ne les donne pas.
+    last_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    commune: Mapped[str | None] = mapped_column(
+        ForeignKey("communes.name", name="fk_client_profiles_commune_communes"), nullable=True
+    )
     # Numéro donné par la personne, pour la contacter. Seul le numéro prouvé
     # du compte (`accounts.phone_e164`) sert à l'identifier.
     phone_number: Mapped[str | None] = mapped_column(String(50), nullable=True)

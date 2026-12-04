@@ -749,5 +749,11 @@
   "aboutRow": "About",
   "aboutRowSub": "Version, terms, contact",
   "aboutText": "NexisHub connects clients with verified providers, with a payment that stays secured until the service is done.",
-  "aboutVersion": "Version {version}"
+  "aboutVersion": "Version {version}",
+  "retry": "Try again",
+  "codeIncorrect": "Incorrect code. Check it and try again.",
+  "codeExpired": "This code is no longer valid. Request a new one.",
+  "codeTooManyTries": "Too many attempts. Try again in 15 minutes.",
+  "codeOpenChannel": "Open {channel}: your code arrives there. Then come back and type it here.",
+  "servicesComingSoon": "Soon you will be able to request these services right in the app. Meanwhile, use NexisHub on Telegram or WhatsApp."
 }

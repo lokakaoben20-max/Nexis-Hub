@@ -749,5 +749,11 @@
   "aboutRow": "Na ntina ya NexisHub",
   "aboutRowSub": "Version, mibeko, contact",
   "aboutText": "NexisHub esangisi basombi na basali batalami, na kofuta oyo ebombami kino mosala esili.",
-  "aboutVersion": "Version {version}"
+  "aboutVersion": "Version {version}",
+  "retry": "Meka lisusu",
+  "codeIncorrect": "Code ezali malamu te. Tala yango mpe meka lisusu.",
+  "codeExpired": "Code oyo esili ntango. Senga mosusu.",
+  "codeTooManyTries": "Bomeki mbala ebele. Meka lisusu nsima ya miniti 15.",
+  "codeOpenChannel": "Fungola {channel} : code na yo ekoya kuna. Zonga na sima okoma yango awa.",
+  "servicesComingSoon": "Na mwa ntango moke, okoki kosenga misala oyo mpenza na kati ya app. Sikoyo, salela NexisHub na Telegram to WhatsApp."
 }

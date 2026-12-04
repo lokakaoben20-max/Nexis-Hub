@@ -175,7 +175,7 @@ def test_my_profile_shows_the_masked_proven_phone(client, env, alerts):
     response = client.get(f"{API}/me", headers=bearer(tokens))
 
     assert response.status_code == 200
-    assert response.json() == {"language": "fr", "phone_masked": "+243•••••01"}
+    assert response.json() == {"language": "fr", "phone_masked": "+243•••••01", "roles": [], "profile": None}
 
 
 def test_a_known_phone_on_the_same_account_is_not_a_new_device(client, env, alerts):
