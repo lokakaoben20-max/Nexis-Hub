@@ -2685,6 +2685,11 @@
   "fr": "Adresse de l'intervention",
   "ln": "Adresi ya mosala"
  },
+ "reqChooseCommune": {
+  "en": "Choose a commune",
+  "fr": "Choisir une commune",
+  "ln": "Pona commune"
+ },
  "reqCommuneQuestion": {
   "en": "In which commune?",
   "fr": "Dans quelle commune ?",

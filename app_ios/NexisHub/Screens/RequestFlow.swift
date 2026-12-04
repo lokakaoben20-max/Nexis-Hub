@@ -339,12 +339,21 @@ private struct RequestChoiceRow<Icon: View>: View {
     let title: String
     var subtitle: String? = nil
     var selected = false
+    /// Choix unique sur la même page : un rond qui se coche, pas de flèche
+    /// (la flèche annonce une autre page).
+    var radio = false
     @ViewBuilder let icon: () -> Icon
+
+    private var mark: String {
+        if selected { return "checkmark.circle.fill" }
+        return radio ? "circle" : "chevron.right"
+    }
 
     var body: some View {
         HStack(spacing: 14) {
             RequestChoiceLabel(title: title, subtitle: subtitle, icon: icon)
-            Image(systemName: selected ? "checkmark.circle.fill" : "chevron.right")
+            Image(systemName: mark)
+                .font(.system(size: radio ? 22 : 17))
                 .foregroundStyle(selected ? Nexis.accent : Nexis.muted)
         }
         .nxCard(padding: 14)
@@ -553,7 +562,7 @@ private struct PlaceStep: View {
                     ForEach(PlaceKind.requestable, id: \.self) { kind in
                         Button { place = kind } label: {
                             RequestChoiceRow(title: app.t(kind.textKey), subtitle: app.t(kind.textKey + "Sub"),
-                                      selected: kind == place) {
+                                      selected: kind == place, radio: true) {
                                 PictoParcours(place: kind).image(size: 44)
                             }
                         }
@@ -564,14 +573,17 @@ private struct PlaceStep: View {
                 } else {
                     StepHeader(title: app.t("reqCommuneQuestion")).padding(.bottom, 6)
                 }
-                Picker(app.t("commune"), selection: $commune) {
-                    Text(app.t("commune")).tag(String?.none)
-                    ForEach(app.repository.communes, id: \.self) { item in
-                        Text(item).tag(String?.some(item))
+                HStack {
+                    Text(app.t("commune")).font(.body(16)).foregroundStyle(Nexis.muted)
+                    Spacer(minLength: 8)
+                    Picker(app.t("commune"), selection: $commune) {
+                        Text(app.t("reqChooseCommune")).tag(String?.none)
+                        ForEach(app.repository.communes, id: \.self) { item in
+                            Text(item).tag(String?.some(item))
+                        }
                     }
+                    .pickerStyle(.menu)
                 }
-                .pickerStyle(.menu)
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .nxCard(padding: 14)
             }
             .padding(18)

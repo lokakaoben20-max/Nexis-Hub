@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -326,6 +327,8 @@ private fun ChoiceRow(
     label: String,
     subtitle: String? = null,
     isSelected: Boolean = false,
+    /** Choix unique sur la même page : un rond qui se coche, pas de flèche. */
+    radio: Boolean = false,
     info: Pair<String, () -> Unit>? = null,
     onClick: () -> Unit,
     icon: @Composable () -> Unit,
@@ -348,7 +351,11 @@ private fun ChoiceRow(
             }
         } else {
             Icon(
-                if (isSelected) Icons.Rounded.CheckCircle else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                when {
+                    isSelected -> Icons.Rounded.CheckCircle
+                    radio -> Icons.Rounded.RadioButtonUnchecked
+                    else -> Icons.AutoMirrored.Rounded.KeyboardArrowRight
+                },
                 contentDescription = null, tint = if (isSelected) p.accent else p.muted,
                 modifier = Modifier.padding(end = 8.dp),
             )
@@ -470,7 +477,7 @@ private fun PlaceStep(draft: ServiceRequestDraft, done: (PlaceKind?, String) -> 
                     PlaceKind.requestable.forEach { kind ->
                         ChoiceRow(
                             app.t(kind.textKey), app.t("${kind.textKey}Sub"),
-                            isSelected = kind == place, onClick = { place = kind },
+                            isSelected = kind == place, radio = true, onClick = { place = kind },
                         ) { PictoParcoursIcon(kind.picto, 44.dp) }
                     }
                     Spacer(Modifier.size(4.dp))
