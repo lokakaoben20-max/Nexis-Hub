@@ -201,7 +201,10 @@ def test_every_write_open_to_whatsapp_is_idempotent(backend):
         ("POST", "/api/me/terms"),
         ("POST", "/api/whatsapp/app-login"),
         ("POST", "/api/whatsapp/client"),
+        ("POST", "/api/whatsapp/link/confirm"),
+        ("POST", "/api/whatsapp/link/start"),
         ("POST", "/api/whatsapp/meta-events"),
+        ("POST", "/api/whatsapp/recovery"),
         ("POST", "/api/whatsapp/seen"),
         ("POST", "/api/whatsapp/statuses"),
     ]

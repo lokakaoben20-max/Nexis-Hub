@@ -29,8 +29,9 @@ import httpx
 from dotenv import load_dotenv
 from sqlalchemy.orm import Session
 
-from backend.app import notifications
+from backend.app import app_auth, notifications, whatsapp_links
 from backend.app.models import ChannelIdentity, Notification
+from messages import get_message
 
 load_dotenv()
 
@@ -58,7 +59,11 @@ class TelegramTransport:
     def _chat_id(self, db: Session, account_id: int) -> str | None:
         row = (
             db.query(ChannelIdentity.external_id)
-            .filter(ChannelIdentity.account_id == account_id, ChannelIdentity.channel == notifications.TELEGRAM)
+            .filter(
+                ChannelIdentity.account_id == account_id,
+                ChannelIdentity.channel == notifications.TELEGRAM,
+                ChannelIdentity.suspended_at.is_(None),
+            )
             .one_or_none()
         )
         return row[0] if row else None
@@ -67,6 +72,21 @@ class TelegramTransport:
         chat_id = self._chat_id(db, notification.recipient_account_id)
         if chat_id is None:
             return notifications.Outcome("refused", error="telegram_identity_missing")
+        if notification.message_key == whatsapp_links.CODE_NOTIFICATION:
+            try:
+                code = whatsapp_links.code_to_deliver(
+                    db, notification.params["link_id"], notification.recipient_account_id, chat_id,
+                )
+            except app_auth.AuthError:
+                return notifications.Outcome("unconfigured", error="auth_not_configured")
+            if code is None:
+                return notifications.Outcome("obsolete", error="wa_link_expired")
+            lang = notifications.language_of(db, notification.recipient_account_id)
+            text = get_message(notification.message_key, lang, code=code)
+            outcome = self._call("sendMessage", {"chat_id": chat_id, "text": text}, None)
+            if outcome.kind == "refused":
+                return notifications.Outcome("refused", error="telegram_link_code_refused")
+            return outcome
         rendered = notifications.render(db, notification)
         markup = reply_markup(rendered.buttons)
         media = rendered.media

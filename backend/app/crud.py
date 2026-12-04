@@ -5,7 +5,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.app import app_auth, evenements, ledger, profils, transactions
+from backend.app import app_auth, evenements, ledger, notifications, profils, transactions, whatsapp_links
 from backend.app.models import (
     SERVICE_REQUEST_STATUSES,
     BotMission,
@@ -81,6 +81,9 @@ def register_whatsapp_client(
     except app_auth.AuthError as error:
         raise ClientRefused("invalid_phone", 400) from error
 
+    if normalized_phone:
+        app_auth._lock_phone(db, normalized_phone)
+    legacy_conflict = False
     try:
         account_id = ledger.account_id_for(db, ledger.WHATSAPP, bsuid)
         created = account_id is None
@@ -96,6 +99,9 @@ def register_whatsapp_client(
                     _refuse_whatsapp_phone_conflict(db, normalized_phone)
                 account_id, created = holder.id, False
             else:
+                legacy_conflict = bool(
+                    normalized_phone and whatsapp_links.legacy_phone_accounts(db, normalized_phone)
+                )
                 account_id = ledger.account_id_for(db, ledger.WHATSAPP, bsuid, create=True)
         account = db.get(NexisAccount, account_id, with_for_update=True)
         if account is None:  # défense contre une identité orpheline en base
@@ -110,6 +116,12 @@ def register_whatsapp_client(
                 _refuse_whatsapp_phone_conflict(db, normalized_phone)
             # Compte déjà connu, mais ce numéro est le numéro prouvé d'un autre
             # compte : on ne déplace rien (événement journalisé par prove_phone).
+        if legacy_conflict:
+            app_auth.record_event(db, "wa_legacy_phone_conflict", "separate_account", account_id=account_id)
+            notifications.enqueue_admins(
+                db, event_key=f"admin_wa_legacy_phone_conflict:{account_id}",
+                message_key="admin_wa_legacy_phone_conflict", params={"account_id": account_id},
+            )
         db.flush()
         return account, created
     except IntegrityError:

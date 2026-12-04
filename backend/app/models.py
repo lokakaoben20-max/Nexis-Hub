@@ -280,7 +280,11 @@ class ChannelIdentity(Base):
     __tablename__ = "channel_identities"
     __table_args__ = (
         UniqueConstraint("channel", "external_id", name="uq_channel_identities_channel_external_id"),
-        UniqueConstraint("account_id", "channel", name="uq_channel_identities_account_channel"),
+        Index(
+            "uq_channel_identities_account_channel_active", "account_id", "channel", unique=True,
+            postgresql_where=text("channel <> 'whatsapp' OR suspended_at IS NULL"),
+            sqlite_where=text("channel <> 'whatsapp' OR suspended_at IS NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -297,6 +301,74 @@ class ChannelIdentity(Base):
     # Meta. Ouvre la fenêtre de 24 h où un message libre est permis ; en
     # dehors, seul un modèle validé par Meta part (backend/app/notify_whatsapp.py).
     last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Une identité suspendue garde son identifiant pour empêcher sa réinscription.
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Les identifiants de connexion émis avant une réactivation restent inutilisables.
+    reauthenticate_after: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class WhatsAppLink(Base):
+    """Preuve Telegram et trace de la liaison d'une nouvelle identité WhatsApp."""
+
+    __tablename__ = "whatsapp_links"
+    __table_args__ = (
+        CheckConstraint("attempts BETWEEN 0 AND 5", name="ck_whatsapp_links_attempts"),
+        CheckConstraint("contested_at IS NULL OR linked_at IS NOT NULL", name="ck_whatsapp_links_contest"),
+        CheckConstraint(
+            "(decision IS NULL AND decided_at IS NULL AND decided_by IS NULL AND decision_reason IS NULL) OR "
+            "(decision IS NOT NULL AND decision IN ('confirmed', 'rejected') AND contested_at IS NOT NULL "
+            "AND decided_at IS NOT NULL AND decided_by IS NOT NULL AND decision_reason IS NOT NULL "
+            "AND length(trim(decision_reason)) BETWEEN 1 AND 500)",
+            name="ck_whatsapp_links_decision",
+        ),
+        Index("ix_whatsapp_links_sender_latest", "wa_bsuid", "id"),
+        Index("ix_whatsapp_links_account_latest", "account_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    telegram_identity_id: Mapped[int] = mapped_column(ForeignKey("channel_identities.id"))
+    wa_bsuid: Mapped[str] = mapped_column(String(160))
+    phone_digest: Mapped[str] = mapped_column(String(64))
+    nonce: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    linked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    previous_identity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channel_identities.id", name="fk_whatsapp_links_previous_identity"), nullable=True
+    )
+    previous_phone_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    linked_identity_id: Mapped[int | None] = mapped_column(ForeignKey("channel_identities.id"), nullable=True)
+    contested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decided_by: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", name="fk_whatsapp_links_decided_by"), nullable=True
+    )
+    decision: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    decision_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+
+class WhatsAppRecovery(Base):
+    """Preuve examinée et trace d'une demande de récupération depuis WhatsApp."""
+
+    __tablename__ = "whatsapp_recoveries"
+    __table_args__ = (
+        Index("ix_whatsapp_recoveries_sender_date", "sender_digest", "created_at"),
+        Index("ix_whatsapp_recoveries_previous_date", "previous_phone_digest", "created_at"),
+        CheckConstraint(
+            "NOT evidence_matches OR (account_id IS NOT NULL AND new_phone_digest IS NOT NULL)",
+            name="ck_whatsapp_recoveries_matched_identity",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    sender_digest: Mapped[str] = mapped_column(String(64))
+    previous_phone_digest: Mapped[str] = mapped_column(String(64))
+    new_phone_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    evidence_matches: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
 class MoneyOperation(Base):
@@ -707,6 +779,9 @@ class AppSession(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"), index=True)
     family_id: Mapped[str] = mapped_column(String(32), index=True)
+    source_identity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channel_identities.id", name="fk_app_sessions_source_identity"), nullable=True, index=True
+    )
     access_hash: Mapped[str] = mapped_column(String(64))
     access_expires_at: Mapped[datetime] = mapped_column(DateTime)
     refresh_hash: Mapped[str] = mapped_column(String(64))
@@ -747,6 +822,9 @@ class LoginChallenge(Base):
     delivery: Mapped[str] = mapped_column(String(10))
     account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True, index=True)
     device_key_thumbprint: Mapped[str] = mapped_column(String(64))
+    source_identity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channel_identities.id", name="fk_login_challenges_source_identity"), nullable=True, index=True
+    )
     code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     telegram_start_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

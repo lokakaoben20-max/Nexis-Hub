@@ -106,3 +106,22 @@ async def pas_moi(callback: CallbackQuery) -> None:
     await callback.message.edit_reply_markup(reply_markup=None)
     await callback.message.answer(get_message("app_not_me_done", lang))
     await callback.answer()
+
+
+@router.callback_query(F.data.startswith("wa_link_not_me:"))
+async def contest_whatsapp_link(callback: CallbackQuery) -> None:
+    lang = await backend_client.get_language(callback.from_user)
+    raw_id = callback.data.split(":", 1)[1]
+    if not raw_id.isascii() or not raw_id.isdigit() or len(raw_id) > 10:
+        await callback.answer()
+        return
+    try:
+        await backend_client.contest_whatsapp_link(callback.from_user.id, int(raw_id))
+    except backend_client.MoneyRefused:
+        key = "wa_link_contest_unavailable"
+    except backend_client.BackendUnavailable:
+        key = "app_not_me_retry"
+    else:
+        key = "wa_link_contest_done"
+    await callback.answer()
+    await callback.message.answer(get_message(key, lang))

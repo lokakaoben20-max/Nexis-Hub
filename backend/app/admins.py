@@ -36,12 +36,13 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-def _active_role(db: Session, account_id: int) -> AdminRole | None:
-    return db.query(AdminRole).filter(AdminRole.account_id == account_id, AdminRole.revoked_at.is_(None)).one_or_none()
+def _active_role(db: Session, account_id: int, *, lock: bool = False) -> AdminRole | None:
+    query = db.query(AdminRole).filter(AdminRole.account_id == account_id, AdminRole.revoked_at.is_(None))
+    return (query.with_for_update() if lock else query).one_or_none()
 
 
-def is_admin_account(db: Session, account_id: int | None) -> bool:
-    return account_id is not None and _active_role(db, account_id) is not None
+def is_admin_account(db: Session, account_id: int | None, *, lock: bool = False) -> bool:
+    return account_id is not None and _active_role(db, account_id, lock=lock) is not None
 
 
 def is_admin_telegram(db: Session, telegram_id) -> bool:

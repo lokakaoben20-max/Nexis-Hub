@@ -66,6 +66,9 @@ WHATSAPP_ROUTES = {
     # Connexion à l'application par WhatsApp (étape 8) ;
     # test_app_auth_whatsapp.py.
     ("POST", "/api/whatsapp/app-login"),
+    ("POST", "/api/whatsapp/link/start"),
+    ("POST", "/api/whatsapp/link/confirm"),
+    ("POST", "/api/whatsapp/recovery"),
 }
 
 # Actions de prestataire : jamais depuis WhatsApp, refus explicite.

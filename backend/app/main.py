@@ -36,6 +36,8 @@ from backend.app import (
     sante,
     service_keys,
     transactions,
+    whatsapp_links,
+    whatsapp_recovery,
 )
 from backend.app.database import SessionLocal
 from backend.app.models import BotMission, BotQuote, ChannelIdentity, BotReview, PaymentIntent, Payout, PayoutDestination, ProviderProfile, ProviderServiceRequest, StoredFile
@@ -60,6 +62,12 @@ async def _lifespan(_app: FastAPI):
 # démarrage). Plus de `create_all` au démarrage : il créait des tables hors
 # migrations, et la migration suivante échouait sur une table déjà là.
 app = FastAPI(title="Nexis Hub V5 Backend", lifespan=_lifespan)
+
+
+@app.exception_handler(ledger.ChannelIdentitySuspended)
+async def channel_identity_suspended(_request: Request, _error: ledger.ChannelIdentitySuspended):
+    return JSONResponse(status_code=403, content={"detail": {"code": "channel_identity_suspended"}})
+
 
 
 @app.middleware("http")
@@ -319,6 +327,9 @@ def _run_idempotent(
     except idempotency.IdempotencyError as error:
         raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
     with SessionLocal() as db, transactions.deferring(db):
+        if actor.channel == ledger.WHATSAPP and actor.external_id != META_ACTOR.external_id:
+            # Même un rejeu doit respecter la suspension de l'identité.
+            ledger.account_id_for(db, actor.channel, actor.external_id)
         # Les règles écrites pour valider elles-mêmes (registre, arrivée,
         # avis) n'écrivent ici que dans la transaction : une seule validation,
         # avec la clé (backend/app/transactions.py).
@@ -906,6 +917,106 @@ def register_whatsapp_client(
         }
 
     return _run_idempotent(request, response, actor, idempotency_key, payload.model_dump(mode="json"), action)
+
+
+class WhatsAppLinkStartPayload(BaseModel):
+    phone: str | None = Field(default=None, max_length=32)
+    previous_phone: str | None = Field(default=None, max_length=32)
+
+
+class WhatsAppLinkConfirmPayload(BaseModel):
+    phone: str | None = Field(default=None, max_length=32)
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+@router.post("/api/whatsapp/link/start")
+@terms_exempt
+@open_to(ledger.WHATSAPP)
+@idempotent
+def start_whatsapp_link(
+    payload: WhatsAppLinkStartPayload, request: Request, response: Response,
+    actor: Actor = Depends(current_actor),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+):
+    def action(db):
+        try:
+            result = whatsapp_links.start(db, actor.external_id, payload.phone, payload.previous_phone)
+        except app_auth.AuthError as error:
+            raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+        return {"status": "ok", "link_result": result}
+
+    body = payload.model_dump()
+    if payload.previous_phone is None:
+        body.pop("previous_phone")
+    return _run_idempotent(request, response, actor, idempotency_key, body, action)
+
+
+@router.post("/api/whatsapp/link/confirm")
+@terms_exempt
+@open_to(ledger.WHATSAPP)
+@idempotent
+def confirm_whatsapp_link(
+    payload: WhatsAppLinkConfirmPayload, request: Request, response: Response,
+    actor: Actor = Depends(current_actor),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+):
+    try:
+        digest = whatsapp_links.fingerprint_code(actor.external_id, payload.code)
+    except app_auth.AuthError as error:
+        raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+
+    def action(db):
+        result = whatsapp_links.confirm(db, actor.external_id, payload.phone, payload.code)
+        # Les refus du code valident aussi le compteur, dans la transaction du message.
+        return {"status": "ok", "link_result": result}
+
+    body = {"phone": payload.phone, "code_digest": digest}
+    return _run_idempotent(request, response, actor, idempotency_key, body, action)
+
+
+class WhatsAppRecoveryPayload(BaseModel):
+    phone: str | None = Field(default=None, max_length=32)
+    previous_phone: str = Field(max_length=32)
+    paid_on: str = Field(max_length=10)
+    amount: str = Field(max_length=24)
+    commune: str = Field(max_length=255)
+    provider: str = Field(max_length=255)
+
+
+@router.post("/api/whatsapp/recovery")
+@terms_exempt
+@open_to(ledger.WHATSAPP)
+@idempotent
+def submit_whatsapp_recovery(
+    payload: WhatsAppRecoveryPayload, request: Request, response: Response,
+    actor: Actor = Depends(current_actor),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+):
+    fields = (payload.previous_phone, payload.paid_on, payload.amount, payload.commune, payload.provider)
+    try:
+        answers = whatsapp_recovery.Answers.parse(*fields)
+        fingerprint = whatsapp_recovery.idempotency_fingerprint(actor.external_id, payload.phone, fields)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail={"code": "invalid_recovery_format"}) from error
+    except app_auth.AuthError as error:
+        raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+
+    def action(db):
+        whatsapp_recovery.submit(db, actor.external_id, payload.phone, answers)
+        # Même réponse pour un dossier concordant, inconnu ou limité.
+        return {"status": "ok", "received": True}
+
+    return _run_idempotent(request, response, actor, idempotency_key, {"proof_digest": fingerprint}, action)
+
+
+@router.post("/api/bot/whatsapp-links/{link_id}/contest")
+@terms_exempt
+def contest_whatsapp_link(link_id: int, actor: Actor = Depends(current_actor)):
+    with SessionLocal() as db:
+        if not whatsapp_links.contest(db, link_id, actor.external_id):
+            raise HTTPException(status_code=404, detail={"code": "link_not_found"})
+        db.commit()
+    return {"status": "ok", "suspended": True}
 
 
 class WhatsAppSeenPayload(BaseModel):
@@ -1677,6 +1788,47 @@ def _is_admin(actor: Actor) -> bool:
         return False
     with SessionLocal() as db:
         return admins.is_admin_telegram(db, actor.external_id)
+
+
+class WhatsAppContestDecisionPayload(BaseModel):
+    decision: Literal["confirmed", "rejected"]
+    reason: str = Field(max_length=admins.MAX_REASON_LENGTH)
+
+
+@router.get("/api/bot/admin/whatsapp-recoveries/{case_id}")
+@terms_exempt
+def admin_whatsapp_recovery(case_id: int, actor: Actor = Depends(current_actor)):
+    _require_admin(actor)
+    with SessionLocal() as db:
+        case = whatsapp_recovery.review_details(db, case_id)
+        if case is None:
+            raise HTTPException(status_code=404, detail={"code": "recovery_not_found"})
+        return {"status": "ok", "case": case}
+
+
+@router.get("/api/bot/admin/whatsapp-links/{link_id}/contest")
+@terms_exempt
+def admin_whatsapp_contest(link_id: int, actor: Actor = Depends(current_actor)):
+    _require_admin(actor)
+    with SessionLocal() as db:
+        try:
+            return {"status": "ok", "contest": whatsapp_links.review_details(db, link_id)}
+        except whatsapp_links.ReviewError as error:
+            raise HTTPException(status_code=error.status, detail={"code": error.code}) from error
+
+
+@router.post("/api/bot/admin/whatsapp-links/{link_id}/contest")
+@terms_exempt
+def admin_decide_whatsapp_contest(
+    link_id: int, payload: WhatsAppContestDecisionPayload, actor: Actor = Depends(current_actor)
+):
+    with SessionLocal() as db:
+        try:
+            changed = whatsapp_links.decide_contest(db, link_id, actor.telegram_id, payload.decision, payload.reason)
+        except whatsapp_links.ReviewError as error:
+            raise HTTPException(status_code=error.status, detail={"code": error.code}) from error
+        db.commit()
+    return {"status": "ok", "changed": changed}
 
 
 @router.get("/api/bot/admin/me")

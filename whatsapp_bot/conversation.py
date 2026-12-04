@@ -49,11 +49,18 @@ TEXT_CHUNK = 4000
 # Étapes gardées dans Redis.
 STEP_LANGUAGE = "language"
 STEP_NAME = "name"
+STEP_LINK_CODE = "link_code"
+STEP_LINK_PREVIOUS_PHONE = "link_previous_phone"
+STEP_RECOVERY = "account_recovery"
 STEP_TERMS = "terms"
 STEP_CHANGE_LANGUAGE = "change_language"
 
 # Identifiants des boutons et lignes de menu.
 LANGUAGE_PREFIX = "lang:"
+LINK_START = "link:start"
+LINK_CHANGE = "link:change"
+LINK_CANCEL = "link:cancel"
+RECOVERY_START = "link:recover"
 TERMS_ACCEPT = "terms:accept"
 TERMS_DECLINE = "terms:decline"
 MENU_NEW_REQUEST = "menu:new_request"
@@ -138,10 +145,53 @@ class Conversation:
         lang = _language(state.get("language") or profile.get("language"))
         choice = message.choice if message.kind == meta.CHOICE else None
 
+        if choice == RECOVERY_START or step == STEP_RECOVERY:
+            return await self._recovery(message, state, lang, choice)
+
+        if choice == LINK_CHANGE:
+            prompt = meta.Buttons(body=text("wa_link_previous_phone", lang),
+                                  buttons=((LINK_CANCEL, text("wa_btn_cancel", lang)),))
+            return Outcome([prompt], {"step": STEP_LINK_PREVIOUS_PHONE, "language": lang})
+        if choice == LINK_START or step == STEP_LINK_PREVIOUS_PHONE:
+            if choice == LINK_CANCEL:
+                return Outcome([self._link_offer("wa_ask_name", lang)], {"step": STEP_NAME, "language": lang})
+            previous = None
+            if step == STEP_LINK_PREVIOUS_PHONE and choice != LINK_START:
+                previous = (message.text or "").strip()
+                if not previous or len(previous) > 32:
+                    return Outcome([meta.Text(text("wa_link_previous_phone", lang))], state)
+            answer = await self.backend.start_link(message.bsuid, message.message_id, message.phone, previous)
+            if answer.get("link_result") == "sent":
+                return self._link_prompt("wa_link_code_prompt", lang)
+            key = "wa_link_locked" if answer.get("link_result") == "locked" else "wa_link_unavailable"
+            return Outcome([meta.Text(text(key, lang)), self._link_offer("wa_ask_name", lang)],
+                           {"step": STEP_NAME, "language": lang})
+        if step == STEP_LINK_CODE:
+            if choice == LINK_CANCEL:
+                return Outcome([_welcome()], {})
+            candidate = (message.text or "").strip()
+            if not re.fullmatch(r"[0-9]{6}", candidate):
+                return self._link_prompt("wa_link_code_prompt", lang)
+            answer = await self.backend.confirm_link(
+                message.bsuid, message.message_id, message.phone, candidate
+            )
+            result = answer.get("link_result")
+            if result == "linked":
+                current = await self.backend.profile(message.bsuid)
+                name = (current.get("client") or {}).get("first_name") or ""
+                lang = _language(current.get("language") or lang)
+                return Outcome([meta.Text(text("wa_link_done", lang)), self._menu(lang, name)], {})
+            if result == "invalid":
+                return self._link_prompt("wa_link_code_invalid", lang)
+            if result == "locked":
+                return Outcome([meta.Text(text("wa_link_locked", lang))], {})
+            return Outcome([self._link_offer("wa_link_expired", lang)], {})
+
         if choice and choice.startswith(LANGUAGE_PREFIX) and _language_of(choice):
             # Aussi depuis un ancien bouton : la langue choisie est reprise.
             lang = _language_of(choice)
-            return Outcome([meta.Text(text("wa_ask_name", lang))], {"step": STEP_NAME, "language": lang})
+            prompt = self._link_offer("wa_ask_name", lang) if message.phone else meta.Text(text("wa_ask_name", lang))
+            return Outcome([prompt], {"step": STEP_NAME, "language": lang})
 
         if step == STEP_NAME and message.kind == meta.TEXT:
             name = " ".join((message.text or "").split())
@@ -190,7 +240,7 @@ class Conversation:
             )
         except Refused as refusal:
             if refusal.code == "phone_owned_by_account":
-                return Outcome([meta.Text(text("wa_phone_owned", lang))], {})
+                return Outcome([self._link_offer("wa_phone_owned", lang)], {"language": lang})
             if refusal.code == "invalid_name":
                 return Outcome([meta.Text(text("wa_name_invalid", lang))], {"step": STEP_NAME, "language": lang})
             if refusal.code in TERMS_CHANGED:
@@ -201,6 +251,41 @@ class Conversation:
             [meta.Text(text("wa_registered", lang, name=name)), self._menu(lang, name)],
             {},
         )
+
+    @staticmethod
+    def _link_offer(key: str, lang: str) -> meta.Buttons:
+        return meta.Buttons(body=text(key, lang), buttons=(
+            (LINK_START, text("wa_link_start", lang)), (LINK_CHANGE, text("wa_link_change", lang)),
+            (RECOVERY_START, text("wa_recovery_start", lang)),
+        ))
+
+    async def _recovery(self, message: meta.Incoming, state: dict, lang: str, choice: str | None) -> Outcome:
+        if choice == LINK_CANCEL:
+            return Outcome([self._link_offer("wa_ask_name", lang)], {"step": STEP_NAME, "language": lang})
+        if message.phone is None:
+            return Outcome([self._link_offer("wa_recovery_phone_hidden", lang)], {"step": STEP_NAME, "language": lang})
+        prompt = meta.Buttons(
+            body=text("wa_recovery_questions", lang), buttons=((LINK_CANCEL, text("wa_btn_cancel", lang)),),
+        )
+        recovery_state = {"step": STEP_RECOVERY, "language": lang}
+        if message.kind != meta.TEXT:
+            return Outcome([prompt], recovery_state)
+        answers = [line.strip() for line in (message.text or "").splitlines() if line.strip()]
+        limits = (32, 10, 24, 255, 255)
+        if len(answers) != len(limits) or any(len(answer) > limit for answer, limit in zip(answers, limits)):
+            return Outcome([prompt], recovery_state)
+        try:
+            await self.backend.submit_recovery(message.bsuid, message.message_id, message.phone, answers)
+        except Refused as refusal:
+            if refusal.code == "invalid_recovery_format":
+                return Outcome([prompt], recovery_state)
+            return self._refused(refusal, lang, state)
+        return Outcome([meta.Text(text("wa_recovery_received", lang))], {})
+
+    @staticmethod
+    def _link_prompt(key: str, lang: str) -> Outcome:
+        reply = meta.Buttons(body=text(key, lang), buttons=((LINK_CANCEL, text("wa_btn_cancel", lang)),))
+        return Outcome([reply], {"step": STEP_LINK_CODE, "language": lang})
 
     # --- Client inscrit --------------------------------------------------------------
 

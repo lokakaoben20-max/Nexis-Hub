@@ -147,6 +147,60 @@ Le paiement réel est un prérequis commun : aujourd'hui il est simulé (`telegr
 
 ## Liaison Telegram et WhatsApp, refus prestataire
 
+**Protection préalable à la liaison.** Un code de connexion à l'app porte l'identité de canal
+qui a fourni la preuve. Les sessions obtenues avec ce code conservent cette provenance à chaque
+renouvellement. Une identité suspendue cesse de donner accès au compte par ce canal, à ses codes
+non consommés et aux sessions qui en dérivent. L'identifiant reste réservé en base. Les codes et
+sessions antérieurs à la migration, sans provenance enregistrée, restent valides jusqu'à leur
+expiration ordinaire.
+
+**Parcours dans le brouillon #73.** WhatsApp propose « Lier mon compte » avant l’inscription.
+Le serveur utilise le compte qui détient le numéro vérifié ou retrouve un seul ancien profil
+Telegram qui a déclaré ce numéro. Un numéro déclaré par plusieurs profils reste ambigu.
+Le serveur transmet un code à six chiffres au compte Telegram. Le code est utilisable pendant dix minutes uniquement
+depuis l’identité WhatsApp qui a demandé la liaison. Cinq échecs bloquent la liaison pendant une
+heure. La notification contient une référence interne. Le code est dérivé au moment de l’envoi
+et n’apparaît ni dans la boîte de notifications ni dans les réponses de l’API. Les secrets de
+dérivation expirés sont purgés avec les échecs de connexion.
+
+Telegram reçoit aussi un bouton de contestation valable trente jours. Une contestation suspend
+l’identité WhatsApp et alerte les administrateurs. Le compte et son solde restent rattachés au
+même identifiant NexisHub. Si la personne s’inscrit avec un ancien numéro déclaré sans
+confirmer le code, elle ouvre un compte WhatsApp distinct. L’équipe reçoit une seule alerte
+et aucun solde ne change de compte.
+
+Lors d’un changement de numéro, le client choisit « Changer de numéro » depuis sa nouvelle
+identité WhatsApp et indique son ancien numéro vérifié. Le backend envoie le code au Telegram
+de son compte. Il réserve le code à la nouvelle identité et au numéro reçu de Meta. Après
+confirmation, une seule transaction suspend l’ancienne identité, vérifie le nouveau numéro et
+rattache la nouvelle identité au même compte. Un nouveau numéro déjà vérifié sur un autre
+compte est refusé. Le bouton de contestation sur Telegram vise l’identité nouvellement liée.
+
+L’alerte admin indique la commande Telegram privée `/liaison_whatsapp <id>`. Elle affiche le
+compte, les dates de liaison et de contestation, et la décision éventuelle. Un admin actif peut
+confirmer la contestation avec un motif. L’accès reste suspendu et le titulaire peut lier un
+nouveau numéro par code Telegram. Après vérification auprès du titulaire des deux canaux,
+l’admin peut rejeter la contestation et rétablir le WhatsApp, si le numéro vérifié et la liaison
+sont toujours ceux du dossier. Les codes et les sessions d’application antérieurs au
+rétablissement ne redeviennent pas valides. Le serveur conserve l’auteur, la date, le motif
+et le résultat de la décision et informe le client sur Telegram. Une décision rejouée à
+l’identique ne produit qu’un événement. Une décision opposée sur le même dossier est refusée.
+
+La réception des dossiers de récupération sans accès à Telegram est en place dans le brouillon.
+Le client peut choisir « Récupérer un compte » depuis une nouvelle identité WhatsApp. Il
+indique l’ancien numéro et les informations d’une seule mission récemment payée. Le backend
+compare la date locale du paiement et le total dans le registre, la commune et le nom du
+prestataire sur la même mission, parmi les vingt dernières missions financées du client.
+Il limite les essais à trois par période glissante de 24 heures pour l’expéditeur et pour
+l’ancien numéro. La réponse ne révèle ni l’existence du compte, ni le résultat, ni l’application
+du quota. Le dossier conserve le résultat de la vérification et des empreintes calculées avec
+une clé serveur. Les réponses saisies restent hors de la base, de l’état de conversation et
+des notifications. L’équipe reçoit la référence du dossier si toutes les réponses concordent,
+et peut le consulter sur Telegram via `/recuperation_whatsapp <id>`.
+
+La décision admin et le rattachement avec un délai de sécurité de 72 heures restent à
+implémenter, ainsi que la réattribution d’un numéro déjà vérifié et le regroupement.
+
 Deux canaux ne sont reliés à un même compte que si la personne prouve qu'elle contrôle les deux. Le numéro seul ne suffit jamais.
 
 ### Ce que vaut un numéro

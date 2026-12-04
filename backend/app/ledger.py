@@ -166,16 +166,26 @@ def balance(db: Session, account_type: str, account_id: int | None, currency: st
     return to_money(total)
 
 
+class ChannelIdentitySuspended(Exception):
+    """L'identité existe, mais ne peut plus agir ni se réinscrire."""
+
+
+def channel_identity(db: Session, channel: str, external_id) -> ChannelIdentity | None:
+    return (
+        db.query(ChannelIdentity)
+        .filter(ChannelIdentity.channel == channel, ChannelIdentity.external_id == str(external_id))
+        .one_or_none()
+    )
+
+
 def account_id_for(db: Session, channel: str, external_id, create: bool = False) -> int | None:
     """Compte Nexis d'un identifiant de canal ; créé à la demande. Le registre
     ne connaît que ces comptes, jamais un identifiant Telegram ou WhatsApp."""
     external_id = str(external_id)
-    identity = (
-        db.query(ChannelIdentity)
-        .filter(ChannelIdentity.channel == channel, ChannelIdentity.external_id == external_id)
-        .one_or_none()
-    )
+    identity = channel_identity(db, channel, external_id)
     if identity is not None:
+        if identity.suspended_at is not None:
+            raise ChannelIdentitySuspended()
         return identity.account_id
     if not create:
         return None
