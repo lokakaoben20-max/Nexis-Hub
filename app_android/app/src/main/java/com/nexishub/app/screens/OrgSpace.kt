@@ -2,7 +2,9 @@
 
 package com.nexishub.app.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Group
@@ -63,7 +66,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -165,13 +172,19 @@ fun AppModel.memberSubtitle(member: OrgMember): String =
 
 /** Le monogramme d'une entreprise : ses initiales sur le bleu Nexis. */
 @Composable
-fun OrgMark(name: String, size: androidx.compose.ui.unit.Dp = 44.dp) {
+fun OrgMark(name: String, size: androidx.compose.ui.unit.Dp = 44.dp, photo: ImageBitmap? = null) {
     val initials = Organization.shortName(name).split(" ").filter { it.isNotEmpty() }.take(2)
         .joinToString("") { it.take(1) }.uppercase()
     Box(
         Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(Nexis.brandGradient),
         contentAlignment = Alignment.Center,
-    ) { Text(initials, style = title((size.value * 0.34f).toInt(), color = Color.White)) }
+    ) {
+        if (photo == null) {
+            Text(initials, style = title((size.value * 0.34f).toInt(), color = Color.White))
+        } else {
+            Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+    }
 }
 
 /** Charge une entreprise, puis dessine `content`. Tant qu'elle n'est pas
@@ -239,7 +252,7 @@ fun SpacePickerSheet(onDismiss: () -> Unit) {
                     title = org.name, subtitle = app.roleName(org.myRole),
                     selected = app.orgSpaceId == org.id,
                     onClick = { app.openOrgSpace(org.id); onDismiss() },
-                    leading = { OrgMark(org.name, 40.dp) },
+                    leading = { OrgMark(org.name, 40.dp, app.orgPhoto(org.id)) },
                 )
             }
         }
@@ -1022,7 +1035,27 @@ fun OrgProfileTab(orgId: Int) {
             if (shown == null) return@LazyColumn
             item {
                 Row(Modifier.fillMaxWidth().nexisCard(p).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OrgMark(shown.name, 64.dp)
+                    val photo = app.orgPhoto(shown.id)
+                    if (shown.myRole == OrgRole.REPRESENTATIVE) {
+                        val editLabel = app.t("photoEdit")
+                        Box(
+                            Modifier.clip(RoundedCornerShape(18.dp))
+                                .clickable(role = Role.Button) { flow.push(MissionRoute.OrgPhoto(shown.id)) }
+                                .semantics { contentDescription = editLabel },
+                        ) {
+                            OrgMark(shown.name, 64.dp, photo)
+                            Box(
+                                Modifier.align(Alignment.BottomEnd).size(24.dp).background(Nexis.navy, CircleShape)
+                                    .border(2.dp, p.surface, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.PhotoCamera, contentDescription = null, tint = Color.White,
+                                    modifier = Modifier.size(13.dp))
+                            }
+                        }
+                    } else {
+                        OrgMark(shown.name, 64.dp, photo)
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(shown.name, style = title(18, color = p.ink))
                         Text("RCCM ${shown.rccm}", style = body(13, color = p.muted))

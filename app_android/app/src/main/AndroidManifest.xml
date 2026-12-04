@@ -21,6 +21,15 @@
         android:label="@string/app_name"
         android:supportsRtl="false"
         android:theme="@style/Theme.NexisHub.Starting">
+        <provider
+            android:name=".screens.OrgPhotoFileProvider"
+            android:authorities="${applicationId}.org-photo"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/org_photo_paths" />
+        </provider>
         <activity
             android:name=".MainActivity"
             android:exported="true"

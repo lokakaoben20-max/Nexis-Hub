@@ -101,6 +101,14 @@ class OrganizationRequestTest {
     }
 
     @Test
+    fun representativeCapturesUseDifferentIdentityStates() = runBlocking {
+        val verified = DemoRepository().apply { demoPreset("org-rep-verified") }
+        val unverified = DemoRepository().apply { demoPreset("org-rep-unverified") }
+        assertTrue(verified.profile().isIdentityVerified)
+        assertFalse(unverified.profile().isIdentityVerified)
+    }
+
+    @Test
     fun replacingADocumentOnlyWorksWhenTheTeamAskedForIt() {
         val repo = DemoRepository()
         val code = refusal {
