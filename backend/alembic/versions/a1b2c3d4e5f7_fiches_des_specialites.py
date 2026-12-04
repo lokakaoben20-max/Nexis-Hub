@@ -35,9 +35,14 @@ def upgrade() -> None:
 def downgrade() -> None:
     bind = op.get_bind()
     if bind.execute(sa.text("SELECT 1 FROM specialty_sheets LIMIT 1")).first() or bind.execute(
-        sa.text("SELECT 1 FROM bot_missions WHERE specialty_sheet IS NOT NULL LIMIT 1")
+        sa.text(
+            "SELECT 1 FROM bot_missions WHERE specialty_sheet IS NOT NULL"
+            " AND CAST(specialty_sheet AS TEXT) <> 'null' LIMIT 1"
+        )
     ).first():
-        raise RuntimeError("Les fiches publiées et leurs copies dans les demandes doivent être conservées.")
+        raise RuntimeError(
+            "Fiches de spécialités publiées ou copiées dans des demandes : retour arrière impossible sans les perdre."
+        )
     op.drop_column("bot_missions", "specialty_sheet")
     op.drop_index("ix_specialty_sheets_latest", table_name="specialty_sheets")
     op.drop_table("specialty_sheets")

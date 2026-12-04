@@ -80,7 +80,8 @@ class BotMission(Base):
     service: Mapped[str] = mapped_column(String(255))
     # Copie de la fiche « i » de la spécialité (version, description, Inclus,
     # Non inclus) que le client a vue au moment de la commande.
-    specialty_sheet: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Sans fiche : NULL SQL (pas le JSON « null »), pour que « aucune copie » se lise en SQL.
+    specialty_sheet: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     place_type: Mapped[str | None] = mapped_column(String(24), nullable=True)
     # Spécialité choisie dans le service (catalogue publié) et mode de
     # l'intervention : `sur_place` ou `a_distance`. Nuls pour un service sans

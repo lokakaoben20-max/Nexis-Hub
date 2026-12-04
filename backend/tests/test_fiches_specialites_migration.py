@@ -49,7 +49,7 @@ def test_downgrade_refuses_while_a_sheet_is_published(engine):
     with engine.begin() as connection:
         specialty(connection)
         connection.execute(text(SHEET), {"code": "fuites", "version": "v1"})
-    with pytest.raises(Exception, match="fiches publiées"):
+    with pytest.raises(Exception, match="Fiches de spécialités publiées"):
         alembic("downgrade", PREVIOUS)
     with engine.begin() as connection:
         connection.execute(text("DELETE FROM specialty_sheets"))

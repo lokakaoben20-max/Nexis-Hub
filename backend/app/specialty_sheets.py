@@ -128,30 +128,65 @@ def sheet_for_request(db: Session, service_key: str, specialty_code: str | None,
     return view(latest)
 
 
+def entries(document: dict) -> list[dict]:
+    """Fiches d'un fichier livré (docs/fiches_specialites.json, format
+    `schema_version` 1) : une liste {service_key, code, version, content}.
+    Les aides et libellés du même fichier sont pour les canaux, pas pour ici."""
+    if not isinstance(document, dict) or document.get("schema_version") != 1:
+        raise SheetError("invalid_sheet_file", 422)
+    sheets = document.get("fiches")
+    if not isinstance(sheets, list) or not sheets:
+        raise SheetError("invalid_sheet_file", 422)
+    seen = set()
+    for entry in sheets:
+        if not isinstance(entry, dict) or set(entry) != {"service_key", "code", "version", "content"}:
+            raise SheetError("invalid_sheet_file", 422)
+        key = (entry["service_key"], entry["code"])
+        if key in seen:
+            raise SheetError("invalid_sheet_file", 422)
+        seen.add(key)
+    return sheets
+
+
+def publish_file(db: Session, document: dict, *, ready_only: bool = False) -> tuple[list[SpecialtySheet], list[str]]:
+    """Publie les fiches du fichier dans la transaction de l'appelant : toutes
+    ou aucune. Une fiche déjà publiée à l'identique ne change rien.
+
+    `ready_only` : seules les fiches dont la spécialité existe déjà sont
+    publiées ; les autres sont rendues, nommées, comme en attente (leur
+    service ou leur spécialité n'est pas encore au catalogue)."""
+    published, waiting = [], []
+    for entry in entries(document):
+        if ready_only and db.get(Specialty, (entry["service_key"], entry["code"])) is None:
+            waiting.append(f"{entry['service_key']}/{entry['code']}")
+            continue
+        published.append(publish(db, entry["service_key"], entry["code"], entry["version"], entry["content"]))
+    return published, waiting
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Publier des fiches « i » de spécialités. Le fichier JSON contient une liste "
-        "d'objets {service, specialite, version, contenu}.",
+        description="Publier les fiches « i » des spécialités (fichier au format de docs/fiches_specialites.json).",
     )
     parser.add_argument("fichier", type=Path)
+    parser.add_argument(
+        "--pretes", action="store_true",
+        help="publier seulement les fiches des spécialités déjà au catalogue, et lister les autres",
+    )
     args = parser.parse_args()
 
     with SessionLocal() as db:
         try:
-            entries = json.loads(args.fichier.read_text(encoding="utf-8"))
-            if not isinstance(entries, list) or not entries:
-                raise SheetError("invalid_sheet_file", 422)
-            published = []
-            for entry in entries:
-                if not isinstance(entry, dict) or set(entry) != {"service", "specialite", "version", "contenu"}:
-                    raise SheetError("invalid_sheet_file", 422)
-                sheet = publish(db, entry["service"], entry["specialite"], entry["version"], entry["contenu"])
-                published.append(f"{sheet.service_key}/{sheet.specialty_code} {sheet.version}")
+            sheets, waiting = publish_file(
+                db, json.loads(args.fichier.read_text(encoding="utf-8")), ready_only=args.pretes,
+            )
+            lines = [f"publiée : {sheet.service_key}/{sheet.specialty_code} {sheet.version}" for sheet in sheets]
+            lines += [f"en attente (spécialité pas encore au catalogue) : {key}" for key in waiting]
             # Toutes les fiches du fichier, ou aucune.
             db.commit()
         except (OSError, ValueError) as error:
             parser.exit(1, f"Publication refusée — {error}\n")
-        print("\n".join(published))
+        print("\n".join(lines))
 
 
 if __name__ == "__main__":
