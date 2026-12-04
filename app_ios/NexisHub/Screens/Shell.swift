@@ -24,17 +24,23 @@ struct ShellView: View {
                     HomeView(onPickService: { picking = true }, onTab: { tab = $0 })
                 }
             }
-            Tab(app.t("navMissions"), systemImage: "list.bullet.clipboard", value: AppTab.missions) {
-                if let orgId = app.orgSpaceId {
-                    OrgMissionsView(orgId: orgId)
-                } else if app.providerSpace {
-                    ProviderMissionsView()
-                } else {
-                    MissionsView()
+            // Onglets dont la partie n'est pas encore branchée au serveur :
+            // masqués, jamais remplis de données fictives.
+            if app.has(.requests) {
+                Tab(app.t("navMissions"), systemImage: "list.bullet.clipboard", value: AppTab.missions) {
+                    if let orgId = app.orgSpaceId {
+                        OrgMissionsView(orgId: orgId)
+                    } else if app.providerSpace {
+                        ProviderMissionsView()
+                    } else {
+                        MissionsView()
+                    }
                 }
             }
-            Tab(app.t("navWallet"), systemImage: "wallet.bifold", value: AppTab.wallet) {
-                if let orgId = app.orgSpaceId { OrgWalletView(orgId: orgId) } else { WalletView() }
+            if app.has(.money) {
+                Tab(app.t("navWallet"), systemImage: "wallet.bifold", value: AppTab.wallet) {
+                    if let orgId = app.orgSpaceId { OrgWalletView(orgId: orgId) } else { WalletView() }
+                }
             }
             Tab(app.t("navProfile"), systemImage: "person.crop.circle", value: AppTab.profile) {
                 if let orgId = app.orgSpaceId { OrgProfileView(orgId: orgId) } else { ProfileView() }
@@ -68,13 +74,17 @@ struct ShellView: View {
         .onChange(of: app.orgSpaceId) { tab = .home }
         .onChange(of: app.requestedTab) { _, requested in
             guard let requested else { return }
+            if requested == .missions && !app.has(.requests) || requested == .wallet && !app.has(.money) {
+                app.requestedTab = nil
+                return
+            }
             tab = requested
             app.requestedTab = nil
         }
         .sheet(isPresented: $picking) {
             ServicePickerView(onRequested: {
                 picking = false
-                tab = .missions
+                if app.has(.requests) { tab = .missions }
             })
         }
     }
@@ -120,7 +130,9 @@ private struct RequestServiceAccessory: ViewModifier {
 
     private var button: some View {
         Button { open = true } label: {
-            Label(app.t("requestService"), systemImage: "plus")
+            // Sans demandes branchées, l'accessoire ouvre seulement le catalogue.
+            Label(app.t(app.has(.requests) ? "requestService" : "actionServices"),
+                  systemImage: app.has(.requests) ? "plus" : "square.grid.2x2")
                 .font(.body(15, .semibold, relativeTo: .subheadline))
                 .foregroundStyle(Nexis.accent)
                 .frame(maxWidth: .infinity)

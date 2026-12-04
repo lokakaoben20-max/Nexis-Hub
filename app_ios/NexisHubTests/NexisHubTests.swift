@@ -63,13 +63,33 @@ final class TextsTests: XCTestCase {
 
 @MainActor
 final class DemoRepositoryTests: XCTestCase {
-    func testSignupRequiresCurrentTerms() {
+    func testSignupRequiresCurrentTerms() async throws {
         let repo = DemoRepository()
-        XCTAssertFalse(repo.registerClient(phone: "+243991112222", firstName: "Ana", lastName: "K",
-                                           commune: "Gombe", acceptedTermsVersion: nil))
-        XCTAssertTrue(repo.registerClient(phone: "+243991112222", firstName: "Ana", lastName: "K",
-                                          commune: "Gombe",
-                                          acceptedTermsVersion: repo.signupTermsVersion))
+        do {
+            try await repo.registerClient(phone: "+243991112222", firstName: "Ana", lastName: "K",
+                                          commune: "Gombe", acceptedTermsVersion: nil)
+            XCTFail("pas de profil sans la case cochée")
+        } catch {}
+        try await repo.registerClient(phone: "+243991112222", firstName: "Ana", lastName: "K",
+                                      commune: "Gombe", acceptedTermsVersion: repo.signupTermsVersion)
+        let profile = try await repo.profile()
+        XCTAssertEqual(profile.firstName, "Ana")
+    }
+
+    func testDemoCodeOpensTheSampleAccountOrAsksForSignup() async throws {
+        let repo = DemoRepository()
+        let known = try await repo.verifyCode(phone: "+243812345412", code: "123456")
+        XCTAssertTrue(known)
+        let unknown = try await repo.verifyCode(phone: "+243991112222", code: "123456")
+        XCTAssertFalse(unknown)
+        do {
+            _ = try await repo.verifyCode(phone: "+243991112222", code: "12")
+            XCTFail("un code incomplet est refusé")
+        } catch {}
+    }
+
+    func testDemoShowsEveryFeature() {
+        XCTAssertEqual(DemoRepository().features, Set(AppFeature.allCases))
     }
 
     func testServiceRequestBecomesPendingMission() async throws {
@@ -88,13 +108,14 @@ final class DemoRepositoryTests: XCTestCase {
 
     func testSendCodeAcceptsValidNumberOnOfferedChannel() async throws {
         let repo = DemoRepository()
-        try await repo.sendCode(phone: "+243812345678", channel: .whatsapp)
+        let link = try await repo.sendCode(phone: "+243812345678", channel: .whatsapp)
+        XCTAssertNil(link)
     }
 
     func testSendCodeRejectsIncompleteNumber() async {
         let repo = DemoRepository()
         do {
-            try await repo.sendCode(phone: "+24381234", channel: .sms)
+            _ = try await repo.sendCode(phone: "+24381234", channel: .sms)
             XCTFail("un numéro incomplet ne doit pas recevoir de code")
         } catch {}
     }
@@ -310,8 +331,8 @@ final class AccountTests: XCTestCase {
 
     func testProviderApplicationNeedsEveryStep() async throws {
         let repo = DemoRepository()
-        XCTAssertTrue(repo.registerClient(phone: "+243810000001", firstName: "Esther", lastName: "M",
-                                          commune: "Limete", acceptedTermsVersion: repo.signupTermsVersion))
+        try await repo.registerClient(phone: "+243810000001", firstName: "Esther", lastName: "M",
+                                          commune: "Limete", acceptedTermsVersion: repo.signupTermsVersion)
         let identity = IdentityCapture(document: .voterCard, recto: Data([1]), verso: Data([2]), video: Data([3]),
                                        videoSeconds: 7, headTurns: [.right, .left])
         let noTerms = await refusal {
@@ -493,8 +514,8 @@ final class PortfolioTests: XCTestCase {
 
     func testPortfolioIsSentWithTheApplicationAndLater() async throws {
         let repo = DemoRepository()
-        XCTAssertTrue(repo.registerClient(phone: "+243810000002", firstName: "Jean", lastName: "K",
-                                          commune: "Limete", acceptedTermsVersion: repo.signupTermsVersion))
+        try await repo.registerClient(phone: "+243810000002", firstName: "Jean", lastName: "K",
+                                          commune: "Limete", acceptedTermsVersion: repo.signupTermsVersion)
         // Un client seulement ne peut pas envoyer de preuves.
         do {
             try await repo.sendPortfolio(Portfolio(works: [work("plomberie")]))
@@ -584,8 +605,8 @@ final class PortfolioTests: XCTestCase {
 
     func testProviderSeesTheTeamDecision() async throws {
         let repo = DemoRepository()
-        XCTAssertTrue(repo.registerClient(phone: "+243810000003", firstName: "Jean", lastName: "K",
-                                          commune: "Limete", acceptedTermsVersion: repo.signupTermsVersion))
+        try await repo.registerClient(phone: "+243810000003", firstName: "Jean", lastName: "K",
+                                          commune: "Limete", acceptedTermsVersion: repo.signupTermsVersion)
         let identity = IdentityCapture(document: .passport, recto: Data([1]), verso: nil, video: Data([3]),
                                        videoSeconds: 7, headTurns: [.left, .right])
         // L'app ne peut pas se donner l'accord de l'équipe.

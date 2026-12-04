@@ -388,15 +388,30 @@
   "fr": "Fermer",
   "ln": "Kokanga"
  },
+ "codeExpired": {
+  "en": "This code is no longer valid. Request a new one.",
+  "fr": "Ce code n'est plus valable. Demandez-en un nouveau.",
+  "ln": "Code oyo esili ntango. Senga mosusu."
+ },
  "codeHint": {
   "en": "Valid for 10 minutes. Don't share it with anyone.",
   "fr": "Valable 10 minutes. Ne le partagez avec personne.",
   "ln": "Ezali malamu mpo na miniti 10. Kopesa yango na moto moko te."
  },
+ "codeIncorrect": {
+  "en": "Incorrect code. Check it and try again.",
+  "fr": "Code incorrect. Vérifiez-le et réessayez.",
+  "ln": "Code ezali malamu te. Tala yango mpe meka lisusu."
+ },
  "codeLocked": {
   "en": "Too many tries. Only {name} can confirm your arrival now.",
   "fr": "Trop d'essais. Seul {name} peut maintenant confirmer votre arrivée.",
   "ln": "Omeki mingi. Kaka {name} akoki sikoyo kondima ete okomi."
+ },
+ "codeOpenChannel": {
+  "en": "Open {channel}: your code arrives there. Then come back and type it here.",
+  "fr": "Ouvrez {channel} : votre code y arrive. Revenez ensuite le taper ici.",
+  "ln": "Fungola {channel} : code na yo ekoya kuna. Zonga na sima okoma yango awa."
  },
  "codeResentToast": {
   "en": "New code sent by {channel}.",
@@ -417,6 +432,11 @@
   "en": "Code sent by {channel}.",
   "fr": "Code envoyé par {channel}.",
   "ln": "Code etindami na {channel}."
+ },
+ "codeTooManyTries": {
+  "en": "Too many attempts. Try again in 15 minutes.",
+  "fr": "Trop d'essais. Réessayez dans 15 minutes.",
+  "ln": "Bomeki mbala ebele. Meka lisusu nsima ya miniti 15."
  },
  "comingSoon": {
   "en": "Coming soon",
@@ -2650,6 +2670,11 @@
   "fr": "Renvoyer le code",
   "ln": "Tinda code lisusu"
  },
+ "retry": {
+  "en": "Try again",
+  "fr": "Réessayer",
+  "ln": "Meka lisusu"
+ },
  "reviewsCount": {
   "en": "{count} reviews",
   "fr": "{count} avis",
@@ -2919,6 +2944,11 @@
   "en": "Find it in My missions under “Waiting for quotes”.",
   "fr": "Retrouvez-la dans vos missions, sous « En attente de devis ».",
   "ln": "Okokuta yango na Misala na ngai, na kati ya misala oyo ezali kozela devis."
+ },
+ "servicesComingSoon": {
+  "en": "Soon you will be able to request these services right in the app. Meanwhile, use NexisHub on Telegram or WhatsApp.",
+  "fr": "Bientôt, vous pourrez demander ces services directement dans l'app. En attendant, utilisez NexisHub sur Telegram ou WhatsApp.",
+  "ln": "Na mwa ntango moke, okoki kosenga misala oyo mpenza na kati ya app. Sikoyo, salela NexisHub na Telegram to WhatsApp."
  },
  "settleHint": {
   "en": "You can still sort it out with {name}. If you both agree, say so here and we close the dispute.",

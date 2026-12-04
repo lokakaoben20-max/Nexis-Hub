@@ -200,15 +200,21 @@ struct ProfileView: View {
                             Image(systemName: "globe")
                         }
                     }
-                    row("bell.badge", app.t("notifications"), app.t("notificationsSub"), .notificationSettings)
+                    if app.has(.notifications) {
+                        row("bell.badge", app.t("notifications"), app.t("notificationsSub"), .notificationSettings)
+                    }
                     row("iphone", app.t("myDevices"), app.plural("devicesCount", count: devicesCount), .devices)
                     row("lock.shield", app.t("securityRow"), app.t("securityRowSub"), .security)
-                    row("questionmark.bubble", app.t("helpDisputes"), app.t("helpDisputesSub"), .help)
+                    if app.has(.notifications) {
+                        row("questionmark.bubble", app.t("helpDisputes"), app.t("helpDisputesSub"), .help)
+                    }
                 }
-                if profile != nil {
+                if profile != nil && app.has(.organizations) {
                     orgSection
                 }
-                if let profile, profile.providerStatus == nil {
+                if !app.has(.provider) {
+                    // Devenir prestataire : pas encore branché au serveur.
+                } else if let profile, profile.providerStatus == nil {
                     Section {
                         row("briefcase", app.t("becomeProvider"), app.t("becomeProviderSub"), .becomeProvider)
                     }
@@ -236,9 +242,13 @@ struct ProfileView: View {
             .task(id: app.revision) {
                 profile = try? await app.repository.profile()
                 devicesCount = (try? await app.repository.devices())?.count ?? 1
-                worksAsked = ((try? await app.repository.portfolioRequest()) ?? nil) != nil
-                orgs = (try? await app.repository.organizations()) ?? []
-                invites = (try? await app.repository.invitations()) ?? []
+                if app.has(.provider) {
+                    worksAsked = ((try? await app.repository.portfolioRequest()) ?? nil) != nil
+                }
+                if app.has(.organizations) {
+                    orgs = (try? await app.repository.organizations()) ?? []
+                    invites = (try? await app.repository.invitations()) ?? []
+                }
             }
             .task {
                 // Capture de la CI : la ligne « Créer un espace entreprise » au milieu de l'écran.

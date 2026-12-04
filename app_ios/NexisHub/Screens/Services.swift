@@ -29,7 +29,9 @@ struct ServicePickerView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text(app.t("pickServiceHint"))
+                    // Demandes pas encore branchées : le catalogue se regarde
+                    // seulement, sans rien qui fasse semblant d'envoyer.
+                    Text(app.t(canRequest ? "pickServiceHint" : "servicesComingSoon"))
                         .font(.body(15)).foregroundStyle(Nexis.muted)
                     if filtered.isEmpty {
                         Text(app.t("noServiceMatches"))
@@ -37,14 +39,18 @@ struct ServicePickerView: View {
                     }
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(filtered) { item in
-                            NavigationLink(value: PickerStep.request(item.id)) {
-                                ServiceCell(item: item, tour: tours[item.id] ?? 0,
-                                            delay: delays[item.id] ?? 0)
+                            if canRequest {
+                                NavigationLink(value: PickerStep.request(item.id)) {
+                                    ServiceCell(item: item, tour: tours[item.id] ?? 0,
+                                                delay: delays[item.id] ?? 0)
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                ServiceCell(item: item, tour: tours[item.id] ?? 0, delay: delays[item.id] ?? 0)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
-                    notInList
+                    if canRequest { notInList }
                 }
                 .padding(.horizontal, 18)
                 .padding(.bottom, 24)
@@ -102,6 +108,8 @@ struct ServicePickerView: View {
             tours[item.id, default: 0] += 1
         }
     }
+
+    private var canRequest: Bool { app.has(.requests) }
 
     /// La recherche accepte le nom affiché et le nom d'origine du catalogue.
     private var filtered: [CatalogService] {

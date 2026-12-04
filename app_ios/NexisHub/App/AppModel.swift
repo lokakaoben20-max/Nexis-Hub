@@ -66,10 +66,25 @@ final class AppModel {
         self.texts = texts
         let device = Locale.preferredLanguages.first.map { String($0.prefix(2)) }
         self.language = language ?? (device.flatMap { Self.languages.contains($0) ? $0 : nil } ?? "fr")
-        // Le code part avec la session : l'app s'ouvre sans session, donc un
-        // code resté d'une session précédente ne sert plus.
-        self.security.erase()
+        // Le code part avec la session : sans session gardée sur ce
+        // téléphone, un code resté d'une session précédente ne sert plus.
+        if !repository.hasStoredSession { self.security.erase() }
     }
+
+    /// Au lancement : reprend la session gardée sur ce téléphone. Le code
+    /// NexisHub (ou Face ID) est demandé avant de montrer quoi que ce soit.
+    func restoreSession() async {
+        guard !signedIn, repository.hasStoredSession else { return }
+        if await repository.restoreSession() {
+            if security.hasCode { locked = true }
+            signedIn = true
+        } else {
+            security.erase()
+        }
+    }
+
+    /// La partie de l'app est-elle branchée (toujours vrai en démonstration) ?
+    func has(_ feature: AppFeature) -> Bool { repository.features.contains(feature) }
 
     var locale: Locale { Locale(identifier: language == "ln" ? "fr" : language) }
 
@@ -125,6 +140,8 @@ final class AppModel {
     }
 
     func signOut() {
+        let repository = repository
+        Task { await repository.signOut() }
         finishGate(false)
         security.erase()
         locked = false

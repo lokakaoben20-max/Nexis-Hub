@@ -105,10 +105,10 @@ final class OrgRepositoryTests: XCTestCase {
     }
 
     /// Un compte tout juste créé : client jamais vérifié.
-    private func newClient() -> DemoRepository {
+    private func newClient() async throws -> DemoRepository {
         let repo = DemoRepository()
-        XCTAssertTrue(repo.registerClient(phone: "+243810000010", firstName: "Ana", lastName: "Kasa",
-                                          commune: "Gombe", acceptedTermsVersion: repo.signupTermsVersion))
+        try await repo.registerClient(phone: "+243810000010", firstName: "Ana", lastName: "Kasa",
+                                          commune: "Gombe", acceptedTermsVersion: repo.signupTermsVersion)
         return repo
     }
 
@@ -130,7 +130,7 @@ final class OrgRepositoryTests: XCTestCase {
     }
 
     func testNeverVerifiedPersonNeedsPieceAndVideoOnce() async throws {
-        let repo = newClient()
+        let repo = try await newClient()
         let draft = OrgDemo.draft(documents: true)
         let missing = await refusal {
             _ = try await repo.createOrganization(draft, acceptedTermsVersion: repo.orgTermsVersion, identity: nil)

@@ -243,15 +243,17 @@ private struct EntryLabel: View {
 
 struct PhoneView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.openURL) private var openURL
     let login: Bool
     @Binding var path: [EntryStep]
     @State private var phone = DrcPhone(digits: "")
     @State private var channel: CodeChannel?
     @State private var sending = false
     @State private var failed = false
+    /// Canaux proposés par le serveur (tous ceux de la démonstration).
+    @State private var channels: [CodeChannel] = []
+    @State private var loading = true
     @FocusState private var focused: Bool
-
-    private var channels: [CodeChannel] { app.repository.codeChannels }
 
     var body: some View {
         ScrollView {
@@ -317,8 +319,10 @@ struct PhoneView: View {
                     }
                 }
                 .padding(.top, 8)
-                if channels.isEmpty {
+                if channels.isEmpty && !loading {
                     Text(app.t("noCodeChannel")).font(.body(14)).foregroundStyle(Nexis.muted).padding(.top, 8)
+                    Button(app.t("retry")) { Task { await loadChannels() } }
+                        .font(.body(14, .semibold)).tint(Nexis.accent).padding(.top, 6)
                 }
                 if failed {
                     Text(app.t("actionFailed")).font(.body(14)).foregroundStyle(Nexis.danger).padding(.top, 12)
@@ -341,6 +345,15 @@ struct PhoneView: View {
             .padding(.bottom, 8)
         }
         .onAppear { focused = true }
+        .task { await loadChannels() }
+    }
+
+    /// Canaux, communes et CGU en vigueur, avant d'aller plus loin.
+    private func loadChannels() async {
+        loading = true
+        try? await app.repository.prepare()
+        channels = app.repository.codeChannels
+        loading = false
     }
 
     private var selectedChannel: CodeChannel? { channel ?? channels.first }
@@ -354,8 +367,10 @@ struct PhoneView: View {
         focused = false
         Task {
             do {
-                try await app.repository.sendCode(phone: number, channel: selectedChannel)
+                let link = try await app.repository.sendCode(phone: number, channel: selectedChannel)
                 path.append(.code(phone: number, channel: selectedChannel, login: login))
+                // Le code arrive dans Telegram ou WhatsApp : on l'ouvre.
+                if let link { openURL(link) }
             } catch {
                 failed = true
             }
@@ -408,6 +423,7 @@ private struct ChannelIcon: View {
 
 struct CodeView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.openURL) private var openURL
     let phone: String
     let login: Bool
     @Binding var path: [EntryStep]
@@ -417,6 +433,8 @@ struct CodeView: View {
     @State private var secondsLeft = CodeView.resendDelay
     @State private var resending = false
     @State private var notice: String?
+    @State private var checking = false
+    @State private var refusal: String?
     @FocusState private var focused: Bool
 
     private static let length = 6
@@ -446,10 +464,17 @@ struct CodeView: View {
                             .onChange(of: code) { _, value in
                                 let digits = String(value.filter(\.isNumber).prefix(Self.length))
                                 if digits != value { code = digits }
-                                if digits.count == Self.length { verified() }
+                                if digits.count == Self.length { verify(digits) }
                             }
                     }
                     .onTapGesture { focused = true }
+                    .disabled(checking)
+                if checking {
+                    ProgressView().frame(maxWidth: .infinity)
+                }
+                if let refusal {
+                    Text(refusal).font(.body(14)).foregroundStyle(Nexis.danger)
+                }
                 VStack(alignment: .leading, spacing: 10) {
                     hint("clock", app.t("codeHint"))
                     hint("checkmark.shield", app.t("neverAskCode"))
@@ -522,6 +547,9 @@ struct CodeView: View {
     private var sentText: String {
         let shown = DrcPhone.parse(phone)
         let number = "+243 \(shown.formatted)"
+        if app.repository.codeComesFromChannelLink {
+            return app.t("codeOpenChannel", ["channel": channel.displayName])
+        }
         if channel == .sms { return app.t("codeSentBySms", ["phone": number]) }
         return app.t("codeSentTo", ["channel": channel.displayName, "phone": number])
     }
@@ -540,8 +568,10 @@ struct CodeView: View {
         resending = true
         Task {
             do {
-                try await app.repository.sendCode(phone: phone, channel: target)
+                let link = try await app.repository.sendCode(phone: phone, channel: target)
                 code = ""
+                refusal = nil
+                if let link { openURL(link) }
                 secondsLeft = Self.resendDelay
                 if target == channel {
                     // Même canal : relancer le compte à rebours à la main.
@@ -567,15 +597,41 @@ struct CodeView: View {
         }
     }
 
-    /// Démonstration : tout code à 6 chiffres est accepté.
-    private func verified() {
+    /// Le serveur vérifie le code et ouvre la session ; ensuite, l'accueil
+    /// si le compte a un profil, sinon l'inscription.
+    private func verify(_ digits: String) {
+        guard !checking else { return }
         focused = false
-        if app.repository.openAccount(phone: phone) {
-            app.signIn()
-        } else if login {
-            noAccount = true
-        } else {
-            path.append(.signup(phone: phone))
+        checking = true
+        refusal = nil
+        Task {
+            do {
+                if try await app.repository.verifyCode(phone: phone, code: digits) {
+                    app.signIn()
+                } else if login {
+                    noAccount = true
+                } else {
+                    path.append(.signup(phone: phone))
+                }
+            } catch let error as NexisRefusal {
+                code = ""
+                refusal = refusalText(error.code)
+                focused = true
+            } catch {
+                code = ""
+                refusal = app.t("actionFailed")
+                focused = true
+            }
+            checking = false
+        }
+    }
+
+    private func refusalText(_ code: String) -> String {
+        switch code {
+        case "invalid_code": return app.t("codeIncorrect")
+        case "code_expired": return app.t("codeExpired")
+        case "too_many_attempts", "rate_limited": return app.t("codeTooManyTries")
+        default: return app.t("actionFailed")
         }
     }
 }
@@ -613,6 +669,7 @@ struct SignupView: View {
     @State private var commune: String?
     @State private var accepted = false
     @State private var failed = false
+    @State private var sending = false
     @State private var readingTerms = false
 
     private var complete: Bool {
@@ -703,9 +760,9 @@ struct SignupView: View {
         .entryChrome(app.t("signupTitle"))
         .onChange(of: [firstName, lastName]) { failed = false }
         .safeAreaInset(edge: .bottom) {
-            Button(action: submit) { WideLabel(text: app.t("signupCreateProfile")) }
+            Button(action: submit) { BusyLabel(text: app.t("signupCreateProfile"), busy: sending) }
                 .nxProminentButton()
-                .disabled(!complete)
+                .disabled(!complete || sending)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
         }
@@ -752,12 +809,21 @@ struct SignupView: View {
     }
 
     private func submit() {
-        guard complete, let commune else { return }
+        guard complete, let commune, !sending else { return }
         let repo = app.repository
-        let created = repo.registerClient(
-            phone: phone, firstName: firstName, lastName: lastName, commune: commune,
-            acceptedTermsVersion: accepted ? repo.signupTermsVersion : nil)
-        if created { app.signIn() } else { failed = true }
+        sending = true
+        failed = false
+        Task {
+            do {
+                try await repo.registerClient(
+                    phone: phone, firstName: firstName, lastName: lastName, commune: commune,
+                    acceptedTermsVersion: accepted ? repo.signupTermsVersion : nil)
+                app.signIn()
+            } catch {
+                failed = true
+            }
+            sending = false
+        }
     }
 }
 

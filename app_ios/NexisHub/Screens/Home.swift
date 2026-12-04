@@ -24,9 +24,13 @@ struct HomeView: View {
         NavigationStack(path: $flow.path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    WalletCard(wallet: wallet)
-                    quickActions
-                    if missions.isEmpty {
+                    if app.has(.money) {
+                        WalletCard(wallet: wallet)
+                        quickActions
+                    }
+                    if !app.has(.requests) {
+                        servicesSoon
+                    } else if missions.isEmpty {
                         firstRequest
                     } else {
                         lastServices
@@ -43,9 +47,11 @@ struct HomeView: View {
                     HeaderIconButton(systemImage: "plus", label: app.t("requestService"), action: onPickService)
                 }
                 // La cloche : un point rouge quand une notification n'a pas été lue.
-                HeaderIconButton(systemImage: "bell", label: app.t("notifications"),
-                                 dot: notifications.contains(where: { !$0.read })) {
-                    showingNotifications = true
+                if app.has(.notifications) {
+                    HeaderIconButton(systemImage: "bell", label: app.t("notifications"),
+                                     dot: notifications.contains(where: { !$0.read })) {
+                        showingNotifications = true
+                    }
                 }
                 // Le rond du profil (initiales tant qu'il n'y a pas de photo).
                 if let profile {
@@ -75,9 +81,9 @@ struct HomeView: View {
     private func load() async {
         let repo = app.repository
         profile = try? await repo.profile()
-        wallet = (try? await repo.wallet()) ?? .empty
-        missions = (try? await repo.missions()) ?? []
-        notifications = (try? await repo.notifications()) ?? []
+        if app.has(.money) { wallet = (try? await repo.wallet()) ?? .empty }
+        if app.has(.requests) { missions = (try? await repo.missions()) ?? [] }
+        if app.has(.notifications) { notifications = (try? await repo.notifications()) ?? [] }
     }
 
     private var quickActions: some View {
@@ -96,6 +102,26 @@ struct HomeView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(app.t("quickActions"))
+    }
+
+    /// Demandes pas encore branchées au serveur : le catalogue se regarde, et
+    /// la personne sait où demander en attendant.
+    private var servicesSoon: some View {
+        VStack(spacing: 14) {
+            Text(app.t("comingSoon"))
+                .font(.title(20))
+                .foregroundStyle(Nexis.ink)
+                .multilineTextAlignment(.center)
+            Text(app.t("servicesComingSoon"))
+                .font(.body(15)).foregroundStyle(Nexis.muted)
+                .multilineTextAlignment(.center)
+            Button(action: onPickService) {
+                WideLabel(text: app.t("actionServices"), systemImage: "square.grid.2x2")
+            }
+            .nxProminentButton()
+        }
+        .frame(maxWidth: .infinity)
+        .nxCard(padding: 22)
     }
 
     private var firstRequest: some View {

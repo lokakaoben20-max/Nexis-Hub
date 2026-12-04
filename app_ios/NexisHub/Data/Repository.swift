@@ -7,6 +7,9 @@ import Foundation
 /// (/api/app/v1) la remplacera sans changer les écrans.
 @MainActor
 protocol NexisRepository: AnyObject {
+    /// Ce que ce dépôt sait vraiment faire. Un écran dont la fonction n'y est
+    /// pas est masqué : jamais de données fictives à côté de vraies données.
+    var features: Set<AppFeature> { get }
     /// Canaux par lesquels le serveur envoie réellement un code. Un canal
     /// absent n'est pas montré : jamais d'option qui fait semblant.
     var codeChannels: [CodeChannel] { get }
@@ -15,13 +18,28 @@ protocol NexisRepository: AnyObject {
     /// Version en vigueur des conditions des prestataires.
     var providerTermsVersion: Date { get }
 
-    /// Demande au serveur d'envoyer le code de connexion par ce canal.
-    func sendCode(phone: String, channel: CodeChannel) async throws
-    /// Démonstration : ouvre le compte du numéro s'il existe.
-    func openAccount(phone: String) -> Bool
+    /// Charge ce qui sert avant la connexion (canaux, communes, version des
+    /// CGU). À rappeler si une liste est vide : le réseau a pu manquer.
+    func prepare() async throws
+    /// Vrai quand la personne va chercher son code dans Telegram ou WhatsApp
+    /// (lien ouvert par l'app) plutôt que de le recevoir directement.
+    var codeComesFromChannelLink: Bool { get }
+    /// Une session est gardée sur ce téléphone (le code NexisHub reste alors).
+    var hasStoredSession: Bool { get }
+    /// Reprend la session gardée sur ce téléphone. Vrai si elle est valable.
+    func restoreSession() async -> Bool
+    /// Demande au serveur d'envoyer le code de connexion par ce canal. Le
+    /// lien rendu ouvre Telegram ou WhatsApp, où la personne reçoit le code ;
+    /// `nil` quand il n'y a rien à ouvrir.
+    func sendCode(phone: String, channel: CodeChannel) async throws -> URL?
+    /// Vérifie le code reçu et ouvre la session. Vrai si le compte a déjà un
+    /// profil client ; faux s'il reste à s'inscrire.
+    func verifyCode(phone: String, code: String) async throws -> Bool
     /// Crée le profil seulement si les conditions en vigueur sont acceptées.
     func registerClient(phone: String, firstName: String, lastName: String,
-                        commune: String, acceptedTermsVersion: Date?) -> Bool
+                        commune: String, acceptedTermsVersion: Date?) async throws
+    /// Ferme la session de ce téléphone (serveur compris).
+    func signOut() async
 
     func profile() async throws -> Profile
     func wallet() async throws -> Wallet
@@ -160,6 +178,21 @@ protocol NexisRepository: AnyObject {
 
 struct InvalidRequest: Error {}
 
+/// Les parties de l'app qui ont besoin du serveur au-delà du compte
+/// (connexion, profil, catalogue, téléphones, textes juridiques, toujours là).
+enum AppFeature: CaseIterable, Hashable {
+    /// Demander un service, suivre ses missions, devis.
+    case requests
+    /// Portefeuille, paiements, retraits.
+    case money
+    /// Devenir prestataire, espace prestataire.
+    case provider
+    /// Espaces entreprise.
+    case organizations
+    /// Notifications et leurs réglages, aide et litiges.
+    case notifications
+}
+
 /// Données FICTIVES de l'aperçu, reprises de l'app Flutter
 /// (app_mobile/lib/data/demo_repository.dart).
 @MainActor
@@ -173,15 +206,35 @@ final class DemoRepository: NexisRepository {
 
     init(now: Date = .now) { self.now = now }
 
+    /// Démonstration : tout est montré, avec des données fictives.
+    let features = Set(AppFeature.allCases)
+
     let codeChannels: [CodeChannel] = [.whatsapp, .telegram, .sms]
+
+    func prepare() async throws {}
+
+    let hasStoredSession = false
+    let codeComesFromChannelLink = false
+
+    /// Démonstration : aucune session ne survit à l'app.
+    func restoreSession() async -> Bool { false }
 
     /// Démonstration : aucun message ne part. L'envoi réel prend un moment ;
     /// ce délai le reproduit pour que l'attente (pictogrammes qui se relaient)
     /// se voie et se teste dans l'aperçu.
-    func sendCode(phone: String, channel: CodeChannel) async throws {
+    func sendCode(phone: String, channel: CodeChannel) async throws -> URL? {
         guard DrcPhone.parse(phone).isValid, codeChannels.contains(channel) else { throw InvalidRequest() }
         try await Task.sleep(for: .milliseconds(1500))
+        return nil
     }
+
+    /// Démonstration : tout code à 6 chiffres est accepté.
+    func verifyCode(phone: String, code: String) async throws -> Bool {
+        guard code.count == 6, code.allSatisfy(\.isNumber) else { throw NexisRefusal(code: "invalid_code") }
+        return openAccount(phone: phone)
+    }
+
+    func signOut() async {}
 
     let communes = [
         "Bandalungwa", "Barumbu", "Bumbu", "Gombe", "Kalamu", "Kasa-Vubu",
@@ -196,23 +249,22 @@ final class DemoRepository: NexisRepository {
 
     private var isSample: Bool { activePhone == Self.samplePhone }
 
-    func openAccount(phone: String) -> Bool {
+    private func openAccount(phone: String) -> Bool {
         guard phone == Self.samplePhone || registered[phone] != nil else { return false }
         activePhone = phone
         return true
     }
 
     func registerClient(phone: String, firstName: String, lastName: String,
-                        commune: String, acceptedTermsVersion: Date?) -> Bool {
+                        commune: String, acceptedTermsVersion: Date?) async throws {
         let first = firstName.trimmingCharacters(in: .whitespacesAndNewlines)
         let last = lastName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard phone != Self.samplePhone, registered[phone] == nil,
               !first.isEmpty, !last.isEmpty, communes.contains(commune),
-              acceptedTermsVersion == signupTermsVersion else { return false }
+              acceptedTermsVersion == signupTermsVersion else { throw NexisRefusal(code: "signup_refused") }
         registered[phone] = Profile(firstName: first, lastName: last, phone: phone,
                                     commune: commune, termsVersion: acceptedTermsVersion)
         activePhone = phone
-        return true
     }
 
     private lazy var sampleProfile = Profile(
