@@ -13,6 +13,9 @@
          est sans son. Le scanner de la pièce (ML Kit) passe par les services
          Google Play et n'a pas besoin de cette autorisation. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Une seule position, envoyée avec une demande sur place (OneShotLocation). -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />

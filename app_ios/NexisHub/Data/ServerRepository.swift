@@ -43,7 +43,7 @@ final class ServerRepository: NexisRepository {
         communes = body.communes
         catalog = body.services
             .filter { !body.clientExcludedServices.contains($0.key) }
-            .map(Self.catalogService)
+            .map { Self.catalogService($0, specialties: body.specialties) }
         let terms: LegalBody = try await api.get("/legal/documents/cgu")
         cgu = (terms.version, terms.effectiveAt)
     }
@@ -166,8 +166,35 @@ final class ServerRepository: NexisRepository {
     func missions() async throws -> [Mission] { throw notYet() }
     func movements() async throws -> [Movement] { throw notYet() }
     func notifications() async throws -> [AppNotification] { throw notYet() }
-    func requestService(serviceId: String, commune: String, description: String) async throws { throw notYet() }
-    func sendFreeRequest(title: String, text: String) async throws { throw notYet() }
+    func requestService(_ draft: ServiceRequestDraft) async throws {
+        guard draft.isComplete, let key = draft.service.serverKey else { throw InvalidRequest() }
+        let location = draft.location
+        let _: MissionCreatedBody = try await api.send("POST", "/missions", body: MissionRequest(
+            creationKey: draft.creationKey, service: key, commune: draft.commune,
+            description: draft.description.trimmingCharacters(in: .whitespacesAndNewlines),
+            specialtyCode: draft.specialty?.code, mode: draft.mode?.rawValue, placeType: draft.place?.rawValue,
+            destination: location.map { MissionRequest.Point(latitude: $0.latitude, longitude: $0.longitude,
+                                                             landmark: $0.landmark) }
+        ), authorized: true)
+    }
+
+    func sendFreeRequest(title: String, text: String, key: String) async throws {
+        // Sans service, le serveur ne garde qu'un texte : le type de besoin
+        // tapé par la personne en est la première ligne.
+        let heading = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let detail = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let _: ServiceRequestBody = try await api.send("POST", "/me/service-requests", body: ServiceNeedRequest(
+            serviceKey: nil, requestedSpecialty: nil, description: heading.isEmpty ? detail : heading + "\n" + detail
+        ), authorized: true, idempotencyKey: key)
+    }
+
+    func reportMissingSpecialty(service: CatalogService, specialty: String, text: String, key: String) async throws {
+        guard let serviceKey = service.serverKey else { throw InvalidRequest() }
+        let _: ServiceRequestBody = try await api.send("POST", "/me/service-requests", body: ServiceNeedRequest(
+            serviceKey: serviceKey, requestedSpecialty: specialty.trimmingCharacters(in: .whitespacesAndNewlines),
+            description: text.trimmingCharacters(in: .whitespacesAndNewlines)
+        ), authorized: true, idempotencyKey: key)
+    }
     func applyAsProvider(services: [String], communes: [String], identity: IdentityCapture,
                          portfolio: Portfolio, acceptedTermsVersion: Date?) async throws { throw notYet() }
     func providerServices() async throws -> [String] { throw notYet() }
@@ -224,12 +251,22 @@ final class ServerRepository: NexisRepository {
         .autre: 0x5B6475,
     ]
 
-    private static func catalogService(_ item: CatalogBody.Item) -> CatalogService {
+    private static func catalogService(_ item: CatalogBody.Item,
+                                       specialties: [String: [CatalogBody.Specialty]]) -> CatalogService {
         let id = item.key.hasPrefix("service_") ? String(item.key.dropFirst("service_".count)) : item.key
         let service = Service(rawValue: id)
         return CatalogService(id: id, baseName: item.names["fr"] ?? id,
                               color: service.flatMap { colors[$0] } ?? 0x5B6475,
-                              translations: item.names, service: service)
+                              translations: item.names, service: service, serverKey: item.key,
+                              specialties: (specialties[item.key] ?? []).compactMap(Self.specialty))
+    }
+
+    /// Une spécialité sans mode que l'app connaît n'est pas proposée : elle
+    /// ne pourrait pas être demandée.
+    private static func specialty(_ item: CatalogBody.Specialty) -> CatalogSpecialty? {
+        let modes = item.modes.compactMap(InterventionMode.init(rawValue:))
+        guard !modes.isEmpty, modes.count == item.modes.count else { return nil }
+        return CatalogSpecialty(code: item.code, names: item.names, modes: modes)
     }
 }
 
@@ -245,14 +282,73 @@ private struct CatalogBody: Decodable {
         let names: [String: String]
     }
 
+    struct Specialty: Decodable {
+        let code: String
+        let names: [String: String]
+        let modes: [String]
+    }
+
     let services: [Item]
     let communes: [String]
     let clientExcludedServices: [String]
+    let specialties: [String: [Specialty]]
 
     enum CodingKeys: String, CodingKey {
-        case services, communes
+        case services, communes, specialties
         case clientExcludedServices = "client_excluded_services"
     }
+}
+
+private struct MissionRequest: Encodable {
+    struct Point: Encodable {
+        let latitude: Double
+        let longitude: Double
+        let landmark: String
+    }
+
+    let creationKey: String
+    let service: String
+    let commune: String
+    let description: String
+    let specialtyCode: String?
+    let mode: String?
+    let placeType: String?
+    let destination: Point?
+
+    enum CodingKeys: String, CodingKey {
+        case service, commune, description, mode, destination
+        case creationKey = "creation_key"
+        case specialtyCode = "specialty_code"
+        case placeType = "place_type"
+    }
+}
+
+private struct MissionCreatedBody: Decodable {
+    struct Created: Decodable {
+        let missionId: Int
+        enum CodingKeys: String, CodingKey { case missionId = "mission_id" }
+    }
+
+    let created: Bool
+    let mission: Created
+}
+
+private struct ServiceNeedRequest: Encodable {
+    let serviceKey: String?
+    let requestedSpecialty: String?
+    let description: String
+
+    enum CodingKeys: String, CodingKey {
+        case description
+        case serviceKey = "service_key"
+        case requestedSpecialty = "requested_specialty"
+    }
+}
+
+private struct ServiceRequestBody: Decodable {
+    struct Entry: Decodable { let id: Int }
+    let serviceRequest: Entry
+    enum CodingKeys: String, CodingKey { case serviceRequest = "service_request" }
 }
 
 private struct LegalBody: Decodable {

@@ -2445,6 +2445,31 @@
   "fr": "Choisissez, nous nous occupons du reste.",
   "ln": "Pona, biso tokosala oyo etikali."
  },
+ "placeApartment": {
+  "en": "Apartment",
+  "fr": "Appartement",
+  "ln": "Apartema"
+ },
+ "placeHouse": {
+  "en": "House",
+  "fr": "Maison",
+  "ln": "Ndako"
+ },
+ "placeIndustrial": {
+  "en": "Industrial site",
+  "fr": "Site industriel",
+  "ln": "Esika ya izine"
+ },
+ "placeOffice": {
+  "en": "Office",
+  "fr": "Bureau",
+  "ln": "Biro"
+ },
+ "placeShop": {
+  "en": "Shop",
+  "fr": "Commerce",
+  "ln": "Magazini"
+ },
  "presenceCode": {
   "en": "Client's presence code",
   "fr": "Code de présence du client",
@@ -2629,6 +2654,136 @@
   "en": "Report a problem",
   "fr": "Signaler un problème",
   "ln": "Koyebisa mokakatano"
+ },
+ "reqAddressTitle": {
+  "en": "Job address",
+  "fr": "Adresse de l'intervention",
+  "ln": "Adresi ya mosala"
+ },
+ "reqLandmark": {
+  "en": "Landmark",
+  "fr": "Repère",
+  "ln": "Elembo"
+ },
+ "reqLandmarkHint": {
+  "en": "For example: blue gate after the post office",
+  "fr": "Par exemple : portail bleu après la poste",
+  "ln": "Ndakisa : porte ya bule sima ya posita"
+ },
+ "reqLocationFailed": {
+  "en": "Location not found. Turn on location and try again at the place of the job.",
+  "fr": "Position introuvable. Activez la localisation et réessayez sur le lieu de l'intervention.",
+  "ln": "Esika emonani te. Fungola localisation mpe meka lisusu na esika ya mosala."
+ },
+ "reqLocationFound": {
+  "en": "Location saved",
+  "fr": "Position enregistrée",
+  "ln": "Esika ebombami"
+ },
+ "reqLocationWhy": {
+  "en": "Your exact location is shown to the provider only after you pay.",
+  "fr": "Votre position exacte n'est montrée au prestataire qu'après votre paiement.",
+  "ln": "Esika na yo ya solo ekolakisama na mosali kaka sima ya kofuta."
+ },
+ "reqMissingName": {
+  "en": "Which specialty are you looking for?",
+  "fr": "Quelle spécialité cherchez-vous ?",
+  "ln": "Mosala nini ozali koluka?"
+ },
+ "reqMissingNameHint": {
+  "en": "For example: leak detection without breaking walls",
+  "fr": "Par exemple : détection de fuite sans casser",
+  "ln": "Ndakisa : koluka esika mai ebimi kozanga kobuka"
+ },
+ "reqMissingSent": {
+  "en": "Sent to the team",
+  "fr": "Envoyé à l'équipe",
+  "ln": "Etindami epai ya ekipe"
+ },
+ "reqMissingSentText": {
+  "en": "The NexisHub team is looking at your need. No provider is alerted and you pay nothing.",
+  "fr": "L'équipe NexisHub regarde votre besoin. Aucun prestataire n'est prévenu et vous ne payez rien.",
+  "ln": "Ekipe ya NexisHub ezali kotala bosenga na yo. Mosali moko te ayebisami, mpe ofutaka eloko te."
+ },
+ "reqMode": {
+  "en": "How",
+  "fr": "Façon d'intervenir",
+  "ln": "Ndenge"
+ },
+ "reqModeOnSite": {
+  "en": "On site",
+  "fr": "Sur place",
+  "ln": "Na esika"
+ },
+ "reqModeOnSiteSub": {
+  "en": "The provider comes to the place of the job.",
+  "fr": "Le prestataire vient sur le lieu de l'intervention.",
+  "ln": "Mosali akoya na esika ya mosala."
+ },
+ "reqModeRemote": {
+  "en": "Remotely",
+  "fr": "À distance",
+  "ln": "Na mosika"
+ },
+ "reqModeRemoteSub": {
+  "en": "No travel, by phone or online. Work starts as soon as you pay.",
+  "fr": "Sans déplacement, par téléphone ou en ligne. Le travail commence dès votre paiement.",
+  "ln": "Kozanga koya, na telefone to na internet. Mosala ebandi kaka ntango ofuti."
+ },
+ "reqModeTitle": {
+  "en": "How would you like to be helped?",
+  "fr": "Comment voulez-vous être aidé ?",
+  "ln": "Ndenge nini olingi basalisa yo?"
+ },
+ "reqOtherSpecialty": {
+  "en": "My specialty is not in the list",
+  "fr": "Ma spécialité n'est pas dans la liste",
+  "ln": "Mosala na ngai ezali na liste te"
+ },
+ "reqOtherSpecialtyHint": {
+  "en": "Write it down: the NexisHub team looks at it. You pay nothing.",
+  "fr": "Écrivez-la : l'équipe NexisHub la regarde. Vous ne payez rien.",
+  "ln": "Koma yango : ekipe ya NexisHub ekotala yango. Ofutaka eloko te."
+ },
+ "reqOutsideArea": {
+  "en": "This place is outside Kinshasa: NexisHub does not work there yet.",
+  "fr": "Ce lieu est hors de Kinshasa : NexisHub n'y intervient pas encore.",
+  "ln": "Esika oyo ezali libanda ya Kinshasa : NexisHub esalaka kuna naino te."
+ },
+ "reqPlace": {
+  "en": "Place",
+  "fr": "Lieu",
+  "ln": "Esika"
+ },
+ "reqPlaceTitle": {
+  "en": "Where is the job?",
+  "fr": "Où a lieu l'intervention ?",
+  "ln": "Mosala ekosalema wapi?"
+ },
+ "reqSentText": {
+  "en": "Providers of this specialty have been alerted. Their quotes will arrive in your requests.",
+  "fr": "Les prestataires de cette spécialité sont prévenus. Leurs devis arriveront dans vos demandes.",
+  "ln": "Basali ya mosala oyo bayebisami. Ba devis na bango ekoya na mabondeli na yo."
+ },
+ "reqSpecialty": {
+  "en": "Specialty",
+  "fr": "Spécialité",
+  "ln": "Mosala"
+ },
+ "reqSpecialtyHint": {
+  "en": "Only providers of this specialty will receive your request.",
+  "fr": "Seuls les prestataires de cette spécialité recevront votre demande.",
+  "ln": "Kaka basali ya mosala oyo bakozwa bosenga na yo."
+ },
+ "reqSpecialtyTitle": {
+  "en": "Which specialty?",
+  "fr": "Quelle spécialité ?",
+  "ln": "Mosala nini mpenza?"
+ },
+ "reqUseLocation": {
+  "en": "Use my current location",
+  "fr": "Utiliser ma position actuelle",
+  "ln": "Salela esika nazali sikoyo"
  },
  "requestNotSent": {
   "en": "The request was not sent. Try again in a moment.",

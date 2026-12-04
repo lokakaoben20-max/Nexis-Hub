@@ -114,7 +114,7 @@ class DemoRepositoryTest {
     @Test
     fun serviceRequestBecomesPendingMission() = runBlocking {
         val repo = DemoRepository()
-        repo.requestService("jardinage", "Limete", "Tailler la haie du jardin")
+        repo.ask("jardinage", "Limete", "Tailler la haie du jardin")
         val first = repo.missions().first()
         assertEquals(MissionStatus.PENDING, first.status)
         assertEquals("jardinage", first.catalogService?.id)
@@ -137,7 +137,7 @@ class DemoRepositoryTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun serviceRequestRejectsShortDescription() = runBlocking {
-        DemoRepository().requestService("jardinage", "Limete", "court")
+        DemoRepository().ask("jardinage", "Limete", "court")
     }
 }
 

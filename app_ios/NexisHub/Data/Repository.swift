@@ -1,3 +1,22 @@
+    /// Aperçu : quelques spécialités du catalogue proposé, pour montrer le
+    /// parcours (sur place seulement, ou sur place et à distance).
+    static let demoPlumbing = [
+        CatalogSpecialty(code: "fuites", names: ["fr": "Recherche et réparation de fuites",
+                                                 "en": "Leak detection and repair"],
+                         modes: [.onSite]),
+        CatalogSpecialty(code: "debouchage", names: ["fr": "Débouchage de canalisations",
+                                                     "en": "Drain unblocking"],
+                         modes: [.onSite]),
+    ]
+    static let demoComputing = [
+        CatalogSpecialty(code: "depannage_logiciel", names: ["fr": "Dépannage logiciel d’ordinateurs",
+                                                             "en": "Computer software troubleshooting"],
+                         modes: [.onSite, .remote]),
+        CatalogSpecialty(code: "depannage_materiel", names: ["fr": "Dépannage matériel d’ordinateurs",
+                                                             "en": "Computer hardware repair"],
+                         modes: [.onSite]),
+    ]
+
 import Foundation
 
 /// Ce que les écrans lisent. Une seule source : le serveur Nexis.
@@ -49,10 +68,16 @@ protocol NexisRepository: AnyObject {
     func notifications() async throws -> [AppNotification]
     /// Le catalogue des services, dans l'ordre voulu par le serveur.
     func serviceCatalog() async throws -> [CatalogService]
-    /// Crée une mission en attente de devis pour un service du catalogue.
-    func requestService(serviceId: String, commune: String, description: String) async throws
+    /// Crée une mission en attente de devis : spécialité, mode, type de lieu
+    /// et lieu exact quand le service en a. Seuls les prestataires qui y
+    /// correspondent sont prévenus (règle du serveur).
+    func requestService(_ draft: ServiceRequestDraft) async throws
     /// « Décrire mon besoin » : une demande libre transmise à l'équipe.
-    func sendFreeRequest(title: String, text: String) async throws
+    /// `key` : la même à chaque nouvel essai de la même demande.
+    func sendFreeRequest(title: String, text: String, key: String) async throws
+    /// Spécialité absente de la liste d'un service : le texte part à l'équipe,
+    /// sans mission, sans prestataire prévenu, sans paiement.
+    func reportMissingSpecialty(service: CatalogService, specialty: String, text: String, key: String) async throws
 
     // --- Profil et compte ---
 
@@ -389,7 +414,8 @@ final class DemoRepository: NexisRepository {
     func serviceCatalog() async throws -> [CatalogService] {
         [
             CatalogService(id: "plomberie", baseName: "Plomberie", color: 0x0350E6,
-                           service: .plomberie, lastRequested: isSample ? ago(days: 2) : nil),
+                           service: .plomberie, lastRequested: isSample ? ago(days: 2) : nil,
+                           specialties: Self.demoPlumbing),
             CatalogService(id: "nettoyage", baseName: "Nettoyage", color: 0x1E8A4C,
                            service: .nettoyage, lastRequested: isSample ? ago(days: 6) : nil),
             CatalogService(id: "electricite", baseName: "Électricité", color: 0xC98200,
@@ -397,7 +423,7 @@ final class DemoRepository: NexisRepository {
             CatalogService(id: "climatisation", baseName: "Climatisation", color: 0x0A84D6,
                            service: .climatisation),
             CatalogService(id: "informatique", baseName: "Informatique", color: 0x021937,
-                           service: .informatique),
+                           service: .informatique, specialties: Self.demoComputing),
             CatalogService(id: "peinture", baseName: "Peinture", color: 0xB4531A,
                            translations: ["en": "Painting", "ln": "Kopakola langi"],
                            isNew: true),
@@ -413,12 +439,26 @@ final class DemoRepository: NexisRepository {
         ]
     }
 
-    func requestService(serviceId: String, commune: String, description: String) async throws {
-        let detail = description.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let item = try await serviceCatalog().first(where: { $0.id == serviceId }),
-              communes.contains(commune), (10...500).contains(detail.count) else {
+    /// Aperçu : deux spécialités de plomberie, pour montrer le parcours.
+    static let demoPlumbing = [
+        CatalogSpecialty(code: "fuites", names: ["fr": "Recherche et réparation de fuites",
+                                                 "en": "Leak detection and repair",
+                                                 "ln": "Koluka mpe kobongisa esika mai ebimi"],
+                         modes: [.onSite, .remote]),
+        CatalogSpecialty(code: "debouchage", names: ["fr": "Débouchage de canalisations",
+                                                     "en": "Drain unblocking",
+                                                     "ln": "Kofungola bapipe ekangami"],
+                         modes: [.onSite]),
+    ]
+
+    func requestService(_ draft: ServiceRequestDraft) async throws {
+        let detail = draft.description.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let item = try await serviceCatalog().first(where: { $0.id == draft.service.id }),
+              communes.contains(draft.commune), (10...500).contains(detail.count),
+              draft.isComplete else {
             throw InvalidRequest()
         }
+        let commune = draft.commune
         let mission = Mission(id: nextRequestId, service: item.service ?? .autre,
                               catalogService: item, commune: commune, status: .pending,
                               payment: .none, when: .now, detail: detail)
@@ -427,7 +467,8 @@ final class DemoRepository: NexisRepository {
     }
 
     /// Aperçu : la demande n'est envoyée nulle part.
-    func sendFreeRequest(title: String, text: String) async throws {}
+    func sendFreeRequest(title: String, text: String, key: String) async throws {}
+    func reportMissingSpecialty(service: CatalogService, specialty: String, text: String, key: String) async throws {}
 
     // MARK: Profil et compte
 

@@ -28,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
@@ -95,7 +94,7 @@ fun ServicePickerSheet(onDismiss: () -> Unit, onRequested: () -> Unit) {
         AnimatedContent(targetState = step, label = "picker") { current ->
             when (current) {
                 PickerStep.Grid -> ServiceGrid(onClose = onDismiss, onPick = { step = PickerStep.Request(it) }, onDescribe = { step = PickerStep.Describe })
-                is PickerStep.Request -> RequestForm(current.item, onBack = { step = PickerStep.Grid }, onDone = onRequested)
+                is PickerStep.Request -> RequestFlow(current.item, onBack = { step = PickerStep.Grid }, onDone = onRequested)
                 PickerStep.Describe -> DescribeForm(onBack = { step = PickerStep.Grid }, onDone = onDismiss)
             }
         }
@@ -236,102 +235,6 @@ private fun ServiceCell(item: CatalogService, tour: Int, delayMs: Long, onClick:
     }
 }
 
-/** Demande pour un service du catalogue : commune et besoin. Rien n'est
- * payé à cette étape ; dans l'aperçu, la demande est une simulation. */
-@Composable
-private fun RequestForm(item: CatalogService, onBack: () -> Unit, onDone: () -> Unit) {
-    val app = LocalApp.current
-    val p = LocalPalette.current
-    val scope = rememberCoroutineScope()
-    var commune by remember { mutableStateOf<String?>(null) }
-    var text by remember { mutableStateOf("") }
-    var reviewing by remember { mutableStateOf(false) }
-    var sending by remember { mutableStateOf(false) }
-    var saved by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    val trimmed = text.trim()
-    val valid = commune != null && trimmed.length in 10..500
-
-    Column(Modifier.fillMaxHeight(0.92f).imePadding()) {
-        SheetHeader(
-            app.t("requestService"),
-            onBack = if (sending) null else if (reviewing) {
-                { reviewing = false; failed = false }
-            } else onBack,
-            onClose = null,
-        )
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ServiceTile(item, 48.dp)
-                Text(item.label(app.language), style = title(18, color = p.ink), modifier = Modifier.padding(start = 14.dp))
-            }
-            if (reviewing) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PictoParcoursIcon(PictoParcours.RECAPITULATIF)
-                    Text(app.t("serviceRequestReview"), style = title(18, color = p.ink))
-                }
-                Text(app.t("commune"), style = body(13, color = p.muted))
-                Text(commune.orEmpty(), style = body(16, color = p.ink))
-                Text(app.t("describeTextLabel"), style = body(13, color = p.muted))
-                Text(trimmed, style = body(16, color = p.ink))
-                TextButton(onClick = { failed = false; reviewing = false }, enabled = !sending) {
-                    Text(app.t("serviceRequestEdit"))
-                }
-            } else {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PictoParcoursIcon(PictoParcours.ADRESSE)
-                    Box(Modifier.weight(1f)) {
-                        CommuneField(commune, app.repository.communes) { commune = it }
-                    }
-                }
-                OutlinedTextField(
-                    value = text, onValueChange = { text = it.take(500) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
-                    label = { Text(app.t("describeTextLabel")) },
-                    placeholder = { Text(app.t("describeTextHint")) },
-                    supportingText = { Text("${trimmed.length}/500") },
-                    shape = RoundedCornerShape(16.dp), textStyle = body(16, color = p.ink),
-                )
-            }
-            InfoLine(Icons.Rounded.Info, app.t("serviceRequestDemo"))
-            InfoLine(Icons.Rounded.Shield, app.t("serviceRequestNoPay"))
-            if (failed) Text(app.t("requestNotSent"), style = body(14, color = Nexis.danger))
-        }
-        Box(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
-            PrimaryButton(app.t(if (reviewing) "sendRequest" else "nextStep"), enabled = valid && !sending, loading = sending, onClick = {
-                if (!valid || sending) return@PrimaryButton
-                if (!reviewing) {
-                    reviewing = true
-                    return@PrimaryButton
-                }
-                val chosen = commune ?: return@PrimaryButton
-                sending = true
-                failed = false
-                scope.launch {
-                    runCatching { app.repository.requestService(item.id, chosen, trimmed) }
-                        .onSuccess { app.dataChanged(); saved = true }
-                        .onFailure { failed = true }
-                    sending = false
-                }
-            })
-        }
-    }
-    if (saved) {
-        AlertDialog(
-            onDismissRequest = onDone,
-            title = { Text(app.t("serviceRequestSaved")) },
-            text = { Text(app.t("serviceRequestSavedText"), style = body(15)) },
-            confirmButton = { TextButton(onClick = onDone) { Text(app.t("ok")) } },
-        )
-    }
-}
-
 /** « Décrire mon besoin » : une demande libre transmise à l'équipe. */
 @Composable
 private fun DescribeForm(onBack: () -> Unit, onDone: () -> Unit) {
@@ -340,6 +243,8 @@ private fun DescribeForm(onBack: () -> Unit, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var heading by remember { mutableStateOf("") }
     var text by remember { mutableStateOf("") }
+    // Même clé à chaque nouvel essai du même texte : jamais deux envois.
+    var key by remember { mutableStateOf(java.util.UUID.randomUUID().toString()) }
     var sending by remember { mutableStateOf(false) }
     var sent by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -353,12 +258,12 @@ private fun DescribeForm(onBack: () -> Unit, onDone: () -> Unit) {
         ) {
             Text(app.t("describeLead"), style = body(15, color = p.muted))
             OutlinedTextField(
-                value = heading, onValueChange = { heading = it }, modifier = Modifier.fillMaxWidth(),
+                value = heading, onValueChange = { heading = it; key = java.util.UUID.randomUUID().toString() }, modifier = Modifier.fillMaxWidth(),
                 label = { Text(app.t("describeTypeLabel")) }, placeholder = { Text(app.t("describeTypeHint")) },
                 singleLine = true, shape = RoundedCornerShape(16.dp), textStyle = body(16, color = p.ink),
             )
             OutlinedTextField(
-                value = text, onValueChange = { text = it.take(500) },
+                value = text, onValueChange = { text = it.take(500); key = java.util.UUID.randomUUID().toString() },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
                 label = { Text(app.t("describeTextLabel")) }, placeholder = { Text(app.t("describeTextHint")) },
                 shape = RoundedCornerShape(16.dp), textStyle = body(16, color = p.ink),
@@ -370,7 +275,7 @@ private fun DescribeForm(onBack: () -> Unit, onDone: () -> Unit) {
             PrimaryButton(app.t("sendRequest"), enabled = valid, loading = sending, onClick = {
                 sending = true
                 scope.launch {
-                    runCatching { app.repository.sendFreeRequest(heading, text) }
+                    runCatching { app.repository.sendFreeRequest(heading, text, key) }
                         .onSuccess { sent = true }
                         .onFailure { failed = true }
                     sending = false

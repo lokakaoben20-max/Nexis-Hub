@@ -68,11 +68,18 @@ interface NexisRepository {
     /** Le catalogue des services, dans l'ordre voulu par le serveur. */
     suspend fun serviceCatalog(): List<CatalogService>
 
-    /** Crée une mission en attente de devis pour un service du catalogue. */
-    suspend fun requestService(serviceId: String, commune: String, description: String)
+    /** Crée une mission en attente de devis : spécialité, mode, type de lieu et
+     * lieu exact quand le service en a. Seuls les prestataires qui y
+     * correspondent sont prévenus (règle du serveur). */
+    suspend fun requestService(draft: ServiceRequestDraft)
 
-    /** « Décrire mon besoin » : une demande libre transmise à l'équipe. */
-    suspend fun sendFreeRequest(title: String, text: String)
+    /** « Décrire mon besoin » : une demande libre transmise à l'équipe.
+     * `key` : la même à chaque nouvel essai de la même demande. */
+    suspend fun sendFreeRequest(title: String, text: String, key: String)
+
+    /** Spécialité absente de la liste d'un service : le texte part à l'équipe,
+     * sans mission, sans prestataire prévenu, sans paiement. */
+    suspend fun reportMissingSpecialty(service: CatalogService, specialty: String, text: String, key: String)
 
     // --- Profil et compte ---
 
@@ -488,12 +495,13 @@ class DemoRepository(
      * un service tout juste approuvé apparaît. */
     override suspend fun serviceCatalog(): List<CatalogService> = listOf(
         CatalogService("plomberie", "Plomberie", 0xFF0350E6, service = Service.PLOMBERIE,
-            lastRequested = if (isSample) ago(days = 2) else null),
+            lastRequested = if (isSample) ago(days = 2) else null, specialties = demoPlumbing),
         CatalogService("nettoyage", "Nettoyage", 0xFF1E8A4C, service = Service.NETTOYAGE,
             lastRequested = if (isSample) ago(days = 6) else null),
         CatalogService("electricite", "Électricité", 0xFFC98200, service = Service.ELECTRICITE, recommended = true),
         CatalogService("climatisation", "Climatisation", 0xFF0A84D6, service = Service.CLIMATISATION),
-        CatalogService("informatique", "Informatique", 0xFF021937, service = Service.INFORMATIQUE),
+        CatalogService("informatique", "Informatique", 0xFF021937, service = Service.INFORMATIQUE,
+            specialties = demoComputing),
         CatalogService("peinture", "Peinture", 0xFFB4531A,
             translations = mapOf("en" to "Painting", "ln" to "Kopakola langi"), isNew = true),
         CatalogService("coiffure", "Coiffure", 0xFFC2416B, service = Service.COIFFURE),
@@ -503,10 +511,28 @@ class DemoRepository(
             translations = mapOf("en" to "Moving", "ln" to "Kokende kofanda esika mosusu"), isNew = true),
     )
 
-    override suspend fun requestService(serviceId: String, commune: String, description: String) {
-        val detail = description.trim()
-        val item = serviceCatalog().firstOrNull { it.id == serviceId }
-        require(item != null && commune in communes && detail.length in 10..500) { "Invalid service request" }
+    /** Aperçu : quelques spécialités du catalogue proposé, pour montrer le
+     * parcours (sur place seulement, ou sur place et à distance). */
+    private val demoPlumbing = listOf(
+        CatalogSpecialty("fuites", mapOf("fr" to "Recherche et réparation de fuites",
+            "en" to "Leak detection and repair"), listOf(InterventionMode.ON_SITE)),
+        CatalogSpecialty("debouchage", mapOf("fr" to "Débouchage de canalisations",
+            "en" to "Drain unblocking"), listOf(InterventionMode.ON_SITE)),
+    )
+    private val demoComputing = listOf(
+        CatalogSpecialty("depannage_logiciel", mapOf("fr" to "Dépannage logiciel d’ordinateurs",
+            "en" to "Computer software troubleshooting"), listOf(InterventionMode.ON_SITE, InterventionMode.REMOTE)),
+        CatalogSpecialty("depannage_materiel", mapOf("fr" to "Dépannage matériel d’ordinateurs",
+            "en" to "Computer hardware repair"), listOf(InterventionMode.ON_SITE)),
+    )
+
+    override suspend fun requestService(draft: ServiceRequestDraft) {
+        val detail = draft.description.trim()
+        val commune = draft.commune
+        val item = serviceCatalog().firstOrNull { it.id == draft.service.id }
+        require(item != null && commune in communes && detail.length in 10..500 && draft.isComplete) {
+            "Invalid service request"
+        }
         val mission = Mission(
             id = nextRequestId++, service = item.service ?: Service.AUTRE, catalogService = item,
             commune = commune, status = MissionStatus.PENDING, payment = PaymentState.NONE,
@@ -516,7 +542,9 @@ class DemoRepository(
     }
 
     /** Aperçu : la demande n'est envoyée nulle part. */
-    override suspend fun sendFreeRequest(title: String, text: String) = Unit
+    override suspend fun sendFreeRequest(title: String, text: String, key: String) = Unit
+
+    override suspend fun reportMissingSpecialty(service: CatalogService, specialty: String, text: String, key: String) = Unit
 
     // --- Profil et compte ---
 
