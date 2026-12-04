@@ -326,8 +326,11 @@ class ApiClient(
 
     suspend fun get(path: String, authorized: Boolean = false): JSONObject = call("GET", path, null, authorized)
 
-    suspend fun send(method: String, path: String, body: JSONObject, authorized: Boolean = false): JSONObject =
-        call(method, path, body.toString().toByteArray(Charsets.UTF_8), authorized)
+    /** `idempotencyKey` : la même à chaque nouvel essai de la même demande
+     * (en-tête `Idempotency-Key`) ; le serveur rend alors la même réponse. */
+    suspend fun send(
+        method: String, path: String, body: JSONObject, authorized: Boolean = false, idempotencyKey: String? = null,
+    ): JSONObject = call(method, path, body.toString().toByteArray(Charsets.UTF_8), authorized, idempotencyKey = idempotencyKey)
 
     /** Demande signée par la clé du téléphone (couper un téléphone, argent). */
     suspend fun signed(method: String, path: String, body: JSONObject? = null): JSONObject {
@@ -337,7 +340,7 @@ class ApiClient(
 
     private suspend fun call(
         method: String, path: String, body: ByteArray?, authorized: Boolean,
-        signedBody: ByteArray? = null, retried: Boolean = false,
+        signedBody: ByteArray? = null, idempotencyKey: String? = null, retried: Boolean = false,
     ): JSONObject {
         var token: String? = null
         if (authorized) {
@@ -354,6 +357,7 @@ class ApiClient(
             put("Accept", "application/json")
             if (token != null) put("Authorization", "Bearer $token")
             if (body != null) put("Content-Type", "application/json")
+            if (idempotencyKey != null) put("Idempotency-Key", idempotencyKey)
             if (signedBody != null && token != null) {
                 val timestamp = clock().epochSecond.toString()
                 val nonce = UUID.randomUUID().toString().replace("-", "")
@@ -380,7 +384,7 @@ class ApiClient(
             // Jeton refusé avant son heure (coupé ailleurs ?) : un seul
             // renouvellement, puis on abandonne.
             refreshed(force = true)
-            return call(method, path, body, authorized, signedBody, retried = true)
+            return call(method, path, body, authorized, signedBody, idempotencyKey, retried = true)
         }
         if (authorized && response.status == 401) sessionLost()
         throw NexisRefusal(code)

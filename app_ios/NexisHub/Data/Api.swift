@@ -288,9 +288,12 @@ final class ApiClient {
         try await call("GET", path, body: nil, authorized: authorized)
     }
 
+    /// `idempotencyKey` : la même à chaque nouvel essai de la même demande
+    /// (en-tête `Idempotency-Key`) ; le serveur rend alors la même réponse.
     func send<T: Decodable>(_ method: String, _ path: String, body: some Encodable,
-                            authorized: Bool = false) async throws -> T {
-        try await call(method, path, body: try JSONEncoder.nexis.encode(body), authorized: authorized)
+                            authorized: Bool = false, idempotencyKey: String? = nil) async throws -> T {
+        try await call(method, path, body: try JSONEncoder.nexis.encode(body), authorized: authorized,
+                       idempotencyKey: idempotencyKey)
     }
 
     /// Demande signée par la clé du téléphone (couper un téléphone, argent).
@@ -302,7 +305,7 @@ final class ApiClient {
 
     private func call<T: Decodable>(_ method: String, _ path: String, body: Data?, authorized: Bool,
                                     signingKey: DeviceSigner? = nil, signedBody: Data = Data(),
-                                    retried: Bool = false) async throws -> T {
+                                    idempotencyKey: String? = nil, retried: Bool = false) async throws -> T {
         var token: String?
         if authorized {
             guard let current = vault.load() else { throw NexisRefusal(code: "unauthorized") }
@@ -318,6 +321,7 @@ final class ApiClient {
         request.setValue(ServerConfig.appVersion, forHTTPHeaderField: "X-App-Version")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let idempotencyKey { request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key") }
         if let body {
             request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -353,7 +357,7 @@ final class ApiClient {
             // renouvellement, puis on abandonne.
             _ = try await refreshed(force: true)
             return try await call(method, path, body: body, authorized: authorized, signingKey: signingKey,
-                                  signedBody: signedBody, retried: true)
+                                  signedBody: signedBody, idempotencyKey: idempotencyKey, retried: true)
         }
         if status == 401, authorized {
             sessionLost()

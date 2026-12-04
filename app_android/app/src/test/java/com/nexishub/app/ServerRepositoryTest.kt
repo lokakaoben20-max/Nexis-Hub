@@ -5,13 +5,17 @@ import com.nexishub.app.data.AppFeature
 import com.nexishub.app.data.CodeChannel
 import com.nexishub.app.data.HttpResponse
 import com.nexishub.app.data.HttpTransport
+import com.nexishub.app.data.InterventionMode
 import com.nexishub.app.data.LegalDocumentKey
 import com.nexishub.app.data.DeviceSigner
 import com.nexishub.app.data.MemorySessionVault
 import com.nexishub.app.data.NexisRefusal
+import com.nexishub.app.data.PlaceKind
+import com.nexishub.app.data.RequestLocation
 import com.nexishub.app.data.ServerConfig
 import com.nexishub.app.data.ServerDate
 import com.nexishub.app.data.ServerRepository
+import com.nexishub.app.data.ServiceRequestDraft
 import com.nexishub.app.data.SignedMessage
 import com.nexishub.app.data.StoredSession
 import java.io.IOException
@@ -302,7 +306,109 @@ class ServerRepositoryTest {
     fun notBranchedYetNeverInventsData() {
         assertEquals("not_available", refusal { repo.wallet() })
         assertEquals("not_available", refusal { repo.missions() })
-        assertEquals("not_available", refusal { repo.requestService("plomberie", "Gombe", "Fuite") })
+    }
+
+    @Test
+    fun theCatalogCarriesEachServiceSpecialties() = runBlocking {
+        server.prepared()
+        repo.prepare()
+        val plumbing = repo.serviceCatalog().single()
+        assertEquals("service_plomberie", plumbing.serverKey)
+        // La spécialité au mode inconnu n'est pas proposée : elle ne pourrait
+        // pas être demandée.
+        assertEquals(listOf("fuites", "conseil"), plumbing.specialties.map { it.code })
+        assertEquals(listOf(InterventionMode.ON_SITE), plumbing.specialties[0].modes)
+        assertEquals(listOf(InterventionMode.ON_SITE, InterventionMode.REMOTE), plumbing.specialties[1].modes)
+        assertEquals("Fuites", plumbing.specialties[0].label("ln"))
+        // La fiche « i » : sa version partira avec la demande ; sans la langue
+        // de la personne, le français. Une fiche sans français n'est pas
+        // lisible : sa spécialité n'est pas proposée (ci-dessus, « abime »).
+        val sheet = plumbing.specialties[0].sheet!!
+        assertEquals("2026-12-04.3", sheet.version)
+        assertEquals(listOf("Search"), sheet.text("en").included)
+        assertEquals("Trouver la fuite.", sheet.text("ln").description)
+        assertEquals(listOf("Carrelage"), sheet.text("ln").excluded)
+        assertNull(plumbing.specialties[1].sheet)
+    }
+
+    @Test
+    fun everyBuildingCanBeRequestedIndustrialSiteIncluded() {
+        assertEquals(PlaceKind.entries.toList(), PlaceKind.requestable)
+    }
+
+    @Test
+    fun anOnSiteRequestSendsSpecialtyModePlaceAndAddress() = runBlocking {
+        server.prepared()
+        repo.prepare()
+        vault.save(session)
+        server.on("POST", "/api/app/v1/missions", 200, MISSION_CREATED)
+        val plumbing = repo.serviceCatalog().single()
+        val draft = ServiceRequestDraft(
+            service = plumbing, commune = "Gombe", specialty = plumbing.specialties[0],
+            mode = InterventionMode.ON_SITE, place = PlaceKind.HOUSE,
+            location = RequestLocation(-4.3, 15.3, "Près du marché"), description = "  Fuite sous l'évier ",
+        )
+        repo.requestService(draft)
+        val sent = server.body("/api/app/v1/missions")
+        assertEquals(draft.creationKey, sent.getString("creation_key"))
+        assertEquals("service_plomberie", sent.getString("service"))
+        assertEquals("fuites", sent.getString("specialty_code"))
+        assertEquals("sur_place", sent.getString("mode"))
+        assertEquals("house", sent.getString("place_type"))
+        assertEquals("2026-12-04.3", sent.getString("sheet_version"))
+        assertEquals("Fuite sous l'évier", sent.getString("description"))
+        assertEquals("Près du marché", sent.getJSONObject("destination").getString("landmark"))
+        assertEquals("Bearer acc", server.header("/api/app/v1/missions", "Authorization"))
+    }
+
+    @Test
+    fun aRemoteRequestSendsNeitherPlaceNorAddress() = runBlocking {
+        server.prepared()
+        repo.prepare()
+        vault.save(session)
+        server.on("POST", "/api/app/v1/missions", 200, MISSION_CREATED)
+        val plumbing = repo.serviceCatalog().single()
+        repo.requestService(ServiceRequestDraft(
+            service = plumbing, commune = "Gombe", specialty = plumbing.specialties[1],
+            mode = InterventionMode.REMOTE, description = "Conseil",
+        ))
+        val sent = server.body("/api/app/v1/missions")
+        assertEquals("a_distance", sent.getString("mode"))
+        assertFalse(sent.has("place_type"))
+        assertFalse(sent.has("destination"))
+        assertFalse(sent.has("sheet_version"))
+    }
+
+    @Test
+    fun anIncompleteRequestNeverLeavesThePhone() = runBlocking {
+        server.prepared()
+        repo.prepare()
+        vault.save(session)
+        val plumbing = repo.serviceCatalog().single()
+        // Sur place sans adresse, et un mode que la spécialité n'offre pas.
+        val drafts = listOf(
+            ServiceRequestDraft(plumbing, "Gombe", plumbing.specialties[0], InterventionMode.ON_SITE, PlaceKind.HOUSE),
+            ServiceRequestDraft(plumbing, "Gombe", plumbing.specialties[0], InterventionMode.REMOTE),
+            ServiceRequestDraft(plumbing, "Gombe"),
+        )
+        for (draft in drafts) {
+            assertFalse(draft.isComplete)
+            assertTrue(runCatching { repo.requestService(draft) }.exceptionOrNull() is IllegalArgumentException)
+        }
+        assertFalse(server.body.containsKey("/api/app/v1/missions"))
+    }
+
+    @Test
+    fun aMissingSpecialtyGoesToTheTeamWithItsKey() = runBlocking {
+        server.prepared()
+        repo.prepare()
+        vault.save(session)
+        server.on("POST", "/api/app/v1/me/service-requests", 200, """{"service_request": {"id": 12}}""")
+        repo.reportMissingSpecialty(repo.serviceCatalog().single(), " Chauffe-eau solaire ", "Panneau à poser", "cle-1")
+        val sent = server.body("/api/app/v1/me/service-requests")
+        assertEquals("service_plomberie", sent.getString("service_key"))
+        assertEquals("Chauffe-eau solaire", sent.getString("requested_specialty"))
+        assertEquals("cle-1", server.header("/api/app/v1/me/service-requests", "Idempotency-Key"))
     }
 
     @Test
@@ -324,6 +430,7 @@ class ServerRepositoryTest {
     }
 
     private companion object {
+        const val MISSION_CREATED = """{"created": true, "mission": {"mission_id": 41}, "alerted_provider_count": 2}"""
         const val TOKENS = """
             {"access_token": "acc", "access_expires_at": "2099-01-01T00:00:00",
              "refresh_token": "ref", "refresh_expires_at": "2099-01-01T00:00:00",
@@ -353,6 +460,16 @@ class FakeServer : HttpTransport {
             {"services": [
                {"key": "service_plomberie", "names": {"fr": "Plomberie", "ln": "Plomberie", "en": "Plumbing"}},
                {"key": "service_autre", "names": {"fr": "Autre service", "ln": "Service mosusu", "en": "Other service"}}],
+             "specialties": {"service_plomberie": [
+               {"code": "fuites", "names": {"fr": "Fuites", "ln": "Fuites", "en": "Leaks"}, "modes": ["sur_place"],
+                "sheet": {"version": "2026-12-04.3", "content": {
+                  "fr": {"description": "Trouver la fuite.", "included": ["Recherche"], "excluded": ["Carrelage"]},
+                  "en": {"description": "Find the leak.", "included": ["Search"], "excluded": []}}}},
+               {"code": "abime", "names": {"fr": "Abîmé"}, "modes": ["sur_place"],
+                "sheet": {"version": "v1", "content": {"en": {"description": "No French", "included": ["x"], "excluded": []}}}},
+               {"code": "conseil", "names": {"fr": "Conseil", "ln": "Toli", "en": "Advice"}, "modes": ["sur_place", "a_distance"]},
+               {"code": "futur", "names": {"fr": "Futur"}, "modes": ["sur_place", "hologramme"]}]},
+             "place_types": ["house", "apartment", "office", "shop", "industrial_site"],
              "communes": ["Bandalungwa", "Gombe"], "client_excluded_services": ["service_autre"]}
         """)
         on("GET", "/api/app/v1/legal/documents/cgu", 200, """

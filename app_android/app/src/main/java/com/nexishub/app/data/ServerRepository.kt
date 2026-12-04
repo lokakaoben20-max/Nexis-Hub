@@ -53,10 +53,11 @@ class ServerRepository(
         val body = api.get("/catalog")
         val excluded = readStrings(body, "client_excluded_services").toSet()
         val services = parse {
+            val specialties = body.getJSONObject("specialties")
             val items = body.getJSONArray("services")
             (0 until items.length()).map { items.getJSONObject(it) }
                 .filter { it.getString("key") !in excluded }
-                .map { catalogService(it) }
+                .map { catalogService(it, specialties.optJSONArray(it.getString("key"))) }
         }
         val terms = api.get("/legal/documents/cgu")
         val version = parse { terms.getString("version") }
@@ -222,8 +223,47 @@ class ServerRepository(
     override suspend fun missions(): List<Mission> = notYet()
     override suspend fun movements(): List<Movement> = notYet()
     override suspend fun notifications(): List<AppNotification> = notYet()
-    override suspend fun requestService(serviceId: String, commune: String, description: String): Unit = notYet()
-    override suspend fun sendFreeRequest(title: String, text: String): Unit = notYet()
+    override suspend fun requestService(draft: ServiceRequestDraft) {
+        val key = draft.service.serverKey
+        if (!draft.isComplete || key == null) throw IllegalArgumentException("Invalid service request")
+        val body = JSONObject()
+            .put("creation_key", draft.creationKey)
+            .put("service", key)
+            .put("commune", draft.commune)
+            .put("description", draft.description.trim())
+        draft.specialty?.let { specialty ->
+            body.put("specialty_code", specialty.code)
+            specialty.sheet?.let { body.put("sheet_version", it.version) }
+        }
+        draft.mode?.let { body.put("mode", it.wire) }
+        draft.place?.let { body.put("place_type", it.wire) }
+        draft.location?.let {
+            body.put("destination", JSONObject()
+                .put("latitude", it.latitude).put("longitude", it.longitude).put("landmark", it.landmark))
+        }
+        val created = api.send("POST", "/missions", body, authorized = true)
+        parse { created.getJSONObject("mission").getInt("mission_id") }
+    }
+
+    override suspend fun sendFreeRequest(title: String, text: String, key: String) {
+        // Sans service, le serveur ne garde qu'un texte : le type de besoin
+        // tapé par la personne en est la première ligne.
+        val heading = title.trim()
+        val detail = text.trim()
+        val body = JSONObject().put("description", if (heading.isEmpty()) detail else "$heading\n$detail")
+        val sent = api.send("POST", "/me/service-requests", body, authorized = true, idempotencyKey = key)
+        parse { sent.getJSONObject("service_request").getInt("id") }
+    }
+
+    override suspend fun reportMissingSpecialty(service: CatalogService, specialty: String, text: String, key: String) {
+        val serviceKey = service.serverKey ?: throw IllegalArgumentException("Invalid service request")
+        val body = JSONObject()
+            .put("service_key", serviceKey)
+            .put("requested_specialty", specialty.trim())
+            .put("description", text.trim())
+        val sent = api.send("POST", "/me/service-requests", body, authorized = true, idempotencyKey = key)
+        parse { sent.getJSONObject("service_request").getInt("id") }
+    }
     override suspend fun applyAsProvider(
         services: List<String>, communes: List<String>, identity: IdentityCapture,
         portfolio: Portfolio, acceptedTermsVersion: LocalDate?,
@@ -279,16 +319,46 @@ class ServerRepository(
          * pas une donnée du serveur. */
         const val NEUTRAL = 0xFF5B667AL
 
-        fun catalogService(item: JSONObject): CatalogService {
+        fun catalogService(item: JSONObject, specialties: JSONArray?): CatalogService {
             val key = item.getString("key")
             val id = key.removePrefix("service_")
-            val names = item.getJSONObject("names").let { json -> json.keys().asSequence().associateWith { json.getString(it) } }
+            val names = strings(item.getJSONObject("names"))
             val service = Service.entries.firstOrNull { it.name.equals(id, ignoreCase = true) }
             return CatalogService(
                 id = id, baseName = names["fr"] ?: id, color = service?.color ?: NEUTRAL,
-                translations = names, service = service,
+                translations = names, service = service, serverKey = key,
+                specialties = (0 until (specialties?.length() ?: 0)).mapNotNull { specialty(specialties!!.getJSONObject(it)) },
             )
         }
+
+        /** Une spécialité dont l'app ne connaît pas un mode, ou dont la fiche
+         * est illisible, n'est pas proposée : elle ne pourrait pas être demandée
+         * (le serveur attend la version de la fiche que le client a lue). */
+        fun specialty(item: JSONObject): CatalogSpecialty? {
+            val wire = item.getJSONArray("modes").let { array -> (0 until array.length()).map { array.getString(it) } }
+            val modes = wire.mapNotNull { InterventionMode.fromWire(it) }
+            if (modes.isEmpty() || modes.size != wire.size) return null
+            val sheet = if (item.isNull("sheet")) null else sheet(item.getJSONObject("sheet")) ?: return null
+            return CatalogSpecialty(item.getString("code"), strings(item.getJSONObject("names")), modes, sheet)
+        }
+
+        fun sheet(item: JSONObject): SpecialtySheet? = try {
+            val version = item.getString("version")
+            val content = item.getJSONObject("content")
+            val texts = content.keys().asSequence().associateWith { language ->
+                val text = content.getJSONObject(language)
+                SheetText(text.getString("description"), lines(text, "included"), lines(text, "excluded"))
+            }
+            if (version.isBlank() || "fr" !in texts) null else SpecialtySheet(version, texts)
+        } catch (error: JSONException) {
+            null
+        }
+
+        private fun lines(json: JSONObject, key: String): List<String> =
+            json.getJSONArray(key).let { array -> (0 until array.length()).map { array.getString(it) } }
+
+        fun strings(json: JSONObject): Map<String, String> =
+            json.keys().asSequence().associateWith { json.getString(it) }
 
         fun readStrings(json: JSONObject, key: String): List<String> = parse {
             val array = json.getJSONArray(key)

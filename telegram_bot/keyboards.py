@@ -9,6 +9,7 @@ MINI_APP_URL, button_label et les claviers ci-dessous depuis ce module au lieu d
 définir localement — rien ne change pour les handlers hors scope qui les utilisent.
 """
 
+import html
 import os
 
 from aiogram.types import (
@@ -62,7 +63,7 @@ BUTTON_LABELS = {
         "back_services": "⬅️ Retour aux services",
         "back": "⬅️ Retour",
         "back_communes": "⬅️ Retour aux communes",
-        "confirm_request": "✅ Confirmer la demande",
+        "confirm_request": "✅ Envoyer ma demande",
         "edit": "✏️ Modifier",
         "cancel": "❌ Annuler",
         "skip_photo": "➡️ Continuer sans photo",
@@ -95,7 +96,7 @@ BUTTON_LABELS = {
         "back_services": "⬅️ Zonga na misala",
         "back": "⬅️ Zonga",
         "back_communes": "⬅️ Zonga na bakomine",
-        "confirm_request": "✅ Kondima bosengi",
+        "confirm_request": "✅ Tinda bosengi na ngai",
         "edit": "✏️ Kobongisa",
         "cancel": "❌ Kolongola",
         "skip_photo": "➡️ Kokoba kozanga elilingi",
@@ -128,7 +129,7 @@ BUTTON_LABELS = {
         "back_services": "⬅️ Back to services",
         "back": "⬅️ Back",
         "back_communes": "⬅️ Back to communes",
-        "confirm_request": "✅ Confirm request",
+        "confirm_request": "✅ Send my request",
         "edit": "✏️ Edit",
         "cancel": "❌ Cancel",
         "skip_photo": "➡️ Continue without photo",
@@ -268,6 +269,7 @@ def clavier_modifier_services(selected_services=None, lang: str = "fr"):
 def clavier_services_actions(lang: str = "fr"):
     builder = InlineKeyboardBuilder()
     builder.button(text=get_message("button_edit_services", lang), callback_data="prest_edit_services")
+    builder.button(text=get_message("button_my_specialties", lang), callback_data="prest_specialties")
     builder.button(text=get_message("button_propose_service", lang), callback_data="prest_missing_service")
     builder.button(text=button_label("back", lang), callback_data="profil_prestataire")
     builder.adjust(1)
@@ -308,6 +310,79 @@ def clavier_services(lang: str = "fr"):
 def clavier_retour_services(lang: str = "fr"):
     builder = InlineKeyboardBuilder()
     builder.button(text=button_label("back_services", lang), callback_data="client_demande")
+    return builder.as_markup()
+
+
+def clavier_specialites(service: str, lang: str = "fr"):
+    """Spécialités publiées du service, puis « pas dans la liste » (le besoin
+    part à l'équipe) et le retour aux services."""
+    builder = InlineKeyboardBuilder()
+    for item in catalogue.specialties_of(service):
+        builder.button(
+            text=catalogue.specialty_label(service, item["code"], lang),
+            callback_data=f"{catalogue.SPECIALTY_PREFIX}{item['code']}",
+        )
+    if any(item["sheet"] for item in catalogue.specialties_of(service)):
+        builder.button(text=get_message("button_specialty_info", lang), callback_data="req_si_list")
+    builder.button(text=get_message("button_missing_specialty", lang), callback_data="req_sp_missing")
+    builder.button(text=button_label("back_services", lang), callback_data="client_demande")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def clavier_fiches_specialites(service: str, lang: str = "fr"):
+    """Spécialités qui ont une fiche « i » : en toucher une l'affiche."""
+    builder = InlineKeyboardBuilder()
+    for item in catalogue.specialties_of(service):
+        if item["sheet"]:
+            builder.button(
+                text=f"ℹ️ {catalogue.specialty_label(service, item['code'], lang)}",
+                callback_data=f"{catalogue.SHEET_PREFIX}{item['code']}",
+            )
+    builder.button(text=get_message("button_back_to_specialties", lang), callback_data="req_si_back")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def sheet_message(service: str, code: str, lang: str) -> str | None:
+    texts = catalogue.sheet_texts(service, code, lang)
+    if texts is None:
+        return None
+    excluded = texts["excluded"]
+    return get_message(
+        "specialty_sheet", lang,
+        name=html.escape(catalogue.specialty_label(service, code, lang)),
+        description=html.escape(texts["description"]),
+        included="\n".join(f"✔️ {html.escape(entry)}" for entry in texts["included"]),
+        excluded_block=get_message(
+            "specialty_sheet_excluded", lang, excluded="\n".join(f"✖️ {html.escape(entry)}" for entry in excluded),
+        ) if excluded else "",
+    )
+
+
+def clavier_fiche_specialite(code: str, lang: str = "fr"):
+    builder = InlineKeyboardBuilder()
+    builder.button(text=get_message("button_choose_this_specialty", lang), callback_data=f"{catalogue.SPECIALTY_PREFIX}{code}")
+    builder.button(text=get_message("button_back_to_specialties", lang), callback_data="req_si_back")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def clavier_modes(lang: str = "fr"):
+    builder = InlineKeyboardBuilder()
+    builder.button(text=get_message("button_mode_on_site", lang), callback_data=f"req_mode:{catalogue.ON_SITE}")
+    builder.button(text=get_message("button_mode_remote", lang), callback_data=f"req_mode:{catalogue.REMOTE}")
+    builder.button(text=button_label("back_services", lang), callback_data="client_demande")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def clavier_types_lieu(lang: str = "fr"):
+    builder = InlineKeyboardBuilder()
+    for place in catalogue.CLIENT_PLACE_TYPES:
+        builder.button(text=get_message(f"button_place_{place}", lang), callback_data=f"req_place:{place}")
+    builder.button(text=button_label("back_services", lang), callback_data="client_demande")
+    builder.adjust(2, 2, 1, 1)
     return builder.as_markup()
 
 

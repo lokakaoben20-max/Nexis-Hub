@@ -92,10 +92,19 @@ final class DemoRepositoryTests: XCTestCase {
         XCTAssertEqual(DemoRepository().features, Set(AppFeature.allCases))
     }
 
+    private func demoDraft(_ repo: DemoRepository, _ id: String, description: String) async throws -> ServiceRequestDraft {
+        let catalog = try await repo.serviceCatalog()
+        let item = try XCTUnwrap(catalog.first(where: { $0.id == id }))
+        var draft = ServiceRequestDraft(service: item, commune: "Limete")
+        draft.place = .house
+        draft.location = RequestLocation(latitude: -4.33, longitude: 15.32, landmark: "Près du marché")
+        draft.description = description
+        return draft
+    }
+
     func testServiceRequestBecomesPendingMission() async throws {
         let repo = DemoRepository()
-        try await repo.requestService(serviceId: "jardinage", commune: "Limete",
-                                      description: "Tailler la haie du jardin")
+        try await repo.requestService(try await demoDraft(repo, "jardinage", description: "Tailler la haie du jardin"))
         let first = try await repo.missions().first
         XCTAssertEqual(first?.status, .pending)
         XCTAssertEqual(first?.catalogService?.id, "jardinage")
@@ -123,7 +132,7 @@ final class DemoRepositoryTests: XCTestCase {
     func testServiceRequestRejectsShortDescription() async {
         let repo = DemoRepository()
         do {
-            try await repo.requestService(serviceId: "jardinage", commune: "Limete", description: "court")
+            try await repo.requestService(try await demoDraft(repo, "jardinage", description: "court"))
             XCTFail("une demande trop courte doit être refusée")
         } catch {}
     }

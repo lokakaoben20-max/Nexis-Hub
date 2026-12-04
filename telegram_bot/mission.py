@@ -15,6 +15,7 @@ expose l'instance sur chaque événement via `message.bot` / `callback.bot`, ce 
 aussi le pattern correct pour un handler vivant dans un router séparé.
 """
 
+import hashlib
 import html
 import json
 import uuid
@@ -41,13 +42,19 @@ from telegram_bot.keyboards import (
     clavier_communes,
     clavier_devises,
     clavier_devises_devis,
+    clavier_fiche_specialite,
+    clavier_fiches_specialites,
     clavier_disponibilite,
     clavier_fin_explication,
+    clavier_modes,
     clavier_prestataire,
     clavier_recapitulatif,
     clavier_retour_services,
     clavier_services,
+    clavier_specialites,
+    clavier_types_lieu,
     clavier_urgence,
+    sheet_message,
 )
 
 router = Router()
@@ -68,10 +75,22 @@ MAX_LANDMARK_LENGTH = 300
 # Refus du backend qui portent sur le lieu : la personne renvoie le lieu,
 # le reste de la demande est gardé.
 DESTINATION_REFUSALS = {"destination_outside_service_area", "invalid_destination"}
+# Refus du backend qui portent sur la spécialité (publiée, retirée ou
+# changée depuis la lecture du catalogue) : le bot relit le catalogue et la
+# personne choisit de nouveau, le reste de la demande est gardé.
+SPECIALTY_REFUSALS = {"specialty_required", "invalid_specialty", "mode_not_offered", "sheet_version_outdated"}
 
 
 class ClientNeed(StatesGroup):
     description = State()
+    # Spécialité absente de la liste d'un service : son nom, puis le besoin.
+    specialty_name = State()
+    specialty_description = State()
+
+
+# Mêmes bornes que le backend (ClientRequestPayload.requested_specialty).
+MIN_SPECIALTY_NAME_LENGTH = 2
+MAX_SPECIALTY_NAME_LENGTH = 100
 
 
 # Mêmes bornes que le backend (crud.MIN_CLIENT_REQUEST_LENGTH / MAX_…).
@@ -116,6 +135,13 @@ def media_list(data: dict, key: str) -> list[str]:
         return [value]
 
 
+def intervention_label(data: dict, lang: str) -> str:
+    """« À distance », ou « Sur place · maison » (type de lieu choisi)."""
+    if data.get("mode") == catalogue.REMOTE:
+        return get_message("mission_intervention_remote", lang)
+    return get_message(f"mission_intervention_{data.get('place_type')}", lang)
+
+
 def format_recap(data: dict) -> str:
     lang = data.get("language", "fr")
     service = SERVICES.get(data.get("service"), "Service")
@@ -129,16 +155,33 @@ def format_recap(data: dict) -> str:
     voice = str(voice_count)
     video_note = str(len(media_list(data, "video_note_file_ids")))
 
-    base_summary = get_message(
-        "mission_summary",
-        lang,
-        service=service,
-        urgent=urgence,
-        commune=commune,
-        landmark=html.escape(data.get("destination_landmark", "")),
-        currency=currency,
-        description=description,
-    )
+    if data.get("specialty_code"):
+        remote = data.get("mode") == catalogue.REMOTE
+        base_summary = get_message(
+            "mission_summary_specialty",
+            lang,
+            service=service,
+            specialty=html.escape(catalogue.specialty_label(data["service"], data["specialty_code"], lang)),
+            intervention=intervention_label(data, lang),
+            urgent=urgence,
+            commune=commune,
+            landmark_line="" if remote else get_message(
+                "mission_summary_landmark_line", lang, landmark=html.escape(data.get("destination_landmark") or ""),
+            ),
+            currency=currency,
+            description=description,
+        )
+    else:
+        base_summary = get_message(
+            "mission_summary",
+            lang,
+            service=service,
+            urgent=urgence,
+            commune=commune,
+            landmark=html.escape(data.get("destination_landmark", "")),
+            currency=currency,
+            description=description,
+        )
     if lang == "en":
         return base_summary.replace(
             f"Currency: <b>{currency}</b>\n",
@@ -172,6 +215,8 @@ async def client_demande(callback: CallbackQuery, state: FSMContext):
     lang = data.get("language") or await get_language(callback.from_user)
     await state.clear()
     await state.update_data(language=lang)
+    # Une spécialité publiée depuis le démarrage du bot apparaît ici.
+    await catalogue.refresh()
     await callback.message.edit_text(
         get_message("choose_service", lang),
         parse_mode="HTML",
@@ -226,15 +271,238 @@ async def service_selectionne(callback: CallbackQuery, state: FSMContext):
         # Ancien bouton « Autre service » : le besoin part à l'équipe.
         await _ask_client_need(callback, state)
         return
-    await state.update_data(service=callback.data)
+    await state.update_data(service=callback.data, specialty_code=None, mode=None, place_type=None, sheet_version=None)
     lang = await get_state_language(state)
-    service_choisi = catalogue.service_label(callback.data, lang)
+    if catalogue.specialties_of(callback.data):
+        # Seuls les prestataires de la spécialité choisie seront prévenus.
+        await callback.message.edit_text(
+            get_message("choose_specialty", lang, service=catalogue.service_label(callback.data, lang)),
+            parse_mode="HTML",
+            reply_markup=clavier_specialites(callback.data, lang),
+        )
+        await callback.answer()
+        return
+    await _ask_urgency(callback, state, lang)
+
+
+async def _ask_urgency(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
+    data = await state.get_data()
     await callback.message.edit_text(
-        get_message("is_urgent", lang, service=service_choisi),
+        get_message("is_urgent", lang, service=catalogue.service_label(data["service"], lang)),
         parse_mode="HTML",
         reply_markup=clavier_urgence(lang),
     )
     await callback.answer()
+
+
+# ── Spécialité, façon d'intervenir et type de lieu ────────────────────────
+
+
+async def _chosen_specialty(state: FSMContext) -> dict | None:
+    data = await state.get_data()
+    service, code = data.get("service"), data.get("specialty_code")
+    return catalogue.specialty(service, code) if service and code else None
+
+
+@router.callback_query(F.data.startswith(catalogue.SPECIALTY_PREFIX))
+async def specialite_choisie(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    service = data.get("service")
+    code = callback.data.removeprefix(catalogue.SPECIALTY_PREFIX)
+    item = catalogue.specialty(service, code) if service else None
+    if item is None:
+        # Ancien bouton : demande terminée, ou spécialité retirée.
+        await callback.answer()
+        return
+    # La version de la fiche « i » part avec la demande : c'est celle que le
+    # client a pu lire, la demande en garde la copie.
+    await state.update_data(
+        specialty_code=code, mode=None, place_type=None,
+        sheet_version=item["sheet"]["version"] if item["sheet"] else None,
+    )
+    lang = await get_state_language(state)
+    if len(item["modes"]) > 1:
+        await callback.message.edit_text(
+            get_message("choose_mode", lang, specialty=html.escape(catalogue.specialty_label(service, code, lang))),
+            parse_mode="HTML",
+            reply_markup=clavier_modes(lang),
+        )
+        await callback.answer()
+        return
+    await _mode_chosen(callback, state, item["modes"][0], lang)
+
+
+# ── Fiche « i » d'une spécialité : description, Inclus, Non inclus ────────
+
+
+@router.callback_query(F.data == "req_si_list")
+async def fiches_specialites(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    service = data.get("service")
+    lang = await get_state_language(state)
+    if not catalogue.is_service_key(service) or not any(item["sheet"] for item in catalogue.specialties_of(service)):
+        await callback.answer()
+        return
+    await callback.message.edit_text(
+        get_message("specialty_info_choose", lang), parse_mode="HTML",
+        reply_markup=clavier_fiches_specialites(service, lang),
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith(catalogue.SHEET_PREFIX))
+async def fiche_specialite(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    service = data.get("service")
+    code = callback.data.removeprefix(catalogue.SHEET_PREFIX)
+    lang = await get_state_language(state)
+    text = sheet_message(service, code, lang) if catalogue.is_service_key(service) else None
+    if text is None:
+        # Ancien bouton, ou fiche retirée entre-temps.
+        await callback.answer()
+        return
+    await callback.message.edit_text(text, parse_mode="HTML", reply_markup=clavier_fiche_specialite(code, lang))
+    await callback.answer()
+
+
+@router.callback_query(F.data == "req_si_back")
+async def retour_specialites(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    service = data.get("service")
+    lang = await get_state_language(state)
+    if not catalogue.is_service_key(service) or not catalogue.specialties_of(service):
+        await callback.answer()
+        return
+    await callback.message.edit_text(
+        get_message("choose_specialty", lang, service=catalogue.service_label(service, lang)),
+        parse_mode="HTML",
+        reply_markup=clavier_specialites(service, lang),
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("req_mode:"))
+async def mode_choisi(callback: CallbackQuery, state: FSMContext):
+    item = await _chosen_specialty(state)
+    mode = callback.data.removeprefix("req_mode:")
+    if item is None or mode not in item["modes"]:
+        await callback.answer()
+        return
+    await _mode_chosen(callback, state, mode, await get_state_language(state))
+
+
+async def _mode_chosen(callback: CallbackQuery, state: FSMContext, mode: str, lang: str) -> None:
+    await state.update_data(mode=mode)
+    if mode == catalogue.ON_SITE:
+        await callback.message.edit_text(
+            get_message("choose_place_type", lang), parse_mode="HTML", reply_markup=clavier_types_lieu(lang),
+        )
+        await callback.answer()
+        return
+    # À distance : personne ne se déplace, aucun lieu n'est demandé ni gardé.
+    await state.update_data(
+        place_type=None, destination_latitude=None, destination_longitude=None, destination_landmark=None,
+    )
+    await _after_intervention(callback, state, lang)
+
+
+@router.callback_query(F.data.startswith("req_place:"))
+async def type_lieu_choisi(callback: CallbackQuery, state: FSMContext):
+    place = callback.data.removeprefix("req_place:")
+    data = await state.get_data()
+    if await _chosen_specialty(state) is None or data.get("mode") != catalogue.ON_SITE or place not in catalogue.CLIENT_PLACE_TYPES:
+        await callback.answer()
+        return
+    await state.update_data(place_type=place)
+    await _after_intervention(callback, state, await get_state_language(state))
+
+
+async def _after_intervention(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
+    """Suite normale (urgence), ou retour au récapitulatif quand la
+    spécialité a été choisie de nouveau après un refus du backend."""
+    data = await state.get_data()
+    if not data.get("specialty_back_to_recap"):
+        await _ask_urgency(callback, state, lang)
+        return
+    await state.update_data(specialty_back_to_recap=False)
+    await _return_to_recap(callback, state, lang)
+
+
+async def _return_to_recap(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
+    data = await state.get_data()
+    if data.get("mode") != catalogue.REMOTE and not data.get("destination_landmark"):
+        # Devenue sur place : le lieu exact manque encore.
+        chosen = intervention_label(data, lang) if data.get("mode") else catalogue.service_label(data["service"], lang)
+        await callback.message.edit_text(f"✅ <b>{html.escape(chosen)}</b>", parse_mode="HTML")
+        await ask_mission_location(callback.message, state, lang, back_to_recap=True)
+    else:
+        await callback.message.edit_text(format_recap(data), parse_mode="HTML", reply_markup=clavier_recapitulatif(lang))
+    await callback.answer()
+
+
+# ── Spécialité absente de la liste : envoyée à l'équipe ───────────────────
+
+
+@router.callback_query(F.data == "req_sp_missing")
+async def specialite_manquante(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    if not catalogue.is_service_key(data.get("service")):
+        await callback.answer()
+        return
+    lang = await get_state_language(state)
+    await state.update_data(missing_specialty_base_key=uuid.uuid4().hex, specialty_back_to_recap=False)
+    await state.set_state(ClientNeed.specialty_name)
+    await callback.message.edit_text(
+        get_message("missing_specialty_name_prompt", lang),
+        parse_mode="HTML",
+        reply_markup=clavier_retour_services(lang),
+    )
+    await callback.answer()
+
+
+@router.message(ClientNeed.specialty_name)
+async def specialite_manquante_nom(message: Message, state: FSMContext):
+    lang = await get_state_language(state)
+    name = " ".join((message.text or "").split())
+    if not MIN_SPECIALTY_NAME_LENGTH <= len(name) <= MAX_SPECIALTY_NAME_LENGTH:
+        await message.answer(get_message("missing_specialty_name_invalid", lang))
+        return
+    await state.update_data(requested_specialty=name)
+    await state.set_state(ClientNeed.specialty_description)
+    await message.answer(get_message("missing_specialty_description_prompt", lang), parse_mode="HTML")
+
+
+def missing_specialty_key(base: str, service: str, name: str, description: str) -> str:
+    """Le même texte renvoyé après une coupure garde la même clé (le backend
+    rend le besoin déjà déposé) ; un texte corrigé est un nouveau besoin."""
+    digest = hashlib.sha256(f"{service}\n{name}\n{description}".encode()).hexdigest()[:16]
+    return f"{base}-{digest}"
+
+
+@router.message(ClientNeed.specialty_description)
+async def specialite_manquante_besoin(message: Message, state: FSMContext):
+    lang = await get_state_language(state)
+    description = " ".join((message.text or "").split())
+    if not MIN_CLIENT_NEED_LENGTH <= len(description) <= MAX_CLIENT_NEED_LENGTH:
+        await message.answer(get_message("client_need_invalid", lang))
+        return
+    data = await state.get_data()
+    service, name = data["service"], data["requested_specialty"]
+    try:
+        request = await backend_client.report_missing_specialty(
+            message.from_user.id, service, name, description,
+            missing_specialty_key(data["missing_specialty_base_key"], service, name, description),
+        )
+    except (BackendUnavailable, MoneyRefused) as error:
+        # Rien de perdu : la personne renvoie le même message.
+        await message.answer(money_failure_text(0, error, lang, "service_unavailable"))
+        return
+    await state.clear()
+    await message.answer(
+        get_message("missing_specialty_sent", lang, reference=f"BES-{request['id']:04d}"),
+        parse_mode="HTML",
+        reply_markup=clavier_client(lang),
+    )
 
 
 @router.callback_query(F.data.in_(["urgent_oui", "urgent_non"]))
@@ -269,8 +537,15 @@ async def commune_selectionnee(callback: CallbackQuery, state: FSMContext):
         return
     await state.update_data(commune=commune)
     lang = await get_state_language(state)
+    data = await state.get_data()
     await callback.message.edit_text(f"📍 <b>{html.escape(commune)}</b>", parse_mode="HTML")
-    await ask_mission_location(callback.message, state, lang)
+    if data.get("mode") == catalogue.REMOTE:
+        # À distance : pas de lieu exact, on passe à la devise.
+        await callback.message.answer(
+            get_message("choose_currency", lang), parse_mode="HTML", reply_markup=clavier_devises(lang),
+        )
+    else:
+        await ask_mission_location(callback.message, state, lang)
     await callback.answer()
 
 
@@ -460,6 +735,26 @@ async def mission_confirmer(callback: CallbackQuery, state: FSMContext):
         # Le backend choisit et enregistre lui-même les prestataires prévenus.
         result = await backend_client.create_mission(callback.from_user.id, data, data["creation_key"])
     except MoneyRefused as error:
+        if error.code in SPECIALTY_REFUSALS:
+            # Rien n'est créé : le catalogue a changé depuis sa lecture. Le
+            # client choisit de nouveau (même clé : la demande corrigée n'a
+            # jamais été enregistrée), le reste de sa demande est gardé.
+            await catalogue.refresh(force=True)
+            await state.update_data(
+                specialty_code=None, mode=None, place_type=None, sheet_version=None, specialty_back_to_recap=True,
+            )
+            service = data["service"]
+            if catalogue.specialties_of(service):
+                await callback.message.edit_text(
+                    get_message("choose_specialty", client_lang, service=catalogue.service_label(service, client_lang)),
+                    parse_mode="HTML",
+                    reply_markup=clavier_specialites(service, client_lang),
+                )
+                await callback.answer()
+                return
+            await state.update_data(specialty_back_to_recap=False)
+            await _return_to_recap(callback, state, client_lang)
+            return
         if error.code in DESTINATION_REFUSALS:
             # Rien n'est créé : le client renvoie le lieu, le reste de sa
             # demande est gardé (la même clé sert, la demande corrigée n'ayant

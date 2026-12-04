@@ -1,12 +1,15 @@
 import math
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.app import app_auth, evenements, ledger, notifications, profils, transactions, whatsapp_links
+from backend.app import app_auth, evenements, ledger, notifications, profils, specialty_sheets, transactions, whatsapp_links
 from backend.app.models import (
+    MISSION_MODES,
+    ON_SITE_MODE,
+    REMOTE_MODE,
     SERVICE_REQUEST_STATUSES,
     BotMission,
     ClientServiceRequest,
@@ -17,8 +20,11 @@ from backend.app.models import (
     MissionAlert,
     MissionMedia,
     NexisAccount,
+    PlaceType,
     ProviderProfile,
     ProviderServiceRequest,
+    Service,
+    Specialty,
 )
 
 
@@ -194,6 +200,10 @@ def add_mission(
     destination_latitude: float | None = None,
     destination_longitude: float | None = None,
     destination_landmark: str | None = None,
+    sheet_version: str | None = None,
+    place_type: str | None = None,
+    specialty_code: str | None = None,
+    mode: str | None = None,
 ) -> tuple[BotMission, bool]:
     """Crée une mission : le backend lui donne son numéro, le client est la
     personne pour qui le canal agit. Mission, médias et prestataires prévenus
@@ -204,8 +214,17 @@ def add_mission(
     dans cette commune, du mieux classé au moins bien classé
     (`profils.eligible_providers`). Le canal ne propose personne.
 
-    Le lieu exact (point et repère) est obligatoire : sans lui, le prestataire
-    ne sait pas où aller (`invalid_destination` sinon).
+    Le lieu exact (point et repère) est obligatoire pour une intervention sur
+    place : sans lui, le prestataire ne sait pas où aller
+    (`invalid_destination` sinon). Une intervention à distance n'a ni lieu ni
+    type de lieu.
+
+    Spécialité et mode : quand le service a des spécialités publiées, la
+    demande en nomme une, avec un mode qu'elle propose ; seuls les
+    prestataires qui ont choisi cette spécialité, ce mode et ce type de lieu
+    (et, sur place, cette commune) sont prévenus. Un service sans spécialité
+    publiée n'en reçoit aucune. Le besoin hors liste part à l'équipe
+    (`create_client_request`), jamais ici.
 
     Idempotent : la même `creation_key` pour le même client renvoie la mission
     déjà créée (second élément `False`), ou un refus si la demande diffère.
@@ -233,11 +252,29 @@ def add_mission(
     if service in profils.CLIENT_EXCLUDED_SERVICES:
         # Besoin hors catalogue : il part à l'équipe (create_client_request).
         raise MissionRefused("service_not_requestable", 400)
-    latitude, longitude, landmark = checked_destination(destination_latitude, destination_longitude, destination_landmark)
+    if mode is not None and mode not in MISSION_MODES:
+        raise MissionRefused("invalid_mode", 400)
+    if (specialty_code is None) != (mode is None):
+        raise MissionRefused("invalid_specialty", 400)
+    if mode == REMOTE_MODE:
+        # À distance : personne ne se déplace, aucun lieu n'est demandé ni gardé.
+        if place_type is not None or any(
+            value is not None for value in (destination_latitude, destination_longitude, destination_landmark)
+        ):
+            raise MissionRefused("remote_mission_has_no_place", 400)
+        latitude = longitude = landmark = None
+    else:
+        latitude, longitude, landmark = checked_destination(destination_latitude, destination_longitude, destination_landmark)
+        if mode == ON_SITE_MODE and place_type is None:
+            raise MissionRefused("place_type_required", 400)
 
     client_account_id = ledger.account_id_for(db, channel, client_external_id, create=True)
     request = {
         "service": service,
+        "specialty_code": specialty_code,
+        "mode": mode,
+        "sheet_version": sheet_version,
+        "place_type": place_type,
         "commune": commune,
         "currency": currency,
         "description": description,
@@ -255,6 +292,10 @@ def add_mission(
             return None
         same_request = {
             "service": existing.service,
+            "specialty_code": existing.specialty_code,
+            "mode": existing.mode,
+            "sheet_version": (existing.specialty_sheet or {}).get("version"),
+            "place_type": existing.place_type,
             "commune": existing.commune,
             "currency": existing.currency,
             "description": existing.description,
@@ -270,12 +311,40 @@ def add_mission(
         return existing, False
 
     try:
+        place = PlaceType(place_type) if place_type is not None else None
+    except ValueError as error:
+        raise MissionRefused("invalid_place_type", 400) from error
+
+    try:
+        specialty_sheets.lock_service(db, service)
+        # Lus sous le verrou du service, que l'équipe prend aussi pour publier
+        # une spécialité ou une fiche : la demande suit le catalogue tel qu'il
+        # est à cet instant.
+        checked_specialty(db, service, specialty_code, mode)
+        sheet = specialty_sheets.sheet_for_request(db, service, specialty_code, sheet_version)
+    except (specialty_sheets.SheetError, MissionRefused) as error:
+        # Si un premier appel a fini entre-temps, son résultat prime sur le catalogue.
+        existing = already_created()
+        if existing is not None:
+            return existing, False
+        if isinstance(error, MissionRefused):
+            raise
+        raise MissionRefused(error.code, error.status) from error
+    # Un deuxième appel peut avoir créé la demande pendant l'attente du verrou du service.
+    existing = already_created()
+    if existing is not None:
+        return existing, False
+    try:
         with db.begin_nested():
             mission = BotMission(
                 telegram_id=ledger.telegram_id_of(db, client_account_id) if channel == ledger.TELEGRAM else None,
                 client_account_id=client_account_id,
                 creation_key=creation_key,
                 service=service,
+                specialty_sheet=sheet,
+                place_type=place.value if place is not None else None,
+                specialty_code=specialty_code,
+                mode=mode,
                 commune=commune,
                 currency=currency,
                 description=description,
@@ -290,7 +359,10 @@ def add_mission(
             for position, (kind, external_id) in enumerate(media):
                 db.add(MissionMedia(mission_id=mission.mission_id, channel=channel, kind=kind, external_id=external_id, position=position))
             alerted: list[int] = []
-            for provider in profils.eligible_providers(db, service, commune, exclude_account_id=client_account_id):
+            for provider in profils.eligible_providers(
+                db, service, commune, exclude_account_id=client_account_id, place_type=place,
+                specialty_code=specialty_code, mode=mode,
+            ):
                 if len(alerted) == ALERTS_PER_MISSION:
                     break
                 # Un prestataire est prévenu sur Telegram (seul canal des
@@ -313,6 +385,30 @@ def add_mission(
             raise
         return existing, False
     return mission, True
+
+
+def checked_specialty(db: Session, service: str, specialty_code: str | None, mode: str | None) -> None:
+    """La spécialité et le mode demandés existent dans le catalogue publié.
+
+    - service avec spécialités publiées : une spécialité publiée de ce
+      service est obligatoire (`specialty_required`), dans un de ses modes
+      (`mode_not_offered`) ;
+    - service sans spécialité publiée : aucune (`invalid_specialty`)."""
+    published = (
+        Specialty.service_key == service,
+        Specialty.is_active.is_(True),
+        Specialty.modes.is_not(None),
+        Specialty.diagnostic.is_not(None),
+    )
+    if specialty_code is None:
+        if db.scalar(select(Specialty.code).where(*published).limit(1)) is not None:
+            raise MissionRefused("specialty_required", 400)
+        return
+    specialty = db.scalar(select(Specialty).where(*published, Specialty.code == specialty_code))
+    if specialty is None:
+        raise MissionRefused("invalid_specialty", 400)
+    if mode not in specialty.modes:
+        raise MissionRefused("mode_not_offered", 400)
 
 
 def checked_destination(latitude, longitude, landmark) -> tuple[float, float, str]:
@@ -397,7 +493,7 @@ def mission_viewer_role(db: Session, mission: BotMission, account_id: int | None
     )
     if quoted is not None:
         return "provider"
-    if was_alerted(db, mission.mission_id, account_id):
+    if was_alerted(db, mission.mission_id, account_id) and profils.can_quote_at_place(db, account_id, mission.place_type):
         return "alerted"
     return None
 
@@ -463,6 +559,8 @@ def create_quote(
     if not was_alerted(db, mission_id, provider_account_id):
         # Seul un prestataire prévenu de la mission y répond.
         raise MissionRefused("provider_not_alerted", 403)
+    if not profils.can_quote_at_place(db, provider_account_id, mission.place_type, lock=True):
+        raise MissionRefused("provider_place_not_eligible", 403)
     quote = BotQuote(
         mission_id=mission_id,
         # Affichage du bot Telegram seulement ; aucun s'il n'a pas de Telegram.
@@ -917,7 +1015,10 @@ MAX_CLIENT_REQUEST_LENGTH = 1000
 MAX_PENDING_CLIENT_REQUESTS = 5
 
 
-def create_client_request(db: Session, account_id: int, description) -> ClientServiceRequest:
+def create_client_request(
+    db: Session, account_id: int, description, *, service_key: str | None = None,
+    requested_specialty: str | None = None,
+) -> ClientServiceRequest:
     """Le client écrit un besoin absent du catalogue ; l'équipe Nexis Hub lui
     répond (`decide_client_request`). Refus : `invalid_description` (400),
     `too_many_pending_requests` (409)."""
@@ -932,9 +1033,21 @@ def create_client_request(db: Session, account_id: int, description) -> ClientSe
     )
     if pending >= MAX_PENDING_CLIENT_REQUESTS:
         raise MissionRefused("too_many_pending_requests")
-    request = ClientServiceRequest(account_id=account_id, description=description, status="pending")
+    if (service_key is None) != (requested_specialty is None):
+        raise MissionRefused("invalid_specialty_context", 422)
+    if service_key is not None:
+        service = db.get(Service, service_key)
+        if service is None or not service.is_active or service_key in profils.CLIENT_EXCLUDED_SERVICES:
+            raise MissionRefused("service_not_requestable", 400)
+        requested_specialty = " ".join(requested_specialty.split())
+        if not 2 <= len(requested_specialty) <= 100:
+            raise MissionRefused("invalid_specialty_context", 422)
+    request = ClientServiceRequest(
+        account_id=account_id, description=description, status="pending",
+        service_key=service_key, requested_specialty=requested_specialty,
+    )
     db.add(request)
-    db.commit()
+    transactions.commit(db)
     db.refresh(request)
     return request
 

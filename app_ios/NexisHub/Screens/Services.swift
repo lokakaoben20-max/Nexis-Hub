@@ -71,7 +71,7 @@ struct ServicePickerView: View {
                 switch step {
                 case .request(let id):
                     if let item = catalog.first(where: { $0.id == id }) {
-                        RequestServiceView(item: item, onDone: onRequested)
+                        RequestFlowView(item: item, onDone: onRequested)
                     }
                 case .describe:
                     DescribeNeedView(onDone: { dismiss() })
@@ -171,130 +171,6 @@ private struct ServiceCell: View {
     }
 }
 
-/// Demande pour un service du catalogue : commune et besoin. Rien n'est
-/// payé à cette étape ; dans l'aperçu, la demande est une simulation.
-struct RequestServiceView: View {
-    @Environment(AppModel.self) private var app
-    let item: CatalogService
-    let onDone: () -> Void
-
-    @State private var commune: String?
-    @State private var text = ""
-    @State private var reviewing = false
-    @State private var sending = false
-    @State private var saved = false
-    @State private var failed = false
-
-    private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var valid: Bool { commune != nil && (10...500).contains(trimmed.count) }
-
-    var body: some View {
-        Form {
-            Section {
-                HStack(spacing: 14) {
-                    ServiceTile(item, size: 48)
-                    Text(item.name(app.language)).font(.title(18)).foregroundStyle(Nexis.ink)
-                }
-                .listRowBackground(Color.clear)
-            }
-            if reviewing {
-                Section {
-                    LabeledContent(app.t("commune"), value: commune ?? "")
-                    Text(trimmed)
-                    Button(app.t("serviceRequestEdit")) {
-                        failed = false
-                        reviewing = false
-                    }
-                    .disabled(sending)
-                } header: {
-                    Label {
-                        Text(app.t("serviceRequestReview"))
-                    } icon: {
-                        PictoParcours.recapitulatif.image()
-                    }
-                }
-            } else {
-                Section {
-                    Picker(selection: $commune) {
-                        Text("—").tag(String?.none)
-                        ForEach(app.repository.communes, id: \.self) { Text($0).tag(String?.some($0)) }
-                    } label: {
-                        Label {
-                            Text(app.t("commune"))
-                        } icon: {
-                            PictoParcours.adresse.image()
-                        }
-                    }
-                    .pickerStyle(.navigationLink)
-                    .font(.body(16))
-                }
-                Section {
-                    TextField(app.t("describeTextHint"), text: $text, axis: .vertical)
-                        .lineLimit(4...8)
-                        .font(.body(16))
-                } header: {
-                    Text(app.t("describeTextLabel")).font(.body(13, .semibold))
-                } footer: {
-                    Text("\(trimmed.count)/500").font(.body(12)).foregroundStyle(Nexis.muted)
-                }
-            }
-            Section {
-                Label(app.t("serviceRequestDemo"), systemImage: "info.circle")
-                Label(app.t("serviceRequestNoPay"), systemImage: "lock.shield")
-            }
-            .font(.body(14))
-            .foregroundStyle(Nexis.muted)
-            if failed {
-                Text(app.t("requestNotSent")).font(.body(14)).foregroundStyle(Nexis.danger)
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(Nexis.bg)
-        .navigationTitle(app.t("requestService"))
-        .navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .bottom) {
-            Button {
-                if reviewing { send() } else if valid { reviewing = true }
-            } label: {
-                if sending {
-                    PictoLoader(size: 24, label: app.t("sendRequest"))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 1)
-                } else {
-                    WideLabel(text: app.t(reviewing ? "sendRequest" : "nextStep"))
-                }
-            }
-            .nxProminentButton()
-            .disabled(!valid || sending)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 8)
-        }
-        .alert(app.t("serviceRequestSaved"), isPresented: $saved) {
-            Button(app.t("ok")) { onDone() }
-        } message: {
-            Text(app.t("serviceRequestSavedText"))
-        }
-        .sensoryFeedback(.success, trigger: saved)
-    }
-
-    private func send() {
-        guard reviewing, valid, !sending, let commune else { return }
-        sending = true
-        failed = false
-        Task {
-            do {
-                try await app.repository.requestService(
-                    serviceId: item.id, commune: commune, description: trimmed)
-                app.dataChanged()
-                saved = true
-            } catch {
-                failed = true
-            }
-            sending = false
-        }
-    }
-}
-
 /// « Décrire mon besoin » : une demande libre transmise à l'équipe.
 struct DescribeNeedView: View {
     @Environment(AppModel.self) private var app
@@ -302,6 +178,8 @@ struct DescribeNeedView: View {
 
     @State private var title = ""
     @State private var text = ""
+    /// Même clé à chaque nouvel essai du même texte : jamais deux envois.
+    @State private var key = UUID().uuidString.lowercased()
     @State private var sending = false
     @State private var sent = false
     @State private var failed = false
@@ -356,6 +234,8 @@ struct DescribeNeedView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
         }
+        .onChange(of: title) { key = UUID().uuidString.lowercased() }
+        .onChange(of: text) { key = UUID().uuidString.lowercased() }
         .alert(app.t("requestSent"), isPresented: $sent) {
             Button(app.t("backHome")) { onDone() }
         } message: {
@@ -368,7 +248,7 @@ struct DescribeNeedView: View {
         sending = true
         Task {
             do {
-                try await app.repository.sendFreeRequest(title: title, text: text)
+                try await app.repository.sendFreeRequest(title: title, text: text, key: key)
                 sent = true
             } catch {
                 failed = true

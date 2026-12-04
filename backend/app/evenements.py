@@ -20,10 +20,12 @@ import html
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app import ledger, profils
 from backend.app.models import (
+    REMOTE_MODE,
     BotMission,
     BotQuote,
     ClientServiceRequest,
@@ -33,6 +35,7 @@ from backend.app.models import (
     Payout,
     PayoutDestination,
     ProviderProfile,
+    ProviderService,
     ProviderServiceAddition,
     StoredFile,
     ProviderServiceRequest,
@@ -92,6 +95,12 @@ def provider_arrival_buttons(mission_id: int) -> list:
     ]
 
 
+def provider_remote_buttons(mission_id: int) -> list:
+    """Prestataire d'une mission à distance, démarrée au paiement : aucun
+    lieu à voir, seulement la fin du travail."""
+    return [[_button("button_finish_mission", f"mission_finish_{mission_id}")]]
+
+
 def provider_finish_buttons(mission_id: int) -> list:
     return [
         [_button("button_finish_mission", f"mission_finish_{mission_id}")],
@@ -110,6 +119,12 @@ def presence_question_buttons(mission_id: int) -> list:
 # --- Mission et devis --------------------------------------------------------------
 
 
+def _intervention_key(mission: BotMission) -> str:
+    if mission.mode == REMOTE_MODE:
+        return "mission_intervention_remote"
+    return f"mission_intervention_{mission.place_type}"
+
+
 def mission_created(db: Session, mission: BotMission, provider_account_ids: list[int]) -> None:
     """Chaque prestataire prévenu reçoit la demande, puis chaque pièce jointe
     (photo, note vocale, note vidéo) dans l'ordre où le client l'a envoyée."""
@@ -119,19 +134,27 @@ def mission_created(db: Session, mission: BotMission, provider_account_ids: list
         .order_by(MissionMedia.position)
         .all()
     )
+    params = {
+        "mission_id": mission.mission_id,
+        "service": {"$service": mission.service},
+        "commune": mission.commune,
+        "urgent": {"$yes_no": bool(mission.urgent)},
+        "description": mission.description or "",
+    }
+    message_key = "new_mission_alert"
+    if mission.specialty_code is not None:
+        # Le prestataire voit ce qu'il a choisi de recevoir : la spécialité,
+        # et s'il se déplace (type de lieu) ou travaille à distance.
+        message_key = "new_mission_alert_specialty"
+        params["specialty"] = {"$specialty": [mission.service, mission.specialty_code]}
+        params["intervention"] = {"$message": _intervention_key(mission)}
     for account_id in provider_account_ids:
         enqueue(
             db,
             event_key=f"mission_alert:{mission.mission_id}",
             account_id=account_id,
-            message_key="new_mission_alert",
-            params={
-                "mission_id": mission.mission_id,
-                "service": {"$service": mission.service},
-                "commune": mission.commune,
-                "urgent": {"$yes_no": bool(mission.urgent)},
-                "description": mission.description or "",
-            },
+            message_key=message_key,
+            params=params,
             buttons=mission_alert_buttons(mission.mission_id),
         )
         for item in media:
@@ -154,6 +177,25 @@ def mission_created(db: Session, mission: BotMission, provider_account_ids: list
                     message_key="mission_video_note_caption",
                     params={"mission_id": mission.mission_id},
                 )
+
+
+def specialties_published(db: Session, service_key: str, change_id: int) -> None:
+    """Le service a désormais des spécialités : chacun de ses prestataires
+    choisit les siennes (« 🔧 Mes spécialités »), sans quoi il ne reçoit plus
+    ses demandes. `change_id` : la publication qui a ouvert les spécialités
+    du service (une seule annonce par ouverture)."""
+    account_ids = db.scalars(
+        select(ProviderService.account_id).where(ProviderService.service_key == service_key).order_by(ProviderService.account_id)
+    )
+    for account_id in account_ids:
+        enqueue(
+            db,
+            event_key=f"specialties_published:{service_key}:{change_id}",
+            account_id=account_id,
+            message_key="provider_specialties_published_notice",
+            params={"service": {"$service": service_key}},
+            buttons=[[_button("button_my_specialties", "prest_specialties")]],
+        )
 
 
 def mission_reminder(db: Session, mission: BotMission, provider_account_ids: list[int], tier: str) -> None:
@@ -229,13 +271,16 @@ def quote_rejected(db: Session, quote: BotQuote) -> None:
 
 def mission_funded(db: Session, mission: BotMission, method: str) -> None:
     """Mission payée en escrow : le prestataire peut y aller (boutons
-    d'arrivée et lieu exact, lu dans le backend à l'appui)."""
+    d'arrivée et lieu exact, lu dans le backend à l'appui). À distance, elle
+    a déjà démarré : il travaille puis appuie sur « Travail terminé »."""
     funding = ledger.mission_money_state(db, mission.mission_id)["funding"]
+    message_key = "payment_wallet_confirmed_provider_notify" if method == "wallet" else "payment_confirmed_provider_notify"
+    remote = mission.mode == REMOTE_MODE
     enqueue(
         db,
         event_key=f"mission_funded:{mission.mission_id}",
         account_id=mission.provider_account_id,
-        message_key="payment_wallet_confirmed_provider_notify" if method == "wallet" else "payment_confirmed_provider_notify",
+        message_key=f"{message_key}_remote" if remote else message_key,
         params={
             "mission_id": mission.mission_id,
             "brut": float(funding["total"]),
@@ -243,7 +288,7 @@ def mission_funded(db: Session, mission: BotMission, method: str) -> None:
             "net": float(funding["net"]),
             "currency": mission.currency,
         },
-        buttons=provider_arrival_buttons(mission.mission_id),
+        buttons=provider_remote_buttons(mission.mission_id) if remote else provider_arrival_buttons(mission.mission_id),
     )
 
 

@@ -160,6 +160,11 @@ struct CatalogService: Identifiable, Hashable {
     var isNew: Bool = false
     var lastRequested: Date? = nil
     var recommended: Bool = false
+    /// Clé du service chez le serveur (`service_plomberie`) ; absente dans l'aperçu.
+    var serverKey: String? = nil
+    /// Spécialités publiées par le serveur, dans son ordre. Vide : le service
+    /// se demande sans spécialité.
+    var specialties: [CatalogSpecialty] = []
 
     func name(_ language: String) -> String {
         if let translated = translations[language],
@@ -167,6 +172,96 @@ struct CatalogService: Identifiable, Hashable {
             return translated
         }
         return service?.name(language) ?? baseName
+    }
+}
+
+/// Façon d'intervenir, proposée par la spécialité (le serveur la vérifie).
+enum InterventionMode: String, Hashable, CaseIterable {
+    case onSite = "sur_place"
+    case remote = "a_distance"
+}
+
+/// Type de lieu d'une intervention sur place.
+enum PlaceKind: String, Hashable, CaseIterable {
+    case house, apartment, office, shop
+    case industrialSite = "industrial_site"
+}
+
+/// Spécialité d'un service, telle que le serveur la publie.
+struct CatalogSpecialty: Identifiable, Hashable {
+    let code: String
+    let names: [String: String]
+    let modes: [InterventionMode]
+    /// Fiche « i » publiée par le serveur ; sa version part avec la demande.
+    var sheet: SpecialtySheet? = nil
+    var id: String { code }
+
+    func name(_ language: String) -> String {
+        if let name = names[language], !name.trimmingCharacters(in: .whitespaces).isEmpty { return name }
+        return names["fr"] ?? code
+    }
+}
+
+/// Ce que comprend une spécialité, dans une langue.
+struct SheetText: Hashable {
+    let description: String
+    let included: [String]
+    let excluded: [String]
+}
+
+/// Fiche d'une spécialité. Une version publiée ne change jamais : la
+/// demande garde celle que le client a lue.
+struct SpecialtySheet: Hashable {
+    let version: String
+    /// Toujours avec le français (le serveur l'exige).
+    let texts: [String: SheetText]
+
+    /// Le français sert quand la langue de la personne manque.
+    func text(_ language: String) -> SheetText? { texts[language] ?? texts["fr"] }
+}
+
+/// Lieu exact d'une intervention sur place : position du téléphone et repère écrit.
+struct RequestLocation: Hashable {
+    let latitude: Double
+    let longitude: Double
+    let landmark: String
+}
+
+/// Demande prête à partir. `creationKey` est tirée une fois par demande :
+/// un nouvel essai après une coupure rend la même mission, jamais deux.
+struct ServiceRequestDraft: Hashable {
+    let creationKey: String
+    /// Relu quand le catalogue a changé entre la lecture et l'envoi.
+    var service: CatalogService
+    var specialty: CatalogSpecialty?
+    var mode: InterventionMode?
+    var place: PlaceKind?
+    var commune: String
+    var location: RequestLocation?
+    var description: String
+
+    init(service: CatalogService, commune: String) {
+        creationKey = UUID().uuidString.lowercased()
+        self.service = service
+        self.commune = commune
+        description = ""
+    }
+
+    /// Sans spécialité (service qui n'en a pas), l'intervention est sur place.
+    var effectiveMode: InterventionMode { mode ?? .onSite }
+
+    /// Les mêmes règles que le serveur (crud.add_mission) : l'app n'envoie
+    /// pas une demande qu'il refuserait.
+    var isComplete: Bool {
+        if service.specialties.isEmpty {
+            guard specialty == nil, mode == nil else { return false }
+        } else {
+            guard let specialty, let mode, specialty.modes.contains(mode) else { return false }
+        }
+        switch effectiveMode {
+        case .remote: return place == nil && location == nil
+        case .onSite: return place != nil && location != nil
+        }
     }
 }
 

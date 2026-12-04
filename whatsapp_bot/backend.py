@@ -146,6 +146,14 @@ class Backend:
         renvoyé ne crée qu'une mission."""
         return await self._call("POST", "/api/bot/missions", bsuid, body=request, key=key)
 
+    async def report_missing_specialty(
+        self, bsuid: str, key: str, *, service_key: str, requested_specialty: str, description: str
+    ) -> dict:
+        """Spécialité absente de la liste d'un service : le besoin part à
+        l'équipe, sans mission, sans prestataire prévenu, sans paiement."""
+        body = {"service_key": service_key, "requested_specialty": requested_specialty, "description": description}
+        return await self._call("POST", "/api/me/client-requests", bsuid, body=body, key=key)
+
     async def my_missions(self, bsuid: str, limit: int = 9) -> dict:
         """Dernières missions commandées par la personne."""
         return await self._call("GET", f"/api/me/missions?role=client&limit={limit}", bsuid)

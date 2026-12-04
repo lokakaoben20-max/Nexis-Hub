@@ -20,7 +20,7 @@ class FestivalStoryTest {
 
     @Test
     fun requestReceivesQuotesThenProviderAdvancesAndMoneyIsReleasedOnConfirmation() = runBlocking {
-        repo.requestService("plomberie", "Gombe", "Fuite sous l'évier de la cuisine")
+        repo.ask("plomberie", "Gombe", "Fuite sous l'évier de la cuisine")
         val id = repo.missions().first().id
         assertEquals(MissionStatus.PENDING, repo.mission(id).status)
         assertTrue(repo.quotes(id).isEmpty())
@@ -54,7 +54,7 @@ class FestivalStoryTest {
 
     @Test
     fun resetBringsTheDemoBackToTheStart() = runBlocking {
-        repo.requestService("plomberie", "Gombe", "Fuite sous l'évier de la cuisine")
+        repo.ask("plomberie", "Gombe", "Fuite sous l'évier de la cuisine")
         repo.resetDemo()
         assertTrue(repo.missions().none { it.id >= 1000 })
     }

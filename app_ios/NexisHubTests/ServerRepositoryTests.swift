@@ -59,6 +59,128 @@ final class ServerRepositoryTests: XCTestCase {
         XCTAssertTrue(repo.features.isEmpty)
     }
 
+    func testTheCatalogCarriesThePublishedSpecialtiesTheAppCanRequest() async throws {
+        FakeServer.prepared()
+        try await repo.prepare()
+        let catalog = try await repo.serviceCatalog()
+        let plumbing = try XCTUnwrap(catalog.first)
+        XCTAssertEqual(plumbing.serverKey, "service_plomberie")
+        // Une spécialité dont l'app ne connaît pas le mode n'est pas proposée.
+        XCTAssertEqual(plumbing.specialties.map(\.code), ["fuites", "conseil"])
+        XCTAssertEqual(plumbing.specialties[1].modes, [.onSite, .remote])
+        XCTAssertEqual(plumbing.specialties[0].name("en"), "Leaks")
+        // La fiche « i » : sa version partira avec la demande ; sans la langue
+        // de la personne, le français. Une fiche sans français est illisible :
+        // sa spécialité (« abime ») n'est pas proposée, le reste se lit.
+        let sheet = try XCTUnwrap(plumbing.specialties[0].sheet)
+        XCTAssertEqual(sheet.version, "2026-12-04.3")
+        XCTAssertEqual(sheet.text("en")?.included, ["Search"])
+        XCTAssertEqual(sheet.text("ln")?.description, "Trouver la fuite.")
+        XCTAssertEqual(sheet.text("ln")?.excluded, ["Carrelage"])
+        XCTAssertNil(plumbing.specialties[1].sheet)
+    }
+
+    func testEveryBuildingCanBeRequestedIndustrialSiteIncluded() {
+        XCTAssertEqual(PlaceKind.requestable, PlaceKind.allCases)
+    }
+
+    func testAnOnSiteRequestSendsSpecialtyPlaceAndExactLocation() async throws {
+        FakeServer.prepared()
+        try await repo.prepare()
+        vault.save(FakeServer.session)
+        FakeServer.on("POST", "/api/app/v1/missions", status: 200,
+                      json: #"{"created": true, "mission": {"mission_id": 12}, "alerted_provider_count": 1}"#)
+        let catalog = try await repo.serviceCatalog()
+        let plumbing = try XCTUnwrap(catalog.first)
+        var draft = ServiceRequestDraft(service: plumbing, commune: "Gombe")
+        draft.specialty = plumbing.specialties[0]
+        draft.mode = .onSite
+        draft.place = .house
+        draft.description = "  Fuite sous l'évier de la cuisine  "
+        draft.location = RequestLocation(latitude: -4.3076, longitude: 15.3125, landmark: "Portail bleu")
+        try await repo.requestService(draft)
+
+        let body = try XCTUnwrap(FakeServer.body(of: "/api/app/v1/missions"))
+        XCTAssertEqual(body["creation_key"] as? String, draft.creationKey)
+        XCTAssertEqual(body["service"] as? String, "service_plomberie")
+        XCTAssertEqual(body["specialty_code"] as? String, "fuites")
+        XCTAssertEqual(body["mode"] as? String, "sur_place")
+        XCTAssertEqual(body["place_type"] as? String, "house")
+        XCTAssertEqual(body["sheet_version"] as? String, "2026-12-04.3")
+        XCTAssertEqual(body["description"] as? String, "Fuite sous l'évier de la cuisine")
+        let point = try XCTUnwrap(body["destination"] as? [String: Any])
+        XCTAssertEqual(point["landmark"] as? String, "Portail bleu")
+        XCTAssertEqual(point["latitude"] as? Double, -4.3076)
+    }
+
+    func testARemoteRequestSendsNoPlace() async throws {
+        FakeServer.prepared()
+        try await repo.prepare()
+        vault.save(FakeServer.session)
+        FakeServer.on("POST", "/api/app/v1/missions", status: 200,
+                      json: #"{"created": true, "mission": {"mission_id": 13}, "alerted_provider_count": 0}"#)
+        let catalog = try await repo.serviceCatalog()
+        let plumbing = try XCTUnwrap(catalog.first)
+        var draft = ServiceRequestDraft(service: plumbing, commune: "Gombe")
+        draft.specialty = plumbing.specialties[1]
+        draft.mode = .remote
+        draft.description = "Conseil pour choisir une pompe"
+        try await repo.requestService(draft)
+
+        let body = try XCTUnwrap(FakeServer.body(of: "/api/app/v1/missions"))
+        XCTAssertEqual(body["mode"] as? String, "a_distance")
+        XCTAssertNil(body["place_type"])
+        XCTAssertNil(body["destination"])
+        XCTAssertNil(body["sheet_version"])
+    }
+
+    func testAnIncompleteRequestNeverLeavesThePhone() async throws {
+        FakeServer.prepared()
+        try await repo.prepare()
+        vault.save(FakeServer.session)
+        let catalog = try await repo.serviceCatalog()
+        let plumbing = try XCTUnwrap(catalog.first)
+        var draft = ServiceRequestDraft(service: plumbing, commune: "Gombe")
+        draft.description = "Fuite sous l'évier de la cuisine"
+        var refused: [ServiceRequestDraft] = [draft]                     // sans spécialité
+        draft.specialty = plumbing.specialties[0]
+        draft.mode = .remote
+        refused.append(draft)                                           // mode non proposé
+        draft.mode = .onSite
+        refused.append(draft)                                           // sur place sans lieu
+        draft.specialty = plumbing.specialties[1]
+        draft.mode = .remote
+        draft.place = .house
+        refused.append(draft)                                           // à distance avec un lieu
+        for draft in refused {
+            do {
+                try await repo.requestService(draft)
+                XCTFail("demande incomplète envoyée")
+            } catch is InvalidRequest {
+            } catch {
+                XCTFail("\(error)")
+            }
+        }
+        XCTAssertNil(FakeServer.body(of: "/api/app/v1/missions"))
+    }
+
+    func testAMissingSpecialtyGoesToTheTeamWithAnIdempotencyKey() async throws {
+        FakeServer.prepared()
+        try await repo.prepare()
+        vault.save(FakeServer.session)
+        FakeServer.on("POST", "/api/app/v1/me/service-requests", status: 200,
+                      json: #"{"service_request": {"id": 4, "status": "pending"}}"#)
+        let catalog = try await repo.serviceCatalog()
+        let plumbing = try XCTUnwrap(catalog.first)
+        try await repo.reportMissingSpecialty(service: plumbing, specialty: " Détection acoustique ",
+                                              text: "Chercher une fuite derrière une cloison", key: "cle-0000001")
+        let path = "/api/app/v1/me/service-requests"
+        XCTAssertEqual(FakeServer.header("Idempotency-Key", of: path), "cle-0000001")
+        let body = try XCTUnwrap(FakeServer.body(of: path))
+        XCTAssertEqual(body["service_key"] as? String, "service_plomberie")
+        XCTAssertEqual(body["requested_specialty"] as? String, "Détection acoustique")
+    }
+
     func testSignInSignsTheChallengeKeepsTheSessionAndAsksForSignup() async throws {
         FakeServer.prepared()
         try await repo.prepare()
@@ -219,7 +341,21 @@ final class FakeServer: URLProtocol {
             {"services": [
                {"key": "service_plomberie", "names": {"fr": "Plomberie", "ln": "Plomberie", "en": "Plumbing"}},
                {"key": "service_autre", "names": {"fr": "Autre service", "ln": "Service mosusu", "en": "Other service"}}],
-             "communes": ["Bandalungwa", "Gombe"], "client_excluded_services": ["service_autre"]}
+             "communes": ["Bandalungwa", "Gombe"], "client_excluded_services": ["service_autre"],
+             "specialties": {"service_plomberie": [
+               {"code": "fuites", "names": {"fr": "Fuites", "ln": "Mai", "en": "Leaks"},
+                "position": 1, "is_active": true, "modes": ["sur_place"], "diagnostic": "requis",
+                "sheet": {"version": "2026-12-04.3", "content": {
+                  "fr": {"description": "Trouver la fuite.", "included": ["Recherche"], "excluded": ["Carrelage"]},
+                  "en": {"description": "Find the leak.", "included": ["Search"], "excluded": []}}}},
+               {"code": "abime", "names": {"fr": "Abîmé"}, "position": 2, "is_active": true,
+                "modes": ["sur_place"], "diagnostic": "sans",
+                "sheet": {"version": "v1", "content": {"en": {"description": "No French", "included": ["x"], "excluded": []}}}},
+               {"code": "conseil", "names": {"fr": "Conseil", "ln": "Toli", "en": "Advice"},
+                "position": 2, "is_active": true, "modes": ["sur_place", "a_distance"], "diagnostic": "sans"},
+               {"code": "futur", "names": {"fr": "Futur", "ln": "Futur", "en": "Future"},
+                "position": 3, "is_active": true, "modes": ["en_orbite"], "diagnostic": "sans"}]},
+             "place_types": ["house", "apartment", "office", "shop", "industrial_site"]}
             """)
         on("GET", "/api/app/v1/legal/documents/cgu", status: 200, json: """
             {"document_key": "cgu", "version": "2026-11-20", "effective_at": "2026-11-20T00:00:00",

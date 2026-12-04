@@ -117,13 +117,22 @@ def on_terms_refused(listener) -> None:
 
 
 async def _call(
-    method: str, path: str, payload: dict | None = None, actor: int | None = None, expect: tuple[str, ...] = ("mission",)
+    method: str,
+    path: str,
+    payload: dict | None = None,
+    actor: int | None = None,
+    expect: tuple[str, ...] = ("mission",),
+    idempotency_key: str | None = None,
 ) -> dict:
     """Une demande au backend. `actor` : identifiant Telegram de la personne
     qui agit (sauf lecture ou relance d'un paiement, qui n'agissent au nom de
-    personne). Refus métier = `MoneyRefused(code)` ; injoignable ou réponse
-    inattendue (sans aucune des clés `expect`) = `BackendUnavailable`."""
-    headers = actor_headers(actor) if actor is not None else BACKEND_AUTH_HEADERS
+    personne). `idempotency_key` : la même à chaque nouvel essai de la même
+    action, le backend ne la fait qu'une fois. Refus métier =
+    `MoneyRefused(code)` ; injoignable ou réponse inattendue (sans aucune des
+    clés `expect`) = `BackendUnavailable`."""
+    headers = dict(actor_headers(actor) if actor is not None else BACKEND_AUTH_HEADERS)
+    if idempotency_key is not None:
+        headers["Idempotency-Key"] = idempotency_key
     try:
         async with httpx.AsyncClient(timeout=10.0, headers=headers) as client:
             response = await client.request(method, f"{BACKEND_BASE_URL}{path}", json=payload)
@@ -170,12 +179,22 @@ async def create_mission(client_telegram_id: int, data: dict, creation_key: str)
         "description": data.get("description", ""),
         "urgent": bool(data.get("urgent", False)),
         "media": media,
-        "destination": {
+    }
+    if data.get("specialty_code") is not None:
+        payload["specialty_code"] = data["specialty_code"]
+        payload["mode"] = data["mode"]
+        if data.get("sheet_version") is not None:
+            # Fiche « i » que le client a pu lire : la demande en garde la copie.
+            payload["sheet_version"] = data["sheet_version"]
+    if data.get("place_type") is not None:
+        payload["place_type"] = data["place_type"]
+    # À distance, personne ne se déplace : aucun lieu n'est envoyé.
+    if data.get("mode") != "a_distance":
+        payload["destination"] = {
             "latitude": data["destination_latitude"],
             "longitude": data["destination_longitude"],
             "landmark": data["destination_landmark"],
-        },
-    }
+        }
     return await _money_call("POST", "/api/bot/missions", payload, actor=client_telegram_id)
 
 
@@ -615,6 +634,13 @@ async def set_my_services(telegram_id: int, services: list[str]) -> dict:
     )
 
 
+async def set_my_specialties(telegram_id: int, specialties: list[dict]) -> dict:
+    """Toutes les spécialités du prestataire, remplacées en une fois."""
+    return await _call(
+        "PUT", "/api/me/provider-profile/specialties", {"specialties": specialties}, actor=telegram_id, expect=("profile_type",)
+    )
+
+
 async def set_my_communes(telegram_id: int, communes: list[str]) -> dict:
     return await _call(
         "PUT", "/api/me/provider-profile/communes", {"communes": communes}, actor=telegram_id, expect=("profile_type",)
@@ -769,6 +795,19 @@ async def admin_service_requests(admin_telegram_id: int) -> list[dict]:
 async def create_client_request(telegram_id: int, description: str) -> dict:
     """Besoin hors catalogue envoyé à l'équipe Nexis Hub."""
     body = await _call("POST", "/api/me/client-requests", {"description": description}, actor=telegram_id, expect=("client_request",))
+    return body["client_request"]
+
+
+async def report_missing_specialty(
+    telegram_id: int, service_key: str, requested_specialty: str, description: str, key: str
+) -> dict:
+    """Spécialité absente de la liste d'un service : le besoin part à
+    l'équipe, sans mission, sans prestataire prévenu, sans paiement. `key` :
+    la même à chaque nouvel essai, le besoin n'est déposé qu'une fois."""
+    payload = {"service_key": service_key, "requested_specialty": requested_specialty, "description": description}
+    body = await _call(
+        "POST", "/api/me/client-requests", payload, actor=telegram_id, expect=("client_request",), idempotency_key=key,
+    )
     return body["client_request"]
 
 

@@ -48,6 +48,20 @@ class CommunesUpdate(BaseModel):
     communes: list[str]
 
 
+class SpecialtyChoice(BaseModel):
+    """Une spécialité du prestataire : comment il travaille, et où s'il se
+    déplace. Le backend vérifie tout (profils.set_provider_specialties)."""
+
+    service_key: str = Field(max_length=64)
+    specialty_code: str = Field(max_length=64)
+    modes: list[str] = Field(min_length=1, max_length=2)
+    place_types: list[str] = Field(default_factory=list, max_length=5)
+
+
+class SpecialtiesUpdate(BaseModel):
+    specialties: list[SpecialtyChoice] = Field(max_length=120)
+
+
 class ServiceRequestCreate(BaseModel):
     service_name: str
     description: str
@@ -73,6 +87,8 @@ class ProviderRegistrationCreate(BaseModel):
     full_name: str
     services: list[str]
     communes: list[str]
+    # Spécialités des services qui en ont (une au moins pour chacun).
+    specialties: list[SpecialtyChoice] = Field(default_factory=list, max_length=120)
     language: str = "fr"
     # Case des conditions cochée sur l'écran d'inscription : les versions
     # montrées. Vide : le backend refuse si une case manque.
@@ -233,6 +249,12 @@ PROFILE_REFUSALS = {
     "terms_version_not_found": "Les conditions viennent d'etre mises a jour",
     "terms_unavailable": "Conditions pas encore publiees",
     "role_not_held": "Action refusee",
+    "provider_specialty_required": "Choisissez vos specialites",
+    "provider_specialty_unavailable": "La liste des specialites a change",
+    "provider_specialty_modes_invalid": "La liste des specialites a change",
+    "provider_specialty_places_invalid": "Choisissez vos lieux d'intervention",
+    "provider_specialty_invalid_selection": "La liste des specialites a change",
+    "verified_company_required": "Reserve aux entreprises verifiees",
 }
 
 
@@ -323,6 +345,11 @@ async def profile(telegram_id: int, telegram_user: dict = Depends(verify_telegra
         "wallet_history": wallet_history,
         "available_services": {service["key"]: service["names"]["fr"] for service in catalogue["services"]},
         "service_names": {service["key"]: service["names"] for service in catalogue["services"]},
+        # Spécialités publiées de chaque service, et types de lieu qu'un
+        # prestataire particulier peut choisir (le site industriel exige une
+        # entreprise vérifiée).
+        "specialties": {service["key"]: service.get("specialties") or [] for service in catalogue["services"]},
+        "provider_place_types": [place for place in catalogue.get("place_types") or [] if place != "industrial_site"],
         "available_communes": catalogue["communes"],
         "max_services": catalogue.get("provider_max_services"),
         "provider_excluded_services": catalogue.get("provider_excluded_services", []),
@@ -443,6 +470,7 @@ async def register_provider(
                 "full_name": full_name,
                 "phone_number": phone_number,
                 "services": payload.services,
+                "specialties": [choice.model_dump() for choice in payload.specialties],
                 "communes": payload.communes,
                 "language": payload.language,
                 **(
@@ -466,6 +494,20 @@ async def save_provider_services(
     if not payload.services:
         raise refused(400, "services_required", "Choisissez au moins un service")
     me = await _backend(backend_client.set_my_services(telegram_id, payload.services))
+    return {"status": "ok", "provider": page_provider(me["provider"])}
+
+
+@app.post("/api/provider/{telegram_id}/specialties")
+async def save_provider_specialties(
+    telegram_id: int,
+    payload: SpecialtiesUpdate,
+    telegram_user: dict = Depends(verify_telegram_init_data),
+):
+    """Toutes les spécialités du prestataire, remplacées en une fois : il ne
+    reçoit ensuite que les demandes qui leur correspondent."""
+    require_same_telegram_user(telegram_id, telegram_user)
+    specialties = [choice.model_dump() for choice in payload.specialties]
+    me = await _backend(backend_client.set_my_specialties(telegram_id, specialties))
     return {"status": "ok", "provider": page_provider(me["provider"])}
 
 

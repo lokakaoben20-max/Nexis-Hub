@@ -114,7 +114,9 @@ def test_the_destination_is_mandatory(tmp_path, monkeypatch, backend_db_url):
         missing = _create(test_client, destination=None)
         no_landmark = _create(test_client, destination={"latitude": -4.3, "longitude": 15.3})
 
-    assert missing.status_code == 422
+    # Sans spécialité « à distance », le lieu exact reste obligatoire : le
+    # backend le refuse lui-même (crud.checked_destination).
+    assert (missing.status_code, missing.json()["detail"]) == (400, {"code": "invalid_destination"})
     assert no_landmark.status_code == 422
 
     from backend.app.models import BotMission

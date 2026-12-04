@@ -44,10 +44,12 @@ class AnsweringMessageObject:
 
     def __init__(self):
         self.edited_text = None
+        self.edited_markup = None
         self.answers = []
 
     async def edit_text(self, text, parse_mode=None, reply_markup=None):
         self.edited_text = text
+        self.edited_markup = reply_markup
 
     async def answer(self, text, parse_mode=None, reply_markup=None):
         self.answers.append((text, reply_markup))

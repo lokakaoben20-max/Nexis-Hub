@@ -256,6 +256,68 @@ def test_without_a_configured_admin_nobody_is_admin(api, backend):
     assert code(api.get("/api/admin/providers", headers=tg(ADMIN))) == "not_admin"
 
 
+def test_the_team_publishes_and_archives_specialties_per_service(api, backend):
+    from backend.app.models import Service, SpecialtyChange
+
+    service = "service_futur"
+    with backend.database.SessionLocal() as db:
+        db.add(Service(
+            key=service, name_fr="Service futur", name_ln="Mosala", name_en="Future service",
+            category="Maison", icon_emoji="🔧", module="A",
+            requires_inspection=False, visit_fee_usd=0, position=100,
+        ))
+        db.commit()
+
+    path = f"/api/admin/services/{service}/specialties/entretien"
+    payload = {
+        "names": {"fr": "Entretien", "ln": "Bobateli", "en": "Maintenance"},
+        "position": 2,
+        "is_active": True,
+        "modes": ["sur_place"],
+        "diagnostic": "selon_besoin",
+    }
+
+    refused = api.put(path, json=payload, headers=tg(CLIENT))
+    assert (refused.status_code, code(refused)) == (403, "not_admin")
+    for excluded_key in ("service_autre", "service_inexistant"):
+        refused = api.put(path.replace(service, excluded_key), json=payload, headers=tg(ADMIN))
+        assert (refused.status_code, code(refused)) == (404, "specialty_service_unavailable")
+    assert api.put(path + " incorrect", json=payload, headers=tg(ADMIN)).status_code == 422
+
+    expected = {"code": "entretien", **payload}
+    for _ in range(2):
+        published = api.put(path, json=payload, headers=tg(ADMIN))
+        assert published.status_code == 200
+        assert published.json()["specialty"] == expected
+    another = {**payload, "position": 1, "modes": ["a_distance", "sur_place"], "diagnostic": "selon_besoin_sur_place"}
+    assert api.put(path.replace("entretien", "inspection"), json=another, headers=tg(ADMIN)).status_code == 200
+    incompatible = api.put(path, json={**payload, "modes": ["a_distance"]}, headers=tg(ADMIN))
+    assert (incompatible.status_code, code(incompatible)) == (422, "specialty_diagnostic_requires_on_site")
+    duplicates = api.put(path, json={**payload, "modes": ["sur_place", "sur_place"]}, headers=tg(ADMIN))
+    assert (duplicates.status_code, code(duplicates)) == (422, "specialty_modes_invalid")
+
+    def catalogue(headers):
+        entries = api.get("/api/services", headers=headers).json()["services"]
+        return next(item["specialties"] for item in entries if item["key"] == service)
+
+    assert [item["code"] for item in catalogue(wa())] == ["inspection", "entretien"]
+    assert catalogue(wa())[0]["modes"] == ["sur_place", "a_distance"]
+    assert catalogue(wa())[0]["diagnostic"] == "selon_besoin_sur_place"
+    renamed = {**payload, "names": {**payload["names"], "fr": "Entretien périodique"}}
+    assert api.put(path, json=renamed, headers=tg(ADMIN)).status_code == 200
+    assert catalogue(tg(CLIENT))[1]["names"]["fr"] == "Entretien périodique"
+    assert api.put(path, json={**renamed, "is_active": False}, headers=tg(ADMIN)).status_code == 200
+    assert [item["code"] for item in catalogue(tg(CLIENT))] == ["inspection"]
+    with backend.database.SessionLocal() as db:
+        changes = db.query(SpecialtyChange).filter_by(service_key=service, code="entretien").order_by(SpecialtyChange.id).all()
+        assert [change.state["is_active"] for change in changes] == [True, True, False]
+        assert [change.state["names"]["fr"] for change in changes] == ["Entretien", "Entretien périodique", "Entretien périodique"]
+        assert len({change.admin_role_id for change in changes}) == 1
+        admins.revoke(db, ADMIN, "Fin du test")
+    refused = api.put(path, json=payload, headers=tg(ADMIN))
+    assert (refused.status_code, code(refused)) == (403, "not_admin")
+
+
 def test_the_admin_lists_verifies_rejects_and_suspends(api):
     register(api)
     register(api, 8)
@@ -387,6 +449,89 @@ def test_a_client_sends_a_need_and_one_admin_answers_it_once(api):
     mine = api.get("/api/me/client-requests", headers=tg(CLIENT)).json()["client_requests"]
     assert [(item["status"], item["admin_note"]) for item in mine] == [("accepted", "On cherche")]
     assert api.get("/api/admin/client-requests", headers=tg(ADMIN)).json()["client_requests"] == []
+
+
+def test_missing_specialty_stays_in_manual_queue_and_does_not_pay(api, backend):
+    from backend.app.models import BotMission, LedgerEntry, MissionAlert
+
+    path = "/api/me/client-requests"
+    fields = {
+        "service_key": "service_plomberie",
+        "requested_specialty": " Détection   acoustique ",
+        "description": "Chercher une fuite invisible derrière une cloison.",
+    }
+    assert code(api.post(path, json=fields, headers=tg(CLIENT))) == "idempotency_key_required"
+    h = {**tg(CLIENT), "Idempotency-Key": "missing-specialty-client-001"}
+    for missing in ("service_key", "requested_specialty"):
+        partial = {k: v for k, v in fields.items() if k != missing}
+        invalid = api.post(path, json=partial, headers=h)
+        assert (invalid.status_code, code(invalid)) == (422, "invalid_specialty_context")
+    unknown = api.post(path, json={**fields, "service_key": "service_autre"}, headers=h)
+    assert (unknown.status_code, code(unknown)) == (400, "service_not_requestable")
+
+    sent = api.post(path, json=fields, headers=h)
+    assert sent.status_code == 200, sent.text
+    result = sent.json()["client_request"]
+    assert (result["service_key"], result["requested_specialty"], result["status"]) == (
+        "service_plomberie", "Détection acoustique", "pending",
+    )
+    duplicate = api.post(path, json=fields, headers=h)
+    assert duplicate.status_code == 200 and duplicate.json() == sent.json()
+    assert duplicate.headers["Idempotent-Replayed"] == "true"
+    assert api.post(path, json={**fields, "description": "Texte différent pour la même clé."}, headers=h).status_code == 409
+
+    mine = api.get(path, headers=tg(CLIENT)).json()["client_requests"]
+    assert [x["id"] for x in mine] == [result["id"]]
+    other = api.get(path, headers=tg(CLIENT + 1)).json()["client_requests"]
+    assert other == []
+    admin = api.get("/api/admin/client-requests", headers=tg(ADMIN)).json()["client_requests"][0]
+    assert admin["service_key"] == "service_plomberie"
+    assert admin["requested_specialty"] == "Détection acoustique"
+    with backend.database.SessionLocal() as db:
+        assert db.query(BotMission).count() == 0
+        assert db.query(MissionAlert).count() == 0
+        assert db.query(LedgerEntry).count() == 0
+
+
+def test_provider_chooses_multiple_specialties_per_service_on_signup(api):
+    base = "/api/admin/services/service_plomberie/specialties/"
+    def add_specialty(key, names):
+        return api.put(base + key, headers=tg(ADMIN), json={
+            "names": names, "position": 1,
+            "is_active": True, "modes": ["sur_place"], "diagnostic": "requis",
+        })
+    first = {"fr": "Recherche de fuite", "ln": "Boluki esika mai ebimi", "en": "Leak detection"}
+    second = {"fr": "Débouchage", "ln": "Kofungola pipe", "en": "Drain unblocking"}
+    assert add_specialty("fuites", first).status_code == 200
+    assert add_specialty("debouchage", second).status_code == 200
+    choices = [
+        {"service_key": "service_plomberie", "specialty_code": "fuites", "modes": ["sur_place"], "place_types": ["house"]},
+        {"service_key": "service_plomberie", "specialty_code": "debouchage", "modes": ["sur_place"], "place_types": ["office"]},
+    ]
+    refused = register(api, services=("service_plomberie",), specialties=[choices[0], choices[0]])
+    assert (refused.status_code, code(refused)) == (422, "provider_specialty_invalid_selection")
+    assert api.get("/api/me/profile", headers=tg(PROVIDER)).json()["provider"] is None
+    wrong = {**choices[0], "modes": ["a_distance"], "place_types": []}
+    refused = register(api, services=("service_plomberie",), specialties=[wrong])
+    assert (refused.status_code, code(refused)) == (422, "provider_specialty_modes_invalid")
+    refused = register(api, services=("service_plomberie",), specialties=[])
+    assert (refused.status_code, code(refused)) == (422, "provider_specialty_required")
+
+    saved = register(api, services=("service_plomberie", "service_nettoyage"), specialties=choices)
+    assert saved.status_code == 200, saved.text
+    profile = saved.json()["provider"]
+    assert profile["status"] == "pending_verification"
+    assert profile["specialties"] == [choices[1], choices[0]]
+    assert profile["place_types"] == ["house", "office"]
+
+    changed = api.put("/api/me/provider-profile/specialties", headers=tg(PROVIDER), json={"specialties": [choices[0]]})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["provider"]["specialties"] == [choices[0]]
+    assert changed.json()["provider"]["place_types"] == ["house"]
+    assert api.put("/api/me/provider-profile/specialties", headers=tg(CLIENT), json={"specialties": choices}).status_code == 404
+    removed = api.put("/api/me/provider-profile/services", headers=tg(PROVIDER), json={"services": ["service_nettoyage"]})
+    assert removed.status_code == 200, removed.text
+    assert removed.json()["provider"]["specialties"] == []
 
 
 def test_a_client_cannot_pile_up_unanswered_needs(api, backend):

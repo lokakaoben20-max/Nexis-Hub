@@ -528,9 +528,9 @@
   "ln": "Limbola bosengi na ngai"
  },
  "describeNoPay": {
-  "en": "You pay nothing at this step. You are notified in the app as soon as we have an answer.",
-  "fr": "Vous ne payez rien à cette étape. Vous êtes prévenu dans l'app dès que nous avons une réponse.",
-  "ln": "Ofutaka eloko te na etape oyo. Tokoyebisa yo na app tango tozwi eyano."
+  "en": "No payment, and no provider is alerted. Only the NexisHub team sees this message.",
+  "fr": "Aucun paiement et aucun prestataire n'est alerté. Seule l'équipe NexisHub voit ce message.",
+  "ln": "Ofuti eloko te mpe mosali moko te ayebisami. Kaka ekipe ya NexisHub nde ekomona nsango oyo."
  },
  "describeTextHint": {
   "en": "Where, what, and when if it is urgent",
@@ -2445,6 +2445,56 @@
   "fr": "Choisissez, nous nous occupons du reste.",
   "ln": "Pona, biso tokosala oyo etikali."
  },
+ "placeApartment": {
+  "en": "Apartment",
+  "fr": "Appartement",
+  "ln": "Appartement"
+ },
+ "placeApartmentSub": {
+  "en": "A home in an apartment building or residential complex",
+  "fr": "Logement dans un immeuble ou une résidence",
+  "ln": "Esika ya kofanda na kati ya immeuble to résidence"
+ },
+ "placeHouse": {
+  "en": "House",
+  "fr": "Maison",
+  "ln": "Ndako"
+ },
+ "placeHouseSub": {
+  "en": "A standalone house or a house on a shared plot",
+  "fr": "Maison individuelle ou maison dans une parcelle",
+  "ln": "Ndako oyo etɛlɛmi yango moko to ndako na kati ya lopango"
+ },
+ "placeIndustrial": {
+  "en": "Industrial site",
+  "fr": "Site industriel",
+  "ln": "Esika ya industrie"
+ },
+ "placeIndustrialSub": {
+  "en": "A factory, production workshop or industrial warehouse",
+  "fr": "Usine, atelier de production ou entrepôt industriel",
+  "ln": "Usine, atelier oyo babimisaka biloko, to entrepôt ya industrie"
+ },
+ "placeOffice": {
+  "en": "Office",
+  "fr": "Bureau",
+  "ln": "Biro"
+ },
+ "placeOfficeSub": {
+  "en": "A professional practice, agency or administrative workspace",
+  "fr": "Cabinet, agence ou espace administratif",
+  "ln": "Cabinet, agence to biro ya administration"
+ },
+ "placeShop": {
+  "en": "Commercial premises",
+  "fr": "Commerce",
+  "ln": "Esika ya mombongo"
+ },
+ "placeShopSub": {
+  "en": "A shop, restaurant or salon",
+  "fr": "Boutique, restaurant ou salon",
+  "ln": "Magazini, restaurant to salon"
+ },
  "presenceCode": {
   "en": "Client's presence code",
   "fr": "Code de présence du client",
@@ -2629,6 +2679,181 @@
   "en": "Report a problem",
   "fr": "Signaler un problème",
   "ln": "Koyebisa mokakatano"
+ },
+ "reqAddressTitle": {
+  "en": "Job address",
+  "fr": "Adresse de l'intervention",
+  "ln": "Adresi ya mosala"
+ },
+ "reqCommuneQuestion": {
+  "en": "In which commune?",
+  "fr": "Dans quelle commune ?",
+  "ln": "Na komine nini ?"
+ },
+ "reqEdit": {
+  "en": "Edit",
+  "fr": "Modifier",
+  "ln": "Kobongisa"
+ },
+ "reqLandmark": {
+  "en": "Landmark",
+  "fr": "Repère",
+  "ln": "Elembo"
+ },
+ "reqLandmarkHint": {
+  "en": "For example: blue gate after the post office",
+  "fr": "Par exemple : portail bleu après la poste",
+  "ln": "Ndakisa : porte ya bule sima ya posita"
+ },
+ "reqLocationFailed": {
+  "en": "Location not found. Turn on location and try again at the place of the job.",
+  "fr": "Position introuvable. Activez la localisation et réessayez sur le lieu de l'intervention.",
+  "ln": "Esika emonani te. Fungola localisation mpe meka lisusu na esika ya mosala."
+ },
+ "reqLocationFound": {
+  "en": "Location saved",
+  "fr": "Position enregistrée",
+  "ln": "Esika ebombami"
+ },
+ "reqLocationWhy": {
+  "en": "Your exact location is shown to the provider only after you pay.",
+  "fr": "Votre position exacte n'est montrée au prestataire qu'après votre paiement.",
+  "ln": "Esika na yo ya solo ekolakisama na mosali kaka sima ya kofuta."
+ },
+ "reqMissingName": {
+  "en": "Specialty you are looking for",
+  "fr": "Spécialité recherchée",
+  "ln": "Mosala ozali koluka"
+ },
+ "reqMissingNameHint": {
+  "en": "For example: leak detection without breaking walls",
+  "fr": "Par exemple : détection de fuite sans casser",
+  "ln": "Ndakisa : koluka esika mai ebimi kozanga kobuka"
+ },
+ "reqMissingSend": {
+  "en": "Send to the NexisHub team",
+  "fr": "Envoyer à l'équipe NexisHub",
+  "ln": "Tinda epai ya ekipe ya NexisHub"
+ },
+ "reqMissingSent": {
+  "en": "Message sent to the team",
+  "fr": "Message transmis à l'équipe",
+  "ln": "Nsango etindami epai ya ekipe"
+ },
+ "reqMissingSentText": {
+  "en": "We are looking at your need. You will be notified in the app as soon as an answer is available. Nothing has been paid.",
+  "fr": "Nous étudions votre besoin. Vous serez prévenu dans l'app dès qu'une réponse est disponible. Rien n'a été payé.",
+  "ln": "Tozali kotala bosengi na yo. Tokoyebisa yo na app tango eyano ekozala. Ofuti eloko te."
+ },
+ "reqMode": {
+  "en": "How",
+  "fr": "Façon d'intervenir",
+  "ln": "Ndenge"
+ },
+ "reqModeOnSite": {
+  "en": "On site",
+  "fr": "Sur place",
+  "ln": "Na esika"
+ },
+ "reqModeOnSiteSub": {
+  "en": "The provider comes to the place of the job.",
+  "fr": "Le prestataire vient sur le lieu de l'intervention.",
+  "ln": "Mosali akoya na esika ya mosala."
+ },
+ "reqModeRemote": {
+  "en": "Remotely",
+  "fr": "À distance",
+  "ln": "Na mosika"
+ },
+ "reqModeRemoteSub": {
+  "en": "No travel, by phone or online. Work starts as soon as you pay.",
+  "fr": "Sans déplacement, par téléphone ou en ligne. Le travail commence dès votre paiement.",
+  "ln": "Kozanga koya, na telefone to na internet. Mosala ebandi kaka ntango ofuti."
+ },
+ "reqModeTitle": {
+  "en": "Where does the service take place?",
+  "fr": "Où se fait la prestation ?",
+  "ln": "Mosala ekosalema wapi ?"
+ },
+ "reqModeWhy": {
+  "en": "For on-site services, the provider comes to your address. Remote services take place online or over the phone, with no travel required. You only see this choice if the specialty is offered both ways.",
+  "fr": "Sur place, le prestataire se déplace à votre adresse. À distance, la prestation se fait en ligne ou par téléphone, sans déplacement. Ce choix apparaît uniquement si la spécialité est proposée dans les deux modes.",
+  "ln": "Soki mosala ezali na esika, mosali akoya na adresse na yo. Soki ezali na mosika, mosala ekosalema na Internet to na telefone, mpe mosali akoya te. Okomona liponi oyo kaka soki mosala yango ekoki kosalema na ndenge nyonso mibale."
+ },
+ "reqOtherIntro": {
+  "en": "Tell us what you need. The NexisHub team reads your message and gets back to you.",
+  "fr": "Dites-nous ce qu'il vous faut. L'équipe NexisHub lit votre message et revient vers vous.",
+  "ln": "Yebisa biso oyo osengeli na yango. Ekipe ya NexisHub ekotanga nsango na yo mpe ekozongisela yo eyano."
+ },
+ "reqOtherSpecialty": {
+  "en": "My specialty is not in the list",
+  "fr": "Ma spécialité n'est pas dans la liste",
+  "ln": "Mosala na ngai ezali na liste te"
+ },
+ "reqOtherSpecialtyHint": {
+  "en": "Write it down: the NexisHub team looks at it. You pay nothing.",
+  "fr": "Écrivez-la : l'équipe NexisHub la regarde. Vous ne payez rien.",
+  "ln": "Koma yango : ekipe ya NexisHub ekotala yango. Ofutaka eloko te."
+ },
+ "reqOtherTitle": {
+  "en": "Your need is not in the list?",
+  "fr": "Votre besoin n'est pas dans la liste ?",
+  "ln": "Bosengi na yo ezali na liste te ?"
+ },
+ "reqOutsideArea": {
+  "en": "This place is outside Kinshasa: NexisHub does not work there yet.",
+  "fr": "Ce lieu est hors de Kinshasa : NexisHub n'y intervient pas encore.",
+  "ln": "Esika oyo ezali libanda ya Kinshasa : NexisHub esalaka kuna naino te."
+ },
+ "reqPlace": {
+  "en": "Building",
+  "fr": "Bâtiment",
+  "ln": "Ndako"
+ },
+ "reqPlaceTitle": {
+  "en": "What type of building is it?",
+  "fr": "Quel type de bâtiment ?",
+  "ln": "Ezali ndako ya lolenge nini ?"
+ },
+ "reqPlaceWhy": {
+  "en": "The building type helps find a provider who works in that setting. It also helps them plan access and decide what equipment to bring.",
+  "fr": "Le type de bâtiment aide à trouver un prestataire qui intervient dans ce cadre. Il lui permet aussi de mieux anticiper l’accès et le matériel à prévoir.",
+  "ln": "Lolenge ya ndako esalisaka biso tózwa mosali oyo asalaka na esika ya ndenge wana. Esalisaka mpe mosali ayeba liboso ndenge ya kokɔta mpe bisaleli oyo asengeli komema."
+ },
+ "reqSentText": {
+  "en": "Providers of this specialty have been alerted. Their quotes will arrive in your requests.",
+  "fr": "Les prestataires de cette spécialité sont prévenus. Leurs devis arriveront dans vos demandes.",
+  "ln": "Basali ya mosala oyo bayebisami. Ba devis na bango ekoya na mabondeli na yo."
+ },
+ "reqSpecialty": {
+  "en": "Service",
+  "fr": "Prestation",
+  "ln": "Mosala"
+ },
+ "reqSpecialtyChanged": {
+  "en": "This service was just updated. Read it again and choose again: the rest of your request is kept, nothing was sent.",
+  "fr": "Cette prestation vient d'être mise à jour. Relisez-la et choisissez de nouveau : le reste de votre demande est gardé, rien n'a été envoyé.",
+  "ln": "Mosala oyo ebongwani sika. Tanga yango lisusu mpe pona lisusu : oyo etikali na bosengi na yo ebombami, eloko moko etindami te."
+ },
+ "reqSpecialtyHint": {
+  "en": "Tap ⓘ to see what is included. Only providers of this service will receive your request.",
+  "fr": "Touchez ⓘ pour voir ce qui est inclus. Seuls les prestataires de cette prestation recevront votre demande.",
+  "ln": "Finá ⓘ mpo na komona oyo ezali na kati. Kaka basali ya mosala oyo bakozwa bosengi na yo."
+ },
+ "reqSpecialtyTitle": {
+  "en": "Which service?",
+  "fr": "Quelle prestation ?",
+  "ln": "Mosala nini ?"
+ },
+ "reqUseLocation": {
+  "en": "Use my current location",
+  "fr": "Utiliser ma position actuelle",
+  "ln": "Salela esika nazali sikoyo"
+ },
+ "reqWhyTitle": {
+  "en": "Why this question?",
+  "fr": "Pourquoi cette question ?",
+  "ln": "Mpo na nini motuna oyo ?"
  },
  "requestNotSent": {
   "en": "The request was not sent. Try again in a moment.",
@@ -2936,9 +3161,9 @@
   "ln": "Bongisa bosengi"
  },
  "serviceRequestNoPay": {
-  "en": "There is no charge at this step.",
-  "fr": "Vous ne payez rien à cette étape.",
-  "ln": "Okofuta eloko te na etape oyo."
+  "en": "No payment now. You will receive quotes and choose.",
+  "fr": "Aucun paiement maintenant. Vous recevrez des devis et vous choisirez.",
+  "ln": "Ofuti eloko te sikoyo. Okozwa ba devis mpe okopona."
  },
  "serviceRequestReview": {
   "en": "Request summary",
@@ -2974,6 +3199,26 @@
   "en": "{name} sees how far away you are",
   "fr": "{name} voit la distance jusqu'à votre arrivée",
   "ln": "{name} akomona ntaka tii okokoma"
+ },
+ "sheetChoose": {
+  "en": "Choose this service",
+  "fr": "Choisir cette prestation",
+  "ln": "Pona mosala oyo"
+ },
+ "sheetExcluded": {
+  "en": "Not included",
+  "fr": "Non inclus",
+  "ln": "Oyo ezali na kati te"
+ },
+ "sheetIncluded": {
+  "en": "Included",
+  "fr": "Inclus",
+  "ln": "Oyo ezali na kati"
+ },
+ "sheetOpen": {
+  "en": "See what {name} includes",
+  "fr": "Voir ce qui est inclus dans {name}",
+  "ln": "Tala oyo ezali na kati ya {name}"
  },
  "showAmounts": {
   "en": "Show amounts",
@@ -3194,6 +3439,11 @@
   "en": "Tracking not turned on",
   "fr": "Suivi non activé",
   "ln": "Kolanda ebandi te"
+ },
+ "understood": {
+  "en": "Got it",
+  "fr": "J'ai compris",
+  "ln": "Nasosoli"
  },
  "verifiedProvider": {
   "en": "Verified provider",

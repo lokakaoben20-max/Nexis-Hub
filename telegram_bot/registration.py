@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 from messages import get_message
 from telegram_bot import backend_client, catalogue
 from telegram_bot import conditions as case_conditions
+from telegram_bot import specialites_prestataire as specialites
 from telegram_bot.backend_client import (
     BackendUnavailable,
     MoneyRefused,
@@ -28,6 +29,7 @@ from telegram_bot.backend_client import (
     money_failure_text,
 )
 from telegram_bot.keyboards import (
+    sheet_message,
     clavier_client,
     clavier_communes_prestataire,
     clavier_contact,
@@ -72,6 +74,14 @@ class ProviderRegistration(StatesGroup):
 
 class ProviderServicesEdit(StatesGroup):
     services = State()
+
+
+class ProviderSpecialtiesStep(StatesGroup):
+    """Un écran par service qui a des spécialités publiées, à l'inscription
+    (`registration`), au renvoi de l'inscription refusée pour un catalogue
+    changé (`finish`) ou depuis « Mes spécialités » (`edit`)."""
+
+    choosing = State()
 
 
 class ClientSettings(StatesGroup):
@@ -411,13 +421,188 @@ async def terminer_services_prestataire(callback: CallbackQuery, state: FSMConte
         await callback.answer(get_message("choose_one_service", data.get("language", "fr")), show_alert=True)
         return
 
+    lang = data.get("language", "fr")
+    # Une spécialité publiée depuis le démarrage du bot est proposée.
+    await catalogue.refresh()
+    if specialites.services_with_specialties(data["provider_services"]):
+        await _start_specialties(callback, state, lang, data["provider_services"], {}, "registration")
+        return
+    await _ask_communes(callback, state, lang)
+
+
+async def _ask_communes(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
     await state.update_data(provider_communes=[])
     await state.set_state(ProviderRegistration.communes)
     await callback.message.edit_text(
-        get_message("provider_choose_communes", data.get("language", "fr")),
+        get_message("provider_choose_communes", lang),
         reply_markup=clavier_communes_prestataire(),
     )
     await callback.answer()
+
+
+# --- Spécialités du prestataire (telegram_bot/specialites_prestataire.py) ----------
+
+
+async def _start_specialties(
+    callback: CallbackQuery, state: FSMContext, lang: str, services, choices: dict, purpose: str
+) -> None:
+    kept = specialites.kept(choices, services)
+    await state.set_state(ProviderSpecialtiesStep.choosing)
+    await state.update_data(
+        pspec_all=list(services), pspec_services=list(kept), pspec_index=0, pspec_choices=kept,
+        pspec_purpose=purpose, language=lang,
+    )
+    await _show_specialty_screen(callback, state, lang)
+    await callback.answer()
+
+
+async def _show_specialty_screen(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
+    data = await state.get_data()
+    services, index = data["pspec_services"], data["pspec_index"]
+    service = services[index]
+    text, markup = specialites.screen(service, data["pspec_choices"][service], lang, index + 1, len(services))
+    await callback.message.edit_text(text, parse_mode="HTML", reply_markup=markup)
+
+
+@router.callback_query(
+    ProviderSpecialtiesStep.choosing,
+    F.data.startswith((specialites.SPECIALTY, specialites.MODE, specialites.PLACE)),
+)
+async def cocher_specialite(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    lang = data.get("language", "fr")
+    services, index = data["pspec_services"], data["pspec_index"]
+    service = services[index]
+    updated = specialites.toggle(service, data["pspec_choices"][service], callback.data)
+    if updated is None:
+        await callback.answer()
+        return
+    await state.update_data(pspec_choices={**data["pspec_choices"], service: updated})
+    _, markup = specialites.screen(service, updated, lang, index + 1, len(services))
+    await callback.message.edit_reply_markup(reply_markup=markup)
+    await callback.answer()
+
+
+@router.callback_query(ProviderSpecialtiesStep.choosing, F.data == specialites.INFO)
+async def fiches_specialites_prestataire(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    lang = data.get("language", "fr")
+    service = data["pspec_services"][data["pspec_index"]]
+    if not any(item["sheet"] for item in catalogue.specialties_of(service)):
+        await callback.answer()
+        return
+    text, markup = specialites.sheets_list(service, lang)
+    await callback.message.edit_text(text, parse_mode="HTML", reply_markup=markup)
+    await callback.answer()
+
+
+@router.callback_query(ProviderSpecialtiesStep.choosing, F.data.startswith(specialites.SHEET))
+async def fiche_specialite_prestataire(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    lang = data.get("language", "fr")
+    service = data["pspec_services"][data["pspec_index"]]
+    text = sheet_message(service, callback.data.removeprefix(specialites.SHEET), lang)
+    if text is None:
+        await callback.answer()
+        return
+    await callback.message.edit_text(text, parse_mode="HTML", reply_markup=specialites.back_only(lang))
+    await callback.answer()
+
+
+@router.callback_query(ProviderSpecialtiesStep.choosing, F.data == specialites.BACK)
+async def retour_ecran_specialites(callback: CallbackQuery, state: FSMContext):
+    await _show_specialty_screen(callback, state, (await state.get_data()).get("language", "fr"))
+    await callback.answer()
+
+
+@router.callback_query(ProviderSpecialtiesStep.choosing, F.data == specialites.DONE)
+async def valider_specialites(callback: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    lang = data.get("language", "fr")
+    services, index, choices = data["pspec_services"], data["pspec_index"], data["pspec_choices"]
+    if specialites.kept(choices, data["pspec_all"]) != choices:
+        # Le catalogue a été relu entre-temps : on reprend avec ce qu'il propose.
+        if await _restart_specialties(callback, state, lang, data["pspec_all"], choices, data["pspec_purpose"]):
+            await callback.answer(get_message("provider_specialties_changed", lang), show_alert=True)
+        return
+    service = services[index]
+    reason = specialites.refusal(service, choices[service], lang)
+    if reason:
+        await callback.answer(reason, show_alert=True)
+        return
+    if index + 1 < len(services):
+        await state.update_data(pspec_index=index + 1)
+        await _show_specialty_screen(callback, state, lang)
+        await callback.answer()
+        return
+    await _specialties_done(callback, state, lang)
+
+
+async def _restart_specialties(callback: CallbackQuery, state: FSMContext, lang: str, services, choices, purpose) -> bool:
+    """Reprend les écrans avec le catalogue relu. Rend False quand plus aucun
+    service n'a de spécialité : l'étape est alors terminée (et le clic
+    répondu)."""
+    kept = specialites.kept(choices, services)
+    if not kept:
+        await state.update_data(pspec_services=[], pspec_index=0, pspec_choices={}, pspec_purpose=purpose)
+        await _specialties_done(callback, state, lang)
+        return False
+    await state.update_data(pspec_services=list(kept), pspec_index=0, pspec_choices=kept, pspec_purpose=purpose)
+    await _show_specialty_screen(callback, state, lang)
+    return True
+
+
+async def _specialties_done(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
+    data = await state.get_data()
+    purpose = data["pspec_purpose"]
+    if purpose == "registration":
+        await _ask_communes(callback, state, lang)
+    elif purpose == "finish":
+        await _terminer_inscription_prestataire(callback, state, data.get("pspec_terms"))
+    else:
+        await _save_specialties(callback, state, lang)
+
+
+async def _save_specialties(callback: CallbackQuery, state: FSMContext, lang: str) -> None:
+    data = await state.get_data()
+    try:
+        await backend_client.set_my_specialties(callback.from_user.id, specialites.selections(data["pspec_choices"]))
+    except BackendUnavailable:
+        # Les choix restent à l'écran : le même bouton réessaie.
+        await _unavailable(callback, lang)
+        return
+    except MoneyRefused as error:
+        if error.code in specialites.REFUSALS:
+            await catalogue.refresh(force=True)
+            if specialites.kept(data["pspec_choices"], data["pspec_all"]):
+                await _restart_specialties(callback, state, lang, data["pspec_all"], data["pspec_choices"], "edit")
+                await callback.answer(get_message("provider_specialties_changed", lang), show_alert=True)
+                return
+        await _unavailable(callback, lang, error)
+        return
+    await state.clear()
+    await callback.message.edit_text(
+        get_message("provider_specialties_updated", lang), parse_mode="HTML", reply_markup=clavier_prestataire(lang),
+    )
+    await callback.answer(get_message("toast_services_saved", lang))
+
+
+@router.callback_query(F.data == "prest_specialties")
+async def modifier_specialites(callback: CallbackQuery, state: FSMContext):
+    provider, lang = await _my_provider(callback)
+    if provider is None:
+        return
+    await catalogue.refresh()
+    services = provider["services"]
+    if not specialites.services_with_specialties(services):
+        await callback.message.edit_text(
+            get_message("provider_no_specialty_service", lang), reply_markup=clavier_prestataire(lang),
+        )
+        await callback.answer()
+        return
+    await state.clear()
+    saved = specialites.from_saved(provider.get("specialties") or [], services)
+    await _start_specialties(callback, state, lang, services, saved, "edit")
 
 
 @router.callback_query(ProviderRegistration.communes, F.data.startswith("provider_commune_"))
@@ -541,6 +726,7 @@ async def _terminer_inscription_prestataire(callback: CallbackQuery, state: FSMC
                 "full_name": data["provider_full_name"],
                 "phone_number": data["provider_phone"],
                 "services": data["provider_services"],
+                "specialties": specialites.selections(data.get("pspec_choices") or {}),
                 "communes": data["provider_communes"],
                 "language": lang,
                 "id_document_file_id": data["provider_id_document_file_id"],
@@ -556,6 +742,17 @@ async def _terminer_inscription_prestataire(callback: CallbackQuery, state: FSMC
         await _unavailable(callback, lang)
         return
     except MoneyRefused as error:
+        if error.code in specialites.REFUSALS:
+            # Le catalogue a changé depuis le choix : le prestataire revoit
+            # ses spécialités, puis l'inscription repart avec ses documents.
+            await catalogue.refresh(force=True)
+            if specialites.services_with_specialties(data["provider_services"]):
+                await state.update_data(pspec_terms=terms)
+                await callback.message.answer(get_message("provider_specialties_changed", lang))
+                await _start_specialties(
+                    callback, state, lang, data["provider_services"], data.get("pspec_choices") or {}, "finish",
+                )
+                return
         if await _case_a_rafraichir(callback.message, state, error, "provider", lang):
             await callback.answer()
             return

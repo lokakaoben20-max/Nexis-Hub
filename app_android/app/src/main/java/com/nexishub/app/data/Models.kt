@@ -133,9 +133,90 @@ data class CatalogService(
     val isNew: Boolean = false,
     val lastRequested: Instant? = null,
     val recommended: Boolean = false,
+    /** Clé du service chez le serveur (`service_plomberie`) ; absente dans l'aperçu. */
+    val serverKey: String? = null,
+    /** Spécialités publiées par le serveur, dans son ordre. Vide : le service
+     * se demande sans spécialité. */
+    val specialties: List<CatalogSpecialty> = emptyList(),
 ) {
     fun label(language: String): String =
         translations[language]?.takeIf { it.isNotBlank() } ?: service?.label(language) ?: baseName
+}
+
+/** Façon d'intervenir, proposée par la spécialité (le serveur la vérifie). */
+enum class InterventionMode(val wire: String) {
+    ON_SITE("sur_place"), REMOTE("a_distance");
+
+    companion object {
+        fun fromWire(value: String): InterventionMode? = entries.firstOrNull { it.wire == value }
+    }
+}
+
+/** Type de lieu d'une intervention sur place. */
+enum class PlaceKind(val wire: String) {
+    HOUSE("house"), APARTMENT("apartment"), OFFICE("office"), SHOP("shop"), INDUSTRIAL_SITE("industrial_site");
+
+    companion object {
+        /** Bâtiments proposés aux clients : tous. Le site industriel n'est pris
+         * que par une entreprise vérifiée ; le serveur ne prévient qu'elles. */
+        val requestable = entries.toList()
+    }
+}
+
+/** Spécialité d'un service, telle que le serveur la publie. */
+data class CatalogSpecialty(
+    val code: String,
+    val names: Map<String, String>,
+    val modes: List<InterventionMode>,
+    /** Fiche « i » publiée par le serveur ; sa version part avec la demande. */
+    val sheet: SpecialtySheet? = null,
+) {
+    fun label(language: String): String =
+        names[language]?.takeIf { it.isNotBlank() } ?: names["fr"] ?: code
+}
+
+/** Ce que comprend une spécialité, dans une langue. */
+data class SheetText(val description: String, val included: List<String>, val excluded: List<String>)
+
+/** Fiche d'une spécialité. Une version publiée ne change jamais : la demande
+ * garde celle que le client a lue. */
+data class SpecialtySheet(val version: String, val texts: Map<String, SheetText>) {
+    /** Le français est toujours là ; il sert quand la langue manque. */
+    fun text(language: String): SheetText = texts[language] ?: texts.getValue("fr")
+}
+
+/** Lieu exact d'une intervention sur place : position du téléphone et repère écrit. */
+data class RequestLocation(val latitude: Double, val longitude: Double, val landmark: String)
+
+/** Demande prête à partir. `creationKey` est tirée une fois par demande : un
+ * nouvel essai après une coupure rend la même mission, jamais deux. */
+data class ServiceRequestDraft(
+    val service: CatalogService,
+    val commune: String,
+    val specialty: CatalogSpecialty? = null,
+    val mode: InterventionMode? = null,
+    val place: PlaceKind? = null,
+    val location: RequestLocation? = null,
+    val description: String = "",
+    val creationKey: String = java.util.UUID.randomUUID().toString(),
+) {
+    /** Sans spécialité (service qui n'en a pas), l'intervention est sur place. */
+    val effectiveMode: InterventionMode get() = mode ?: InterventionMode.ON_SITE
+
+    /** Les mêmes règles que le serveur (crud.add_mission) : l'app n'envoie pas
+     * une demande qu'il refuserait. */
+    val isComplete: Boolean
+        get() {
+            if (service.specialties.isEmpty()) {
+                if (specialty != null || mode != null) return false
+            } else {
+                if (specialty == null || mode == null || mode !in specialty.modes) return false
+            }
+            return when (effectiveMode) {
+                InterventionMode.REMOTE -> place == null && location == null
+                InterventionMode.ON_SITE -> place != null && location != null
+            }
+        }
 }
 
 /** Canal par lequel le serveur envoie le code de vérification. */

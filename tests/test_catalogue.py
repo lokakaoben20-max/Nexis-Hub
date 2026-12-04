@@ -86,3 +86,51 @@ def test_the_service_rules_come_from_the_backend_and_shape_the_buttons(live_back
     assert "service_autre" not in client_buttons and "client_need" in client_buttons
     provider_buttons = [button.callback_data for row in keyboards.clavier_modifier_services([]).inline_keyboard for button in row]
     assert "edit_service_service_autre" not in provider_buttons
+
+
+def _with_specialties(items):
+    services = _body()["services"]
+    services[0] = {**services[0], "specialties": items}
+    return _body(services=services)
+
+
+def test_the_published_specialties_come_with_the_catalogue():
+    catalogue.fill(_with_specialties([
+        {"code": "fuites", "names": {"fr": "Fuites", "ln": "Mai", "en": "Leaks"}, "modes": ["a_distance", "sur_place"]},
+        {"code": "debouchage", "names": {"fr": "Débouchage", "ln": "", "en": "Unblocking"}, "modes": ["sur_place"]},
+    ]))
+
+    assert [item["code"] for item in catalogue.specialties_of("service_plomberie")] == ["fuites", "debouchage"]
+    assert catalogue.specialty("service_plomberie", "fuites")["modes"] == ["sur_place", "a_distance"]
+    assert catalogue.specialty_label("service_plomberie", "debouchage", "ln") == "Débouchage", "nom vide : le français"
+    assert catalogue.specialty_label("service_plomberie", "disparue") == "disparue"
+    assert catalogue.specialties_of("service_electricite") == []
+
+
+def test_a_specialty_the_bot_cannot_offer_is_left_out_not_the_catalogue():
+    catalogue.fill(_with_specialties([
+        {"code": "fuites", "names": {"fr": "Fuites"}, "modes": ["sur_place"]},
+        {"code": "holo", "names": {"fr": "Holo"}, "modes": ["sur_place", "hologramme"]},
+        {"code": "x" * 60, "names": {"fr": "Trop long"}, "modes": ["sur_place"]},
+    ]))
+
+    assert [item["code"] for item in catalogue.specialties_of("service_plomberie")] == ["fuites"]
+
+
+def test_an_unreadable_specialty_refuses_the_whole_catalogue():
+    catalogue.fill(_with_specialties([{"code": "fuites", "names": {"fr": "Fuites"}, "modes": ["sur_place"]}]))
+
+    with pytest.raises(catalogue.CatalogueUnavailable):
+        catalogue.fill(_with_specialties([{"code": "fuites", "modes": ["sur_place"]}]))
+
+    assert catalogue.specialty("service_plomberie", "fuites") is not None
+
+
+def test_a_failed_refresh_keeps_the_catalogue(monkeypatch):
+    catalogue.fill(_with_specialties([{"code": "fuites", "names": {"fr": "Fuites"}, "modes": ["sur_place"]}]))
+    monkeypatch.setitem(catalogue._SOURCE, "base_url", "http://127.0.0.1:9")
+    monkeypatch.setitem(catalogue._SOURCE, "headers", {})
+
+    asyncio.run(catalogue.refresh(force=True))
+
+    assert catalogue.specialty("service_plomberie", "fuites") is not None

@@ -1,8 +1,9 @@
 from datetime import datetime
 
 from decimal import Decimal
+from enum import StrEnum
 
-from sqlalchemy import JSON, BigInteger, Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, text
+from sqlalchemy import JSON, BigInteger, Boolean, CheckConstraint, DateTime, Float, ForeignKey, ForeignKeyConstraint, Index, Integer, Numeric, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.app.database import Base
@@ -12,9 +13,29 @@ def _in(column: str, values: tuple[str, ...]) -> str:
     return f"{column} IN ({', '.join(repr(value) for value in values)})"
 
 
+class PlaceType(StrEnum):
+    HOUSE = "house"
+    APARTMENT = "apartment"
+    OFFICE = "office"
+    SHOP = "shop"
+    INDUSTRIAL_SITE = "industrial_site"
+
+
+# Façon d'intervenir sur une mission, choisie par le client parmi celles de la
+# spécialité. Sur place : lieu exact et type de lieu. À distance : ni l'un ni
+# l'autre, et la mission démarre au paiement (ledger.fund_mission).
+ON_SITE_MODE = "sur_place"
+REMOTE_MODE = "a_distance"
+MISSION_MODES = (ON_SITE_MODE, REMOTE_MODE)
+
+
 class BotMission(Base):
     __tablename__ = "bot_missions"
     __table_args__ = (
+        CheckConstraint(
+            _in("place_type", tuple(place.value for place in PlaceType)),
+            name="ck_bot_missions_place_type",
+        ),
         # Une demande de création rejouée (réseau coupé, double clic) retrouve
         # la mission déjà créée au lieu d'en créer une seconde.
         UniqueConstraint("client_account_id", "creation_key", name="uq_bot_missions_client_creation_key"),
@@ -31,6 +52,19 @@ class BotMission(Base):
             "provider_telegram_id IS NULL OR provider_account_id IS NOT NULL",
             name="ck_bot_missions_provider_account",
         ),
+        # Spécialité et mode vont ensemble ; une demande sur place a son type
+        # de lieu et son lieu exact, une demande à distance n'en a aucun.
+        ForeignKeyConstraint(
+            ("service", "specialty_code"), ("specialties.service_key", "specialties.code"),
+            name="fk_bot_missions_specialty",
+        ),
+        CheckConstraint("(specialty_code IS NULL) = (mode IS NULL)", name="ck_bot_missions_specialty_mode"),
+        CheckConstraint(
+            "mode IS NULL"
+            " OR (mode = 'sur_place' AND place_type IS NOT NULL AND destination_latitude IS NOT NULL)"
+            " OR (mode = 'a_distance' AND place_type IS NULL AND destination_latitude IS NULL)",
+            name="ck_bot_missions_mode",
+        ),
     )
 
     # Numéro attribué par le backend, seule mémoire des missions : aucun canal
@@ -44,6 +78,16 @@ class BotMission(Base):
     # prestataire est `provider_account_id`.
     provider_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
     service: Mapped[str] = mapped_column(String(255))
+    # Copie de la fiche « i » de la spécialité (version, description, Inclus,
+    # Non inclus) que le client a vue au moment de la commande.
+    # Sans fiche : NULL SQL (pas le JSON « null »), pour que « aucune copie » se lise en SQL.
+    specialty_sheet: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    place_type: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    # Spécialité choisie dans le service (catalogue publié) et mode de
+    # l'intervention : `sur_place` ou `a_distance`. Nuls pour un service sans
+    # spécialités publiées et pour les demandes d'avant les spécialités.
+    specialty_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    mode: Mapped[str | None] = mapped_column(String(16), nullable=True)
     commune: Mapped[str] = mapped_column(String(255))
     currency: Mapped[str] = mapped_column(String(3), default="USD")
     description: Mapped[str] = mapped_column(Text, default="")
@@ -931,6 +975,64 @@ class Service(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class Specialty(Base):
+    """Spécialité identifiée par son service et son code stable."""
+
+    __tablename__ = "specialties"
+    __table_args__ = (
+        CheckConstraint("position >= 0", name="ck_specialties_position"),
+        CheckConstraint(
+            "(modes IS NULL) = (diagnostic IS NULL)", name="ck_specialties_intervention_complete",
+        ),
+    )
+
+    service_key: Mapped[str] = mapped_column(ForeignKey("services.key"), primary_key=True)
+    code: Mapped[str] = mapped_column(String(64), primary_key=True)
+    names: Mapped[dict] = mapped_column(JSON)
+    position: Mapped[int] = mapped_column(Integer)
+    is_active: Mapped[bool] = mapped_column(Boolean)
+    modes: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    diagnostic: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class SpecialtySheet(Base):
+    """Versions publiées de la fiche « i » d'une spécialité (description,
+    Inclus, Non inclus, par langue). Une version publiée ne change jamais."""
+
+    __tablename__ = "specialty_sheets"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["service_key", "specialty_code"], ["specialties.service_key", "specialties.code"],
+            name="fk_specialty_sheets_specialty",
+        ),
+        UniqueConstraint("service_key", "specialty_code", "version", name="uq_specialty_sheets_version"),
+        Index("ix_specialty_sheets_latest", "service_key", "specialty_code", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    service_key: Mapped[str] = mapped_column(String(64))
+    specialty_code: Mapped[str] = mapped_column(String(64))
+    version: Mapped[str] = mapped_column(String(30))
+    content: Mapped[dict] = mapped_column(JSON)
+    published_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class SpecialtyChange(Base):
+    """Trace des modifications du catalogue par l'équipe."""
+
+    __tablename__ = "specialty_changes"
+    __table_args__ = (
+        ForeignKeyConstraint(["service_key", "code"], ["specialties.service_key", "specialties.code"]),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    service_key: Mapped[str] = mapped_column(String(64))
+    code: Mapped[str] = mapped_column(String(64))
+    admin_role_id: Mapped[int] = mapped_column(ForeignKey("admin_roles.id"))
+    state: Mapped[dict] = mapped_column(JSON)
+    changed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class Commune(Base):
     """Communes servies, telles que les canaux les proposent. Remplies par
     migration seulement."""
@@ -1018,6 +1120,42 @@ class ProviderService(Base):
         ForeignKey("provider_profiles.account_id", ondelete="CASCADE"), primary_key=True, autoincrement=False
     )
     service_key: Mapped[str] = mapped_column(ForeignKey("services.key"), primary_key=True, index=True)
+
+
+class ProviderSpecialty(Base):
+    """Compétence choisie dans un service déjà déclaré par le prestataire."""
+
+    __tablename__ = "provider_specialties"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ("account_id", "service_key"), ("provider_services.account_id", "provider_services.service_key"),
+            name="fk_provider_specialties_service", ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ("service_key", "specialty_code"), ("specialties.service_key", "specialties.code"),
+            name="fk_provider_specialties_catalogue",
+        ),
+        Index("ix_provider_specialties_lookup", "service_key", "specialty_code"),
+    )
+
+    account_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    service_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    specialty_code: Mapped[str] = mapped_column(String(64), primary_key=True)
+    modes: Mapped[list[str]] = mapped_column(JSON)
+    place_types: Mapped[list[str]] = mapped_column(JSON)
+
+
+class ProviderPlaceType(Base):
+    __tablename__ = "provider_place_types"
+    __table_args__ = (
+        CheckConstraint(
+            _in("place_type", tuple(place.value for place in PlaceType)),
+            name="ck_provider_place_types_type",
+        ),
+    )
+
+    account_id: Mapped[int] = mapped_column(ForeignKey("provider_profiles.account_id"), primary_key=True)
+    place_type: Mapped[str] = mapped_column(String(24), primary_key=True)
 
 
 class ProviderCommune(Base):
@@ -1134,11 +1272,19 @@ class ClientServiceRequest(Base):
             "(status = 'pending' AND reviewed_at IS NULL) OR (status <> 'pending' AND reviewed_at IS NOT NULL)",
             name="ck_client_service_requests_reviewed",
         ),
+        CheckConstraint(
+            "(service_key IS NULL) = (requested_specialty IS NULL)",
+            name="ck_client_service_requests_specialty_context",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
     description: Mapped[str] = mapped_column(Text)
+    service_key: Mapped[str | None] = mapped_column(
+        ForeignKey("services.key", name="fk_client_service_requests_service"), nullable=True,
+    )
+    requested_specialty: Mapped[str | None] = mapped_column(String(100), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     admin_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
