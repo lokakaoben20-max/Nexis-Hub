@@ -2536,10 +2536,14 @@ def create_client_request(
     actor: Actor = Depends(current_actor),
     idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
 ):
-    """Dépose le besoin dans la file de l'équipe, sans créer de mission."""
+    """Dépose le besoin dans la file de l'équipe, sans créer de mission. Clé
+    d'idempotence obligatoire pour une spécialité manquante, et toujours
+    depuis WhatsApp (comme toute écriture de ce canal)."""
     scoped = payload.service_key is not None or payload.requested_specialty is not None
     try:
-        idempotency_key = idempotency.check_key(idempotency_key, required=scoped)
+        idempotency_key = idempotency.check_key(
+            idempotency_key, required=scoped or actor.channel != ledger.TELEGRAM,
+        )
     except idempotency.IdempotencyError as error:
         raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
 

@@ -198,6 +198,7 @@ def test_every_write_open_to_whatsapp_is_idempotent(backend):
         ("POST", "/api/bot/quotes/{quote_id}/accept"),
         ("POST", "/api/bot/quotes/{quote_id}/reject"),
         ("POST", "/api/bot/reviews"),
+        ("POST", "/api/me/client-requests"),
         ("POST", "/api/me/terms"),
         ("POST", "/api/whatsapp/app-login"),
         ("POST", "/api/whatsapp/client"),
@@ -257,6 +258,16 @@ def test_profile_writes_from_whatsapp_act_once(client, backend, path, body):
     assert counts(backend) == (1, 2)
     other = patch_me(client, path, {**body, **({"language": "en"} if "language" in body else {"first_name": "Autre"})}, key=key)
     assert other.status_code == 409
+
+
+def test_a_need_sent_from_whatsapp_needs_a_key(client, backend):
+    """Même sans service ni spécialité, un besoin WhatsApp ne part qu'avec
+    sa clé : un message relivré par Meta ne le dépose jamais deux fois."""
+    post(client)
+    response = client.post(
+        "/api/me/client-requests", json={"description": "J'ai besoin d'un menuisier"}, headers=as_whatsapp(BSUID),
+    )
+    assert (response.status_code, response.json()["detail"]["code"]) == (400, "idempotency_key_required")
 
 
 def test_a_refused_profile_write_records_no_key(client, backend):
