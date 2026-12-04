@@ -188,7 +188,11 @@ interface NexisRepository {
 
 /** Données FICTIVES de l'aperçu, reprises de l'app Flutter
  * (app_mobile/lib/data/demo_repository.dart). */
-class DemoRepository(private val now: Instant = Instant.now()) : NexisRepository {
+class DemoRepository(
+    private val now: Instant = Instant.now(),
+    /** Horloge du parcours de démonstration (remplaçable dans les tests). */
+    private val clock: () -> Instant = { Instant.now() },
+) : NexisRepository {
     private companion object {
         const val SAMPLE_PHONE = "+243812345412"
     }
@@ -250,8 +254,14 @@ class DemoRepository(private val now: Instant = Instant.now()) : NexisRepository
     }
 
     override suspend fun wallet(): Wallet = if (!isSample) Wallet.EMPTY else Wallet(
-        available = mapOf(Currency.CDF to Money(45_000, Currency.CDF), Currency.USD to Money(1_250, Currency.USD)),
-        secured = mapOf(Currency.CDF to Money(35_000, Currency.CDF), Currency.USD to Money(500, Currency.USD)),
+        available = mapOf(
+            Currency.CDF to Money(45_000 - festivalPaid(Currency.CDF), Currency.CDF),
+            Currency.USD to Money(1_250 - festivalPaid(Currency.USD), Currency.USD),
+        ),
+        secured = mapOf(
+            Currency.CDF to Money(35_000 + festivalSecured(Currency.CDF), Currency.CDF),
+            Currency.USD to Money(500 + festivalSecured(Currency.USD), Currency.USD),
+        ),
     )
 
     private fun ago(minutes: Long = 0, hours: Long = 0, days: Long = 0): Instant =
@@ -332,7 +342,80 @@ class DemoRepository(private val now: Instant = Instant.now()) : NexisRepository
     }
 
     override suspend fun missions(): List<Mission> =
-        requested[activePhone].orEmpty() + if (isSample) sampleMissions.toList() else emptyList()
+        requested[activePhone].orEmpty().map(::festivalView) + if (isSample) sampleMissions.toList() else emptyList()
+
+    // --- Parcours de démonstration (festival) ---
+    // Une demande faite dans l'app reçoit seule trois devis, puis, une fois payée,
+    // le prestataire simulé avance au rythme de FestivalStory. Rien ne part
+    // vers un serveur et aucun argent réel n'est en jeu.
+
+    /** Moment du paiement de chaque demande de démonstration. */
+    private val festivalPaidAt = mutableMapOf<Int, Instant>()
+    private val festivalConfirmed = mutableSetOf<Int>()
+    private val festivalChosen = mutableMapOf<Int, Quote>()
+
+    /** Argent bloqué par les demandes de démonstration payées et pas encore libérées. */
+    private fun festivalSecured(currency: Currency): Long =
+        festivalChosen.filterKeys { it in festivalPaidAt && it !in festivalConfirmed }
+            .values.filter { it.price.currency == currency }.sumOf { it.price.minorUnits }
+
+    /** Argent déjà payé par les demandes de démonstration, bloqué ou libéré. */
+    private fun festivalPaid(currency: Currency): Long =
+        festivalChosen.filterKeys { it in festivalPaidAt }.values
+            .filter { it.price.currency == currency }.sumOf { it.price.minorUnits }
+
+    /** Les trois devis d'une demande de démonstration, dans la devise du pays. */
+    private fun festivalQuotes(mission: Mission): List<Quote> {
+        val base = mission.id * 10
+        val slot = mission.at?.let { FestivalStory.slot(it) } ?: now.plus(Duration.ofHours(2))
+        return listOf(
+            quote(base + 1, "Prisca K.", "PK", 0xFF494C95, 4.9, 128, Money(25_000, Currency.CDF), slot),
+            quote(base + 2, "Joël M.", "JM", 0xFF1E7A5C, 4.7, 64, Money(22_000, Currency.CDF), slot.plus(Duration.ofHours(1))),
+            quote(base + 3, "Aline L.", "AL", 0xFFC98200, 4.6, 31, Money(28_000, Currency.CDF), slot.minus(Duration.ofHours(1))),
+        )
+    }
+
+    /** L'état d'une demande de démonstration à l'heure qu'il est. */
+    private fun festivalView(base: Mission): Mission {
+        val created = base.at ?: return base
+        val nowAt = clock()
+        val chosen = festivalChosen[base.id]
+        val paid = festivalPaidAt[base.id]
+        if (chosen == null || paid == null) {
+            return if (!nowAt.isBefore(created.plus(FestivalStory.QUOTES_AFTER)))
+                base.copy(status = MissionStatus.QUOTED, quotesCount = 3) else base
+        }
+        if (base.id in festivalConfirmed) return base
+        val steps = FestivalStory.steps(paid, nowAt)
+        val status = when {
+            TrackStep.WORK_DONE in steps -> MissionStatus.AWAITING_CONFIRMATION
+            TrackStep.ON_THE_WAY in steps -> MissionStatus.IN_PROGRESS
+            else -> MissionStatus.CONFIRMED
+        }
+        return base.copy(
+            status = status, payment = PaymentState.SECURED, amount = chosen.price, providerName = chosen.providerName,
+            chosen = chosen, steps = steps,
+            distanceKm = if (status == MissionStatus.IN_PROGRESS && TrackStep.ON_SITE !in steps) 1.8 else null,
+        )
+    }
+
+    private fun isFestival(id: Int) = requested.values.any { list -> list.any { it.id == id } }
+
+    /** Vrai tant qu'une demande de démonstration attend encore un devis ou une étape. */
+    fun storyInMotion(): Boolean = requested[activePhone].orEmpty().any {
+        val view = festivalView(it)
+        view.status in setOf(MissionStatus.PENDING, MissionStatus.CONFIRMED, MissionStatus.IN_PROGRESS) ||
+            (view.status == MissionStatus.QUOTED && view.quotesCount == 0)
+    }
+
+    /** Remet la démonstration à zéro : demandes, paiements et solde d'origine. */
+    fun resetDemo() {
+        requested.clear()
+        festivalPaidAt.clear()
+        festivalConfirmed.clear()
+        festivalChosen.clear()
+        nextRequestId = 1000
+    }
 
     /** Démonstration : aucune notification. La liste se remplira quand
      * l'app sera branchée au serveur. */
@@ -368,7 +451,7 @@ class DemoRepository(private val now: Instant = Instant.now()) : NexisRepository
             commune = commune, status = MissionStatus.PENDING, payment = PaymentState.NONE,
             at = Instant.now(), detail = detail,
         )
-        requested.getOrPut(activePhone) { mutableListOf() }.add(0, mission)
+        requested.getOrPut(activePhone) { mutableListOf() }.add(0, mission.copy(at = clock()))
     }
 
     /** Aperçu : la demande n'est envoyée nulle part. */
@@ -499,8 +582,14 @@ class DemoRepository(private val now: Instant = Instant.now()) : NexisRepository
     override suspend fun mission(id: Int): Mission =
         missions().firstOrNull { it.id == id } ?: throw NexisRefusal("mission_not_found")
 
-    override suspend fun quotes(missionId: Int): List<Quote> =
-        quotesByMission[missionId].orEmpty().sortedByDescending { it.rating }
+    override suspend fun quotes(missionId: Int): List<Quote> {
+        if (isFestival(missionId)) {
+            val mission = mission(missionId)
+            if (mission.status != MissionStatus.PENDING) return festivalQuotes(mission).sortedByDescending { it.rating }
+            return emptyList()
+        }
+        return quotesByMission[missionId].orEmpty().sortedByDescending { it.rating }
+    }
 
     override suspend fun providerShowcase(quoteId: Int): ProviderShowcase? = demoPortfolios[quoteId]?.showcase
 
@@ -538,11 +627,20 @@ class DemoRepository(private val now: Instant = Instant.now()) : NexisRepository
 
     override suspend fun pay(missionId: Int, quoteId: Int, operator: MobileOperator): Mission {
         val mission = mission(missionId)
-        val quote = quotesByMission[missionId]?.firstOrNull { it.id == quoteId }
+        val quote = if (isFestival(missionId)) quotes(missionId).firstOrNull { it.id == quoteId }
+        else quotesByMission[missionId]?.firstOrNull { it.id == quoteId }
         val account = payAccounts().firstOrNull { it.operator == operator && it.maskedNumber != null }
         if (mission.status != MissionStatus.QUOTED || quote == null || account == null) throw NexisRefusal("payment_refused")
         // Démonstration : l'opérateur accepte après quelques secondes.
         kotlinx.coroutines.delay(3_000)
+        if (isFestival(missionId)) {
+            if (missionId in festivalPaidAt) throw NexisRefusal("payment_refused")
+            festivalChosen[missionId] = quote
+            festivalPaidAt[missionId] = clock()
+            sampleMovements.add(0, Movement(MovementKind.PAYMENT, "${mission.service.label("fr")} · ${mission.commune}",
+                Money(-quote.price.minorUnits, quote.price.currency), clock(), PaymentState.SECURED))
+            return festivalView(requested.values.flatten().first { it.id == missionId })
+        }
         sampleMovements.add(0, Movement(MovementKind.PAYMENT, "${mission.service.label("fr")} · ${mission.commune}",
             Money(-quote.price.minorUnits, quote.price.currency), Instant.now(), PaymentState.SECURED))
         return replace(mission.copy(
@@ -555,6 +653,23 @@ class DemoRepository(private val now: Instant = Instant.now()) : NexisRepository
         val mission = mission(missionId)
         if (mission.status != MissionStatus.AWAITING_CONFIRMATION || mission.payment != PaymentState.SECURED) {
             throw NexisRefusal("mission_not_awaiting_confirmation")
+        }
+        if (isFestival(missionId)) {
+            val chosen = festivalChosen.getValue(missionId)
+            festivalConfirmed += missionId
+            sampleMovements.add(0, Movement(MovementKind.RELEASE, "${mission.service.label("fr")} · ${mission.commune}",
+                Money(-chosen.price.minorUnits, chosen.price.currency), clock(), PaymentState.RELEASED))
+            val list = requested.getValue(activePhone)
+            val index = list.indexOfFirst { it.id == missionId }
+            val done = list[index].copy(
+                status = MissionStatus.COMPLETED, payment = PaymentState.RELEASED, amount = chosen.price,
+                providerName = chosen.providerName, chosen = chosen,
+                steps = FestivalStory.steps(festivalPaidAt.getValue(missionId), clock().plus(Duration.ofDays(1))) +
+                    (TrackStep.CONFIRMED to clock()),
+                distanceKm = null,
+            )
+            list[index] = done
+            return done
         }
         return replace(mission.copy(status = MissionStatus.COMPLETED, payment = PaymentState.RELEASED,
             steps = mission.steps + (TrackStep.CONFIRMED to Instant.now())))
@@ -930,4 +1045,24 @@ class DemoRepository(private val now: Instant = Instant.now()) : NexisRepository
             ) else emptyList(),
         )
     }
+}
+
+/** Le rythme du parcours de démonstration : de quoi montrer chaque étape
+ * sur scène sans attendre, et laisser lire l'écran avant qu'il change. */
+object FestivalStory {
+    val QUOTES_AFTER: Duration = Duration.ofSeconds(8)
+    private val ON_THE_WAY: Duration = Duration.ofSeconds(8)
+    private val ON_SITE: Duration = Duration.ofSeconds(20)
+    private val WORK_DONE: Duration = Duration.ofSeconds(32)
+
+    /** Les étapes franchies, `elapsed` après le paiement. */
+    fun steps(paid: Instant, at: Instant): Map<TrackStep, Instant> = buildMap {
+        put(TrackStep.PAID, paid)
+        if (!at.isBefore(paid.plus(ON_THE_WAY))) put(TrackStep.ON_THE_WAY, paid.plus(ON_THE_WAY))
+        if (!at.isBefore(paid.plus(ON_SITE))) put(TrackStep.ON_SITE, paid.plus(ON_SITE))
+        if (!at.isBefore(paid.plus(WORK_DONE))) put(TrackStep.WORK_DONE, paid.plus(WORK_DONE))
+    }
+
+    /** Créneau proposé : deux heures après la demande. */
+    fun slot(requestedAt: Instant): Instant = requestedAt.plus(Duration.ofHours(2))
 }

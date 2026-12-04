@@ -669,7 +669,13 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
             profile?.let { me ->
                 item {
                     Row(Modifier.fillMaxWidth().nexisCard(p).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        InitialsAvatar(me.initials)
+                        // Démonstration : un appui long remet le parcours à zéro.
+                        Box(Modifier.pointerInput(Unit) {
+                            detectTapGestures(onLongPress = {
+                                (app.repository as? DemoRepository)?.resetDemo()
+                                app.dataChanged()
+                            })
+                        }) { InitialsAvatar(me.initials) }
                         Spacer(Modifier.width(16.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("${me.firstName} ${me.lastName}", style = title(19, color = p.ink))
