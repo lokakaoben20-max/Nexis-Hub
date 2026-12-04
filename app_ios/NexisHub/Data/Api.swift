@@ -39,10 +39,20 @@ enum SignedMessage {
     }
 }
 
+/// Ce qui signe pour ce téléphone : la clé de la Secure Enclave dans l'app,
+/// une clé en mémoire dans les tests (le simulateur sans signature n'a pas de
+/// trousseau).
+protocol DeviceSigner {
+    /// Clé publique au format SubjectPublicKeyInfo (DER), en base64.
+    func publicKeyBase64() throws -> String
+    /// Signature ECDSA P-256 / SHA-256 au format DER, en base64.
+    func sign(_ message: String) throws -> String
+}
+
 /// La clé P-256 de ce téléphone, créée dans la Secure Enclave et jamais
 /// exportée. Le serveur n'en connaît que la clé publique ; chaque connexion,
 /// renouvellement ou demande sensible est signé par elle.
-struct DeviceKey {
+struct DeviceKey: DeviceSigner {
     private static let tag = Data("com.nexishub.app.device-key".utf8)
 
     let privateKey: SecKey
@@ -96,10 +106,14 @@ struct DeviceKey {
               let raw = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?, raw.count == 65 else {
             throw NexisRefusal(code: "device_key_unavailable")
         }
-        // En-tête DER fixe d'une clé publique P-256 non compressée.
+        return Self.subjectPublicKeyInfo(raw).base64EncodedString()
+    }
+
+    /// En-tête DER fixe d'une clé publique P-256 non compressée (65 octets, X9.63).
+    static func subjectPublicKeyInfo(_ raw: Data) -> Data {
         let header = Data([0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01,
                            0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00])
-        return (header + raw).base64EncodedString()
+        return header + raw
     }
 
     /// Signature ECDSA P-256 / SHA-256 au format DER, en base64.
@@ -219,11 +233,18 @@ final class ApiClient {
     /// à l'écran de bienvenue.
     var onSessionLost: (() -> Void)?
 
-    init(baseURL: URL, vault: SessionVault = KeychainSessionVault(), urlSession: URLSession = .shared) {
+    private let loadSigner: () throws -> DeviceSigner
+
+    init(baseURL: URL, vault: SessionVault = KeychainSessionVault(), urlSession: URLSession = .shared,
+         signer: @escaping () throws -> DeviceSigner = { try DeviceKey.loadOrCreate() }) {
         self.baseURL = baseURL
         self.vault = vault
         self.urlSession = urlSession
+        self.loadSigner = signer
     }
+
+    /// La clé de ce téléphone (créée au premier besoin).
+    func deviceKey() throws -> DeviceSigner { try loadSigner() }
 
     var session: StoredSession? { vault.load() }
 
@@ -242,7 +263,7 @@ final class ApiClient {
             var token = current.accessToken
             if current.accessExpiresAt <= .now.addingTimeInterval(30) {
                 guard current.refreshExpiresAt > .now else { return }
-                let key = try DeviceKey.loadOrCreate()
+                let key = try deviceKey()
                 let body = RefreshBody(refreshToken: current.refreshToken,
                                        signature: try key.sign(SignedMessage.refresh(current.refreshToken)))
                 let tokens: TokensBody = try await call("POST", "/auth/refresh",
@@ -273,13 +294,14 @@ final class ApiClient {
     }
 
     /// Demande signée par la clé du téléphone (couper un téléphone, argent).
-    func signed<T: Decodable>(_ method: String, _ path: String, body: Data = Data(), key: DeviceKey) async throws -> T {
-        try await call(method, path, body: method == "GET" || method == "DELETE" ? nil : body,
+    func signed<T: Decodable>(_ method: String, _ path: String, body: Data = Data()) async throws -> T {
+        let key = try deviceKey()
+        return try await call(method, path, body: method == "GET" || method == "DELETE" ? nil : body,
                        authorized: true, signingKey: key, signedBody: body)
     }
 
     private func call<T: Decodable>(_ method: String, _ path: String, body: Data?, authorized: Bool,
-                                    signingKey: DeviceKey? = nil, signedBody: Data = Data(),
+                                    signingKey: DeviceSigner? = nil, signedBody: Data = Data(),
                                     retried: Bool = false) async throws -> T {
         var token: String?
         if authorized {
@@ -350,7 +372,7 @@ final class ApiClient {
         let task = Task<StoredSession, Error> { [weak self] in
             guard let self else { throw NexisRefusal(code: "unauthorized") }
             guard current.refreshExpiresAt > .now else { throw NexisRefusal(code: "unauthorized") }
-            let key = try DeviceKey.loadOrCreate()
+            let key = try deviceKey()
             let body = RefreshBody(refreshToken: current.refreshToken,
                                    signature: try key.sign(SignedMessage.refresh(current.refreshToken)))
             let tokens: TokensBody = try await self.call("POST", "/auth/refresh",

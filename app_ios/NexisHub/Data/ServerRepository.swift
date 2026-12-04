@@ -68,7 +68,7 @@ final class ServerRepository: NexisRepository {
 
     func sendCode(phone: String, channel: CodeChannel) async throws -> URL? {
         guard DrcPhone.parse(phone).isValid, codeChannels.contains(channel) else { throw InvalidRequest() }
-        let key = try DeviceKey.loadOrCreate()
+        let key = try api.deviceKey()
         let body: ChallengeBody = try await api.send("POST", "/auth/challenges", body: ChallengeRequest(
             phone: phone, channel: channel.rawValue, publicKey: try key.publicKeyBase64(),
             language: Self.serverLanguage))
@@ -79,7 +79,7 @@ final class ServerRepository: NexisRepository {
 
     func verifyCode(phone: String, code: String) async throws -> Bool {
         guard let challengeId else { throw NexisRefusal(code: "code_expired") }
-        let key = try DeviceKey.loadOrCreate()
+        let key = try api.deviceKey()
         let tokens: TokensBody = try await api.send("POST", "/auth/challenges/\(challengeId)/verify", body: VerifyRequest(
             code: code, publicKey: try key.publicKeyBase64(),
             signature: try key.sign(SignedMessage.login(challengeId)),
@@ -142,7 +142,7 @@ final class ServerRepository: NexisRepository {
     }
 
     func signOutDevice(id: Int) async throws {
-        let _: StatusBody = try await api.signed("DELETE", "/me/devices/\(id)", key: try DeviceKey.loadOrCreate())
+        let _: StatusBody = try await api.signed("DELETE", "/me/devices/\(id)")
     }
 
     func legalDocuments() async throws -> [LegalDocument] {

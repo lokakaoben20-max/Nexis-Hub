@@ -9,24 +9,40 @@ final class ServerRepositoryTests: XCTestCase {
     private var vault: MemorySessionVault!
     private var repo: ServerRepository!
     private var api: ApiClient!
+    private var signer: MemoryDeviceSigner!
 
     override func setUp() async throws {
         FakeServer.reset()
         vault = MemorySessionVault()
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [FakeServer.self]
+        signer = MemoryDeviceSigner()
+        let key: MemoryDeviceSigner = self.signer
         api = ApiClient(baseURL: URL(string: "https://nexis.test/")!, vault: vault,
-                        urlSession: URLSession(configuration: configuration))
+                        urlSession: URLSession(configuration: configuration), signer: { key })
         repo = ServerRepository(api: api)
     }
 
-    func testDeviceKeyIsAP256KeyTheServerCanCheck() throws {
-        let key = try DeviceKey.loadOrCreate()
-        let der = try XCTUnwrap(Data(base64Encoded: try key.publicKeyBase64()))
-        let publicKey = try P256.Signing.PublicKey(derRepresentation: der)
+    /// La clé de la Secure Enclave donne sa clé publique brute (X9.63) : l'en-tête
+    /// ajouté doit donner exactement la clé SubjectPublicKeyInfo que le serveur lit.
+    func testDeviceKeyPublicKeyIsTheDerTheServerReads() {
+        let key = P256.Signing.PrivateKey()
+        XCTAssertEqual(DeviceKey.subjectPublicKeyInfo(key.publicKey.x963Representation),
+                       key.publicKey.derRepresentation)
+    }
+
+    func testRequestsSignedByThisPhoneCarryAValidSignature() async throws {
+        vault.save(FakeServer.session)
+        FakeServer.on("DELETE", "/api/app/v1/me/devices/9", status: 200, json: #"{"status": "ok"}"#)
+        try await repo.signOutDevice(id: 9)
+        let path = "/api/app/v1/me/devices/9"
+        let message = SignedMessage.request(
+            method: "DELETE", path: path, body: Data(),
+            timestamp: try XCTUnwrap(FakeServer.header("X-Request-Timestamp", of: path)),
+            nonce: try XCTUnwrap(FakeServer.header("X-Request-Nonce", of: path)), accessToken: "acc")
         let signature = try P256.Signing.ECDSASignature(
-            derRepresentation: try XCTUnwrap(Data(base64Encoded: try key.sign(SignedMessage.login("abc")))))
-        XCTAssertTrue(publicKey.isValidSignature(signature, for: Data("nexis-app-login-v1\nabc".utf8)))
+            derRepresentation: try XCTUnwrap(Data(base64Encoded: FakeServer.header("X-Request-Signature", of: path) ?? "")))
+        XCTAssertTrue(signer.publicKey.isValidSignature(signature, for: Data(message.utf8)))
     }
 
     func testPrepareLoadsChannelsCommunesAndCurrentTerms() async throws {
@@ -240,4 +256,18 @@ final class FakeServer: URLProtocol {
     }
 
     override func stopLoading() {}
+}
+
+/// Clé P-256 en mémoire, à la place de la Secure Enclave (le simulateur de la
+/// CI n'a pas de trousseau sans signature).
+final class MemoryDeviceSigner: DeviceSigner {
+    private let key = P256.Signing.PrivateKey()
+
+    var publicKey: P256.Signing.PublicKey { key.publicKey }
+
+    func publicKeyBase64() throws -> String { key.publicKey.derRepresentation.base64EncodedString() }
+
+    func sign(_ message: String) throws -> String {
+        try key.signature(for: Data(message.utf8)).derRepresentation.base64EncodedString()
+    }
 }
