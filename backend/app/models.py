@@ -1082,6 +1082,29 @@ class ProviderService(Base):
     service_key: Mapped[str] = mapped_column(ForeignKey("services.key"), primary_key=True, index=True)
 
 
+class ProviderSpecialty(Base):
+    """Compétence choisie dans un service déjà déclaré par le prestataire."""
+
+    __tablename__ = "provider_specialties"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ("account_id", "service_key"), ("provider_services.account_id", "provider_services.service_key"),
+            name="fk_provider_specialties_service", ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ("service_key", "specialty_code"), ("specialties.service_key", "specialties.code"),
+            name="fk_provider_specialties_catalogue",
+        ),
+        Index("ix_provider_specialties_lookup", "service_key", "specialty_code"),
+    )
+
+    account_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    service_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    specialty_code: Mapped[str] = mapped_column(String(64), primary_key=True)
+    modes: Mapped[list[str]] = mapped_column(JSON)
+    place_types: Mapped[list[str]] = mapped_column(JSON)
+
+
 class ProviderPlaceType(Base):
     __tablename__ = "provider_place_types"
     __table_args__ = (

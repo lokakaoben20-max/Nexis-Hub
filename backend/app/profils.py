@@ -43,7 +43,9 @@ from backend.app.models import (
     ProviderProfile,
     ProviderService,
     ProviderServiceAddition,
+    ProviderSpecialty,
     Service,
+    Specialty,
 )
 
 def _events():
@@ -301,6 +303,8 @@ def set_provider_place_types(db: Session, account_id: int, places: list[PlaceTyp
     if PlaceType.INDUSTRIAL_SITE in chosen:
         # Ce profil est celui d'une personne. Les entreprises auront leur propre preuve serveur.
         raise ProfileRefused("verified_company_required", 403)
+    if any(not set(item["place_types"]).issubset(chosen) for item in provider_specialties(db, account_id)):
+        raise ProfileRefused("place_used_by_specialty", 422)
     existing = {
         row.place_type: row
         for row in db.scalars(select(ProviderPlaceType).where(ProviderPlaceType.account_id == account_id))
@@ -321,6 +325,81 @@ def provider_services(db: Session, account_id: int) -> list[str]:
             .order_by(Service.position)
         )
     )
+
+
+# L'ordre stable du registre ne dépend pas des langues ni du téléphone.
+_PROVIDER_MODES = ("sur_place", "a_distance")
+
+
+def provider_specialties(db: Session, account_id: int) -> list[dict]:
+    rows = db.scalars(
+        select(ProviderSpecialty)
+        .where(ProviderSpecialty.account_id == account_id)
+        .order_by(ProviderSpecialty.service_key, ProviderSpecialty.specialty_code)
+    )
+    return [
+        {
+            "service_key": row.service_key, "specialty_code": row.specialty_code,
+            "modes": row.modes, "place_types": row.place_types,
+        }
+        for row in rows
+    ]
+
+
+def set_provider_specialties(db: Session, account_id: int, selections: list[dict]) -> None:
+    """Applique toutes les compétences dans la transaction du profil."""
+    _locked_provider(db, account_id)
+    services = set(provider_services(db, account_id))
+    saved = {}
+    for choice in selections:
+        service_key, code = choice["service_key"], choice["specialty_code"]
+        key = (service_key, code)
+        if service_key not in services or key in saved:
+            raise ProfileRefused("provider_specialty_invalid_selection", 422)
+        catalog = db.get(Specialty, key)
+        if catalog is None or not catalog.is_active or not catalog.modes or catalog.diagnostic is None:
+            raise ProfileRefused("provider_specialty_unavailable", 422)
+        modes = choice["modes"]
+        if not modes or len(set(modes)) != len(modes) or not set(modes).issubset(catalog.modes):
+            raise ProfileRefused("provider_specialty_modes_invalid", 422)
+        places = choice["place_types"]
+        if len(set(places)) != len(places) or (("sur_place" in modes) != bool(places)):
+            raise ProfileRefused("provider_specialty_places_invalid", 422)
+        if PlaceType.INDUSTRIAL_SITE in places:
+            raise ProfileRefused("verified_company_required", 403)
+        saved[key] = (
+            [mode for mode in _PROVIDER_MODES if mode in modes],
+            [place.value for place in PlaceType if place in places],
+        )
+
+    # Quand un canal transmet ces données, il fournit au moins une compétence
+    # pour chaque service dont le catalogue comporte des spécialités publiées.
+    required = set(db.scalars(
+        select(Specialty.service_key).where(
+            Specialty.service_key.in_(services), Specialty.is_active,
+            Specialty.modes.is_not(None), Specialty.diagnostic.is_not(None),
+        ).distinct()
+    ))
+    if not required.issubset({service_key for service_key, _ in saved}):
+        raise ProfileRefused("provider_specialty_required", 422)
+
+    current = {
+        (item.service_key, item.specialty_code): item
+        for item in db.scalars(select(ProviderSpecialty).where(ProviderSpecialty.account_id == account_id))
+    }
+    for key, row in current.items():
+        if key not in saved:
+            db.delete(row)
+        else:
+            row.modes, row.place_types = saved[key]
+    for (service_key, code), (modes, places) in saved.items():
+        if (service_key, code) not in current:
+            db.add(ProviderSpecialty(
+                account_id=account_id, service_key=service_key, specialty_code=code,
+                modes=modes, place_types=places,
+            ))
+    db.flush()
+    set_provider_place_types(db, account_id, sorted({place for _, places in saved.values() for place in places}))
 
 
 def provider_communes(db: Session, account_id: int) -> list[str]:
@@ -635,8 +714,16 @@ def set_provider_communes(db: Session, account_id: int, communes) -> ProviderPro
 
 
 def _replace_services(db: Session, account_id: int, service_keys: list[str]) -> None:
-    db.query(ProviderService).filter(ProviderService.account_id == account_id).delete(synchronize_session=False)
-    db.add_all(ProviderService(account_id=account_id, service_key=key) for key in service_keys)
+    current = set(_current_services(db, account_id))
+    removed = current - set(service_keys)
+    if removed:
+        db.query(ProviderSpecialty).filter(
+            ProviderSpecialty.account_id == account_id, ProviderSpecialty.service_key.in_(removed),
+        ).delete(synchronize_session=False)
+        db.query(ProviderService).filter(
+            ProviderService.account_id == account_id, ProviderService.service_key.in_(removed),
+        ).delete(synchronize_session=False)
+    db.add_all(ProviderService(account_id=account_id, service_key=key) for key in service_keys if key not in current)
     db.flush()
 
 

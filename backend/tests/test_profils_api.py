@@ -493,6 +493,47 @@ def test_missing_specialty_stays_in_manual_queue_and_does_not_pay(api, backend):
         assert db.query(LedgerEntry).count() == 0
 
 
+def test_provider_chooses_multiple_specialties_per_service_on_signup(api):
+    base = "/api/admin/services/service_plomberie/specialties/"
+    def add_specialty(key, names):
+        return api.put(base + key, headers=tg(ADMIN), json={
+            "names": names, "position": 1,
+            "is_active": True, "modes": ["sur_place"], "diagnostic": "requis",
+        })
+    first = {"fr": "Recherche de fuite", "ln": "Boluki esika mai ebimi", "en": "Leak detection"}
+    second = {"fr": "Débouchage", "ln": "Kofungola pipe", "en": "Drain unblocking"}
+    assert add_specialty("fuites", first).status_code == 200
+    assert add_specialty("debouchage", second).status_code == 200
+    choices = [
+        {"service_key": "service_plomberie", "specialty_code": "fuites", "modes": ["sur_place"], "place_types": ["house"]},
+        {"service_key": "service_plomberie", "specialty_code": "debouchage", "modes": ["sur_place"], "place_types": ["office"]},
+    ]
+    refused = register(api, services=("service_plomberie",), specialties=[choices[0], choices[0]])
+    assert (refused.status_code, code(refused)) == (422, "provider_specialty_invalid_selection")
+    assert api.get("/api/me/profile", headers=tg(PROVIDER)).json()["provider"] is None
+    wrong = {**choices[0], "modes": ["a_distance"], "place_types": []}
+    refused = register(api, services=("service_plomberie",), specialties=[wrong])
+    assert (refused.status_code, code(refused)) == (422, "provider_specialty_modes_invalid")
+    refused = register(api, services=("service_plomberie",), specialties=[])
+    assert (refused.status_code, code(refused)) == (422, "provider_specialty_required")
+
+    saved = register(api, services=("service_plomberie", "service_nettoyage"), specialties=choices)
+    assert saved.status_code == 200, saved.text
+    profile = saved.json()["provider"]
+    assert profile["status"] == "pending_verification"
+    assert profile["specialties"] == [choices[1], choices[0]]
+    assert profile["place_types"] == ["house", "office"]
+
+    changed = api.put("/api/me/provider-profile/specialties", headers=tg(PROVIDER), json={"specialties": [choices[0]]})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["provider"]["specialties"] == [choices[0]]
+    assert changed.json()["provider"]["place_types"] == ["house"]
+    assert api.put("/api/me/provider-profile/specialties", headers=tg(CLIENT), json={"specialties": choices}).status_code == 404
+    removed = api.put("/api/me/provider-profile/services", headers=tg(PROVIDER), json={"services": ["service_nettoyage"]})
+    assert removed.status_code == 200, removed.text
+    assert removed.json()["provider"]["specialties"] == []
+
+
 def test_a_client_cannot_pile_up_unanswered_needs(api, backend):
     for index in range(backend.crud.MAX_PENDING_CLIENT_REQUESTS):
         assert api.post("/api/me/client-requests", json={"description": f"Besoin numéro {index}"}, headers=tg(CLIENT)).status_code == 200

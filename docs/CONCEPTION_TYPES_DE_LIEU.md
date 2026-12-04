@@ -60,3 +60,7 @@ La publication d’une fiche se fait avec `python -m backend.app.service_scopes 
 ## Spécialité absente
 
 Le client garde son service, saisit le nom de la spécialité et décrit son besoin. Le dossier va dans la file existante de qualification de l’équipe, sans mission, notification de prestataire ni paiement. Aucun texte client ne crée automatiquement une entrée du catalogue. L’API `POST /api/me/client-requests` conserve `service_key` et `requested_specialty` ensemble et exige une clé d’idempotence pour ce cas. Les écrans et le lien avec une spécialité publiée après qualification restent à développer.
+
+## Inscription prestataire : choix multiples
+
+L’API accepte une liste `specialties` avec `service_key`, `specialty_code`, `modes` et `place_types` à l’inscription. Elle enregistre l’ensemble dans la transaction du profil, sans contourner la vérification. `PUT /api/me/provider-profile/specialties` remplace ces choix ; un canal ancien qui n’envoie pas le champ à l’inscription ne les efface pas. Le serveur refuse les doublons, les spécialités non publiées, les modes non proposés et le site industriel sur un profil individuel. Tant que le matching complet n’est pas raccordé, ces choix ne changent pas l’affectation des missions.
