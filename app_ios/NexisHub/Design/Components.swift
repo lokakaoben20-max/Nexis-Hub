@@ -100,14 +100,19 @@ struct ServiceTile: View {
             ? icons[index]
             : (icons.first ?? Pictogrammes.fallback[0])
 
+        let tile = Image(currentIcon)
+            .resizable()
+            .renderingMode(.original)
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .id(currentIcon)
+
         ZStack {
-            Image(currentIcon)
-                .resizable()
-                .renderingMode(.original)
-                .scaledToFit()
-                .frame(width: size, height: size)
-                .id(currentIcon)
-                .transition(reduceMotion ? .identity : .blurReplace)
+            if reduceMotion {
+                tile
+            } else {
+                tile.transition(.blurReplace)
+            }
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.84), value: currentIcon)
         .accessibilityHidden(true)
