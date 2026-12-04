@@ -807,5 +807,6 @@
   "reqOtherTitle": "Bosengi na yo ezali na liste te ?",
   "reqOtherIntro": "Yebisa biso oyo osengeli na yango. Ekipe ya NexisHub ekotanga nsango na yo mpe ekozongisela yo eyano.",
   "reqMissingSend": "Tinda epai ya ekipe ya NexisHub",
-  "reqSpecialtyChanged": "Mosala oyo ebongwani sika. Tanga yango lisusu mpe pona lisusu : oyo etikali na bosengi na yo ebombami, eloko moko etindami te."
+  "reqSpecialtyChanged": "Mosala oyo ebongwani sika. Tanga yango lisusu mpe pona lisusu : oyo etikali na bosengi na yo ebombami, eloko moko etindami te.",
+  "reqChooseCommune": "Pona commune"
 }

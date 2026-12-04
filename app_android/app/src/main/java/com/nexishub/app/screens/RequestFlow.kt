@@ -4,6 +4,15 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +40,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -96,7 +106,8 @@ private fun firstMissing(draft: ServiceRequestDraft, communes: List<String>): Re
     val specialty = draft.specialty
     if (specialty != null && (draft.mode == null || draft.mode !in specialty.modes)) return RequestStep.MODE
     val onSite = draft.effectiveMode == InterventionMode.ON_SITE
-    if (draft.commune !in communes || (onSite && draft.place == null)) return RequestStep.PLACE
+    // À distance, aucune commune n'est demandée : celle du profil part avec la demande.
+    if (onSite && (draft.commune !in communes || draft.place == null)) return RequestStep.PLACE
     if (draft.description.trim().length !in 10..500) return RequestStep.DESCRIBE
     if (onSite && draft.location == null) return RequestStep.ADDRESS
     return null
@@ -173,8 +184,7 @@ fun RequestFlow(item: CatalogService, onBack: () -> Unit, onDone: () -> Unit) {
         } else {
             draft.copy(mode = mode)
         }
-        val needsCommune = draft.commune !in app.repository.communes
-        advance(if (mode == InterventionMode.ON_SITE || needsCommune) RequestStep.PLACE else RequestStep.DESCRIBE)
+        advance(if (mode == InterventionMode.ON_SITE) RequestStep.PLACE else RequestStep.DESCRIBE)
     }
 
     fun chooseSpecialty(specialty: CatalogSpecialty) {
@@ -213,6 +223,16 @@ fun RequestFlow(item: CatalogService, onBack: () -> Unit, onDone: () -> Unit) {
         failure = null
         scope.launch {
             try {
+                // À distance, la commune est celle du profil, jamais demandée ici.
+                if (draft.commune !in app.repository.communes) {
+                    val commune = attempt { app.repository.profile() }?.commune
+                    if (commune == null || commune !in app.repository.communes) {
+                        failure = "requestNotSent"
+                        sending = false
+                        return@launch
+                    }
+                    draft = draft.copy(commune = commune)
+                }
                 // Même clé de création à chaque essai : jamais deux demandes.
                 app.repository.requestService(draft)
                 app.dataChanged()
@@ -282,9 +302,15 @@ private fun FlowHeader(heading: String, onBack: (() -> Unit)?) {
     }
 }
 
+/** Un exemple dans l'explication d'une question (bâtiment, façon d'intervenir). */
+private data class WhyExample(val picto: PictoParcours, val label: String, val detail: String)
+
+/** Ce que montre le « i » d'une question : pourquoi on la pose, avec des exemples. */
+private data class Why(val picto: PictoParcours, val text: String, val examples: List<WhyExample>)
+
 /** Titre d'étape, avec un « i » quand la question mérite une explication. */
 @Composable
-private fun StepHeading(heading: String, why: String?) {
+private fun StepHeading(heading: String, why: Why?) {
     val app = LocalApp.current
     val p = LocalPalette.current
     var open by remember { mutableStateOf(false) }
@@ -296,18 +322,67 @@ private fun StepHeading(heading: String, why: String?) {
             }
         }
     }
-    if (open && why != null) {
-        AlertDialog(
-            onDismissRequest = { open = false },
-            title = { Text(app.t("reqWhyTitle")) },
-            text = { Text(why, style = body(15)) },
-            confirmButton = { TextButton(onClick = { open = false }) { Text(app.t("understood")) } },
-        )
+    if (open && why != null) WhySheet(why) { open = false }
+}
+
+/** Feuille « Pourquoi cette question ? » : pictogramme animé au centre,
+ * explication, exemples, « J'ai compris ». */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WhySheet(why: Why, onDismiss: () -> Unit) {
+    val app = LocalApp.current
+    val p = LocalPalette.current
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = p.bg,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            SheetHero { PictoParcoursIcon(why.picto, 84.dp) }
+            Text(app.t("reqWhyTitle"), style = title(20, color = p.ink), textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth())
+            Text(why.text, style = body(15, color = p.ink))
+            why.examples.forEach { example ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PictoParcoursIcon(example.picto, 40.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(example.label, style = body(15, FontWeight.SemiBold, p.ink))
+                        Text(example.detail, style = body(13, color = p.muted))
+                    }
+                }
+            }
+            PrimaryButton(app.t("understood"), onClick = onDismiss)
+        }
+    }
+}
+
+/** Grand pictogramme centré en haut d'une feuille : il apparaît en
+ * rebondissant puis flotte doucement. */
+@Composable
+private fun SheetHero(content: @Composable () -> Unit) {
+    val appear = remember { Animatable(0.6f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 300f)) }
+    val drift by rememberInfiniteTransition(label = "flotte").animateFloat(
+        initialValue = -3f, targetValue = 3f,
+        animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "flotte",
+    )
+    Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.graphicsLayer {
+            scaleX = appear.value
+            scaleY = appear.value
+            alpha = ((appear.value - 0.6f) / 0.4f).coerceIn(0f, 1f)
+            translationY = drift * density
+        }) { content() }
     }
 }
 
 @Composable
-private fun StepColumn(heading: String, hint: String? = null, why: String? = null, content: @Composable () -> Unit) {
+private fun StepColumn(heading: String, hint: String? = null, why: Why? = null, content: @Composable () -> Unit) {
     val p = LocalPalette.current
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
@@ -326,6 +401,8 @@ private fun ChoiceRow(
     label: String,
     subtitle: String? = null,
     isSelected: Boolean = false,
+    /** Choix unique sur la même page : un rond qui se coche, pas de flèche. */
+    radio: Boolean = false,
     info: Pair<String, () -> Unit>? = null,
     onClick: () -> Unit,
     icon: @Composable () -> Unit,
@@ -348,7 +425,11 @@ private fun ChoiceRow(
             }
         } else {
             Icon(
-                if (isSelected) Icons.Rounded.CheckCircle else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                when {
+                    isSelected -> Icons.Rounded.CheckCircle
+                    radio -> Icons.Rounded.RadioButtonUnchecked
+                    else -> Icons.AutoMirrored.Rounded.KeyboardArrowRight
+                },
                 contentDescription = null, tint = if (isSelected) p.accent else p.muted,
                 modifier = Modifier.padding(end = 8.dp),
             )
@@ -408,10 +489,9 @@ private fun SpecialtySheetView(item: CatalogService, specialty: CatalogSpecialty
                 .padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                SpecialiteTile(item.serverKey ?: item.id, specialty.code, 48.dp)
-                Text(specialty.label(app.language), style = title(19, color = p.ink), modifier = Modifier.weight(1f))
-            }
+            SheetHero { SpecialiteTile(item.serverKey ?: item.id, specialty.code, 84.dp) }
+            Text(specialty.label(app.language), style = title(20, color = p.ink), textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth())
             Text(text.description, style = body(15, color = p.ink))
             SheetList(app.t("sheetIncluded"), text.included, Icons.Rounded.Check, Nexis.ok)
             if (text.excluded.isNotEmpty()) SheetList(app.t("sheetExcluded"), text.excluded, Icons.Rounded.Close, Nexis.danger)
@@ -437,7 +517,12 @@ private fun SheetList(heading: String, lines: List<String>, icon: ImageVector, t
 @Composable
 private fun ModeStep(selected: InterventionMode?, choose: (InterventionMode) -> Unit) {
     val app = LocalApp.current
-    StepColumn(app.t("reqModeTitle"), why = app.t("reqModeWhy")) {
+    val why = Why(PictoParcours.SUR_PLACE, app.t("reqModeWhy"), InterventionMode.entries.map { mode ->
+        val onSite = mode == InterventionMode.ON_SITE
+        WhyExample(mode.picto, app.t(if (onSite) "reqModeOnSite" else "reqModeRemote"),
+            app.t(if (onSite) "reqModeOnSiteSub" else "reqModeRemoteSub"))
+    })
+    StepColumn(app.t("reqModeTitle"), why = why) {
         InterventionMode.entries.forEach { mode ->
             val onSite = mode == InterventionMode.ON_SITE
             ChoiceRow(
@@ -450,40 +535,37 @@ private fun ModeStep(selected: InterventionMode?, choose: (InterventionMode) -> 
     }
 }
 
-/** Bâtiment et commune sur le même écran. À distance, seule la commune est
- * demandée (et seulement si le profil n'en donne pas). */
+/** Bâtiment et commune sur le même écran (sur place seulement). */
 @Composable
-private fun PlaceStep(draft: ServiceRequestDraft, done: (PlaceKind?, String) -> Unit) {
+private fun PlaceStep(draft: ServiceRequestDraft, done: (PlaceKind, String) -> Unit) {
     val app = LocalApp.current
     val p = LocalPalette.current
-    val onSite = draft.effectiveMode == InterventionMode.ON_SITE
     var place by remember { mutableStateOf(draft.place) }
     var commune by remember { mutableStateOf(draft.commune.takeIf { it in app.repository.communes }) }
-    val chosen = commune
+    val why = Why(PictoParcours.ADRESSE, app.t("reqPlaceWhy"), PlaceKind.requestable.map {
+        WhyExample(it.picto, app.t(it.textKey), app.t("${it.textKey}Sub"))
+    })
     Column {
         Column(Modifier.weight(1f)) {
-            StepColumn(
-                app.t(if (onSite) "reqPlaceTitle" else "reqCommuneQuestion"),
-                why = if (onSite) app.t("reqPlaceWhy") else null,
-            ) {
-                if (onSite) {
-                    PlaceKind.requestable.forEach { kind ->
-                        ChoiceRow(
-                            app.t(kind.textKey), app.t("${kind.textKey}Sub"),
-                            isSelected = kind == place, onClick = { place = kind },
-                        ) { PictoParcoursIcon(kind.picto, 44.dp) }
-                    }
-                    Spacer(Modifier.size(4.dp))
-                    Text(app.t("reqCommuneQuestion"), style = title(18, color = p.ink))
+            StepColumn(app.t("reqPlaceTitle"), why = why) {
+                PlaceKind.requestable.forEach { kind ->
+                    ChoiceRow(
+                        app.t(kind.textKey), app.t("${kind.textKey}Sub"),
+                        isSelected = kind == place, radio = true, onClick = { place = kind },
+                    ) { PictoParcoursIcon(kind.picto, 44.dp) }
                 }
-                CommuneField(chosen, app.repository.communes) { commune = it }
+                Spacer(Modifier.size(4.dp))
+                Text(app.t("reqCommuneQuestion"), style = title(18, color = p.ink))
+                CommuneField(commune, app.repository.communes) { commune = it }
             }
         }
         Box(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
+            val chosenPlace = place
+            val chosenCommune = commune
             PrimaryButton(
                 app.t("nextStep"),
-                enabled = chosen != null && (!onSite || place != null),
-                onClick = { if (chosen != null) done(if (onSite) place else null, chosen) },
+                enabled = chosenPlace != null && chosenCommune != null,
+                onClick = { if (chosenPlace != null && chosenCommune != null) done(chosenPlace, chosenCommune) },
             )
         }
     }
@@ -633,8 +715,10 @@ private fun ReviewStep(
                 ReviewLine(it.picto, app.t("reqPlace"), app.t(it.textKey),
                     onEdit = if (editable) ({ edit(RequestStep.PLACE) }) else null)
             }
-            ReviewLine(PictoParcours.ADRESSE, app.t("commune"), draft.commune,
-                onEdit = if (editable) ({ edit(RequestStep.PLACE) }) else null)
+            if (onSite) {
+                ReviewLine(PictoParcours.ADRESSE, app.t("commune"), draft.commune,
+                    onEdit = if (editable) ({ edit(RequestStep.PLACE) }) else null)
+            }
             draft.location?.let {
                 ReviewLine(PictoParcours.ADRESSE, app.t("reqLandmark"), it.landmark,
                     onEdit = if (editable) ({ edit(RequestStep.ADDRESS) }) else null)

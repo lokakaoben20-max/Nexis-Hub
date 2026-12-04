@@ -807,5 +807,6 @@
   "reqOtherTitle": "Your need is not in the list?",
   "reqOtherIntro": "Tell us what you need. The NexisHub team reads your message and gets back to you.",
   "reqMissingSend": "Send to the NexisHub team",
-  "reqSpecialtyChanged": "This service was just updated. Read it again and choose again: the rest of your request is kept, nothing was sent."
+  "reqSpecialtyChanged": "This service was just updated. Read it again and choose again: the rest of your request is kept, nothing was sent.",
+  "reqChooseCommune": "Choose a commune"
 }
