@@ -116,11 +116,7 @@ struct ServicePickerView: View {
     private var notInList: some View {
         NavigationLink(value: PickerStep.describe) {
             HStack(spacing: 14) {
-                Image(systemName: "square.and.pencil")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Nexis.accent)
-                    .frame(width: 44, height: 44)
-                    .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                PictoParcours.decrire.image(size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(app.t("cantFindService"))
                         .font(.body(15, .semibold)).foregroundStyle(Nexis.ink)
@@ -193,9 +189,15 @@ struct RequestServiceView: View {
                 .listRowBackground(Color.clear)
             }
             Section {
-                Picker(app.t("commune"), selection: $commune) {
+                Picker(selection: $commune) {
                     Text("—").tag(String?.none)
                     ForEach(app.repository.communes, id: \.self) { Text($0).tag(String?.some($0)) }
+                } label: {
+                    Label {
+                        Text(app.t("commune"))
+                    } icon: {
+                        PictoParcours.adresse.image()
+                    }
                 }
                 .pickerStyle(.navigationLink)
                 .font(.body(16))

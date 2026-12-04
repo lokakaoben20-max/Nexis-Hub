@@ -28,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
@@ -63,6 +62,8 @@ import com.nexishub.app.data.CatalogService
 import com.nexishub.app.ui.LocalPalette
 import com.nexishub.app.ui.NewBadge
 import com.nexishub.app.ui.Pictogrammes
+import com.nexishub.app.ui.PictoParcours
+import com.nexishub.app.ui.PictoParcoursIcon
 import com.nexishub.app.ui.Nexis
 import com.nexishub.app.ui.PrimaryButton
 import com.nexishub.app.ui.ServiceTile
@@ -189,7 +190,7 @@ private fun ServiceGrid(onClose: () -> Unit, onPick: (CatalogService) -> Unit, o
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(44.dp).background(p.soft, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.EditNote, contentDescription = null, tint = p.accent)
+                        PictoParcoursIcon(PictoParcours.DECRIRE, size = 38.dp)
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                         Text(app.t("cantFindService"), style = body(15, FontWeight.SemiBold, p.ink))
@@ -255,7 +256,15 @@ private fun RequestForm(item: CatalogService, onBack: () -> Unit, onDone: () -> 
                 ServiceTile(item, 48.dp)
                 Text(item.label(app.language), style = title(18, color = p.ink), modifier = Modifier.padding(start = 14.dp))
             }
-            CommuneField(commune, app.repository.communes) { commune = it }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PictoParcoursIcon(PictoParcours.ADRESSE)
+                Box(Modifier.weight(1f)) {
+                    CommuneField(commune, app.repository.communes) { commune = it }
+                }
+            }
             OutlinedTextField(
                 value = text, onValueChange = { text = it.take(500) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
