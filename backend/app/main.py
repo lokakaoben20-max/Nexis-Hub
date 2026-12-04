@@ -576,6 +576,7 @@ def _provider_to_dict(db, provider: ProviderProfile) -> dict:
         "full_name": provider.full_name,
         "phone_number": provider.phone_number,
         "services": profils.provider_services(db, provider.account_id),
+        "specialties": profils.provider_specialties(db, provider.account_id),
         # Demandes d'ajout en attente de l'équipe : pas encore actives.
         "pending_services": profils.pending_addition_keys(db, provider.account_id),
         "communes": profils.provider_communes(db, provider.account_id),
@@ -2582,10 +2583,22 @@ class ClientProfilePayload(BaseModel):
     terms: AcceptedTermsPayload | None = None
 
 
+class ProviderSpecialtyPayload(BaseModel):
+    service_key: str = Field(min_length=1, max_length=64)
+    specialty_code: str = Field(min_length=1, max_length=64, pattern=r"^[a-z0-9]+(?:_[a-z0-9]+)*$")
+    modes: list[specialties.Mode] = Field(min_length=1, max_length=2)
+    place_types: list[PlaceType] = Field(default_factory=list, max_length=5)
+
+
+class ProviderSpecialtiesPayload(BaseModel):
+    specialties: list[ProviderSpecialtyPayload] = Field(max_length=120)
+
+
 class ProviderProfilePayload(BaseModel):
     full_name: str = Field(min_length=1, max_length=profils.MAX_NAME_LENGTH)
     phone_number: str = Field(min_length=1, max_length=profils.MAX_PHONE_LENGTH)
     services: list[str] = Field(max_length=50)
+    specialties: list[ProviderSpecialtyPayload] | None = Field(default=None, max_length=120)
     communes: list[str] = Field(max_length=50)
     language: str | None = Field(default=None, max_length=5)
     id_document_file_id: str | None = Field(default=None, max_length=profils.MAX_FILE_ID_LENGTH)
@@ -2838,6 +2851,8 @@ def save_my_provider_profile(payload: ProviderProfilePayload, actor: Actor = Dep
                 selfie_file_id=payload.selfie_file_id,
                 portfolio_file_ids=payload.portfolio_file_ids,
             )
+            if payload.specialties is not None:
+                profils.set_provider_specialties(db, account_id, [choice.model_dump() for choice in payload.specialties])
             if payload.language is not None:
                 profils.set_language(db, account_id, payload.language)
             if payload.phone_verified:
@@ -2868,6 +2883,20 @@ def set_my_services(payload: ProviderServicesPayload, actor: Actor = Depends(cur
         provider = _my_provider(db, actor)
         try:
             profils.set_provider_services(db, provider.account_id, payload.services)
+            db.commit()
+        except profils.ProfileRefused as refusal:
+            raise _profile_refused(db, refusal) from refusal
+        return _me(db, actor, provider.account_id)
+
+
+@router.put("/api/me/provider-profile/specialties")
+@needs_terms(conditions.PROVIDER)
+@provider_action
+def set_my_specialties(payload: ProviderSpecialtiesPayload, actor: Actor = Depends(current_actor)):
+    with SessionLocal() as db:
+        provider = _my_provider(db, actor)
+        try:
+            profils.set_provider_specialties(db, provider.account_id, [choice.model_dump() for choice in payload.specialties])
             db.commit()
         except profils.ProfileRefused as refusal:
             raise _profile_refused(db, refusal) from refusal
