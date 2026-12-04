@@ -142,13 +142,23 @@ data class PortfolioDraft(
 /** Lit la photo choisie, la remet à l'endroit, la réduit à 1 600 px et la
  * réencode en JPEG : les métadonnées (lieu, appareil, date) disparaissent. */
 private suspend fun prepareProof(context: Context, uri: Uri): ProofPhoto? = withContext(Dispatchers.IO) {
+    val upright = readPickedPhoto(context, uri, maxSide = 1600) ?: return@withContext null
+    val jpeg = ByteArrayOutputStream().use { out ->
+        if (!upright.compress(Bitmap.CompressFormat.JPEG, 80, out)) return@withContext null
+        out.toByteArray()
+    }
+    ProofPhoto(jpeg, upright.asImageBitmap())
+}
+
+/** Décode hors du fil d'interface, avec échantillonnage avant le redimensionnement. */
+internal suspend fun readPickedPhoto(context: Context, uri: Uri, maxSide: Int): Bitmap? = withContext(Dispatchers.IO) {
     try {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
         var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1600) sample *= 2
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
         val decoded = resolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
         } ?: return@withContext null
@@ -160,17 +170,12 @@ private suspend fun prepareProof(context: Context, uri: Uri): ProofPhoto? = with
                 else -> 0
             }
         } ?: 0
-        val scale = minOf(1f, 1600f / max(decoded.width, decoded.height))
+        val scale = minOf(1f, maxSide.toFloat() / max(decoded.width, decoded.height))
         val matrix = Matrix().apply {
             postScale(scale, scale)
             postRotate(degrees.toFloat())
         }
-        val upright = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-        val jpeg = ByteArrayOutputStream().use { out ->
-            upright.compress(Bitmap.CompressFormat.JPEG, 80, out)
-            out.toByteArray()
-        }
-        ProofPhoto(jpeg, upright.asImageBitmap())
+        Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (_: Exception) {

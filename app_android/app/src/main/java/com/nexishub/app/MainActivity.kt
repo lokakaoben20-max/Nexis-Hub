@@ -35,6 +35,7 @@ import com.nexishub.app.data.AppSecurity
 import com.nexishub.app.data.DemoRepository
 import com.nexishub.app.data.KeystoreCodeVault
 import com.nexishub.app.data.MemoryCodeVault
+import com.nexishub.app.data.OrgDemo
 import com.nexishub.app.data.Texts
 import com.nexishub.app.screens.EntryFlow
 import com.nexishub.app.screens.GateSheet
@@ -65,9 +66,14 @@ class MainActivity : FragmentActivity() {
         } else {
             AppSecurity(KeystoreCodeVault(applicationContext), AndroidBiometrics(applicationContext))
         }
-        val app = AppModel(DemoRepository(), texts, security, intent.getStringExtra("language") ?: AppModel.defaultLanguage())
+        val repository = DemoRepository()
+        val app = AppModel(repository, texts, security, intent.getStringExtra("language") ?: AppModel.defaultLanguage())
         app.capture = capture?.code
         if (capture?.signedIn == true) app.signIn()
+        capture?.code?.let { code ->
+            if (code in OrgDemo.profileCaptures || code in OrgDemo.spaceCaptures) repository.demoPreset(code)
+            if (code in OrgDemo.spaceCaptures) app.openOrgSpace(1)
+        }
         // L'émulateur n'a pas d'empreinte : les captures font comme si.
         when (capture) {
             null, Capture.PROTECT -> Unit
@@ -201,6 +207,31 @@ enum class Capture(
     BECOME_PORTFOLIO(true, tab = 3),
     PORTFOLIO(true, tab = 3),
     PORTFOLIO_LOCKED(true, tab = 3),
+
+    // À propos et espace entreprise (voir OrgDemo).
+    ABOUT(true, tab = 3),
+    ORG_HOME(true, tab = 0),
+    ORG_TEAM(true, tab = 0),
+    ORG_INVITE(true, tab = 0),
+    ORG_ROLES(true, tab = 0),
+    ORG_NUMBERS(true, tab = 0),
+    ORG_NUMBER_ADD(true, tab = 0),
+    ORG_WITHDRAW(true, tab = 0),
+    ORG_MEMBER(true, tab = 0),
+    ORG_SPACE_PROFILE(true, tab = 3),
+    ORG_PHOTO(true, tab = 3),
+    ORG_ASSIGN(true, tab = 1),
+    ORG_INTRO(true, tab = 3),
+    ORG_STEP1(true, tab = 3),
+    ORG_REP_VERIFIED(true, tab = 3),
+    ORG_REP_UNVERIFIED(true, tab = 3),
+    ORG_DOCS(true, tab = 3),
+    ORG_TERMS(true, tab = 3),
+    ORG_PENDING(true, tab = 3),
+    ORG_CORRECTION(true, tab = 3),
+    ORG_APPROVED(true, tab = 3),
+    ORG_ACCOUNTANT(true, tab = 0),
+    ORG_WORKER(true, tab = 1),
 
     // Code NexisHub et empreinte.
     PROTECT(true),
