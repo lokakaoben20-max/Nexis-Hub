@@ -25,6 +25,8 @@ WHATSAPP_ROUTES = {
     ("GET", "/api/me/missions"),
     # Profil de l'acteur et catalogue (profils, étape 2).
     ("GET", "/api/services"),
+    # Spécialité absente de la liste d'un service : le besoin part à l'équipe.
+    ("POST", "/api/me/client-requests"),
     ("GET", "/api/me/profile"),
     ("PATCH", "/api/me/language"),
     ("PATCH", "/api/me/name"),

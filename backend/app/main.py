@@ -2528,6 +2528,7 @@ def get_my_wallet_history(limit: int = 20, actor: Actor = Depends(current_actor)
 
 @router.post("/api/me/client-requests")
 @needs_terms(conditions.CLIENT)
+@open_to(ledger.TELEGRAM, ledger.WHATSAPP)
 @idempotent
 def create_client_request(
     payload: ClientRequestPayload,
