@@ -631,6 +631,13 @@ async def set_my_services(telegram_id: int, services: list[str]) -> dict:
     )
 
 
+async def set_my_specialties(telegram_id: int, specialties: list[dict]) -> dict:
+    """Toutes les spécialités du prestataire, remplacées en une fois."""
+    return await _call(
+        "PUT", "/api/me/provider-profile/specialties", {"specialties": specialties}, actor=telegram_id, expect=("profile_type",)
+    )
+
+
 async def set_my_communes(telegram_id: int, communes: list[str]) -> dict:
     return await _call(
         "PUT", "/api/me/provider-profile/communes", {"communes": communes}, actor=telegram_id, expect=("profile_type",)

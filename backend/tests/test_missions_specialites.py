@@ -264,3 +264,22 @@ def test_a_mission_without_specialty_keeps_the_usual_alert(api, backend):
         ).one()
         assert notice.message_key == "new_mission_alert"
         assert "specialty" not in notice.params
+
+
+def test_providers_are_told_once_when_their_service_gets_specialties(api, backend):
+    plumber = provider(api, 11, [])
+    cleaner = api.put("/api/me/provider-profile", headers=tg(12), json={
+        "full_name": "Nettoyeur", "phone_number": "+243810000012", "services": ["service_nettoyage"], "communes": ["Gombe"],
+    })
+    assert cleaner.status_code == 200
+    publish(api, "fuites", ["sur_place"])
+    publish(api, "debouchage", ["sur_place"])
+
+    with backend.database.SessionLocal() as db:
+        notices = db.query(notifications.Notification).filter(
+            notifications.Notification.message_key == "provider_specialties_published_notice",
+        ).all()
+        assert [notice.recipient_account_id for notice in notices] == [plumber]
+        assert notices[0].buttons == [[{"label": "button_my_specialties", "action": "prest_specialties"}]]
+        text = notifications.render(db, notices[0], "fr").text
+        assert "Plomberie" in text and "Mes spécialités" in text

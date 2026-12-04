@@ -268,6 +268,7 @@ def clavier_modifier_services(selected_services=None, lang: str = "fr"):
 def clavier_services_actions(lang: str = "fr"):
     builder = InlineKeyboardBuilder()
     builder.button(text=get_message("button_edit_services", lang), callback_data="prest_edit_services")
+    builder.button(text=get_message("button_my_specialties", lang), callback_data="prest_specialties")
     builder.button(text=get_message("button_propose_service", lang), callback_data="prest_missing_service")
     builder.button(text=button_label("back", lang), callback_data="profil_prestataire")
     builder.adjust(1)

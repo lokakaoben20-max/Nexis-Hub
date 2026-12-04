@@ -20,6 +20,7 @@ import html
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app import ledger, profils
@@ -34,6 +35,7 @@ from backend.app.models import (
     Payout,
     PayoutDestination,
     ProviderProfile,
+    ProviderService,
     ProviderServiceAddition,
     StoredFile,
     ProviderServiceRequest,
@@ -175,6 +177,25 @@ def mission_created(db: Session, mission: BotMission, provider_account_ids: list
                     message_key="mission_video_note_caption",
                     params={"mission_id": mission.mission_id},
                 )
+
+
+def specialties_published(db: Session, service_key: str, change_id: int) -> None:
+    """Le service a désormais des spécialités : chacun de ses prestataires
+    choisit les siennes (« 🔧 Mes spécialités »), sans quoi il ne reçoit plus
+    ses demandes. `change_id` : la publication qui a ouvert les spécialités
+    du service (une seule annonce par ouverture)."""
+    account_ids = db.scalars(
+        select(ProviderService.account_id).where(ProviderService.service_key == service_key).order_by(ProviderService.account_id)
+    )
+    for account_id in account_ids:
+        enqueue(
+            db,
+            event_key=f"specialties_published:{service_key}:{change_id}",
+            account_id=account_id,
+            message_key="provider_specialties_published_notice",
+            params={"service": {"$service": service_key}},
+            buttons=[[_button("button_my_specialties", "prest_specialties")]],
+        )
 
 
 def mission_reminder(db: Session, mission: BotMission, provider_account_ids: list[int], tier: str) -> None:

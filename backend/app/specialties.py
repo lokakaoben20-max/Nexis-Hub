@@ -5,7 +5,7 @@ from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.app import profils
+from backend.app import evenements, profils
 from backend.app.models import MISSION_MODES, AdminRole, Service, Specialty, SpecialtyChange
 
 
@@ -45,6 +45,15 @@ def view(specialty: Specialty) -> dict:
     }
 
 
+def active_codes(db: Session, service_key: str) -> list[str]:
+    return list(db.scalars(
+        select(Specialty.code).where(
+            Specialty.service_key == service_key, Specialty.is_active,
+            Specialty.modes.is_not(None), Specialty.diagnostic.is_not(None),
+        )
+    ))
+
+
 def active_catalogue(db: Session) -> dict[str, list[dict]]:
     rows = db.scalars(
         select(Specialty)
@@ -76,6 +85,7 @@ def publish(
         raise SpecialtyError("specialty_service_unavailable", 404)
 
     modes, diagnostic = intervention(modes, diagnostic)
+    had_published = bool(active_codes(db, service_key))
     specialty = db.get(Specialty, (service_key, code), populate_existing=True)
     state = {
         "code": code, "names": names, "position": position, "is_active": is_active,
@@ -96,6 +106,12 @@ def publish(
         specialty.modes = modes
         specialty.diagnostic = diagnostic
 
-    db.add(SpecialtyChange(service_key=service_key, code=code, admin_role_id=role.id, state=state))
+    change = SpecialtyChange(service_key=service_key, code=code, admin_role_id=role.id, state=state)
+    db.add(change)
     db.flush()
+    if not had_published and active_codes(db, service_key):
+        # Dès la première spécialité publiée, seuls les prestataires qui ont
+        # choisi la leur reçoivent les demandes du service : chacun est
+        # prévenu pour faire son choix.
+        evenements.specialties_published(db, service_key, change.id)
     return specialty
