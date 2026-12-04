@@ -22,13 +22,32 @@ jobs:
           xcodegen generate
           UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; ds=json.load(sys.stdin)["devices"]; print(next(d["udid"] for r in sorted(ds, reverse=True) for d in ds[r] if "iPhone" in d["name"]))')
           echo "UDID=$UDID" >> "$GITHUB_ENV"
-      - name: Compiler et tester sur iPhone
+      - name: Compiler et tester sur iPhone (apparence claire)
         run: |
           set -o pipefail
-          xcodebuild test -project NexisHub.xcodeproj -scheme NexisHub -destination "id=$UDID" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/fiches.xcresult" CODE_SIGNING_ALLOWED=NO | tail -120
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl ui "$UDID" appearance light
+          xcodebuild test -project NexisHub.xcodeproj -scheme NexisHub -destination "id=$UDID" -parallel-testing-enabled NO \
+            -skip-testing:NexisHubUITests/SpecialtyFlowTests/testClimateSheetDark \
+            -skip-testing:NexisHubUITests/SpecialtyFlowTests/testLeaksDarkAndHybridMode \
+            -resultBundlePath "$RUNNER_TEMP/fiches.xcresult" CODE_SIGNING_ALLOWED=NO | tail -120
+      - name: Tests en apparence sombre
+        run: |
+          set -o pipefail
+          # L'app suit l'apparence du système : on la passe en sombre pour ces tests.
+          xcrun simctl ui "$UDID" appearance dark
+          xcodebuild test -project NexisHub.xcodeproj -scheme NexisHub -destination "id=$UDID" -parallel-testing-enabled NO \
+            -only-testing:NexisHubUITests/SpecialtyFlowTests/testClimateSheetDark \
+            -only-testing:NexisHubUITests/SpecialtyFlowTests/testLeaksDarkAndHybridMode \
+            -resultBundlePath "$RUNNER_TEMP/fiches-sombre.xcresult" CODE_SIGNING_ALLOWED=NO | tail -60
       - name: Extraire les captures des tests
         if: always()
-        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/fiches.xcresult" --output-path "$RUNNER_TEMP/captures-ios"
+        run: |
+          for bundle in fiches fiches-sombre; do
+            [ -d "$RUNNER_TEMP/$bundle.xcresult" ] || continue
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$bundle.xcresult" --output-path "$RUNNER_TEMP/captures-ios/$bundle"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -41,10 +60,10 @@ jobs:
           # Copie lisible depuis le journal quand les artefacts ne sont pas accessibles.
           python3 - <<'PY'
           import base64, json, pathlib, subprocess
-          manifeste = json.loads(pathlib.Path("manifest.json").read_text())
-          for test in manifeste:
+          for chemin in sorted(pathlib.Path(".").glob("*/manifest.json")):
+            for test in json.loads(chemin.read_text()):
               for piece in test.get("attachments", []):
-                  fichier = pathlib.Path(piece["exportedFileName"])
+                  fichier = chemin.parent / piece["exportedFileName"]
                   if fichier.suffix.lower() != ".png":
                       continue
                   nom = piece.get("suggestedHumanReadableName", fichier.stem).split("_")[0]

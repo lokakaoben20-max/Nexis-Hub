@@ -1,10 +1,11 @@
 import XCTest
 
 final class SpecialtyFlowTests: XCTestCase {
-    private func catalog(_ service: String, dark: Bool = false) -> XCUIApplication {
+    // L'app suit l'apparence du système : le workflow lance les tests « Dark »
+    // une seconde fois après « xcrun simctl ui <appareil> appearance dark ».
+    private func catalog(_ service: String) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-capture", "services", "-language", "fr",
-                               "-AppleInterfaceStyle", dark ? "Dark" : "Light"]
+        app.launchArguments = ["-capture", "services", "-language", "fr"]
         app.launch()
         let button = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", service)).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 10))
@@ -39,7 +40,7 @@ final class SpecialtyFlowTests: XCTestCase {
     }
 
     func testClimateSheetDark() {
-        let app = catalog("Climatisation", dark: true)
+        let app = catalog("Climatisation")
         let info = app.buttons["Voir ce qui est inclus dans Entretien et nettoyage"]
         XCTAssertTrue(info.waitForExistence(timeout: 5))
         info.tap()
@@ -48,7 +49,7 @@ final class SpecialtyFlowTests: XCTestCase {
     }
 
     func testLeaksDarkAndHybridMode() {
-        let plumbing = catalog("Plomberie", dark: true)
+        let plumbing = catalog("Plomberie")
         plumbing.buttons["Voir ce qui est inclus dans Recherche et réparation de fuites"].tap()
         XCTAssertTrue(plumbing.buttons["Choisir cette prestation"].waitForExistence(timeout: 5))
         capture(plumbing, "Fuites-sombre")
