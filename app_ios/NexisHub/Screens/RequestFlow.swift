@@ -335,7 +335,7 @@ private struct StepHeader: View {
 }
 
 /// Une ligne à choisir : pictogramme, libellé, explication.
-private struct ChoiceRow<Icon: View>: View {
+private struct RequestChoiceRow<Icon: View>: View {
     let title: String
     var subtitle: String? = nil
     var selected = false
@@ -343,7 +343,7 @@ private struct ChoiceRow<Icon: View>: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            ChoiceLabel(title: title, subtitle: subtitle, icon: icon)
+            RequestChoiceLabel(title: title, subtitle: subtitle, icon: icon)
             Image(systemName: selected ? "checkmark.circle.fill" : "chevron.right")
                 .foregroundStyle(selected ? Nexis.accent : Nexis.muted)
         }
@@ -354,7 +354,7 @@ private struct ChoiceRow<Icon: View>: View {
     }
 }
 
-private struct ChoiceLabel<Icon: View>: View {
+private struct RequestChoiceLabel<Icon: View>: View {
     let title: String
     var subtitle: String? = nil
     @ViewBuilder let icon: () -> Icon
@@ -396,7 +396,7 @@ private struct SpecialtyStep: View {
                 ForEach(item.specialties) { specialty in
                     if specialty.sheet == nil {
                         Button { choose(specialty) } label: {
-                            ChoiceRow(title: specialty.name(app.language), selected: specialty.code == selected?.code) {
+                            RequestChoiceRow(title: specialty.name(app.language), selected: specialty.code == selected?.code) {
                                 tile(specialty)
                             }
                         }
@@ -405,7 +405,7 @@ private struct SpecialtyStep: View {
                         // Deux boutons côte à côte : la ligne choisit, le « i » lit la fiche.
                         HStack(spacing: 6) {
                             Button { choose(specialty) } label: {
-                                ChoiceLabel(title: specialty.name(app.language)) { tile(specialty) }
+                                RequestChoiceLabel(title: specialty.name(app.language)) { tile(specialty) }
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -423,7 +423,7 @@ private struct SpecialtyStep: View {
                     }
                 }
                 Button(action: other) {
-                    ChoiceRow(title: app.t("reqOtherSpecialty"), subtitle: app.t("reqOtherSpecialtyHint")) {
+                    RequestChoiceRow(title: app.t("reqOtherSpecialty"), subtitle: app.t("reqOtherSpecialtyHint")) {
                         PictoParcours.autreSpecialite.image(size: 44)
                     }
                 }
@@ -512,7 +512,7 @@ private struct ModeStep: View {
                 StepHeader(title: app.t("reqModeTitle"), why: app.t("reqModeWhy")).padding(.bottom, 6)
                 ForEach(InterventionMode.allCases, id: \.self) { mode in
                     Button { choose(mode) } label: {
-                        ChoiceRow(title: app.t(mode == .onSite ? "reqModeOnSite" : "reqModeRemote"),
+                        RequestChoiceRow(title: app.t(mode == .onSite ? "reqModeOnSite" : "reqModeRemote"),
                                   subtitle: app.t(mode == .onSite ? "reqModeOnSiteSub" : "reqModeRemoteSub"),
                                   selected: mode == selected) {
                             PictoParcours(mode: mode).image(size: 44)
@@ -552,7 +552,7 @@ private struct PlaceStep: View {
                     StepHeader(title: app.t("reqPlaceTitle"), why: app.t("reqPlaceWhy")).padding(.bottom, 6)
                     ForEach(PlaceKind.requestable, id: \.self) { kind in
                         Button { place = kind } label: {
-                            ChoiceRow(title: app.t(kind.textKey), subtitle: app.t(kind.textKey + "Sub"),
+                            RequestChoiceRow(title: app.t(kind.textKey), subtitle: app.t(kind.textKey + "Sub"),
                                       selected: kind == place) {
                                 PictoParcours(place: kind).image(size: 44)
                             }
