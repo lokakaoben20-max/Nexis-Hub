@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Annotated, Literal
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Path, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints, field_validator
@@ -35,12 +35,14 @@ from backend.app import (
     profils,
     sante,
     service_keys,
+    service_scopes,
+    specialties,
     transactions,
     whatsapp_links,
     whatsapp_recovery,
 )
 from backend.app.database import SessionLocal
-from backend.app.models import BotMission, BotQuote, ChannelIdentity, BotReview, PaymentIntent, Payout, PayoutDestination, ProviderProfile, ProviderServiceRequest, StoredFile
+from backend.app.models import BotMission, BotQuote, ChannelIdentity, BotReview, PaymentIntent, PlaceType, Payout, PayoutDestination, ProviderProfile, ProviderServiceRequest, StoredFile
 
 load_dotenv()
 
@@ -423,6 +425,8 @@ class MissionCreatePayload(BaseModel):
     # Lieu exact (obligatoire) : point partagé par le client et repère écrit.
     # Vérifié par crud.checked_destination (zone servie, repère non vide).
     destination: MissionDestinationPayload
+    scope_version: str | None = Field(default=None, min_length=1, max_length=30)
+    place_type: PlaceType | None = None
 
 
 class ProviderServicesPayload(BaseModel):
@@ -521,9 +525,11 @@ class ServiceRequestPayload(BaseModel):
 
 
 class ClientRequestPayload(BaseModel):
-    """Besoin d'un client hors catalogue (longueur vérifiée par crud)."""
+    """Besoin client à qualifier, avec ou sans service déjà choisi."""
 
     description: str
+    service_key: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)] | None = None
+    requested_specialty: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)] | None = None
 
 
 class ClientRequestDecisionPayload(BaseModel):
@@ -570,9 +576,11 @@ def _provider_to_dict(db, provider: ProviderProfile) -> dict:
         "full_name": provider.full_name,
         "phone_number": provider.phone_number,
         "services": profils.provider_services(db, provider.account_id),
+        "specialties": profils.provider_specialties(db, provider.account_id),
         # Demandes d'ajout en attente de l'équipe : pas encore actives.
         "pending_services": profils.pending_addition_keys(db, provider.account_id),
         "communes": profils.provider_communes(db, provider.account_id),
+        "place_types": profils.provider_place_types(db, provider.account_id),
         "language": profils.language_of(db, provider.account_id),
         "status": provider.status,
         "module": profils.provider_module(db, provider.account_id),
@@ -599,6 +607,8 @@ def _mission_to_dict(mission: BotMission) -> dict:
         "client_account_id": mission.client_account_id,
         "provider_account_id": mission.provider_account_id,
         "service": mission.service,
+        "service_scope": mission.service_scope,
+        "place_type": mission.place_type,
         "commune": mission.commune,
         "currency": mission.currency,
         "description": mission.description,
@@ -654,6 +664,8 @@ def _client_request_to_dict(db, request, admin: bool = False) -> dict:
     data = {
         "id": request.id,
         "description": request.description,
+        "service_key": request.service_key,
+        "requested_specialty": request.requested_specialty,
         "status": request.status,
         "admin_note": request.admin_note,
         "created_at": request.created_at.isoformat() if request.created_at else None,
@@ -1275,6 +1287,8 @@ def create_bot_mission(
                 destination_latitude=payload.destination.latitude,
                 destination_longitude=payload.destination.longitude,
                 destination_landmark=payload.destination.landmark,
+                scope_version=payload.scope_version,
+                place_type=payload.place_type,
             )
         except crud.MissionRefused as refusal:
             raise HTTPException(status_code=refusal.http_status, detail={"code": refusal.code}) from refusal
@@ -1284,7 +1298,13 @@ def create_bot_mission(
         view = _for_channel(actor, _mission_view(db, mission, "client"))
         return jsonable_encoder({"status": "ok", "created": created, **view})
 
-    return _run_idempotent(request, response, actor, idempotency_key, payload.model_dump(mode="json"), action)
+    fingerprint_body = payload.model_dump(mode="json")
+    if payload.scope_version is None:
+        # Les rejeux des messages antérieurs à la publication gardent leur empreinte.
+        fingerprint_body.pop("scope_version")
+    if payload.place_type is None:
+        fingerprint_body.pop("place_type")
+    return _run_idempotent(request, response, actor, idempotency_key, fingerprint_body, action)
 
 
 def _mission_view(db, mission: BotMission, role: str) -> dict:
@@ -2493,15 +2513,33 @@ def get_my_wallet_history(limit: int = 20, actor: Actor = Depends(current_actor)
 
 @router.post("/api/me/client-requests")
 @needs_terms(conditions.CLIENT)
-def create_client_request(payload: ClientRequestPayload, actor: Actor = Depends(current_actor)):
-    """Le client envoie à l'équipe un besoin qui n'est dans aucun service."""
-    with SessionLocal() as db:
+@idempotent
+def create_client_request(
+    payload: ClientRequestPayload,
+    request: Request,
+    response: Response,
+    actor: Actor = Depends(current_actor),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+):
+    """Dépose le besoin dans la file de l'équipe, sans créer de mission."""
+    scoped = payload.service_key is not None or payload.requested_specialty is not None
+    try:
+        idempotency_key = idempotency.check_key(idempotency_key, required=scoped)
+    except idempotency.IdempotencyError as error:
+        raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+
+    def action(db) -> dict:
         account_id = ledger.account_id_for(db, actor.channel, actor.external_id, create=True)
         try:
-            request = crud.create_client_request(db, account_id, payload.description)
+            entry = crud.create_client_request(
+                db, account_id, payload.description,
+                service_key=payload.service_key, requested_specialty=payload.requested_specialty,
+            )
         except crud.MissionRefused as refusal:
             raise _mission_refused(db, refusal) from refusal
-        return {"status": "ok", "client_request": _client_request_to_dict(db, request)}
+        return {"status": "ok", "client_request": _client_request_to_dict(db, entry)}
+
+    return _run_idempotent(request, response, actor, idempotency_key, payload.model_dump(mode="json"), action)
 
 
 @router.get("/api/me/client-requests")
@@ -2545,10 +2583,22 @@ class ClientProfilePayload(BaseModel):
     terms: AcceptedTermsPayload | None = None
 
 
+class ProviderSpecialtyPayload(BaseModel):
+    service_key: str = Field(min_length=1, max_length=64)
+    specialty_code: str = Field(min_length=1, max_length=64, pattern=r"^[a-z0-9]+(?:_[a-z0-9]+)*$")
+    modes: list[specialties.Mode] = Field(min_length=1, max_length=2)
+    place_types: list[PlaceType] = Field(default_factory=list, max_length=5)
+
+
+class ProviderSpecialtiesPayload(BaseModel):
+    specialties: list[ProviderSpecialtyPayload] = Field(max_length=120)
+
+
 class ProviderProfilePayload(BaseModel):
     full_name: str = Field(min_length=1, max_length=profils.MAX_NAME_LENGTH)
     phone_number: str = Field(min_length=1, max_length=profils.MAX_PHONE_LENGTH)
     services: list[str] = Field(max_length=50)
+    specialties: list[ProviderSpecialtyPayload] | None = Field(default=None, max_length=120)
     communes: list[str] = Field(max_length=50)
     language: str | None = Field(default=None, max_length=5)
     id_document_file_id: str | None = Field(default=None, max_length=profils.MAX_FILE_ID_LENGTH)
@@ -2618,6 +2668,8 @@ def list_services():
     noms sont donnés dans les trois langues : le canal affiche celle de la
     personne."""
     with SessionLocal() as db:
+        scopes = service_scopes.current_scopes(db)
+        catalogue_specialties = specialties.active_catalogue(db)
         return {
             "status": "ok",
             "services": [
@@ -2629,16 +2681,61 @@ def list_services():
                     "module": service.module,
                     "requires_inspection": service.requires_inspection,
                     "visit_fee_usd": str(service.visit_fee_usd),
+                    "scope": scopes.get(service.key),
+                    "specialties": catalogue_specialties.get(service.key, []),
                 }
                 for service in profils.active_services(db)
             ],
             "communes": profils.communes(db),
+            "place_types": [place.value for place in PlaceType],
             # Règles du choix des services d'un prestataire, pour que les
             # canaux n'affichent que ce que le backend acceptera.
             "provider_max_services": profils.MAX_PROVIDER_SERVICES,
             "provider_excluded_services": list(profils.PROVIDER_EXCLUDED_SERVICES),
             "client_excluded_services": list(profils.CLIENT_EXCLUDED_SERVICES),
         }
+
+
+SpecialtyName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class SpecialtyNames(BaseModel):
+    fr: SpecialtyName
+    ln: SpecialtyName
+    en: SpecialtyName
+
+
+class SpecialtyPublication(BaseModel):
+    names: SpecialtyNames
+    position: int = Field(ge=0, le=2_147_483_647)
+    is_active: bool
+    modes: list[specialties.Mode] = Field(min_length=1, max_length=2)
+    diagnostic: specialties.Diagnostic
+
+
+@router.put("/api/admin/services/{service_key}/specialties/{code}")
+@terms_exempt
+def admin_publish_specialty(
+    service_key: Annotated[str, Path(min_length=1, max_length=64)],
+    code: Annotated[str, Path(min_length=1, max_length=64, pattern=r"^[a-z0-9]+(?:_[a-z0-9]+)*$")],
+    payload: SpecialtyPublication,
+    actor: Actor = Depends(current_actor),
+):
+    if actor.channel != ledger.TELEGRAM:
+        raise HTTPException(status_code=403, detail={"code": "not_admin"})
+    with SessionLocal() as db:
+        account_id = ledger.account_id_for(db, actor.channel, actor.external_id)
+        try:
+            specialty = specialties.publish(
+                db, admin_account_id=account_id, service_key=service_key, code=code,
+                names=payload.names.model_dump(), position=payload.position, is_active=payload.is_active,
+                modes=payload.modes, diagnostic=payload.diagnostic,
+            )
+        except specialties.SpecialtyError as error:
+            raise HTTPException(status_code=error.status, detail={"code": error.code}) from error
+        result = specialties.view(specialty)
+        db.commit()
+        return {"status": "ok", "specialty": result}
 
 
 @router.get("/api/me/profile")
@@ -2754,6 +2851,8 @@ def save_my_provider_profile(payload: ProviderProfilePayload, actor: Actor = Dep
                 selfie_file_id=payload.selfie_file_id,
                 portfolio_file_ids=payload.portfolio_file_ids,
             )
+            if payload.specialties is not None:
+                profils.set_provider_specialties(db, account_id, [choice.model_dump() for choice in payload.specialties])
             if payload.language is not None:
                 profils.set_language(db, account_id, payload.language)
             if payload.phone_verified:
@@ -2784,6 +2883,20 @@ def set_my_services(payload: ProviderServicesPayload, actor: Actor = Depends(cur
         provider = _my_provider(db, actor)
         try:
             profils.set_provider_services(db, provider.account_id, payload.services)
+            db.commit()
+        except profils.ProfileRefused as refusal:
+            raise _profile_refused(db, refusal) from refusal
+        return _me(db, actor, provider.account_id)
+
+
+@router.put("/api/me/provider-profile/specialties")
+@needs_terms(conditions.PROVIDER)
+@provider_action
+def set_my_specialties(payload: ProviderSpecialtiesPayload, actor: Actor = Depends(current_actor)):
+    with SessionLocal() as db:
+        provider = _my_provider(db, actor)
+        try:
+            profils.set_provider_specialties(db, provider.account_id, [choice.model_dump() for choice in payload.specialties])
             db.commit()
         except profils.ProfileRefused as refusal:
             raise _profile_refused(db, refusal) from refusal
@@ -2880,6 +2993,24 @@ def cancel_my_service_addition(addition_id: int, actor: Actor = Depends(current_
         except profils.ProfileRefused as refusal:
             raise _profile_refused(db, refusal) from refusal
         return {"status": "ok", "service_addition": _service_addition_to_dict(db, addition)}
+
+
+class ProviderPlaceTypesPayload(BaseModel):
+    place_types: list[PlaceType] = Field(max_length=len(PlaceType))
+
+
+@router.put("/api/me/provider-profile/place-types")
+@needs_terms(conditions.PROVIDER)
+@provider_action
+def set_my_place_types(payload: ProviderPlaceTypesPayload, actor: Actor = Depends(current_actor)):
+    with SessionLocal() as db:
+        provider = _my_provider(db, actor)
+        try:
+            profils.set_provider_place_types(db, provider.account_id, payload.place_types)
+            db.commit()
+        except profils.ProfileRefused as refusal:
+            raise _profile_refused(db, refusal) from refusal
+        return _me(db, actor, provider.account_id)
 
 
 @router.put("/api/me/provider-profile/communes")

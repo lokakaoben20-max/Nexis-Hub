@@ -136,9 +136,11 @@ GATED_ROUTES = {
     ("POST", "/api/bot/quotes"): "provider",
     ("POST", "/api/bot/service-requests"): "provider",
     ("PUT", "/api/me/provider-profile/services"): "provider",
+    ("PUT", "/api/me/provider-profile/specialties"): "provider",
     ("POST", "/api/me/files/service-photos"): "provider",
     ("POST", "/api/me/provider-profile/service-additions"): "provider",
     ("PUT", "/api/me/provider-profile/communes"): "provider",
+    ("PUT", "/api/me/provider-profile/place-types"): "provider",
 }
 
 

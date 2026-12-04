@@ -5,7 +5,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.app import app_auth, evenements, ledger, notifications, profils, transactions, whatsapp_links
+from backend.app import app_auth, evenements, ledger, notifications, profils, service_scopes, transactions, whatsapp_links
 from backend.app.models import (
     SERVICE_REQUEST_STATUSES,
     BotMission,
@@ -17,8 +17,10 @@ from backend.app.models import (
     MissionAlert,
     MissionMedia,
     NexisAccount,
+    PlaceType,
     ProviderProfile,
     ProviderServiceRequest,
+    Service,
 )
 
 
@@ -194,6 +196,8 @@ def add_mission(
     destination_latitude: float | None = None,
     destination_longitude: float | None = None,
     destination_landmark: str | None = None,
+    scope_version: str | None = None,
+    place_type: str | None = None,
 ) -> tuple[BotMission, bool]:
     """Crée une mission : le backend lui donne son numéro, le client est la
     personne pour qui le canal agit. Mission, médias et prestataires prévenus
@@ -238,6 +242,8 @@ def add_mission(
     client_account_id = ledger.account_id_for(db, channel, client_external_id, create=True)
     request = {
         "service": service,
+        "scope_version": scope_version,
+        "place_type": place_type,
         "commune": commune,
         "currency": currency,
         "description": description,
@@ -255,6 +261,8 @@ def add_mission(
             return None
         same_request = {
             "service": existing.service,
+            "scope_version": (existing.service_scope or {}).get("version"),
+            "place_type": existing.place_type,
             "commune": existing.commune,
             "currency": existing.currency,
             "description": existing.description,
@@ -270,12 +278,31 @@ def add_mission(
         return existing, False
 
     try:
+        place = PlaceType(place_type) if place_type is not None else None
+    except ValueError as error:
+        raise MissionRefused("invalid_place_type", 400) from error
+
+    try:
+        scope = service_scopes.scope_for_request(db, service, scope_version)
+    except service_scopes.ScopeError as error:
+        # Si un premier appel a fini entre-temps, son résultat prime sur le catalogue.
+        existing = already_created()
+        if existing is not None:
+            return existing, False
+        raise MissionRefused(error.code, error.status) from error
+    # Un deuxième appel peut avoir créé la demande pendant l'attente du verrou du service.
+    existing = already_created()
+    if existing is not None:
+        return existing, False
+    try:
         with db.begin_nested():
             mission = BotMission(
                 telegram_id=ledger.telegram_id_of(db, client_account_id) if channel == ledger.TELEGRAM else None,
                 client_account_id=client_account_id,
                 creation_key=creation_key,
                 service=service,
+                service_scope=scope,
+                place_type=place.value if place is not None else None,
                 commune=commune,
                 currency=currency,
                 description=description,
@@ -290,7 +317,9 @@ def add_mission(
             for position, (kind, external_id) in enumerate(media):
                 db.add(MissionMedia(mission_id=mission.mission_id, channel=channel, kind=kind, external_id=external_id, position=position))
             alerted: list[int] = []
-            for provider in profils.eligible_providers(db, service, commune, exclude_account_id=client_account_id):
+            for provider in profils.eligible_providers(
+                db, service, commune, exclude_account_id=client_account_id, place_type=place
+            ):
                 if len(alerted) == ALERTS_PER_MISSION:
                     break
                 # Un prestataire est prévenu sur Telegram (seul canal des
@@ -397,7 +426,7 @@ def mission_viewer_role(db: Session, mission: BotMission, account_id: int | None
     )
     if quoted is not None:
         return "provider"
-    if was_alerted(db, mission.mission_id, account_id):
+    if was_alerted(db, mission.mission_id, account_id) and profils.can_quote_at_place(db, account_id, mission.place_type):
         return "alerted"
     return None
 
@@ -463,6 +492,8 @@ def create_quote(
     if not was_alerted(db, mission_id, provider_account_id):
         # Seul un prestataire prévenu de la mission y répond.
         raise MissionRefused("provider_not_alerted", 403)
+    if not profils.can_quote_at_place(db, provider_account_id, mission.place_type, lock=True):
+        raise MissionRefused("provider_place_not_eligible", 403)
     quote = BotQuote(
         mission_id=mission_id,
         # Affichage du bot Telegram seulement ; aucun s'il n'a pas de Telegram.
@@ -917,7 +948,10 @@ MAX_CLIENT_REQUEST_LENGTH = 1000
 MAX_PENDING_CLIENT_REQUESTS = 5
 
 
-def create_client_request(db: Session, account_id: int, description) -> ClientServiceRequest:
+def create_client_request(
+    db: Session, account_id: int, description, *, service_key: str | None = None,
+    requested_specialty: str | None = None,
+) -> ClientServiceRequest:
     """Le client écrit un besoin absent du catalogue ; l'équipe Nexis Hub lui
     répond (`decide_client_request`). Refus : `invalid_description` (400),
     `too_many_pending_requests` (409)."""
@@ -932,9 +966,21 @@ def create_client_request(db: Session, account_id: int, description) -> ClientSe
     )
     if pending >= MAX_PENDING_CLIENT_REQUESTS:
         raise MissionRefused("too_many_pending_requests")
-    request = ClientServiceRequest(account_id=account_id, description=description, status="pending")
+    if (service_key is None) != (requested_specialty is None):
+        raise MissionRefused("invalid_specialty_context", 422)
+    if service_key is not None:
+        service = db.get(Service, service_key)
+        if service is None or not service.is_active or service_key in profils.CLIENT_EXCLUDED_SERVICES:
+            raise MissionRefused("service_not_requestable", 400)
+        requested_specialty = " ".join(requested_specialty.split())
+        if not 2 <= len(requested_specialty) <= 100:
+            raise MissionRefused("invalid_specialty_context", 422)
+    request = ClientServiceRequest(
+        account_id=account_id, description=description, status="pending",
+        service_key=service_key, requested_specialty=requested_specialty,
+    )
     db.add(request)
-    db.commit()
+    transactions.commit(db)
     db.refresh(request)
     return request
 

@@ -237,3 +237,114 @@ def test_a_whatsapp_client_is_never_alerted_of_their_own_mission(api, backend):
         recipients = {row.recipient_account_id for row in db.query(Notification)}
     assert account_of(api, as_whatsapp()) not in recipients
     assert recipients == {account_of(api, as_telegram(PROVIDER))}
+
+
+def test_mission_preserves_the_published_scope_and_its_replay(api, backend):
+    from backend.app import service_scopes
+
+    service = "service_nettoyage"
+    first = {"fr": {"included": ["Sol du salon"], "excluded": ["Vitres en hauteur"]}}
+    second = {"fr": {"included": ["Sol du salon et cuisine"], "excluded": []}}
+    assert register(api).status_code == 200
+
+    with backend.database.SessionLocal() as db:
+        published = service_scopes.publish(db, service, "v1", first)
+        assert service_scopes.publish(db, service, "v1", first).id == published.id
+        with pytest.raises(service_scopes.ScopeError, match="scope_version_already_published"):
+            service_scopes.publish(db, service, "v1", second)
+        db.commit()
+
+    missing = create_on_whatsapp(api, request_body())
+    assert missing.status_code == 409
+    assert missing.json()["detail"]["code"] == "scope_version_outdated"
+    body = request_body(scope_version="v1")
+    created = create_on_whatsapp(api, body)
+    assert created.status_code == 200, created.json()
+    expected = {"version": "v1", "content": first}
+    assert created.json()["mission"]["service_scope"] == expected
+
+    with backend.database.SessionLocal() as db:
+        service_scopes.publish(db, service, "v2", second)
+        db.commit()
+
+    catalogue = api.get("/api/services", headers=as_whatsapp()).json()["services"]
+    assert next(item for item in catalogue if item["key"] == service)["scope"]["version"] == "v2"
+    invalid = create_on_whatsapp(api, request_body(creation_key="nouvelle-demande", scope_version="v1"))
+    assert invalid.status_code == 409
+    replay = create_on_whatsapp(api, body)
+    assert replay.status_code == 200
+    assert replay.json()["created"] is False
+    assert replay.json()["mission"]["service_scope"] == expected
+    assert len(stored_missions(backend)) == 1
+
+
+def test_provider_place_preferences_are_atomic_and_do_not_grant_industrial_access(api, backend):
+    verified_provider(api, backend)
+    path = "/api/me/provider-profile/place-types"
+    headers = as_telegram(PROVIDER)
+    selected = {"place_types": ["apartment", "house"]}
+
+    for _ in range(2):
+        response = api.put(path, headers=headers, json=selected)
+        assert response.status_code == 200, response.json()
+        assert response.json()["provider"]["place_types"] == ["house", "apartment"]
+
+    refused = api.put(path, headers=headers, json={"place_types": ["shop", "industrial_site"]})
+    assert refused.status_code == 403
+    profile = api.get("/api/me/profile", headers=headers).json()
+    assert profile["provider"]["place_types"] == ["house", "apartment"]
+
+    unknown = api.put(path, headers=headers, json={"place_types": ["hangar"]})
+    assert unknown.status_code == 422
+    empty = api.put(path, headers=headers, json={"place_types": []})
+    assert empty.status_code == 200
+    assert empty.json()["provider"]["place_types"] == []
+
+
+def test_office_matches_verified_individuals_who_accept_it(api, backend):
+    verified_provider(api, backend)
+    verified_provider(api, backend, telegram_id=8)
+    path = "/api/me/provider-profile/place-types"
+    assert api.put(path, headers=as_telegram(PROVIDER), json={"place_types": ["office"]}).status_code == 200
+    assert api.put(path, headers=as_telegram(8), json={"place_types": ["house"]}).status_code == 200
+    assert register(api).status_code == 200
+
+    body = request_body(place_type="office")
+    response = create_on_whatsapp(api, body)
+    assert response.status_code == 200, response.json()
+    mission = response.json()["mission"]
+    assert mission["place_type"] == "office"
+    assert response.json()["alerted_provider_count"] == 1
+    assert create_on_whatsapp(api, {**body, "place_type": "house"}).json()["detail"]["code"] == "creation_key_reused"
+    quote = {"mission_id": mission["mission_id"], "amount": 40, "currency": "USD", "delay_hours": 4}
+    assert api.post("/api/bot/quotes", headers=as_telegram(8), json=quote).status_code == 403
+
+    # Un ancien bouton d'alerte ne donne pas le droit de répondre après le retrait du choix.
+    assert api.put(path, headers=as_telegram(PROVIDER), json={"place_types": ["house"]}).status_code == 200
+    refused = api.post("/api/bot/quotes", headers=as_telegram(PROVIDER), json=quote)
+    assert refused.status_code == 403
+    assert refused.json()["detail"]["code"] == "provider_place_not_eligible"
+
+    assert api.put(path, headers=as_telegram(PROVIDER), json={"place_types": ["office"]}).status_code == 200
+    accepted = api.post("/api/bot/quotes", headers=as_telegram(PROVIDER), json=quote)
+    assert accepted.status_code == 200, accepted.json()
+
+
+def test_individual_cannot_quote_an_industrial_request_even_with_an_alert(api, backend):
+    from backend.app.models import MissionAlert
+
+    verified_provider(api, backend)
+    assert register(api).status_code == 200
+    response = create_on_whatsapp(api, request_body(place_type="industrial_site"))
+    assert response.status_code == 200, response.json()
+    assert response.json()["alerted_provider_count"] == 0
+    mission_id = response.json()["mission"]["mission_id"]
+
+    with backend.database.SessionLocal() as db:
+        db.add(MissionAlert(mission_id=mission_id, provider_account_id=account_of(api, as_telegram(PROVIDER))))
+        db.commit()
+
+    quote = {"mission_id": mission_id, "amount": 40, "currency": "USD", "delay_hours": 4}
+    refused = api.post("/api/bot/quotes", headers=as_telegram(PROVIDER), json=quote)
+    assert refused.status_code == 403
+    assert refused.json()["detail"]["code"] == "provider_place_not_eligible"

@@ -28,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
@@ -63,6 +62,8 @@ import com.nexishub.app.data.CatalogService
 import com.nexishub.app.ui.LocalPalette
 import com.nexishub.app.ui.NewBadge
 import com.nexishub.app.ui.Pictogrammes
+import com.nexishub.app.ui.PictoParcours
+import com.nexishub.app.ui.PictoParcoursIcon
 import com.nexishub.app.ui.Nexis
 import com.nexishub.app.ui.PrimaryButton
 import com.nexishub.app.ui.ServiceTile
@@ -189,7 +190,7 @@ private fun ServiceGrid(onClose: () -> Unit, onPick: (CatalogService) -> Unit, o
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(44.dp).background(p.soft, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.EditNote, contentDescription = null, tint = p.accent)
+                        PictoParcoursIcon(PictoParcours.DECRIRE, size = 38.dp)
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                         Text(app.t("cantFindService"), style = body(15, FontWeight.SemiBold, p.ink))
@@ -239,6 +240,7 @@ private fun RequestForm(item: CatalogService, onBack: () -> Unit, onDone: () -> 
     val scope = rememberCoroutineScope()
     var commune by remember { mutableStateOf<String?>(null) }
     var text by remember { mutableStateOf("") }
+    var reviewing by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -246,7 +248,13 @@ private fun RequestForm(item: CatalogService, onBack: () -> Unit, onDone: () -> 
     val valid = commune != null && trimmed.length in 10..500
 
     Column(Modifier.fillMaxHeight(0.92f).imePadding()) {
-        SheetHeader(app.t("requestService"), onBack = onBack, onClose = null)
+        SheetHeader(
+            app.t("requestService"),
+            onBack = if (sending) null else if (reviewing) {
+                { reviewing = false; failed = false }
+            } else onBack,
+            onClose = null,
+        )
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -255,21 +263,48 @@ private fun RequestForm(item: CatalogService, onBack: () -> Unit, onDone: () -> 
                 ServiceTile(item, 48.dp)
                 Text(item.label(app.language), style = title(18, color = p.ink), modifier = Modifier.padding(start = 14.dp))
             }
-            CommuneField(commune, app.repository.communes) { commune = it }
-            OutlinedTextField(
-                value = text, onValueChange = { text = it.take(500) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
-                label = { Text(app.t("describeTextLabel")) },
-                placeholder = { Text(app.t("describeTextHint")) },
-                supportingText = { Text("${trimmed.length}/500") },
-                shape = RoundedCornerShape(16.dp), textStyle = body(16, color = p.ink),
-            )
+            if (reviewing) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PictoParcoursIcon(PictoParcours.RECAPITULATIF)
+                    Text(app.t("serviceRequestReview"), style = title(18, color = p.ink))
+                }
+                Text(app.t("commune"), style = body(13, color = p.muted))
+                Text(commune.orEmpty(), style = body(16, color = p.ink))
+                Text(app.t("describeTextLabel"), style = body(13, color = p.muted))
+                Text(trimmed, style = body(16, color = p.ink))
+                TextButton(onClick = { failed = false; reviewing = false }, enabled = !sending) {
+                    Text(app.t("serviceRequestEdit"))
+                }
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PictoParcoursIcon(PictoParcours.ADRESSE)
+                    Box(Modifier.weight(1f)) {
+                        CommuneField(commune, app.repository.communes) { commune = it }
+                    }
+                }
+                OutlinedTextField(
+                    value = text, onValueChange = { text = it.take(500) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
+                    label = { Text(app.t("describeTextLabel")) },
+                    placeholder = { Text(app.t("describeTextHint")) },
+                    supportingText = { Text("${trimmed.length}/500") },
+                    shape = RoundedCornerShape(16.dp), textStyle = body(16, color = p.ink),
+                )
+            }
             InfoLine(Icons.Rounded.Info, app.t("serviceRequestDemo"))
             InfoLine(Icons.Rounded.Shield, app.t("serviceRequestNoPay"))
             if (failed) Text(app.t("requestNotSent"), style = body(14, color = Nexis.danger))
         }
         Box(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
-            PrimaryButton(app.t("sendRequest"), enabled = valid, loading = sending, onClick = {
+            PrimaryButton(app.t(if (reviewing) "sendRequest" else "nextStep"), enabled = valid && !sending, loading = sending, onClick = {
+                if (!valid || sending) return@PrimaryButton
+                if (!reviewing) {
+                    reviewing = true
+                    return@PrimaryButton
+                }
                 val chosen = commune ?: return@PrimaryButton
                 sending = true
                 failed = false

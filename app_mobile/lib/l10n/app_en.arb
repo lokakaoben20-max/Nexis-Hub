@@ -372,6 +372,8 @@
   "signupCreateProfile": "Create my profile",
   "signupFailed": "Your profile could not be created. Check your details and try again.",
   "signupDemoTerms": "Demo document. Use this screen to try reading and accepting the terms. Profiles, missions and payments in this preview are fictional. Your sign-up details are cleared when the app reloads.",
+  "serviceRequestReview": "Request summary",
+  "serviceRequestEdit": "Edit request",
   "nextStep": "Continue",
   "infoSave": "Save",
   "infoSaved": "Your details are saved.",

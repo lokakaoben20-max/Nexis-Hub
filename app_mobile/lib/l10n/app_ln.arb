@@ -372,6 +372,8 @@
   "signupCreateProfile": "Salá profil na ngai",
   "signupFailed": "Profil esalemi te. Talá sango na yo mpe mekisa lisusu.",
   "signupDemoTerms": "Mokanda ya komeka. Awa okoki komeka kotánga mpe kondima mibeko. Ba profil, misala mpe mbongo na aperçu oyo ezali ya ndakisa. Sango ya komikomisa elongwaka ntango app efungwami lisusu.",
+  "serviceRequestReview": "Bokuse ya bosengi",
+  "serviceRequestEdit": "Bongisa bosengi",
   "nextStep": "Kokoba",
   "infoSave": "Kobomba",
   "infoSaved": "Bansango na yo ebombami.",
