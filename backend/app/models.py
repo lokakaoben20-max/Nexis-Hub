@@ -1,8 +1,9 @@
 from datetime import datetime
 
 from decimal import Decimal
+from enum import StrEnum
 
-from sqlalchemy import JSON, BigInteger, Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, text
+from sqlalchemy import JSON, BigInteger, Boolean, CheckConstraint, DateTime, Float, ForeignKey, ForeignKeyConstraint, Index, Integer, Numeric, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.app.database import Base
@@ -12,9 +13,21 @@ def _in(column: str, values: tuple[str, ...]) -> str:
     return f"{column} IN ({', '.join(repr(value) for value in values)})"
 
 
+class PlaceType(StrEnum):
+    HOUSE = "house"
+    APARTMENT = "apartment"
+    OFFICE = "office"
+    SHOP = "shop"
+    INDUSTRIAL_SITE = "industrial_site"
+
+
 class BotMission(Base):
     __tablename__ = "bot_missions"
     __table_args__ = (
+        CheckConstraint(
+            _in("place_type", tuple(place.value for place in PlaceType)),
+            name="ck_bot_missions_place_type",
+        ),
         # Une demande de création rejouée (réseau coupé, double clic) retrouve
         # la mission déjà créée au lieu d'en créer une seconde.
         UniqueConstraint("client_account_id", "creation_key", name="uq_bot_missions_client_creation_key"),
@@ -44,6 +57,9 @@ class BotMission(Base):
     # prestataire est `provider_account_id`.
     provider_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
     service: Mapped[str] = mapped_column(String(255))
+    # Copie de la fiche montrée au client au moment de la commande.
+    service_scope: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    place_type: Mapped[str | None] = mapped_column(String(24), nullable=True)
     commune: Mapped[str] = mapped_column(String(255))
     currency: Mapped[str] = mapped_column(String(3), default="USD")
     description: Mapped[str] = mapped_column(Text, default="")
@@ -931,6 +947,58 @@ class Service(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class ServiceScope(Base):
+    """Versions publiées de la fiche « Inclus / Non inclus »."""
+
+    __tablename__ = "service_scopes"
+    __table_args__ = (
+        UniqueConstraint("service_key", "version", name="uq_service_scopes_service_version"),
+        Index("ix_service_scopes_service_latest", "service_key", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    service_key: Mapped[str] = mapped_column(ForeignKey("services.key"))
+    version: Mapped[str] = mapped_column(String(30))
+    content: Mapped[dict] = mapped_column(JSON)
+    published_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Specialty(Base):
+    """Spécialité identifiée par son service et son code stable."""
+
+    __tablename__ = "specialties"
+    __table_args__ = (
+        CheckConstraint("position >= 0", name="ck_specialties_position"),
+        CheckConstraint(
+            "(modes IS NULL) = (diagnostic IS NULL)", name="ck_specialties_intervention_complete",
+        ),
+    )
+
+    service_key: Mapped[str] = mapped_column(ForeignKey("services.key"), primary_key=True)
+    code: Mapped[str] = mapped_column(String(64), primary_key=True)
+    names: Mapped[dict] = mapped_column(JSON)
+    position: Mapped[int] = mapped_column(Integer)
+    is_active: Mapped[bool] = mapped_column(Boolean)
+    modes: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    diagnostic: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class SpecialtyChange(Base):
+    """Trace des modifications du catalogue par l'équipe."""
+
+    __tablename__ = "specialty_changes"
+    __table_args__ = (
+        ForeignKeyConstraint(["service_key", "code"], ["specialties.service_key", "specialties.code"]),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    service_key: Mapped[str] = mapped_column(String(64))
+    code: Mapped[str] = mapped_column(String(64))
+    admin_role_id: Mapped[int] = mapped_column(ForeignKey("admin_roles.id"))
+    state: Mapped[dict] = mapped_column(JSON)
+    changed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class Commune(Base):
     """Communes servies, telles que les canaux les proposent. Remplies par
     migration seulement."""
@@ -1018,6 +1086,19 @@ class ProviderService(Base):
         ForeignKey("provider_profiles.account_id", ondelete="CASCADE"), primary_key=True, autoincrement=False
     )
     service_key: Mapped[str] = mapped_column(ForeignKey("services.key"), primary_key=True, index=True)
+
+
+class ProviderPlaceType(Base):
+    __tablename__ = "provider_place_types"
+    __table_args__ = (
+        CheckConstraint(
+            _in("place_type", tuple(place.value for place in PlaceType)),
+            name="ck_provider_place_types_type",
+        ),
+    )
+
+    account_id: Mapped[int] = mapped_column(ForeignKey("provider_profiles.account_id"), primary_key=True)
+    place_type: Mapped[str] = mapped_column(String(24), primary_key=True)
 
 
 class ProviderCommune(Base):
@@ -1134,11 +1215,19 @@ class ClientServiceRequest(Base):
             "(status = 'pending' AND reviewed_at IS NULL) OR (status <> 'pending' AND reviewed_at IS NOT NULL)",
             name="ck_client_service_requests_reviewed",
         ),
+        CheckConstraint(
+            "(service_key IS NULL) = (requested_specialty IS NULL)",
+            name="ck_client_service_requests_specialty_context",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
     description: Mapped[str] = mapped_column(Text)
+    service_key: Mapped[str | None] = mapped_column(
+        ForeignKey("services.key", name="fk_client_service_requests_service"), nullable=True,
+    )
+    requested_specialty: Mapped[str | None] = mapped_column(String(100), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     admin_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
