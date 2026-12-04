@@ -372,6 +372,8 @@
   "signupCreateProfile": "Salá profil na ngai",
   "signupFailed": "Profil esalemi te. Talá sango na yo mpe mekisa lisusu.",
   "signupDemoTerms": "Mokanda ya komeka. Awa okoki komeka kotánga mpe kondima mibeko. Ba profil, misala mpe mbongo na aperçu oyo ezali ya ndakisa. Sango ya komikomisa elongwaka ntango app efungwami lisusu.",
+  "serviceRequestReview": "Bokuse ya bosengi",
+  "serviceRequestEdit": "Bongisa bosengi",
   "nextStep": "Kokoba",
   "infoSave": "Kobomba",
   "infoSaved": "Bansango na yo ebombami.",
@@ -749,5 +751,11 @@
   "aboutRow": "Na ntina ya NexisHub",
   "aboutRowSub": "Version, mibeko, contact",
   "aboutText": "NexisHub esangisi basombi na basali batalami, na kofuta oyo ebombami kino mosala esili.",
-  "aboutVersion": "Version {version}"
+  "aboutVersion": "Version {version}",
+  "retry": "Meka lisusu",
+  "codeIncorrect": "Code ezali malamu te. Tala yango mpe meka lisusu.",
+  "codeExpired": "Code oyo esili ntango. Senga mosusu.",
+  "codeTooManyTries": "Bomeki mbala ebele. Meka lisusu nsima ya miniti 15.",
+  "codeOpenChannel": "Fungola {channel} : code na yo ekoya kuna. Zonga na sima okoma yango awa.",
+  "servicesComingSoon": "Na mwa ntango moke, okoki kosenga misala oyo mpenza na kati ya app. Sikoyo, salela NexisHub na Telegram to WhatsApp."
 }

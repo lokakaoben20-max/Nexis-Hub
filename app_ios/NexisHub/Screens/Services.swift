@@ -29,7 +29,9 @@ struct ServicePickerView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text(app.t("pickServiceHint"))
+                    // Demandes pas encore branchées : le catalogue se regarde
+                    // seulement, sans rien qui fasse semblant d'envoyer.
+                    Text(app.t(canRequest ? "pickServiceHint" : "servicesComingSoon"))
                         .font(.body(15)).foregroundStyle(Nexis.muted)
                     if filtered.isEmpty {
                         Text(app.t("noServiceMatches"))
@@ -37,14 +39,18 @@ struct ServicePickerView: View {
                     }
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(filtered) { item in
-                            NavigationLink(value: PickerStep.request(item.id)) {
-                                ServiceCell(item: item, tour: tours[item.id] ?? 0,
-                                            delay: delays[item.id] ?? 0)
+                            if canRequest {
+                                NavigationLink(value: PickerStep.request(item.id)) {
+                                    ServiceCell(item: item, tour: tours[item.id] ?? 0,
+                                                delay: delays[item.id] ?? 0)
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                ServiceCell(item: item, tour: tours[item.id] ?? 0, delay: delays[item.id] ?? 0)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
-                    notInList
+                    if canRequest { notInList }
                 }
                 .padding(.horizontal, 18)
                 .padding(.bottom, 24)
@@ -103,6 +109,8 @@ struct ServicePickerView: View {
         }
     }
 
+    private var canRequest: Bool { app.has(.requests) }
+
     /// La recherche accepte le nom affiché et le nom d'origine du catalogue.
     private var filtered: [CatalogService] {
         let needle = query.trimmingCharacters(in: .whitespaces)
@@ -116,11 +124,7 @@ struct ServicePickerView: View {
     private var notInList: some View {
         NavigationLink(value: PickerStep.describe) {
             HStack(spacing: 14) {
-                Image(systemName: "square.and.pencil")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Nexis.accent)
-                    .frame(width: 44, height: 44)
-                    .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                PictoParcours.decrire.image(size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(app.t("cantFindService"))
                         .font(.body(15, .semibold)).foregroundStyle(Nexis.ink)
@@ -176,6 +180,7 @@ struct RequestServiceView: View {
 
     @State private var commune: String?
     @State private var text = ""
+    @State private var reviewing = false
     @State private var sending = false
     @State private var saved = false
     @State private var failed = false
@@ -192,22 +197,46 @@ struct RequestServiceView: View {
                 }
                 .listRowBackground(Color.clear)
             }
-            Section {
-                Picker(app.t("commune"), selection: $commune) {
-                    Text("—").tag(String?.none)
-                    ForEach(app.repository.communes, id: \.self) { Text($0).tag(String?.some($0)) }
+            if reviewing {
+                Section {
+                    LabeledContent(app.t("commune"), value: commune ?? "")
+                    Text(trimmed)
+                    Button(app.t("serviceRequestEdit")) {
+                        failed = false
+                        reviewing = false
+                    }
+                    .disabled(sending)
+                } header: {
+                    Label {
+                        Text(app.t("serviceRequestReview"))
+                    } icon: {
+                        PictoParcours.recapitulatif.image()
+                    }
                 }
-                .pickerStyle(.navigationLink)
-                .font(.body(16))
-            }
-            Section {
-                TextField(app.t("describeTextHint"), text: $text, axis: .vertical)
-                    .lineLimit(4...8)
+            } else {
+                Section {
+                    Picker(selection: $commune) {
+                        Text("—").tag(String?.none)
+                        ForEach(app.repository.communes, id: \.self) { Text($0).tag(String?.some($0)) }
+                    } label: {
+                        Label {
+                            Text(app.t("commune"))
+                        } icon: {
+                            PictoParcours.adresse.image()
+                        }
+                    }
+                    .pickerStyle(.navigationLink)
                     .font(.body(16))
-            } header: {
-                Text(app.t("describeTextLabel")).font(.body(13, .semibold))
-            } footer: {
-                Text("\(trimmed.count)/500").font(.body(12)).foregroundStyle(Nexis.muted)
+                }
+                Section {
+                    TextField(app.t("describeTextHint"), text: $text, axis: .vertical)
+                        .lineLimit(4...8)
+                        .font(.body(16))
+                } header: {
+                    Text(app.t("describeTextLabel")).font(.body(13, .semibold))
+                } footer: {
+                    Text("\(trimmed.count)/500").font(.body(12)).foregroundStyle(Nexis.muted)
+                }
             }
             Section {
                 Label(app.t("serviceRequestDemo"), systemImage: "info.circle")
@@ -224,13 +253,15 @@ struct RequestServiceView: View {
         .navigationTitle(app.t("requestService"))
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
-            Button(action: send) {
+            Button {
+                if reviewing { send() } else if valid { reviewing = true }
+            } label: {
                 if sending {
                     PictoLoader(size: 24, label: app.t("sendRequest"))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 1)
                 } else {
-                    WideLabel(text: app.t("sendRequest"))
+                    WideLabel(text: app.t(reviewing ? "sendRequest" : "nextStep"))
                 }
             }
             .nxProminentButton()
@@ -247,7 +278,7 @@ struct RequestServiceView: View {
     }
 
     private func send() {
-        guard valid, let commune else { return }
+        guard reviewing, valid, !sending, let commune else { return }
         sending = true
         failed = false
         Task {

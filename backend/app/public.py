@@ -187,6 +187,32 @@ def config() -> dict[str, Any]:
     }
 
 
+@router.get("/catalog")
+def catalog() -> dict[str, Any]:
+    """Services et communes, dans l'ordre du serveur : la même liste que les
+    bots (`GET /api/services`). Sans session : l'app la montre avant
+    l'inscription."""
+    with SessionLocal() as db:
+        return {
+            "services": [
+                {
+                    "key": service.key,
+                    "names": {language: profils.service_label(service, language) for language in profils.LANGUAGES},
+                    "category": service.category,
+                    "module": service.module,
+                    "requires_inspection": service.requires_inspection,
+                    # Chaîne, jamais un nombre à virgule : c'est de l'argent.
+                    "visit_fee_usd": str(service.visit_fee_usd),
+                }
+                for service in profils.active_services(db)
+            ],
+            "communes": profils.communes(db),
+            "provider_max_services": profils.MAX_PROVIDER_SERVICES,
+            "provider_excluded_services": list(profils.PROVIDER_EXCLUDED_SERVICES),
+            "client_excluded_services": list(profils.CLIENT_EXCLUDED_SERVICES),
+        }
+
+
 @router.post("/auth/challenges")
 def create_challenge(payload: ChallengePayload, request: Request) -> dict[str, Any]:
     """Demande un code. La réponse est la même, que le numéro soit connu ou
@@ -262,12 +288,67 @@ def logout(authorization: str | None = Header(default=None)) -> dict[str, Any]:
 def me(authorization: str | None = Header(default=None)) -> dict[str, Any]:
     with SessionLocal() as db:
         principal = _session(db, authorization)
-        account = db.get(NexisAccount, principal.account_id)
-        verified = account is not None and account.phone_verified_at is not None
-        return {
-            "language": account.language if account is not None else "fr",
-            "phone_masked": _mask(account.phone_e164) if verified else None,
-        }
+        return _me_view(db, principal.account_id)
+
+
+def _me_view(db, account_id: int) -> dict[str, Any]:
+    """Le compte de la session. `profile` vaut `null` tant que la personne ne
+    s'est pas inscrite comme client : l'app ouvre alors l'inscription."""
+    account = db.get(NexisAccount, account_id)
+    verified = account is not None and account.phone_verified_at is not None
+    profile = profils.client_profile(db, account_id)
+    return {
+        "language": account.language if account is not None else "fr",
+        "phone_masked": _mask(account.phone_e164) if verified else None,
+        "roles": sorted(account.roles or []) if account is not None else [],
+        "profile": None
+        if profile is None
+        else {"first_name": profile.first_name, "last_name": profile.last_name, "commune": profile.commune},
+    }
+
+
+class ProfilePayload(BaseModel):
+    first_name: str = Field(max_length=200)
+    last_name: str = Field(max_length=200)
+    commune: str = Field(max_length=64)
+    # La case cochée à l'inscription : les versions montrées à la personne.
+    # Absente pour une simple modification, si rien n'est à recocher.
+    terms: list[TermsDocument] | None = Field(default=None, min_length=1, max_length=2)
+
+
+@router.put("/me/profile")
+def save_my_profile(payload: ProfilePayload, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """Inscription du client (prénom, nom, commune et CGU cochées) ou mise à
+    jour de son profil. Tout est écrit dans une seule transaction : pas de
+    profil sans case cochée. Rejouer la même demande rend la même réponse."""
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        try:
+            profils.save_app_client_profile(
+                db,
+                principal.account_id,
+                first_name=payload.first_name,
+                last_name=payload.last_name,
+                commune=payload.commune,
+            )
+            conditions.accept_for_signup(
+                db,
+                principal.account_id,
+                conditions.CLIENT,
+                None
+                if payload.terms is None
+                else {"surface": "app", "documents": [document.model_dump() for document in payload.terms]},
+                channel="app",
+                language=profils.language_of(db, principal.account_id),
+            )
+            db.commit()
+        except profils.ProfileRefused as refusal:
+            db.rollback()
+            raise HTTPException(status_code=refusal.http_status, detail={"code": refusal.code}) from refusal
+        except conditions.ConditionsError as error:
+            db.rollback()
+            raise _terms_error(error) from error
+        return _me_view(db, principal.account_id)
 
 
 @router.get("/me/devices")
@@ -466,9 +547,9 @@ def get_mission(mission_id: int, authorization: str | None = Header(default=None
 
 
 # --- Conditions d'utilisation (backend/app/conditions.py) -----------------------
-# Mêmes règles que les bots. L'inscription dans l'app (à venir) portera la
-# case cochée comme `PUT /api/me/client-profile` (conditions.accept_for_signup,
-# surface `app`) ; ici : lire les textes, voir ce qui manque, recocher.
+# Mêmes règles que les bots. L'inscription dans l'app porte la case cochée
+# (`PUT /me/profile`, conditions.accept_for_signup, surface `app`) ; ici :
+# lire les textes, voir ce qui manque, recocher.
 
 
 class TermsDocument(BaseModel):
@@ -521,6 +602,15 @@ def my_terms(authorization: str | None = Header(default=None)) -> dict[str, Any]
             return conditions.status(db, principal.account_id)
         except conditions.ConditionsError as error:
             raise _terms_error(error) from error
+
+
+@router.get("/me/legal")
+def my_legal_documents(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """Les documents en vigueur qui concernent la personne, et quand elle les
+    a acceptés (écran « Conditions et confidentialité »)."""
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        return {"documents": conditions.documents_of(db, principal.account_id)}
 
 
 @router.post("/me/terms")

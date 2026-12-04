@@ -262,6 +262,29 @@ def save_client_profile(db: Session, account_id: int, *, first_name, phone_numbe
     return profile, created
 
 
+def save_app_client_profile(db: Session, account_id: int, *, first_name, last_name, commune) -> tuple[ClientProfile, bool]:
+    """Inscription ou mise à jour du client depuis l'app : prénom, nom et
+    commune, tous obligatoires. Renvoie (profil, créé). Rejouer la même
+    demande ne change rien d'autre que la date de mise à jour."""
+    account = _locked_account(db, account_id)
+    first_name = _checked_name(first_name)
+    last_name = _checked_name(last_name)
+    if not isinstance(commune, str) or commune not in communes(db):
+        raise ProfileRefused("unknown_commune", 400)
+    profile = db.get(ClientProfile, account_id)
+    created = profile is None
+    if created:
+        profile = ClientProfile(account_id=account_id, created_at=_now())
+        db.add(profile)
+    profile.first_name = first_name
+    profile.last_name = last_name
+    profile.commune = commune
+    profile.updated_at = _now()
+    _add_role(account, "client")
+    db.flush()
+    return profile, created
+
+
 def rename_client(db: Session, account_id: int, first_name) -> ClientProfile:
     profile = db.get(ClientProfile, account_id, with_for_update=True)
     if profile is None:

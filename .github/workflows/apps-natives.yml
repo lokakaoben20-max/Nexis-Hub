@@ -113,6 +113,25 @@ jobs:
           name: nexis-hub-ios-ipa
           path: app_ios/livrable/NexisHub-non-signee.ipa
           if-no-files-found: error
+      - name: App pour iPhone branchée au serveur (variable NEXIS_API_BASE_URL du dépôt)
+        if: vars.NEXIS_API_BASE_URL != ''
+        env:
+          NEXIS_API_BASE_URL: ${{ vars.NEXIS_API_BASE_URL }}
+        run: |
+          set -o pipefail
+          xcodebuild build -project NexisHub.xcodeproj -scheme NexisHub -configuration Release \
+            -sdk iphoneos -destination "generic/platform=iOS" -derivedDataPath build-serveur \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            NEXIS_API_BASE_URL="$NEXIS_API_BASE_URL" | tail -20
+          rm -rf Payload && mkdir Payload
+          cp -R build-serveur/Build/Products/Release-iphoneos/NexisHub.app Payload/
+          ditto -c -k --sequesterRsrc --keepParent Payload livrable/NexisHub-serveur-non-signee.ipa
+      - uses: actions/upload-artifact@v4
+        if: vars.NEXIS_API_BASE_URL != ''
+        with:
+          name: nexis-hub-ios-ipa-serveur
+          path: app_ios/livrable/NexisHub-serveur-non-signee.ipa
+          if-no-files-found: error
       - name: Captures d'écran
         env:
           SEULEMENT: ${{ github.event.inputs.seulement }}
@@ -231,3 +250,16 @@ jobs:
           name: captures-android
           path: app_android/captures
           if-no-files-found: warn
+      - name: APK branchée au serveur (variable NEXIS_API_BASE_URL du dépôt)
+        if: vars.NEXIS_API_BASE_URL != ''
+        env:
+          NEXIS_API_BASE_URL: ${{ vars.NEXIS_API_BASE_URL }}
+        run: |
+          ./gradlew --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/nexis-hub-serveur.apk
+      - uses: actions/upload-artifact@v4
+        if: vars.NEXIS_API_BASE_URL != ''
+        with:
+          name: nexis-hub-android-apk-serveur
+          path: app_android/app/build/outputs/apk/debug/nexis-hub-serveur.apk
+          if-no-files-found: error

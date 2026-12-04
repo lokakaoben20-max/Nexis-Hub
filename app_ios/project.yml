@@ -30,6 +30,10 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nexishub.app
         PRODUCT_NAME: NexisHub
+        # Adresse HTTPS du serveur (/api/app/v1). Vide : démonstration, sans
+        # aucun appel réseau. La CI la donne pour la version des testeurs :
+        #   xcodebuild ... NEXIS_API_BASE_URL=https://exemple.org/
+        NEXIS_API_BASE_URL: ""
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: NO
     info:
@@ -40,6 +44,7 @@ targets:
         CFBundleLocalizations: [fr, ln, en]
         LSRequiresIPhoneOS: true
         ITSAppUsesNonExemptEncryption: false
+        NexisApiBaseURL: "$(NEXIS_API_BASE_URL)"
         UIAppFonts:
           - Inter.ttf
           - Unbounded.ttf

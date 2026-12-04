@@ -3,7 +3,21 @@ import UIKit
 
 @main
 struct NexisHubApp: App {
-    @State private var app = AppModel(repository: DemoRepository())
+    @State private var app = NexisHubApp.makeModel()
+
+    /// Avec une adresse de serveur (`NEXIS_API_BASE_URL` à la construction),
+    /// l'app parle au vrai serveur ; sans, elle reste en démonstration.
+    @MainActor
+    private static func makeModel() -> AppModel {
+        guard let url = ServerConfig.baseURL else { return AppModel(repository: DemoRepository()) }
+        let api = ApiClient(baseURL: url)
+        let model = AppModel(repository: ServerRepository(api: api))
+        api.onSessionLost = { [weak model] in
+            guard let model, model.signedIn else { return }
+            model.signOut()
+        }
+        return model
+    }
 
     init() {
         #if DEBUG
@@ -99,6 +113,7 @@ struct RootView: View {
         }
         .task {
             if app.capture != nil { launched = true; return }
+            await app.restoreSession()
             try? await Task.sleep(for: .milliseconds(reduceMotion ? 300 : 1400))
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { launched = true }
         }

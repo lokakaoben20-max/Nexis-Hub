@@ -706,6 +706,8 @@
   "signupCreateProfile": "Créer mon profil",
   "signupFailed": "Le profil n’a pas pu être créé. Vérifiez les informations et réessayez.",
   "signupDemoTerms": "Document de démonstration. Cet écran sert à tester la lecture et l’acceptation des conditions. Les profils créés, les missions et les paiements de cet aperçu sont fictifs. Les informations de cette inscription sont effacées au rechargement de l’app.",
+  "serviceRequestReview": "Récapitulatif de la demande",
+  "serviceRequestEdit": "Modifier la demande",
   "nextStep": "Continuer",
   "infoSave": "Enregistrer",
   "infoSaved": "Vos informations sont enregistrées.",
@@ -1366,5 +1368,18 @@
         "type": "String"
       }
     }
-  }
+  },
+  "retry": "Réessayer",
+  "codeIncorrect": "Code incorrect. Vérifiez-le et réessayez.",
+  "codeExpired": "Ce code n'est plus valable. Demandez-en un nouveau.",
+  "codeTooManyTries": "Trop d'essais. Réessayez dans 15 minutes.",
+  "codeOpenChannel": "Ouvrez {channel} : votre code y arrive. Revenez ensuite le taper ici.",
+  "@codeOpenChannel": {
+    "placeholders": {
+      "channel": {
+        "type": "String"
+      }
+    }
+  },
+  "servicesComingSoon": "Bientôt, vous pourrez demander ces services directement dans l'app. En attendant, utilisez NexisHub sur Telegram ou WhatsApp."
 }

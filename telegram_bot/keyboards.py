@@ -274,6 +274,12 @@ def clavier_services_actions(lang: str = "fr"):
     return builder.as_markup()
 
 
+def _two_per_row(count: int) -> list[int]:
+    """Communes sur deux colonnes (24 communes de Kinshasa et « Autre
+    commune ») ; un nombre impair laisse la dernière seule sur sa ligne."""
+    return [2] * (count // 2) + [1] * (count % 2)
+
+
 def clavier_communes_prestataire(selected_communes=None):
     selected_communes = selected_communes or []
     builder = InlineKeyboardBuilder()
@@ -281,7 +287,7 @@ def clavier_communes_prestataire(selected_communes=None):
         prefix = "✅" if label in selected_communes else "▫️"
         builder.button(text=f"{prefix} {label}", callback_data=f"provider_{callback_data}")
     builder.button(text="✅ Terminer l'inscription", callback_data="provider_communes_done")
-    builder.adjust(1)
+    builder.adjust(*_two_per_row(len(COMMUNES)), 1)
     return builder.as_markup()
 
 
@@ -319,7 +325,7 @@ def clavier_communes(lang: str = "fr"):
     for label, callback_data in COMMUNES:
         builder.button(text=label, callback_data=callback_data)
     builder.button(text=button_label("back", lang), callback_data="client_demande")
-    builder.adjust(2, 2, 2, 2, 1, 1)
+    builder.adjust(*_two_per_row(len(COMMUNES)), 1)
     return builder.as_markup()
 
 

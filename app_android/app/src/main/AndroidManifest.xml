@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Le serveur Nexis (HTTPS seulement ; sans adresse de serveur, l'app de
+         démonstration ne fait aucun appel). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Notifications de l'app (Android 13 et plus : la personne les autorise). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -16,6 +20,7 @@
 
     <application
         android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"

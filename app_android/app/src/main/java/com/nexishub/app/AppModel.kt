@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
+import com.nexishub.app.data.AppFeature
 import com.nexishub.app.data.AppSecurity
 import com.nexishub.app.data.CodeRules
 import com.nexishub.app.data.Currency
@@ -16,6 +17,10 @@ import com.nexishub.app.data.Texts
 import java.time.Instant
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** État partagé de l'app : langue, session, réglages d'affichage du
  * portefeuille, et accès aux données. */
@@ -25,6 +30,8 @@ class AppModel(
     /** Code NexisHub et empreinte de ce téléphone. */
     val security: AppSecurity,
     language: String = defaultLanguage(),
+    /** Travaux qui survivent à l'écran qui les lance (fermer la session). */
+    private val background: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     /** « fr », « ln » ou « en ». Le français est la langue par défaut. */
     var language by mutableStateOf(language)
@@ -86,10 +93,25 @@ class AppModel(
     private var leftAt: Instant? = null
 
     init {
-        // Le code part avec la session : l'app s'ouvre sans session, donc un
-        // code resté d'une session précédente ne sert plus.
-        security.erase()
+        // Le code part avec la session : sans session gardée sur ce
+        // téléphone, un code resté d'une session précédente ne sert plus.
+        if (!repository.hasStoredSession) security.erase()
     }
+
+    /** Au lancement : reprend la session gardée sur ce téléphone. Le code
+     * NexisHub (ou l'empreinte) est demandé avant de montrer quoi que ce soit. */
+    suspend fun restoreSession() {
+        if (signedIn || !repository.hasStoredSession) return
+        if (repository.restoreSession()) {
+            if (security.hasCode) locked = true
+            signedIn = true
+        } else {
+            security.erase()
+        }
+    }
+
+    /** La partie de l'app est-elle branchée (toujours vrai en démonstration) ? */
+    fun has(feature: AppFeature): Boolean = feature in repository.features
 
     /** Écran ouvert d'emblée pour les captures de la CI (version de débogage). */
     var capture: String? = null
@@ -153,7 +175,10 @@ class AppModel(
         pending.answer.complete(confirmed)
     }
 
+    /** Ferme la session sur ce téléphone, et sur le serveur en arrière-plan. */
     fun signOut() {
+        val repository = repository
+        background.launch { runCatching { repository.signOut() } }
         finishGate(false)
         security.erase()
         locked = false

@@ -125,7 +125,7 @@ def test_documents_already_given_are_kept_when_none_are_sent(db):
         ({"services": ["service_inconnu"]}, "unknown_service"),
         ({"services": "service_plomberie"}, "invalid_services"),
         ({"communes": []}, "communes_required"),
-        ({"communes": ["Kintambo"]}, "unknown_commune"),
+        ({"communes": ["Paris"]}, "unknown_commune"),
         ({"full_name": "   "}, "invalid_name"),
         ({"full_name": "x" * 101}, "invalid_name"),
         ({"phone_number": "1" * 51}, "invalid_phone"),
@@ -470,7 +470,7 @@ def test_the_database_accepts_a_consistent_provider(db):
     db.commit()
 
 
-@pytest.mark.parametrize("row", [ProviderService(service_key="service_inconnu"), ProviderCommune(commune="Kintambo")])
+@pytest.mark.parametrize("row", [ProviderService(service_key="service_inconnu"), ProviderCommune(commune="Paris")])
 def test_the_database_refuses_a_service_or_commune_outside_the_catalogue(db, row):
     _raw_provider(db, 7)
     db.commit()

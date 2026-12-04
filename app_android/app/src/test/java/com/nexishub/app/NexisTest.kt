@@ -90,10 +90,25 @@ class TextsTest {
 
 class DemoRepositoryTest {
     @Test
-    fun signupRequiresCurrentTerms() {
+    fun signupRequiresCurrentTerms() = runBlocking {
         val repo = DemoRepository()
-        assertFalse(repo.registerClient("+243991112222", "Ana", "K", "Gombe", null))
-        assertTrue(repo.registerClient("+243991112222", "Ana", "K", "Gombe", repo.signupTermsVersion))
+        val refused = runCatching { repo.registerClient("+243991112222", "Ana", "K", "Gombe", null) }
+        assertTrue(refused.exceptionOrNull() is com.nexishub.app.data.NexisRefusal)
+        repo.registerClient("+243991112222", "Ana", "K", "Gombe", repo.signupTermsVersion)
+        assertEquals("Ana", repo.profile().firstName)
+    }
+
+    @Test
+    fun demoCodeOpensTheSampleAccountOrAsksForSignup() = runBlocking {
+        val repo = DemoRepository()
+        assertTrue(repo.verifyCode("+243812345412", "123456"))
+        assertFalse(repo.verifyCode("+243991112222", "123456"))
+        assertTrue(runCatching { repo.verifyCode("+243991112222", "12") }.isFailure)
+    }
+
+    @Test
+    fun demoShowsEveryFeature() {
+        assertEquals(com.nexishub.app.data.AppFeature.entries.toSet(), DemoRepository().features)
     }
 
     @Test
@@ -112,11 +127,11 @@ class DemoRepositoryTest {
 
     @Test
     fun sendCodeAcceptsValidNumberOnOfferedChannel() = runBlocking {
-        DemoRepository().sendCode("+243812345678", com.nexishub.app.data.CodeChannel.WHATSAPP)
+        assertEquals(null, DemoRepository().sendCode("+243812345678", com.nexishub.app.data.CodeChannel.WHATSAPP))
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun sendCodeRejectsIncompleteNumber() = runBlocking {
+    fun sendCodeRejectsIncompleteNumber() = runBlocking<Unit> {
         DemoRepository().sendCode("+24381234", com.nexishub.app.data.CodeChannel.SMS)
     }
 
@@ -332,7 +347,7 @@ class AccountTest {
     @Test
     fun providerApplicationNeedsEveryStep() = runBlocking {
         val repo = DemoRepository()
-        assertTrue(repo.registerClient("+243810000001", "Esther", "M", "Limete", repo.signupTermsVersion))
+        repo.registerClient("+243810000001", "Esther", "M", "Limete", repo.signupTermsVersion)
         val identity = IdentityCapture(
             IdentityDocument.VOTER_CARD, byteArrayOf(1), byteArrayOf(2), byteArrayOf(3), 7, listOf(HeadTurn.RIGHT, HeadTurn.LEFT),
         )
@@ -519,7 +534,7 @@ class PortfolioTest {
     @Test
     fun portfolioIsSentWithTheApplicationAndLater() = runBlocking {
         val repo = DemoRepository()
-        assertTrue(repo.registerClient("+243810000002", "Jean", "K", "Limete", repo.signupTermsVersion))
+        repo.registerClient("+243810000002", "Jean", "K", "Limete", repo.signupTermsVersion)
         // Un client seulement ne peut pas envoyer de preuves.
         assertEquals("portfolio_invalid", runCatching { repo.sendPortfolio(Portfolio(listOf(work("plomberie")))) }
             .exceptionOrNull()?.let { (it as NexisRefusal).code })
@@ -590,7 +605,7 @@ class PortfolioTest {
     @Test
     fun providerSeesTheTeamDecision() = runBlocking {
         val repo = DemoRepository()
-        assertTrue(repo.registerClient("+243810000003", "Jean", "K", "Limete", repo.signupTermsVersion))
+        repo.registerClient("+243810000003", "Jean", "K", "Limete", repo.signupTermsVersion)
         val identity = IdentityCapture(IdentityDocument.PASSPORT, byteArrayOf(1), null, byteArrayOf(3), 7, listOf(HeadTurn.LEFT, HeadTurn.RIGHT))
         // L'app ne peut pas se donner l'accord de l'équipe.
         val forged = Portfolio(listOf(work("plomberie", photos = 2).withReview(ProofReview.APPROVED)), certificatesVerified = true)
