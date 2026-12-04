@@ -113,6 +113,8 @@ final class DemoRepositoryTests: XCTestCase {
         let catalog = try await repo.serviceCatalog()
         let item = try XCTUnwrap(catalog.first(where: { $0.id == id }))
         var draft = ServiceRequestDraft(service: item, commune: "Limete")
+        draft.specialty = item.specialties.first
+        draft.mode = draft.specialty?.modes.first
         draft.place = .house
         draft.location = RequestLocation(latitude: -4.33, longitude: 15.32, landmark: "Près du marché")
         draft.description = description

@@ -29,12 +29,22 @@ def tap(label):
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 
-def catalog(service, dark=False):
+def catalog(service, dark=False, record=False):
     adb("shell", "cmd", "uimode", "night", "yes" if dark else "no")
     adb("shell", "am", "force-stop", "com.nexishub.app")
     adb("shell", "am", "start", "-W", "-n", "com.nexishub.app/.MainActivity",
         "--es", "capture", "services", "--es", "language", "fr")
-    tap(service)
+    if record:
+        # Le runner CI désactive les animations. Enregistrer la transition avec le réglage normal.
+        find(service)
+        recording = subprocess.Popen(["adb", "shell", "screenrecord", "--time-limit", "8",
+                                      "/sdcard/specialites-info.mp4"])
+        tap(service)
+        if recording.wait(timeout=20) != 0:
+            raise RuntimeError("Échec de l’enregistrement de la transition Info")
+        adb("pull", "/sdcard/specialites-info.mp4", "captures/android-specialites-info.mp4")
+    else:
+        tap(service)
 
 
 def capture(name):
@@ -43,7 +53,15 @@ def capture(name):
 
 choose = "Choisir cette prestation"
 info = "Voir ce qui est inclus dans Entretien et nettoyage"
-catalog("Climatisation")
+motion = adb("shell", "settings", "get", "global", "animator_duration_scale").decode().strip()
+try:
+    adb("shell", "settings", "put", "global", "animator_duration_scale", "1")
+    catalog("Climatisation", record=True)
+finally:
+    if motion == "null":
+        adb("shell", "settings", "delete", "global", "animator_duration_scale")
+    else:
+        adb("shell", "settings", "put", "global", "animator_duration_scale", motion)
 find(info)
 assert sum(n.get("content-desc", "").startswith("Voir ce qui est inclus dans ") for n in nodes()) == 4
 tap(info)
