@@ -706,6 +706,8 @@
   "signupCreateProfile": "Créer mon profil",
   "signupFailed": "Le profil n’a pas pu être créé. Vérifiez les informations et réessayez.",
   "signupDemoTerms": "Document de démonstration. Cet écran sert à tester la lecture et l’acceptation des conditions. Les profils créés, les missions et les paiements de cet aperçu sont fictifs. Les informations de cette inscription sont effacées au rechargement de l’app.",
+  "serviceRequestReview": "Récapitulatif de la demande",
+  "serviceRequestEdit": "Modifier la demande",
   "nextStep": "Continuer",
   "infoSave": "Enregistrer",
   "infoSaved": "Vos informations sont enregistrées.",
