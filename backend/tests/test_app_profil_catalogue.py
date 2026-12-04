@@ -17,7 +17,7 @@ from sqlalchemy import select
 from backend.app import catalogue_communes_kinshasa, conditions, ledger
 from backend.app.models import ClientProfile, LegalAcceptance
 from backend.tests import profils_de_test
-from test_app_public_api import API, VERSION, alerts, bearer, client, env, login, publish_terms  # noqa: F401
+from test_app_public_api import API, BOT_KEY, VERSION, alerts, bearer, client, env, login, publish_terms  # noqa: F401
 from test_app_sessions import Phone
 
 IDENTITY = {"first_name": "  Grâce  ", "last_name": "Mbuyi", "commune": "Kasa-Vubu"}
@@ -69,18 +69,24 @@ def test_the_catalog_needs_a_current_app_version(client):
     assert client.get(f"{API}/catalog", headers={"X-App-Version": "0.9"}).status_code == 426
 
 
-def test_the_bot_catalog_has_the_same_communes(env, monkeypatch):
+def test_the_bot_catalog_has_the_same_communes(client, env, monkeypatch):
     """Une seule liste : celle que lisent Telegram, WhatsApp et la Mini App."""
     from fastapi.testclient import TestClient
 
     from backend.app import main
 
-    monkeypatch.setenv("BACKEND_API_KEY_TELEGRAM", "test-backend-api-key-not-a-secret")
+    database, _ = env
+    # main peut déjà avoir importé la fabrique de sessions d'une base de test
+    # précédente. Les deux API doivent consulter la même base jetable.
+    monkeypatch.setattr(main, "SessionLocal", database.SessionLocal)
     bot = TestClient(main.app)
-    response = bot.get("/api/services", headers={"X-API-Key": "test-backend-api-key-not-a-secret"})
+    bot_catalog = bot.get("/api/services", headers={"X-API-Key": BOT_KEY})
+    app_catalog = client.get(f"{API}/catalog", headers=VERSION)
 
-    assert response.status_code == 200, response.text
-    assert response.json()["communes"] == list(catalogue_communes_kinshasa.COMMUNES)
+    assert bot_catalog.status_code == 200, bot_catalog.text
+    assert app_catalog.status_code == 200, app_catalog.text
+    expected = list(catalogue_communes_kinshasa.COMMUNES)
+    assert bot_catalog.json()["communes"] == app_catalog.json()["communes"] == expected
 
 
 # --- Inscription ------------------------------------------------------------------
