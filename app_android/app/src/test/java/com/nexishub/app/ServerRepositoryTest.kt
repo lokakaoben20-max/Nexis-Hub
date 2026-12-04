@@ -320,6 +320,20 @@ class ServerRepositoryTest {
         assertEquals(listOf(InterventionMode.ON_SITE), plumbing.specialties[0].modes)
         assertEquals(listOf(InterventionMode.ON_SITE, InterventionMode.REMOTE), plumbing.specialties[1].modes)
         assertEquals("Fuites", plumbing.specialties[0].label("ln"))
+        // La fiche « i » : sa version partira avec la demande ; sans la langue
+        // de la personne, le français. Une fiche sans français n'est pas
+        // lisible : sa spécialité n'est pas proposée (ci-dessus, « abime »).
+        val sheet = plumbing.specialties[0].sheet!!
+        assertEquals("2026-12-04.3", sheet.version)
+        assertEquals(listOf("Search"), sheet.text("en").included)
+        assertEquals("Trouver la fuite.", sheet.text("ln").description)
+        assertEquals(listOf("Carrelage"), sheet.text("ln").excluded)
+        assertNull(plumbing.specialties[1].sheet)
+    }
+
+    @Test
+    fun everyBuildingCanBeRequestedIndustrialSiteIncluded() {
+        assertEquals(PlaceKind.entries.toList(), PlaceKind.requestable)
     }
 
     @Test
@@ -341,6 +355,7 @@ class ServerRepositoryTest {
         assertEquals("fuites", sent.getString("specialty_code"))
         assertEquals("sur_place", sent.getString("mode"))
         assertEquals("house", sent.getString("place_type"))
+        assertEquals("2026-12-04.3", sent.getString("sheet_version"))
         assertEquals("Fuite sous l'évier", sent.getString("description"))
         assertEquals("Près du marché", sent.getJSONObject("destination").getString("landmark"))
         assertEquals("Bearer acc", server.header("/api/app/v1/missions", "Authorization"))
@@ -361,6 +376,7 @@ class ServerRepositoryTest {
         assertEquals("a_distance", sent.getString("mode"))
         assertFalse(sent.has("place_type"))
         assertFalse(sent.has("destination"))
+        assertFalse(sent.has("sheet_version"))
     }
 
     @Test
@@ -445,7 +461,12 @@ class FakeServer : HttpTransport {
                {"key": "service_plomberie", "names": {"fr": "Plomberie", "ln": "Plomberie", "en": "Plumbing"}},
                {"key": "service_autre", "names": {"fr": "Autre service", "ln": "Service mosusu", "en": "Other service"}}],
              "specialties": {"service_plomberie": [
-               {"code": "fuites", "names": {"fr": "Fuites", "ln": "Fuites", "en": "Leaks"}, "modes": ["sur_place"]},
+               {"code": "fuites", "names": {"fr": "Fuites", "ln": "Fuites", "en": "Leaks"}, "modes": ["sur_place"],
+                "sheet": {"version": "2026-12-04.3", "content": {
+                  "fr": {"description": "Trouver la fuite.", "included": ["Recherche"], "excluded": ["Carrelage"]},
+                  "en": {"description": "Find the leak.", "included": ["Search"], "excluded": []}}}},
+               {"code": "abime", "names": {"fr": "Abîmé"}, "modes": ["sur_place"],
+                "sheet": {"version": "v1", "content": {"en": {"description": "No French", "included": ["x"], "excluded": []}}}},
                {"code": "conseil", "names": {"fr": "Conseil", "ln": "Toli", "en": "Advice"}, "modes": ["sur_place", "a_distance"]},
                {"code": "futur", "names": {"fr": "Futur"}, "modes": ["sur_place", "hologramme"]}]},
              "place_types": ["house", "apartment", "office", "shop", "industrial_site"],

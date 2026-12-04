@@ -157,9 +157,9 @@ enum class PlaceKind(val wire: String) {
     HOUSE("house"), APARTMENT("apartment"), OFFICE("office"), SHOP("shop"), INDUSTRIAL_SITE("industrial_site");
 
     companion object {
-        /** Types de lieu proposés aux clients. Le site industriel attend les
-         * espaces entreprise vérifiés : aucun prestataire individuel ne le prend. */
-        val requestable = listOf(HOUSE, APARTMENT, OFFICE, SHOP)
+        /** Bâtiments proposés aux clients : tous. Le site industriel n'est pris
+         * que par une entreprise vérifiée ; le serveur ne prévient qu'elles. */
+        val requestable = entries.toList()
     }
 }
 
@@ -168,9 +168,21 @@ data class CatalogSpecialty(
     val code: String,
     val names: Map<String, String>,
     val modes: List<InterventionMode>,
+    /** Fiche « i » publiée par le serveur ; sa version part avec la demande. */
+    val sheet: SpecialtySheet? = null,
 ) {
     fun label(language: String): String =
         names[language]?.takeIf { it.isNotBlank() } ?: names["fr"] ?: code
+}
+
+/** Ce que comprend une spécialité, dans une langue. */
+data class SheetText(val description: String, val included: List<String>, val excluded: List<String>)
+
+/** Fiche d'une spécialité. Une version publiée ne change jamais : la demande
+ * garde celle que le client a lue. */
+data class SpecialtySheet(val version: String, val texts: Map<String, SheetText>) {
+    /** Le français est toujours là ; il sert quand la langue manque. */
+    fun text(language: String): SheetText = texts[language] ?: texts.getValue("fr")
 }
 
 /** Lieu exact d'une intervention sur place : position du téléphone et repère écrit. */

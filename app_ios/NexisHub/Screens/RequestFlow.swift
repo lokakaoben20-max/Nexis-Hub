@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// Demande d'un service du catalogue, pas à pas : spécialité, façon
-/// d'intervenir, type de lieu, besoin, adresse, puis récapitulatif. Chaque
-/// étape n'apparaît que si elle compte pour ce service (une spécialité qui
-/// ne se fait que sur place ne demande pas le mode ; à distance, aucune
-/// adresse). Rien n'est payé ici.
+/// Demande d'un service du catalogue, pas à pas : prestation (avec sa fiche
+/// « i »), façon d'intervenir, bâtiment et commune, besoin, adresse, puis
+/// récapitulatif où chaque ligne se modifie. Chaque étape n'apparaît que si
+/// elle compte pour ce service (une spécialité qui ne se fait que sur place
+/// ne demande pas le mode ; à distance, ni bâtiment ni adresse). Rien n'est
+/// payé ici.
 struct RequestFlowView: View {
     @Environment(AppModel.self) private var app
     let item: CatalogService
@@ -12,11 +13,21 @@ struct RequestFlowView: View {
 
     enum Step: Hashable { case specialty, missingSpecialty, mode, place, describe, address, review }
 
+    /// Refus du serveur qui veulent dire « le catalogue a changé » : la même
+    /// liste que les bots (telegram_bot/mission.py, whatsapp_bot/demande.py).
+    static let specialtyRefusals: Set<String> = [
+        "specialty_required", "invalid_specialty", "mode_not_offered", "sheet_version_outdated",
+    ]
+
     @State private var draft: ServiceRequestDraft
     @State private var step: Step
     @State private var history: [Step] = []
+    /// Profondeur de l'historique au premier récapitulatif : un « Modifier »
+    /// y revient directement, sans repasser par les étapes déjà remplies.
+    @State private var reviewDepth: Int?
     @State private var sending = false
     @State private var failure: String?
+    @State private var notice: String?
     @State private var saved = false
 
     init(item: CatalogService, onDone: @escaping () -> Void) {
@@ -29,12 +40,16 @@ struct RequestFlowView: View {
     var body: some View {
         Group {
             switch step {
-            case .specialty: SpecialtyStep(item: item, choose: chooseSpecialty, other: { go(.missingSpecialty) })
-            case .missingSpecialty: MissingSpecialtyStep(item: item, onDone: onDone)
-            case .mode: ModeStep(choose: chooseMode)
-            case .place: PlaceStep(selected: draft.place, choose: choosePlace)
-            case .describe: DescribeStep(text: $draft.description, next: { go(next(after: .describe)) })
-            case .address: AddressStep(draft: $draft, next: { go(.review) })
+            case .specialty:
+                SpecialtyStep(item: draft.service, selected: draft.specialty, notice: notice,
+                              choose: chooseSpecialty, other: { go(.missingSpecialty) })
+            case .missingSpecialty: MissingSpecialtyStep(item: draft.service, onDone: onDone)
+            case .mode: ModeStep(selected: draft.mode, choose: chooseMode)
+            case .place: PlaceStep(draft: draft, done: choosePlace)
+            case .describe: DescribeStep(text: $draft.description, next: {
+                advance(draft.effectiveMode == .onSite ? .address : .review)
+            })
+            case .address: AddressStep(draft: $draft, next: { advance(.review) })
             case .review: review
             }
         }
@@ -53,7 +68,7 @@ struct RequestFlowView: View {
             }
         }
         .task {
-            // La commune du profil, modifiable à l'étape de l'adresse.
+            // La commune du profil, modifiable avec le bâtiment ou au récapitulatif.
             if draft.commune.isEmpty, let profile = try? await app.repository.profile() {
                 draft.commune = profile.commune
             }
@@ -70,97 +85,116 @@ struct RequestFlowView: View {
 
     // MARK: Enchaînement
 
+    /// Première étape encore à remplir, dans l'ordre du parcours ; `nil`
+    /// quand la demande peut être relue.
+    private var firstMissing: Step? {
+        if !draft.service.specialties.isEmpty, draft.specialty == nil { return .specialty }
+        if let specialty = draft.specialty {
+            guard let mode = draft.mode, specialty.modes.contains(mode) else { return .mode }
+        }
+        let onSite = draft.effectiveMode == .onSite
+        if !app.repository.communes.contains(draft.commune) || (onSite && draft.place == nil) { return .place }
+        if !(10...500).contains(draft.description.trimmingCharacters(in: .whitespacesAndNewlines).count) {
+            return .describe
+        }
+        if onSite, draft.location == nil { return .address }
+        return nil
+    }
+
     private func go(_ next: Step) {
         failure = nil
         history.append(step)
         step = next
+        if next == .review, reviewDepth == nil { reviewDepth = history.count }
+    }
+
+    /// Étape suivante du parcours ; après un « Modifier », retour au
+    /// récapitulatif dès que la demande est complète.
+    private func advance(_ next: Step) {
+        guard let depth = reviewDepth else { return go(next) }
+        if let missing = firstMissing { return go(missing) }
+        failure = nil
+        history.removeLast(max(0, history.count - depth))
+        step = .review
     }
 
     private func back() {
         guard let previous = history.popLast() else { return }
         failure = nil
+        notice = nil
         step = previous
     }
 
-    private func next(after current: Step) -> Step {
-        switch current {
-        case .describe: return draft.effectiveMode == .onSite ? .address : .review
-        default: return .review
-        }
-    }
-
     private func chooseSpecialty(_ specialty: CatalogSpecialty) {
+        notice = nil
+        let keep = draft.mode.flatMap { specialty.modes.contains($0) ? $0 : nil }
         draft.specialty = specialty
+        draft.mode = keep
         if specialty.modes.count == 1 {
             chooseMode(specialty.modes[0])
+        } else if let keep, reviewDepth != nil {
+            chooseMode(keep)
         } else {
-            draft.mode = nil
-            go(.mode)
+            advance(.mode)
         }
     }
 
     private func chooseMode(_ mode: InterventionMode) {
         draft.mode = mode
         if mode == .remote {
-            // À distance : ni type de lieu ni adresse ne partent avec la demande.
+            // À distance : ni bâtiment ni adresse ne partent avec la demande.
             draft.place = nil
             draft.location = nil
-            go(.describe)
-        } else {
-            go(.place)
         }
+        let needsCommune = !app.repository.communes.contains(draft.commune)
+        advance(mode == .onSite || needsCommune ? .place : .describe)
     }
 
-    private func choosePlace(_ place: PlaceKind) {
+    private func choosePlace(_ place: PlaceKind?, _ commune: String) {
         draft.place = place
-        go(.describe)
+        draft.commune = commune
+        advance(.describe)
     }
 
     // MARK: Récapitulatif
 
     private var review: some View {
-        Form {
+        let specialty = draft.specialty
+        let onSite = draft.effectiveMode == .onSite
+        return Form {
             Section {
-                HStack(spacing: 14) {
-                    if let specialty = draft.specialty {
-                        SpecialiteTile(service: item.serverKey ?? item.id, specialite: specialty.code, size: 48)
+                ReviewRow(label: app.t("reqSpecialty"), value: specialty?.name(app.language) ?? item.name(app.language),
+                          detail: specialty == nil ? nil : draft.service.name(app.language),
+                          edit: specialty == nil || sending ? nil : { go(.specialty) }) {
+                    if let specialty {
+                        SpecialiteTile(service: draft.service.serverKey ?? draft.service.id,
+                                       specialite: specialty.code, size: 36)
                     } else {
-                        ServiceTile(item, size: 48)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.name(app.language)).font(.title(18)).foregroundStyle(Nexis.ink)
-                        if let specialty = draft.specialty {
-                            Text(specialty.name(app.language)).font(.body(14)).foregroundStyle(Nexis.muted)
-                        }
+                        ServiceTile(draft.service, size: 36)
                     }
                 }
-                .listRowBackground(Color.clear)
-            }
-            Section {
-                LabeledContent {
-                    Text(app.t(draft.effectiveMode == .onSite ? "reqModeOnSite" : "reqModeRemote"))
-                } label: {
-                    Label { Text(app.t("reqMode")) } icon: {
-                        PictoParcours(mode: draft.effectiveMode).image()
-                    }
+                ReviewRow(label: app.t("reqMode"), value: app.t(onSite ? "reqModeOnSite" : "reqModeRemote"),
+                          edit: sending || (specialty?.modes.count ?? 0) < 2 ? nil : { go(.mode) }) {
+                    PictoParcours(mode: draft.effectiveMode).image()
                 }
                 if let place = draft.place {
-                    LabeledContent {
-                        Text(app.t(place.textKey))
-                    } label: {
-                        Label { Text(app.t("reqPlace")) } icon: { PictoParcours(place: place).image() }
+                    ReviewRow(label: app.t("reqPlace"), value: app.t(place.textKey),
+                              edit: sending ? nil : { go(.place) }) {
+                        PictoParcours(place: place).image()
                     }
+                }
+                ReviewRow(label: app.t("commune"), value: draft.commune, edit: sending ? nil : { go(.place) }) {
+                    PictoParcours.adresse.image()
                 }
                 if let location = draft.location {
-                    LabeledContent {
-                        Text("\(draft.commune) · \(location.landmark)").multilineTextAlignment(.trailing)
-                    } label: {
-                        Label { Text(app.t("commune")) } icon: { PictoParcours.adresse.image() }
+                    ReviewRow(label: app.t("reqLandmark"), value: location.landmark,
+                              edit: sending ? nil : { go(.address) }) {
+                        PictoParcours.adresse.image()
                     }
                 }
-                Label {
-                    Text(draft.description.trimmingCharacters(in: .whitespacesAndNewlines))
-                } icon: {
+                ReviewRow(label: app.t("describeTextLabel"),
+                          value: draft.description.trimmingCharacters(in: .whitespacesAndNewlines),
+                          edit: sending ? nil : { go(.describe) }) {
                     PictoParcours.decrire.image()
                 }
             } header: {
@@ -169,7 +203,7 @@ struct RequestFlowView: View {
             Section {
                 if isDemo { Label(app.t("serviceRequestDemo"), systemImage: "info.circle") }
                 Label(app.t("serviceRequestNoPay"), systemImage: "lock.shield")
-                if draft.effectiveMode == .onSite {
+                if onSite {
                     Label(app.t("reqLocationWhy"), systemImage: "mappin.and.ellipse")
                 }
             }
@@ -207,6 +241,8 @@ struct RequestFlowView: View {
                 try await app.repository.requestService(draft)
                 app.dataChanged()
                 saved = true
+            } catch let refusal as NexisRefusal where Self.specialtyRefusals.contains(refusal.code) {
+                await specialtyChanged()
             } catch let refusal as NexisRefusal where refusal.code == "destination_outside_service_area" {
                 failure = "reqOutsideArea"
             } catch {
@@ -215,20 +251,86 @@ struct RequestFlowView: View {
             sending = false
         }
     }
+
+    /// Le catalogue a changé depuis sa lecture (fiche republiée, spécialité
+    /// retirée) : rien n'est créé. On relit le catalogue et la personne
+    /// choisit de nouveau ; le reste de sa demande est gardé.
+    private func specialtyChanged() async {
+        let key = draft.service.serverKey
+        guard (try? await app.repository.prepare()) != nil,
+              let fresh = try? await app.repository.serviceCatalog().first(where: { $0.serverKey == key }),
+              !fresh.specialties.isEmpty else {
+            failure = "requestNotSent"
+            return
+        }
+        app.dataChanged()
+        draft.service = fresh
+        draft.specialty = nil
+        draft.mode = nil
+        notice = "reqSpecialtyChanged"
+        go(.specialty)
+    }
+}
+
+/// Ligne du récapitulatif, avec son « Modifier ».
+private struct ReviewRow<Icon: View>: View {
+    @Environment(AppModel.self) private var app
+    let label: String
+    let value: String
+    var detail: String? = nil
+    let edit: (() -> Void)?
+    @ViewBuilder let icon: () -> Icon
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            icon()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.body(13)).foregroundStyle(Nexis.muted)
+                Text(value).font(.body(16)).foregroundStyle(Nexis.ink)
+                if let detail { Text(detail).font(.body(13)).foregroundStyle(Nexis.muted) }
+            }
+            Spacer(minLength: 0)
+            if let edit {
+                Button(app.t("reqEdit"), action: edit)
+                    .font(.body(14, .semibold))
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("\(app.t("reqEdit")) : \(label)")
+            }
+        }
+    }
 }
 
 // MARK: - Étapes
 
+/// Titre d'étape, avec un « i » quand la question mérite une explication.
 private struct StepHeader: View {
+    @Environment(AppModel.self) private var app
     let title: String
     var hint: String? = nil
+    var why: String? = nil
+    @State private var explaining = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.title(22)).foregroundStyle(Nexis.ink)
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.title(22)).foregroundStyle(Nexis.ink)
+                Spacer(minLength: 0)
+                if why != nil {
+                    Button { explaining = true } label: {
+                        Image(systemName: "info.circle").font(.system(size: 20)).foregroundStyle(Nexis.accent)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(app.t("reqWhyTitle"))
+                }
+            }
             if let hint { Text(hint).font(.body(15)).foregroundStyle(Nexis.muted) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .alert(app.t("reqWhyTitle"), isPresented: $explaining) {
+            Button(app.t("understood")) {}
+        } message: {
+            Text(why ?? "")
+        }
     }
 }
 
@@ -237,6 +339,24 @@ private struct ChoiceRow<Icon: View>: View {
     let title: String
     var subtitle: String? = nil
     var selected = false
+    @ViewBuilder let icon: () -> Icon
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ChoiceLabel(title: title, subtitle: subtitle, icon: icon)
+            Image(systemName: selected ? "checkmark.circle.fill" : "chevron.right")
+                .foregroundStyle(selected ? Nexis.accent : Nexis.muted)
+        }
+        .nxCard(padding: 14)
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+private struct ChoiceLabel<Icon: View>: View {
+    let title: String
+    var subtitle: String? = nil
     @ViewBuilder let icon: () -> Icon
 
     var body: some View {
@@ -251,34 +371,56 @@ private struct ChoiceRow<Icon: View>: View {
                 }
             }
             Spacer(minLength: 0)
-            Image(systemName: selected ? "checkmark.circle.fill" : "chevron.right")
-                .foregroundStyle(selected ? Nexis.accent : Nexis.muted)
         }
-        .nxCard(padding: 14)
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }
 
 private struct SpecialtyStep: View {
     @Environment(AppModel.self) private var app
     let item: CatalogService
+    let selected: CatalogSpecialty?
+    let notice: String?
     let choose: (CatalogSpecialty) -> Void
     let other: () -> Void
+    @State private var reading: CatalogSpecialty?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 StepHeader(title: app.t("reqSpecialtyTitle"), hint: app.t("reqSpecialtyHint"))
                     .padding(.bottom, 6)
+                if let notice {
+                    Label(app.t(notice), systemImage: "info.circle")
+                        .font(.body(14)).foregroundStyle(Nexis.ink)
+                }
                 ForEach(item.specialties) { specialty in
-                    Button { choose(specialty) } label: {
-                        ChoiceRow(title: specialty.name(app.language)) {
-                            SpecialiteTile(service: item.serverKey ?? item.id, specialite: specialty.code, size: 44)
+                    if specialty.sheet == nil {
+                        Button { choose(specialty) } label: {
+                            ChoiceRow(title: specialty.name(app.language), selected: specialty.code == selected?.code) {
+                                tile(specialty)
+                            }
                         }
+                        .buttonStyle(.plain)
+                    } else {
+                        // Deux boutons côte à côte : la ligne choisit, le « i » lit la fiche.
+                        HStack(spacing: 6) {
+                            Button { choose(specialty) } label: {
+                                ChoiceLabel(title: specialty.name(app.language)) { tile(specialty) }
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(specialty.code == selected?.code ? .isSelected : [])
+                            Button { reading = specialty } label: {
+                                Image(systemName: "info.circle")
+                                    .font(.system(size: 22))
+                                    .foregroundStyle(Nexis.accent)
+                                    .frame(width: 44, height: 44)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(app.t("sheetOpen", ["name": specialty.name(app.language)]))
+                        }
+                        .nxCard(padding: 14)
                     }
-                    .buttonStyle(.plain)
                 }
                 Button(action: other) {
                     ChoiceRow(title: app.t("reqOtherSpecialty"), subtitle: app.t("reqOtherSpecialtyHint")) {
@@ -289,21 +431,90 @@ private struct SpecialtyStep: View {
             }
             .padding(18)
         }
+        .sheet(item: $reading) { specialty in
+            SpecialtySheetView(item: item, specialty: specialty) {
+                reading = nil
+                choose(specialty)
+            }
+            .presentationDetents([.medium, .large])
+        }
+    }
+
+    private func tile(_ specialty: CatalogSpecialty) -> some View {
+        SpecialiteTile(service: item.serverKey ?? item.id, specialite: specialty.code, size: 44)
+    }
+}
+
+/// Fiche « i » d'une spécialité : ce qu'elle couvre, ce qu'elle ne couvre pas.
+private struct SpecialtySheetView: View {
+    @Environment(AppModel.self) private var app
+    let item: CatalogService
+    let specialty: CatalogSpecialty
+    let choose: () -> Void
+
+    var body: some View {
+        if let text = specialty.sheet?.text(app.language) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 14) {
+                        SpecialiteTile(service: item.serverKey ?? item.id, specialite: specialty.code, size: 48)
+                        Text(specialty.name(app.language)).font(.title(19)).foregroundStyle(Nexis.ink)
+                    }
+                    Text(text.description).font(.body(15)).foregroundStyle(Nexis.ink)
+                    SheetList(title: app.t("sheetIncluded"), lines: text.included,
+                              systemImage: "checkmark", tint: Nexis.ok)
+                    if !text.excluded.isEmpty {
+                        SheetList(title: app.t("sheetExcluded"), lines: text.excluded,
+                                  systemImage: "xmark", tint: Nexis.danger)
+                    }
+                }
+                .padding(20)
+            }
+            .safeAreaInset(edge: .bottom) {
+                Button(action: choose) { WideLabel(text: app.t("sheetChoose")) }
+                    .nxProminentButton()
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 8)
+            }
+            .background(Nexis.bg)
+        }
+    }
+}
+
+private struct SheetList: View {
+    let title: String
+    let lines: [String]
+    let systemImage: String
+    let tint: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.body(14, .semibold)).foregroundStyle(Nexis.muted)
+            ForEach(lines, id: \.self) { line in
+                Label {
+                    Text(line).font(.body(15)).foregroundStyle(Nexis.ink)
+                } icon: {
+                    Image(systemName: systemImage).foregroundStyle(tint)
+                }
+            }
+        }
     }
 }
 
 private struct ModeStep: View {
     @Environment(AppModel.self) private var app
+    let selected: InterventionMode?
     let choose: (InterventionMode) -> Void
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                StepHeader(title: app.t("reqModeTitle")).padding(.bottom, 6)
+                StepHeader(title: app.t("reqModeTitle"), why: app.t("reqModeWhy")).padding(.bottom, 6)
                 ForEach(InterventionMode.allCases, id: \.self) { mode in
                     Button { choose(mode) } label: {
                         ChoiceRow(title: app.t(mode == .onSite ? "reqModeOnSite" : "reqModeRemote"),
-                                  subtitle: app.t(mode == .onSite ? "reqModeOnSiteSub" : "reqModeRemoteSub")) {
+                                  subtitle: app.t(mode == .onSite ? "reqModeOnSiteSub" : "reqModeRemoteSub"),
+                                  selected: mode == selected) {
                             PictoParcours(mode: mode).image(size: 44)
                         }
                     }
@@ -315,25 +526,65 @@ private struct ModeStep: View {
     }
 }
 
+/// Bâtiment et commune sur le même écran. À distance, seule la commune est
+/// demandée (et seulement si le profil n'en donne pas).
 private struct PlaceStep: View {
     @Environment(AppModel.self) private var app
-    let selected: PlaceKind?
-    let choose: (PlaceKind) -> Void
+    let draft: ServiceRequestDraft
+    let done: (PlaceKind?, String) -> Void
+    @State private var place: PlaceKind?
+    @State private var commune: String?
+
+    init(draft: ServiceRequestDraft, done: @escaping (PlaceKind?, String) -> Void) {
+        self.draft = draft
+        self.done = done
+        _place = State(initialValue: draft.place)
+        _commune = State(initialValue: draft.commune.isEmpty ? nil : draft.commune)
+    }
+
+    private var onSite: Bool { draft.effectiveMode == .onSite }
+    private var chosenCommune: String? { commune.flatMap { app.repository.communes.contains($0) ? $0 : nil } }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                StepHeader(title: app.t("reqPlaceTitle")).padding(.bottom, 6)
-                ForEach(PlaceKind.requestable, id: \.self) { place in
-                    Button { choose(place) } label: {
-                        ChoiceRow(title: app.t(place.textKey), selected: place == selected) {
-                            PictoParcours(place: place).image(size: 44)
+                if onSite {
+                    StepHeader(title: app.t("reqPlaceTitle"), why: app.t("reqPlaceWhy")).padding(.bottom, 6)
+                    ForEach(PlaceKind.requestable, id: \.self) { kind in
+                        Button { place = kind } label: {
+                            ChoiceRow(title: app.t(kind.textKey), subtitle: app.t(kind.textKey + "Sub"),
+                                      selected: kind == place) {
+                                PictoParcours(place: kind).image(size: 44)
+                            }
                         }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                    Text(app.t("reqCommuneQuestion")).font(.title(18)).foregroundStyle(Nexis.ink)
+                        .padding(.top, 8)
+                } else {
+                    StepHeader(title: app.t("reqCommuneQuestion")).padding(.bottom, 6)
                 }
+                Picker(app.t("commune"), selection: $commune) {
+                    Text(app.t("commune")).tag(String?.none)
+                    ForEach(app.repository.communes, id: \.self) { item in
+                        Text(item).tag(String?.some(item))
+                    }
+                }
+                .pickerStyle(.menu)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .nxCard(padding: 14)
             }
             .padding(18)
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button {
+                guard let chosenCommune, !onSite || place != nil else { return }
+                done(onSite ? place : nil, chosenCommune)
+            } label: { WideLabel(text: app.t("nextStep")) }
+                .nxProminentButton()
+                .disabled(chosenCommune == nil || (onSite && place == nil))
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
         }
     }
 }
@@ -373,6 +624,7 @@ private struct DescribeStep: View {
     }
 }
 
+/// Position exacte et repère écrit ; la commune est choisie avec le bâtiment.
 private struct AddressStep: View {
     @Environment(AppModel.self) private var app
     @Binding var draft: ServiceRequestDraft
@@ -385,9 +637,7 @@ private struct AddressStep: View {
     @State private var notFound = false
 
     private var cleanLandmark: String { landmark.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
-    private var valid: Bool {
-        point != nil && (3...300).contains(cleanLandmark.count) && app.repository.communes.contains(draft.commune)
-    }
+    private var valid: Bool { point != nil && (3...300).contains(cleanLandmark.count) }
 
     var body: some View {
         Form {
@@ -398,10 +648,6 @@ private struct AddressStep: View {
                 .listRowBackground(Color.clear)
             }
             Section {
-                Picker(app.t("commune"), selection: $draft.commune) {
-                    ForEach(app.repository.communes, id: \.self) { Text($0).tag($0) }
-                }
-                .pickerStyle(.navigationLink)
                 Button(action: locate) {
                     HStack {
                         Label(app.t(point == nil ? "reqUseLocation" : "reqLocationFound"),
@@ -463,7 +709,7 @@ private struct AddressStep: View {
     }
 }
 
-/// « Ma spécialité n'est pas dans la liste » : le texte part à l'équipe,
+/// « Votre besoin n'est pas dans la liste ? » : le texte part à l'équipe,
 /// sans mission, sans prestataire prévenu, sans paiement.
 private struct MissingSpecialtyStep: View {
     @Environment(AppModel.self) private var app
@@ -484,11 +730,12 @@ private struct MissingSpecialtyStep: View {
     var body: some View {
         Form {
             Section {
-                Label { Text(app.t("reqOtherSpecialty")).font(.title(20)) } icon: {
+                Label { Text(app.t("reqOtherTitle")).font(.title(20)) } icon: {
                     PictoParcours.autreSpecialite.image(size: 40)
                 }
-                .listRowBackground(Color.clear)
+                Text(app.t("reqOtherIntro")).font(.body(15)).foregroundStyle(Nexis.muted)
             }
+            .listRowBackground(Color.clear)
             Section {
                 TextField(app.t("reqMissingNameHint"), text: $name).font(.body(16))
             } header: {
@@ -499,6 +746,8 @@ private struct MissingSpecialtyStep: View {
                     .lineLimit(4...8).font(.body(16))
             } header: {
                 Text(app.t("describeTextLabel")).font(.body(13, .semibold))
+            } footer: {
+                Text("\(cleanText.count)/500").font(.body(12)).foregroundStyle(Nexis.muted)
             }
             Section {
                 Label(app.t("describeNoPay"), systemImage: "lock.shield")
@@ -512,11 +761,11 @@ private struct MissingSpecialtyStep: View {
         .safeAreaInset(edge: .bottom) {
             Button(action: send) {
                 if sending {
-                    PictoLoader(size: 24, label: app.t("sendRequest"))
+                    PictoLoader(size: 24, label: app.t("reqMissingSend"))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 1)
                 } else {
-                    WideLabel(text: app.t("sendRequest"))
+                    WideLabel(text: app.t("reqMissingSend"))
                 }
             }
             .nxProminentButton()
@@ -553,9 +802,9 @@ private struct MissingSpecialtyStep: View {
 // MARK: - Pictogrammes et textes du parcours
 
 extension PlaceKind {
-    /// Types de lieu proposés aux clients. Le site industriel attend les
-    /// espaces entreprise vérifiés : aucun prestataire individuel ne le prend.
-    static let requestable: [PlaceKind] = [.house, .apartment, .office, .shop]
+    /// Bâtiments proposés aux clients : tous. Le site industriel n'est pris
+    /// que par une entreprise vérifiée ; le serveur ne prévient qu'elles.
+    static let requestable: [PlaceKind] = PlaceKind.allCases
 
     var textKey: String {
         switch self {

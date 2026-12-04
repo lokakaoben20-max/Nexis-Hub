@@ -172,7 +172,8 @@ final class ServerRepository: NexisRepository {
         let _: MissionCreatedBody = try await api.send("POST", "/missions", body: MissionRequest(
             creationKey: draft.creationKey, service: key, commune: draft.commune,
             description: draft.description.trimmingCharacters(in: .whitespacesAndNewlines),
-            specialtyCode: draft.specialty?.code, mode: draft.mode?.rawValue, placeType: draft.place?.rawValue,
+            specialtyCode: draft.specialty?.code, sheetVersion: draft.specialty?.sheet?.version,
+            mode: draft.mode?.rawValue, placeType: draft.place?.rawValue,
             destination: location.map { MissionRequest.Point(latitude: $0.latitude, longitude: $0.longitude,
                                                              landmark: $0.landmark) }
         ), authorized: true)
@@ -261,12 +262,13 @@ final class ServerRepository: NexisRepository {
                               specialties: (specialties[item.key] ?? []).compactMap(Self.specialty))
     }
 
-    /// Une spécialité sans mode que l'app connaît n'est pas proposée : elle
-    /// ne pourrait pas être demandée.
+    /// Une spécialité sans mode que l'app connaît, ou dont la fiche est
+    /// illisible, n'est pas proposée : elle ne pourrait pas être demandée (le
+    /// serveur attend la version de la fiche que le client a lue).
     private static func specialty(_ item: CatalogBody.Specialty) -> CatalogSpecialty? {
         let modes = item.modes.compactMap(InterventionMode.init(rawValue:))
-        guard !modes.isEmpty, modes.count == item.modes.count else { return nil }
-        return CatalogSpecialty(code: item.code, names: item.names, modes: modes)
+        guard !modes.isEmpty, modes.count == item.modes.count, !item.sheetUnreadable else { return nil }
+        return CatalogSpecialty(code: item.code, names: item.names, modes: modes, sheet: item.sheet)
     }
 }
 
@@ -286,6 +288,45 @@ private struct CatalogBody: Decodable {
         let code: String
         let names: [String: String]
         let modes: [String]
+        let sheet: SpecialtySheet?
+        /// Une fiche illisible n'empêche pas de lire le reste du catalogue :
+        /// seule sa spécialité est écartée.
+        let sheetUnreadable: Bool
+
+        private struct SheetBody: Decodable {
+            struct Text: Decodable {
+                let description: String
+                let included: [String]
+                let excluded: [String]
+            }
+
+            let version: String
+            let content: [String: Text]
+        }
+
+        enum CodingKeys: String, CodingKey { case code, names, modes, sheet }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            code = try container.decode(String.self, forKey: .code)
+            names = try container.decode([String: String].self, forKey: .names)
+            modes = try container.decode([String].self, forKey: .modes)
+            var present = false
+            if container.contains(.sheet) { present = try !container.decodeNil(forKey: .sheet) }
+            if !present {
+                sheet = nil
+                sheetUnreadable = false
+            } else if let body = try? container.decode(SheetBody.self, forKey: .sheet),
+                      !body.version.isEmpty, body.content["fr"] != nil {
+                sheet = SpecialtySheet(version: body.version, texts: body.content.mapValues {
+                    SheetText(description: $0.description, included: $0.included, excluded: $0.excluded)
+                })
+                sheetUnreadable = false
+            } else {
+                sheet = nil
+                sheetUnreadable = true
+            }
+        }
     }
 
     let services: [Item]
@@ -311,6 +352,7 @@ private struct MissionRequest: Encodable {
     let commune: String
     let description: String
     let specialtyCode: String?
+    let sheetVersion: String?
     let mode: String?
     let placeType: String?
     let destination: Point?
@@ -319,6 +361,7 @@ private struct MissionRequest: Encodable {
         case service, commune, description, mode, destination
         case creationKey = "creation_key"
         case specialtyCode = "specialty_code"
+        case sheetVersion = "sheet_version"
         case placeType = "place_type"
     }
 }

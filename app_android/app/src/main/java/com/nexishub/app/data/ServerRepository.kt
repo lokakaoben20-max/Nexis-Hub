@@ -231,7 +231,10 @@ class ServerRepository(
             .put("service", key)
             .put("commune", draft.commune)
             .put("description", draft.description.trim())
-        draft.specialty?.let { body.put("specialty_code", it.code) }
+        draft.specialty?.let { specialty ->
+            body.put("specialty_code", specialty.code)
+            specialty.sheet?.let { body.put("sheet_version", it.version) }
+        }
         draft.mode?.let { body.put("mode", it.wire) }
         draft.place?.let { body.put("place_type", it.wire) }
         draft.location?.let {
@@ -328,14 +331,31 @@ class ServerRepository(
             )
         }
 
-        /** Une spécialité dont l'app ne connaît pas un mode n'est pas proposée :
-         * elle ne pourrait pas être demandée. */
+        /** Une spécialité dont l'app ne connaît pas un mode, ou dont la fiche
+         * est illisible, n'est pas proposée : elle ne pourrait pas être demandée
+         * (le serveur attend la version de la fiche que le client a lue). */
         fun specialty(item: JSONObject): CatalogSpecialty? {
             val wire = item.getJSONArray("modes").let { array -> (0 until array.length()).map { array.getString(it) } }
             val modes = wire.mapNotNull { InterventionMode.fromWire(it) }
             if (modes.isEmpty() || modes.size != wire.size) return null
-            return CatalogSpecialty(item.getString("code"), strings(item.getJSONObject("names")), modes)
+            val sheet = if (item.isNull("sheet")) null else sheet(item.getJSONObject("sheet")) ?: return null
+            return CatalogSpecialty(item.getString("code"), strings(item.getJSONObject("names")), modes, sheet)
         }
+
+        fun sheet(item: JSONObject): SpecialtySheet? = try {
+            val version = item.getString("version")
+            val content = item.getJSONObject("content")
+            val texts = content.keys().asSequence().associateWith { language ->
+                val text = content.getJSONObject(language)
+                SheetText(text.getString("description"), lines(text, "included"), lines(text, "excluded"))
+            }
+            if (version.isBlank() || "fr" !in texts) null else SpecialtySheet(version, texts)
+        } catch (error: JSONException) {
+            null
+        }
+
+        private fun lines(json: JSONObject, key: String): List<String> =
+            json.getJSONArray(key).let { array -> (0 until array.length()).map { array.getString(it) } }
 
         fun strings(json: JSONObject): Map<String, String> =
             json.keys().asSequence().associateWith { json.getString(it) }

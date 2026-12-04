@@ -515,7 +515,24 @@ class DemoRepository(
      * parcours (sur place seulement, ou sur place et à distance). */
     private val demoPlumbing = listOf(
         CatalogSpecialty("fuites", mapOf("fr" to "Recherche et réparation de fuites",
-            "en" to "Leak detection and repair"), listOf(InterventionMode.ON_SITE)),
+            "en" to "Leak detection and repair"), listOf(InterventionMode.ON_SITE), SpecialtySheet("2026-12-04.3", mapOf(
+                "fr" to SheetText(
+                    "De l’eau s’échappe d’un tuyau, d’un raccord ou d’un équipement de plomberie. Le prestataire " +
+                        "cherche l’origine de la fuite et vous propose une réparation adaptée.",
+                    listOf("Repérage du point de fuite sur une installation accessible",
+                        "Réparation localisée du raccord ou du tuyau selon le diagnostic"),
+                    listOf("Débouchage d’une évacuation",
+                        "Recherche d’une fuite encastrée nécessitant une ouverture importante sans accord préalable"),
+                ),
+                "en" to SheetText(
+                    "Water is leaking from a pipe, fitting or plumbing fixture. The provider finds the source and " +
+                        "recommends a suitable repair.",
+                    listOf("Find the source of the leak on accessible plumbing",
+                        "Repair the affected fitting or pipe section as indicated by the assessment"),
+                    listOf("Clear a blocked drain",
+                        "Investigate a concealed leak that requires major opening-up work without prior agreement"),
+                ),
+            ))),
         CatalogSpecialty("debouchage", mapOf("fr" to "Débouchage de canalisations",
             "en" to "Drain unblocking"), listOf(InterventionMode.ON_SITE)),
     )

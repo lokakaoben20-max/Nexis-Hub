@@ -69,6 +69,19 @@ final class ServerRepositoryTests: XCTestCase {
         XCTAssertEqual(plumbing.specialties.map(\.code), ["fuites", "conseil"])
         XCTAssertEqual(plumbing.specialties[1].modes, [.onSite, .remote])
         XCTAssertEqual(plumbing.specialties[0].name("en"), "Leaks")
+        // La fiche « i » : sa version partira avec la demande ; sans la langue
+        // de la personne, le français. Une fiche sans français est illisible :
+        // sa spécialité (« abime ») n'est pas proposée, le reste se lit.
+        let sheet = try XCTUnwrap(plumbing.specialties[0].sheet)
+        XCTAssertEqual(sheet.version, "2026-12-04.3")
+        XCTAssertEqual(sheet.text("en")?.included, ["Search"])
+        XCTAssertEqual(sheet.text("ln")?.description, "Trouver la fuite.")
+        XCTAssertEqual(sheet.text("ln")?.excluded, ["Carrelage"])
+        XCTAssertNil(plumbing.specialties[1].sheet)
+    }
+
+    func testEveryBuildingCanBeRequestedIndustrialSiteIncluded() {
+        XCTAssertEqual(PlaceKind.requestable, PlaceKind.allCases)
     }
 
     func testAnOnSiteRequestSendsSpecialtyPlaceAndExactLocation() async throws {
@@ -93,6 +106,7 @@ final class ServerRepositoryTests: XCTestCase {
         XCTAssertEqual(body["specialty_code"] as? String, "fuites")
         XCTAssertEqual(body["mode"] as? String, "sur_place")
         XCTAssertEqual(body["place_type"] as? String, "house")
+        XCTAssertEqual(body["sheet_version"] as? String, "2026-12-04.3")
         XCTAssertEqual(body["description"] as? String, "Fuite sous l'évier de la cuisine")
         let point = try XCTUnwrap(body["destination"] as? [String: Any])
         XCTAssertEqual(point["landmark"] as? String, "Portail bleu")
@@ -117,6 +131,7 @@ final class ServerRepositoryTests: XCTestCase {
         XCTAssertEqual(body["mode"] as? String, "a_distance")
         XCTAssertNil(body["place_type"])
         XCTAssertNil(body["destination"])
+        XCTAssertNil(body["sheet_version"])
     }
 
     func testAnIncompleteRequestNeverLeavesThePhone() async throws {
@@ -329,7 +344,13 @@ final class FakeServer: URLProtocol {
              "communes": ["Bandalungwa", "Gombe"], "client_excluded_services": ["service_autre"],
              "specialties": {"service_plomberie": [
                {"code": "fuites", "names": {"fr": "Fuites", "ln": "Mai", "en": "Leaks"},
-                "position": 1, "is_active": true, "modes": ["sur_place"], "diagnostic": "requis"},
+                "position": 1, "is_active": true, "modes": ["sur_place"], "diagnostic": "requis",
+                "sheet": {"version": "2026-12-04.3", "content": {
+                  "fr": {"description": "Trouver la fuite.", "included": ["Recherche"], "excluded": ["Carrelage"]},
+                  "en": {"description": "Find the leak.", "included": ["Search"], "excluded": []}}}},
+               {"code": "abime", "names": {"fr": "Abîmé"}, "position": 2, "is_active": true,
+                "modes": ["sur_place"], "diagnostic": "sans",
+                "sheet": {"version": "v1", "content": {"en": {"description": "No French", "included": ["x"], "excluded": []}}}},
                {"code": "conseil", "names": {"fr": "Conseil", "ln": "Toli", "en": "Advice"},
                 "position": 2, "is_active": true, "modes": ["sur_place", "a_distance"], "diagnostic": "sans"},
                {"code": "futur", "names": {"fr": "Futur", "ln": "Futur", "en": "Future"},

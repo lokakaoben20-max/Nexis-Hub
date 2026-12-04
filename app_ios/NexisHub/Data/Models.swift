@@ -192,12 +192,32 @@ struct CatalogSpecialty: Identifiable, Hashable {
     let code: String
     let names: [String: String]
     let modes: [InterventionMode]
+    /// Fiche « i » publiée par le serveur ; sa version part avec la demande.
+    var sheet: SpecialtySheet? = nil
     var id: String { code }
 
     func name(_ language: String) -> String {
         if let name = names[language], !name.trimmingCharacters(in: .whitespaces).isEmpty { return name }
         return names["fr"] ?? code
     }
+}
+
+/// Ce que comprend une spécialité, dans une langue.
+struct SheetText: Hashable {
+    let description: String
+    let included: [String]
+    let excluded: [String]
+}
+
+/// Fiche d'une spécialité. Une version publiée ne change jamais : la
+/// demande garde celle que le client a lue.
+struct SpecialtySheet: Hashable {
+    let version: String
+    /// Toujours avec le français (le serveur l'exige).
+    let texts: [String: SheetText]
+
+    /// Le français sert quand la langue de la personne manque.
+    func text(_ language: String) -> SheetText? { texts[language] ?? texts["fr"] }
 }
 
 /// Lieu exact d'une intervention sur place : position du téléphone et repère écrit.
@@ -211,7 +231,8 @@ struct RequestLocation: Hashable {
 /// un nouvel essai après une coupure rend la même mission, jamais deux.
 struct ServiceRequestDraft: Hashable {
     let creationKey: String
-    let service: CatalogService
+    /// Relu quand le catalogue a changé entre la lecture et l'envoi.
+    var service: CatalogService
     var specialty: CatalogSpecialty?
     var mode: InterventionMode?
     var place: PlaceKind?

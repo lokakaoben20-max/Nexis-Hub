@@ -1,22 +1,3 @@
-    /// Aperçu : quelques spécialités du catalogue proposé, pour montrer le
-    /// parcours (sur place seulement, ou sur place et à distance).
-    static let demoPlumbing = [
-        CatalogSpecialty(code: "fuites", names: ["fr": "Recherche et réparation de fuites",
-                                                 "en": "Leak detection and repair"],
-                         modes: [.onSite]),
-        CatalogSpecialty(code: "debouchage", names: ["fr": "Débouchage de canalisations",
-                                                     "en": "Drain unblocking"],
-                         modes: [.onSite]),
-    ]
-    static let demoComputing = [
-        CatalogSpecialty(code: "depannage_logiciel", names: ["fr": "Dépannage logiciel d’ordinateurs",
-                                                             "en": "Computer software troubleshooting"],
-                         modes: [.onSite, .remote]),
-        CatalogSpecialty(code: "depannage_materiel", names: ["fr": "Dépannage matériel d’ordinateurs",
-                                                             "en": "Computer hardware repair"],
-                         modes: [.onSite]),
-    ]
-
 import Foundation
 
 /// Ce que les écrans lisent. Une seule source : le serveur Nexis.
@@ -439,17 +420,44 @@ final class DemoRepository: NexisRepository {
         ]
     }
 
-    /// Aperçu : deux spécialités de plomberie, pour montrer le parcours.
+    /// Aperçu : quelques spécialités du catalogue proposé, pour montrer le
+    /// parcours (sur place seulement, ou sur place et à distance) et une
+    /// fiche « i ».
     static let demoPlumbing = [
         CatalogSpecialty(code: "fuites", names: ["fr": "Recherche et réparation de fuites",
                                                  "en": "Leak detection and repair",
                                                  "ln": "Koluka mpe kobongisa esika mai ebimi"],
-                         modes: [.onSite, .remote]),
+                         modes: [.onSite], sheet: DemoRepository.demoLeakSheet),
         CatalogSpecialty(code: "debouchage", names: ["fr": "Débouchage de canalisations",
                                                      "en": "Drain unblocking",
                                                      "ln": "Kofungola bapipe ekangami"],
                          modes: [.onSite]),
     ]
+    static let demoComputing = [
+        CatalogSpecialty(code: "depannage_logiciel", names: ["fr": "Dépannage logiciel d’ordinateurs",
+                                                             "en": "Computer software troubleshooting"],
+                         modes: [.onSite, .remote]),
+        CatalogSpecialty(code: "depannage_materiel", names: ["fr": "Dépannage matériel d’ordinateurs",
+                                                             "en": "Computer hardware repair"],
+                         modes: [.onSite]),
+    ]
+    /// Fiche relue (docs/fiches_specialites.json), en français et en anglais.
+    static let demoLeakSheet = SpecialtySheet(version: "2026-12-04.3", texts: [
+        "fr": SheetText(
+            description: "De l’eau s’échappe d’un tuyau, d’un raccord ou d’un équipement de plomberie. "
+                + "Le prestataire cherche l’origine de la fuite et vous propose une réparation adaptée.",
+            included: ["Repérage du point de fuite sur une installation accessible",
+                       "Réparation localisée du raccord ou du tuyau selon le diagnostic"],
+            excluded: ["Débouchage d’une évacuation",
+                       "Recherche d’une fuite encastrée nécessitant une ouverture importante sans accord préalable"]),
+        "en": SheetText(
+            description: "Water is leaking from a pipe, fitting or plumbing fixture. "
+                + "The provider finds the source and recommends a suitable repair.",
+            included: ["Find the source of the leak on accessible plumbing",
+                       "Repair the affected fitting or pipe section as indicated by the assessment"],
+            excluded: ["Clear a blocked drain",
+                       "Investigate a concealed leak that requires major opening-up work without prior agreement"]),
+    ])
 
     func requestService(_ draft: ServiceRequestDraft) async throws {
         let detail = draft.description.trimmingCharacters(in: .whitespacesAndNewlines)
