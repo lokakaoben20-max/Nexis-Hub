@@ -6,7 +6,7 @@ final class SpecialtyFlowTests: XCTestCase {
         app.launchArguments = ["-capture", "services", "-language", "fr",
                                "-AppleInterfaceStyle", dark ? "Dark" : "Light"]
         app.launch()
-        let button = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", service)).first
+        let button = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", service)).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 10))
         button.tap()
         return app
