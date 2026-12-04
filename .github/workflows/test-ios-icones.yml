@@ -1,0 +1,35 @@
+name: Test iOS des pictogrammes de spécialités
+on:
+  push:
+    branches: ['feature/test-ios-icones']
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: app_ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sélectionner Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - name: Générer le projet
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Sélectionner le simulateur
+        run: |
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
+          UDID=$(python3 -c 'import json, sys; d=json.load(open(sys.argv[1]))["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) for x in d[k] if "iPhone" in x["name"]))' "$RUNNER_TEMP/devices.json")
+          echo "IOS_SIMULATOR=$UDID" >> "$GITHUB_ENV"
+      - name: Compiler et tester les 68 pictogrammes
+        run: |
+          set -o pipefail
+          xcodebuild test -project NexisHub.xcodeproj -scheme NexisHub \
+            -destination "id=$IOS_SIMULATOR" CODE_SIGNING_ALLOWED=NO \
+            -only-testing:NexisHubTests/PictogrammesSpecialitesTests | tail -100
