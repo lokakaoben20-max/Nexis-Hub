@@ -31,6 +31,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.nexishub.app.data.ProviderStatus
+import com.nexishub.app.data.AppFeature
 import com.nexishub.app.data.AppNotification
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AccountCircle
@@ -146,14 +147,23 @@ fun Shell(start: Capture?) {
         shownSpace = app.providerSpace to app.orgSpaceId
         tab = 0
     }
+    // Onglets dont la partie n'est pas encore branchée au serveur : masqués,
+    // jamais remplis de données fictives.
+    fun shown(index: Int) = when (index) {
+        1 -> app.has(AppFeature.REQUESTS)
+        2 -> app.has(AppFeature.MONEY)
+        else -> true
+    }
     LaunchedEffect(app.requestedTab) {
         app.requestedTab?.let {
-            tab = it
+            if (shown(it)) tab = it
             app.requestedTab = null
         }
     }
-    // Côté prestataire, rien à demander : pas de bouton « + ».
-    val showFab = tab <= 1 && !app.providerSpace && app.orgSpaceId == null
+    if (!shown(tab)) tab = 0
+    // Côté prestataire, rien à demander : pas de bouton « + ». Sans demandes
+    // branchées, l'accueil ouvre seulement le catalogue.
+    val showFab = tab <= 1 && !app.providerSpace && app.orgSpaceId == null && app.has(AppFeature.REQUESTS)
     // « Demander un service » reste un « + » compact. Il s'ouvre quelques
     // secondes pour se présenter : de temps en temps quand la personne a déjà
     // des missions (sinon la carte de l'accueil porte déjà ce bouton), et dès
@@ -193,7 +203,7 @@ fun Shell(start: Capture?) {
             bottomBar = {
                 NavigationBar(containerColor = p.surface) {
                     items.forEachIndexed { index, (label, selected, idle) ->
-                        NavigationBarItem(
+                        if (shown(index)) NavigationBarItem(
                             selected = tab == index,
                             onClick = { tab = index },
                             icon = { Icon(if (tab == index) selected else idle, contentDescription = null) },
@@ -249,7 +259,10 @@ fun Shell(start: Capture?) {
         }
     }
     if (picking) {
-        ServicePickerSheet(onDismiss = { picking = false }, onRequested = { picking = false; tab = 1 })
+        ServicePickerSheet(onDismiss = { picking = false }, onRequested = {
+            picking = false
+            if (shown(1)) tab = 1
+        })
     }
     comingSoon?.let { heading ->
         ModalBottomSheet(onDismissRequest = { comingSoon = null }, containerColor = p.surface) {
@@ -318,11 +331,11 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
     var notifications by remember { mutableStateOf(emptyList<AppNotification>()) }
     var showNotifications by remember { mutableStateOf(false) }
     LaunchedEffect(app.revision) {
-        profile = app.repository.profile()
-        wallet = app.repository.wallet()
-        missions = app.repository.missions()
+        profile = attempt { app.repository.profile() } ?: profile
+        if (app.has(AppFeature.MONEY)) wallet = attempt { app.repository.wallet() } ?: wallet
+        if (app.has(AppFeature.REQUESTS)) missions = attempt { app.repository.missions() } ?: missions
         onMissions(missions.isNotEmpty())
-        notifications = app.repository.notifications()
+        if (app.has(AppFeature.NOTIFICATIONS)) notifications = attempt { app.repository.notifications() } ?: notifications
     }
     val greeting = profile?.let {
         app.t(if (LocalTime.now().hour < 12) "helloHome" else "eveningHome", "name" to it.firstName)
@@ -334,9 +347,11 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
         greeting,
         actions = {
             // La cloche : un point rouge quand une notification n'a pas été lue.
-            IconButton(onClick = { showNotifications = true }) {
-                BadgedBox(badge = { if (notifications.any { !it.read }) Badge(containerColor = Nexis.danger) }) {
-                    Icon(Icons.Outlined.Notifications, contentDescription = app.t("notifications"), tint = p.ink)
+            if (app.has(AppFeature.NOTIFICATIONS)) {
+                IconButton(onClick = { showNotifications = true }) {
+                    BadgedBox(badge = { if (notifications.any { !it.read }) Badge(containerColor = Nexis.danger) }) {
+                        Icon(Icons.Outlined.Notifications, contentDescription = app.t("notifications"), tint = p.ink)
+                    }
                 }
             }
             // Le rond du profil (initiales tant qu'il n'y a pas de photo) mène à l'onglet Profil.
@@ -352,16 +367,32 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = padding.calculateTopPadding(), bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            item { WalletCard(wallet) }
-            item {
-                Row(Modifier.fillMaxWidth()) {
-                    QuickAction(Icons.Rounded.Apps, app.t("actionServices"), onPick)
-                    QuickAction(Icons.Rounded.Upload, app.t("actionWithdraw")) { onComingSoon(app.t("actionWithdraw")) }
-                    QuickAction(Icons.Rounded.History, app.t("actionHistory")) { onTab(2) }
-                    QuickAction(Icons.Rounded.MoreHoriz, app.t("actionMore")) { onComingSoon(app.t("actionMore")) }
+            if (app.has(AppFeature.MONEY)) {
+                item { WalletCard(wallet) }
+                item {
+                    Row(Modifier.fillMaxWidth()) {
+                        QuickAction(Icons.Rounded.Apps, app.t("actionServices"), onPick)
+                        QuickAction(Icons.Rounded.Upload, app.t("actionWithdraw")) { onComingSoon(app.t("actionWithdraw")) }
+                        QuickAction(Icons.Rounded.History, app.t("actionHistory")) { onTab(2) }
+                        QuickAction(Icons.Rounded.MoreHoriz, app.t("actionMore")) { onComingSoon(app.t("actionMore")) }
+                    }
                 }
             }
-            if (missions.isEmpty()) {
+            if (!app.has(AppFeature.REQUESTS)) {
+                // Demandes pas encore branchées au serveur : le catalogue se
+                // regarde, et la personne sait où demander en attendant.
+                item {
+                    Column(
+                        Modifier.fillMaxWidth().nexisCard(p).padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Text(app.t("comingSoon"), style = title(20, color = p.ink), textAlign = TextAlign.Center)
+                        Text(app.t("servicesComingSoon"), style = body(15, color = p.muted), textAlign = TextAlign.Center)
+                        PrimaryButton(app.t("actionServices"), onPick, icon = Icons.Rounded.Apps)
+                    }
+                }
+            } else if (missions.isEmpty()) {
                 item {
                     Column(
                         Modifier.fillMaxWidth().nexisCard(p).padding(22.dp),
@@ -657,10 +688,10 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
     var switching by remember { mutableStateOf(false) }
     val hasOrgs = orgs.any { it.isOpen }
     LaunchedEffect(app.revision) {
-        profile = app.repository.profile()
-        orgs = attempt { app.repository.organizations() }.orEmpty()
+        profile = attempt { app.repository.profile() } ?: profile
+        if (app.has(AppFeature.ORGANIZATIONS)) orgs = attempt { app.repository.organizations() }.orEmpty()
         devicesCount = attempt { app.repository.devices() }?.size ?: 1
-        worksAsked = attempt { app.repository.portfolioRequest() } != null
+        if (app.has(AppFeature.PROVIDER)) worksAsked = attempt { app.repository.portfolioRequest() } != null
     }
     TabScaffold(app.t("navProfile"), actions = { LanguageMenu() }) { padding ->
         LazyColumn(
@@ -701,14 +732,20 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
             }
             if (profile?.isProvider == true) item { SpaceSwitch() }
             item {
-                SettingsGroup(p, listOf(
-                    SettingsRow(app.t("notifications"), app.t("notificationsSub")) { flow.push(MissionRoute.NotificationSettings) },
-                    SettingsRow(app.t("myDevices"), app.plural("devicesCount", devicesCount)) { flow.push(MissionRoute.Devices) },
-                    SettingsRow(app.t("securityRow"), app.t("securityRowSub")) { flow.push(MissionRoute.Security) },
-                    SettingsRow(app.t("helpDisputes"), app.t("helpDisputesSub")) { flow.push(MissionRoute.Help) },
-                ))
+                SettingsGroup(p, buildList {
+                    if (app.has(AppFeature.NOTIFICATIONS)) {
+                        add(SettingsRow(app.t("notifications"), app.t("notificationsSub")) { flow.push(MissionRoute.NotificationSettings) })
+                    }
+                    add(SettingsRow(app.t("myDevices"), app.plural("devicesCount", devicesCount)) { flow.push(MissionRoute.Devices) })
+                    add(SettingsRow(app.t("securityRow"), app.t("securityRowSub")) { flow.push(MissionRoute.Security) })
+                    if (app.has(AppFeature.NOTIFICATIONS)) {
+                        add(SettingsRow(app.t("helpDisputes"), app.t("helpDisputesSub")) { flow.push(MissionRoute.Help) })
+                    }
+                })
             }
-            if (profile != null && profile?.providerStatus == null) {
+            if (!app.has(AppFeature.PROVIDER)) {
+                // Devenir prestataire : pas encore branché au serveur.
+            } else if (profile != null && profile?.providerStatus == null) {
                 item {
                     SettingsGroup(p, listOf(
                         SettingsRow(app.t("becomeProvider"), app.t("becomeProviderSub")) { flow.push(MissionRoute.BecomeProvider) },
@@ -724,7 +761,7 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
                     ))
                 }
             }
-            if (profile != null) {
+            if (profile != null && app.has(AppFeature.ORGANIZATIONS)) {
                 item {
                     // Une demande en cours, l'espace à changer, et la création d'un nouvel espace.
                     SettingsGroup(p, buildList {

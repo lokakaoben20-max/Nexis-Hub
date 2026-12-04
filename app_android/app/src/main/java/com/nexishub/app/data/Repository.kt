@@ -8,10 +8,20 @@ import java.time.ZoneId
 
 /** Ce que les écrans lisent. Une seule source : le serveur Nexis.
  *
- * Aujourd'hui seule l'implémentation de démonstration existe (données
- * fictives, aucun appel réseau, aucun argent). La connexion au serveur
- * (/api/app/v1) la remplacera sans changer les écrans. */
+ * Deux implémentations : la démonstration (données fictives, aucun appel
+ * réseau, aucun argent) et `ServerRepository`, branchée à /api/app/v1. */
 interface NexisRepository {
+    /** Ce que ce dépôt sait vraiment faire. Un écran dont la fonction n'y est
+     * pas est masqué : jamais de données fictives à côté de vraies données. */
+    val features: Set<AppFeature>
+
+    /** Vrai quand la personne va chercher son code dans Telegram ou WhatsApp
+     * (lien ouvert par l'app) plutôt que de le recevoir directement. */
+    val codeComesFromChannelLink: Boolean
+
+    /** Une session est gardée sur ce téléphone (le code NexisHub reste alors). */
+    val hasStoredSession: Boolean
+
     /** Canaux par lesquels le serveur envoie réellement un code. Un canal
      * absent n'est pas montré : jamais d'option qui fait semblant. */
     val codeChannels: List<CodeChannel>
@@ -21,17 +31,31 @@ interface NexisRepository {
     /** Version en vigueur des conditions des prestataires. */
     val providerTermsVersion: LocalDate
 
-    /** Demande au serveur d'envoyer le code de connexion par ce canal. */
-    suspend fun sendCode(phone: String, channel: CodeChannel)
+    /** Charge ce qui sert avant la connexion (canaux, communes, version des
+     * CGU). À rappeler si une liste est vide : le réseau a pu manquer. */
+    suspend fun prepare()
 
-    /** Démonstration : ouvre le compte du numéro s'il existe. */
-    fun openAccount(phone: String): Boolean
+    /** Reprend la session gardée sur ce téléphone. Vrai si elle est valable. */
+    suspend fun restoreSession(): Boolean
 
-    /** Crée le profil seulement si les conditions en vigueur sont acceptées. */
-    fun registerClient(
+    /** Demande au serveur d'envoyer le code de connexion par ce canal. Le
+     * lien rendu ouvre Telegram ou WhatsApp, où la personne reçoit le code ;
+     * `null` quand il n'y a rien à ouvrir. */
+    suspend fun sendCode(phone: String, channel: CodeChannel): String?
+
+    /** Vérifie le code reçu et ouvre la session. Vrai si le compte a déjà un
+     * profil client ; faux s'il reste à s'inscrire. */
+    suspend fun verifyCode(phone: String, code: String): Boolean
+
+    /** Crée le profil seulement si les conditions en vigueur sont acceptées
+     * (refus : `NexisRefusal`). */
+    suspend fun registerClient(
         phone: String, firstName: String, lastName: String,
         commune: String, acceptedTermsVersion: LocalDate?,
-    ): Boolean
+    )
+
+    /** Ferme la session de ce téléphone (serveur compris). */
+    suspend fun signOut()
 
     suspend fun profile(): Profile
     suspend fun wallet(): Wallet
@@ -186,6 +210,25 @@ interface NexisRepository {
     suspend fun replaceDocument(orgId: Int, kind: OrgDocKind)
 }
 
+/** Les parties de l'app qui ont besoin du serveur au-delà du compte
+ * (connexion, profil, catalogue, téléphones, textes juridiques, toujours là). */
+enum class AppFeature {
+    /** Demander un service, suivre ses missions, devis. */
+    REQUESTS,
+
+    /** Portefeuille, paiements, retraits. */
+    MONEY,
+
+    /** Devenir prestataire, espace prestataire. */
+    PROVIDER,
+
+    /** Espaces entreprise. */
+    ORGANIZATIONS,
+
+    /** Notifications et leurs réglages, aide et litiges. */
+    NOTIFICATIONS,
+}
+
 /** Données FICTIVES de l'aperçu, reprises de l'app Flutter
  * (app_mobile/lib/data/demo_repository.dart). */
 class DemoRepository(
@@ -202,15 +245,34 @@ class DemoRepository(
     private val requested = mutableMapOf<String, MutableList<Mission>>()
     private var nextRequestId = 1000
 
+    /** Démonstration : tout est montré, avec des données fictives. */
+    override val features: Set<AppFeature> = AppFeature.entries.toSet()
+    override val codeComesFromChannelLink = false
+    override val hasStoredSession = false
+
     override val codeChannels = listOf(CodeChannel.WHATSAPP, CodeChannel.TELEGRAM, CodeChannel.SMS)
+
+    override suspend fun prepare() = Unit
+
+    /** Démonstration : aucune session ne survit à l'app. */
+    override suspend fun restoreSession(): Boolean = false
 
     /** Démonstration : aucun message ne part. L'envoi réel prend un moment ;
      * ce délai le reproduit pour que l'attente (pictogrammes qui se relaient)
      * se voie et se teste dans l'aperçu. */
-    override suspend fun sendCode(phone: String, channel: CodeChannel) {
+    override suspend fun sendCode(phone: String, channel: CodeChannel): String? {
         require(DrcPhone.parse(phone).isValid && channel in codeChannels) { "Invalid code request" }
         kotlinx.coroutines.delay(1_500)
+        return null
     }
+
+    /** Démonstration : tout code à 6 chiffres est accepté. */
+    override suspend fun verifyCode(phone: String, code: String): Boolean {
+        if (code.length != 6 || !code.all { it.isDigit() }) throw NexisRefusal("invalid_code")
+        return openAccount(phone)
+    }
+
+    override suspend fun signOut() = Unit
 
     override val communes = listOf(
         "Bandalungwa", "Barumbu", "Bumbu", "Gombe", "Kalamu", "Kasa-Vubu",
@@ -223,24 +285,23 @@ class DemoRepository(
 
     private val isSample get() = activePhone == SAMPLE_PHONE
 
-    override fun openAccount(phone: String): Boolean {
+    private fun openAccount(phone: String): Boolean {
         if (phone != SAMPLE_PHONE && phone !in registered) return false
         activePhone = phone
         return true
     }
 
-    override fun registerClient(
+    override suspend fun registerClient(
         phone: String, firstName: String, lastName: String,
         commune: String, acceptedTermsVersion: LocalDate?,
-    ): Boolean {
+    ) {
         val first = firstName.trim()
         val last = lastName.trim()
         if (phone == SAMPLE_PHONE || phone in registered || first.isEmpty() || last.isEmpty() ||
             commune !in communes || acceptedTermsVersion != signupTermsVersion
-        ) return false
+        ) throw NexisRefusal("signup_refused")
         registered[phone] = Profile(first, last, phone, commune, termsVersion = acceptedTermsVersion)
         activePhone = phone
-        return true
     }
 
     private var sampleProfile = Profile(

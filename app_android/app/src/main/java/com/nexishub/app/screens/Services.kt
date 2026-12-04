@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nexishub.app.LocalApp
+import com.nexishub.app.data.AppFeature
 import com.nexishub.app.data.CatalogService
 import com.nexishub.app.ui.LocalPalette
 import com.nexishub.app.ui.NewBadge
@@ -130,7 +131,10 @@ private fun ServiceGrid(onClose: () -> Unit, onPick: (CatalogService) -> Unit, o
     // de départ de chaque carré.
     val tours = remember { mutableStateMapOf<String, Int>() }
     val delays = remember { mutableStateMapOf<String, Long>() }
-    LaunchedEffect(Unit) { catalog = app.repository.serviceCatalog() }
+    // Demandes pas encore branchées : le catalogue se regarde seulement, sans
+    // rien qui fasse semblant d'envoyer.
+    val canRequest = app.has(AppFeature.REQUESTS)
+    LaunchedEffect(Unit) { catalog = attempt { app.repository.serviceCatalog() }.orEmpty() }
     // La première fois (une seule fois par appareil), chaque carré fait un tour
     // de ses objets, l'un après l'autre, puis se fixe. Ensuite, tant que la
     // feuille reste ouverte sans recherche, un seul carré refait de temps en
@@ -169,7 +173,7 @@ private fun ServiceGrid(onClose: () -> Unit, onPick: (CatalogService) -> Unit, o
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(app.t("pickServiceHint"), style = body(15, color = p.muted))
+                    Text(app.t(if (canRequest) "pickServiceHint" else "servicesComingSoon"), style = body(15, color = p.muted))
                     OutlinedTextField(
                         value = query, onValueChange = { query = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -181,9 +185,9 @@ private fun ServiceGrid(onClose: () -> Unit, onPick: (CatalogService) -> Unit, o
                 }
             }
             items(filtered, key = { it.id }) { item ->
-                ServiceCell(item, tours[item.id] ?: 0, delays[item.id] ?: 0L) { onPick(item) }
+                ServiceCell(item, tours[item.id] ?: 0, delays[item.id] ?: 0L, if (canRequest) ({ onPick(item) }) else null)
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            if (canRequest) item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(
                     Modifier.fillMaxWidth().nexisCard(p).clickable(role = Role.Button, onClick = onDescribe).padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -203,13 +207,14 @@ private fun ServiceGrid(onClose: () -> Unit, onPick: (CatalogService) -> Unit, o
 }
 
 @Composable
-private fun ServiceCell(item: CatalogService, tour: Int, delayMs: Long, onClick: () -> Unit) {
+private fun ServiceCell(item: CatalogService, tour: Int, delayMs: Long, onClick: (() -> Unit)?) {
     val app = LocalApp.current
     val p = LocalPalette.current
     val shape = RoundedCornerShape(20.dp)
     Column(
         Modifier.heightIn(min = 112.dp).background(p.surface, shape).border(0.5.dp, p.line, shape)
-            .clickable(role = Role.Button, onClick = onClick).padding(vertical = 12.dp, horizontal = 6.dp),
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(vertical = 12.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

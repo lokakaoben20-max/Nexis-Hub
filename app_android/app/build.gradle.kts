@@ -15,7 +15,16 @@ android {
         // Numéro de version : celui de la compilation (CI), pour que chaque
         // nouvelle version s'installe par-dessus la précédente.
         versionCode = System.getenv("NEXIS_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "1.0.0 ($versionCode)"
+        val appVersion = "1.0.0"
+        versionName = "$appVersion ($versionCode)"
+        // Version envoyée au serveur (X-App-Version) : trois nombres seulement.
+        buildConfigField("String", "NEXIS_APP_VERSION", "\"$appVersion\"")
+        // Adresse HTTPS du serveur. Vide : l'app tourne en démonstration,
+        // sans aucun appel réseau.
+        val apiBaseUrl = (System.getenv("NEXIS_API_BASE_URL") ?: "").trim()
+        require(apiBaseUrl.isEmpty() || apiBaseUrl.startsWith("https://")) { "NEXIS_API_BASE_URL doit commencer par https://" }
+        require(!apiBaseUrl.contains('"') && !apiBaseUrl.contains('\\')) { "NEXIS_API_BASE_URL invalide" }
+        buildConfigField("String", "NEXIS_API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
     // Clé de signature fixe de Nexis Hub, fournie par la CI (secrets GitHub).

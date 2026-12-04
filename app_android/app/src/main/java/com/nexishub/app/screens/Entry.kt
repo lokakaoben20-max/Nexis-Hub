@@ -125,6 +125,11 @@ import com.nexishub.app.ui.body
 import com.nexishub.app.ui.nexisCard
 import com.nexishub.app.ui.title
 import java.time.format.DateTimeFormatter
+import android.content.ActivityNotFoundException
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import com.nexishub.app.data.NexisRefusal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -366,12 +371,31 @@ private val CodeChannel.displayName: String
 private fun PhoneScreen(login: Boolean, onBack: () -> Unit, onSent: (String, CodeChannel) -> Unit) {
     val app = LocalApp.current
     val p = LocalPalette.current
-    val channels = app.repository.codeChannels
+    val uriHandler = LocalUriHandler.current
+    // Canaux proposés par le serveur (tous ceux de la démonstration).
+    var channels by remember { mutableStateOf(app.repository.codeChannels) }
+    var loading by remember { mutableStateOf(true) }
     var phone by rememberSaveable { mutableStateOf("") }
-    var channel by remember { mutableStateOf(channels.firstOrNull()) }
+    var picked by remember { mutableStateOf<CodeChannel?>(null) }
+    val channel = picked?.takeIf { it in channels } ?: channels.firstOrNull()
     var sending by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    /** Canaux, communes et CGU en vigueur, avant d'aller plus loin. */
+    suspend fun loadChannels() {
+        loading = true
+        try {
+            app.repository.prepare()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Le bouton « Réessayer » s'affiche.
+        }
+        channels = app.repository.codeChannels
+        loading = false
+    }
+    LaunchedEffect(Unit) { loadChannels() }
     val parsed = DrcPhone.parse(phone)
     val focus = remember { FocusRequester() }
     val interaction = remember { MutableInteractionSource() }
@@ -396,8 +420,10 @@ private fun PhoneScreen(login: Boolean, onBack: () -> Unit, onSent: (String, Cod
                         // Le serveur envoie le code ; on n'avance qu'une fois l'envoi confirmé.
                         scope.launch {
                             try {
-                                app.repository.sendCode(number, chosen)
+                                val link = app.repository.sendCode(number, chosen)
                                 onSent(number, chosen)
+                                // Le code arrive dans Telegram ou WhatsApp : on l'ouvre.
+                                link?.let { openChannel(uriHandler, it) }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -445,8 +471,11 @@ private fun PhoneScreen(login: Boolean, onBack: () -> Unit, onSent: (String, Cod
         }
         EntryLabel(app.t("receiveCodeBy"), Modifier.padding(top = 26.dp))
         EntryCard(Modifier.padding(top = 8.dp)) {
-            if (channels.isEmpty()) {
-                Text(app.t("noCodeChannel"), style = body(14, color = p.muted), modifier = Modifier.padding(16.dp))
+            if (channels.isEmpty() && !loading) {
+                Text(app.t("noCodeChannel"), style = body(14, color = p.muted), modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
+                TextButton(onClick = { scope.launch { loadChannels() } }, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)) {
+                    Text(app.t("retry"), style = body(14, FontWeight.SemiBold, p.accent))
+                }
             }
             channels.forEachIndexed { index, item ->
                 val (icon, color, sub) = when (item) {
@@ -456,7 +485,7 @@ private fun PhoneScreen(login: Boolean, onBack: () -> Unit, onSent: (String, Cod
                 }
                 Row(
                     Modifier.fillMaxWidth()
-                        .selectable(selected = channel == item, enabled = !sending, role = Role.RadioButton, onClick = { channel = item })
+                        .selectable(selected = channel == item, enabled = !sending, role = Role.RadioButton, onClick = { picked = item })
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -498,6 +527,9 @@ private fun CodeScreen(step: EntryStep.Code, onBack: () -> Unit, onSignup: () ->
     var round by remember { mutableIntStateOf(0) }
     var resending by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    var refusal by remember { mutableStateOf<String?>(null) }
+    val uriHandler = LocalUriHandler.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     // Le compte à rebours repart à chaque nouvel envoi.
@@ -514,12 +546,39 @@ private fun CodeScreen(step: EntryStep.Code, onBack: () -> Unit, onSignup: () ->
         if (notice == shown) notice = null
     }
 
-    /** Démonstration : tout code à 6 chiffres est accepté. */
-    fun verified() {
-        when {
-            app.repository.openAccount(step.phone) -> app.signIn()
-            step.login -> noAccount = true
-            else -> onSignup()
+    fun refusalText(code: String): String = when (code) {
+        "invalid_code" -> app.t("codeIncorrect")
+        "code_expired" -> app.t("codeExpired")
+        "too_many_attempts", "rate_limited" -> app.t("codeTooManyTries")
+        else -> app.t("actionFailed")
+    }
+
+    /** Le serveur vérifie le code et ouvre la session ; ensuite, l'accueil
+     * si le compte a un profil, sinon l'inscription. */
+    fun verify(digits: String) {
+        if (checking) return
+        checking = true
+        refusal = null
+        scope.launch {
+            try {
+                when {
+                    app.repository.verifyCode(step.phone, digits) -> app.signIn()
+                    step.login -> noAccount = true
+                    else -> onSignup()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NexisRefusal) {
+                code = ""
+                refusal = refusalText(e.code)
+                runCatching { focus.requestFocus() }
+            } catch (e: Exception) {
+                code = ""
+                refusal = app.t("actionFailed")
+                runCatching { focus.requestFocus() }
+            } finally {
+                checking = false
+            }
         }
     }
 
@@ -527,8 +586,10 @@ private fun CodeScreen(step: EntryStep.Code, onBack: () -> Unit, onSignup: () ->
         resending = true
         scope.launch {
             try {
-                app.repository.sendCode(step.phone, target)
+                val link = app.repository.sendCode(step.phone, target)
                 code = ""
+                refusal = null
+                link?.let { openChannel(uriHandler, it) }
                 channel = target
                 round += 1
                 notice = text
@@ -543,7 +604,9 @@ private fun CodeScreen(step: EntryStep.Code, onBack: () -> Unit, onSignup: () ->
     }
 
     val number = "+243 " + DrcPhone.parse(step.phone).formatted
-    val sent = if (channel == CodeChannel.SMS) {
+    val sent = if (app.repository.codeComesFromChannelLink) {
+        app.t("codeOpenChannel", "channel" to channel.displayName)
+    } else if (channel == CodeChannel.SMS) {
         app.t("codeSentBySms", "phone" to number)
     } else {
         app.t("codeSentTo", "channel" to channel.displayName, "phone" to number)
@@ -567,14 +630,28 @@ private fun CodeScreen(step: EntryStep.Code, onBack: () -> Unit, onSignup: () ->
                 BasicTextField(
                     value = code,
                     onValueChange = { value ->
-                        code = value.filter { it.isDigit() }.take(6)
-                        if (code.length == 6) verified()
+                        if (!checking) {
+                            code = value.filter { it.isDigit() }.take(6)
+                            if (code.length == 6) verify(code)
+                        }
                     },
+                    enabled = !checking,
                     singleLine = true,
                     textStyle = body(1, color = Color.Transparent),
                     cursorBrush = SolidColor(Color.Transparent),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     modifier = Modifier.matchParentSize().focusRequester(focus).semantics { contentDescription = app.t("enterCode") },
+                )
+            }
+            if (checking) {
+                Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(24.dp), color = Nexis.brand, strokeWidth = 2.5.dp)
+                }
+            }
+            refusal?.let {
+                Text(
+                    it, style = body(14, color = Nexis.danger),
+                    modifier = Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -644,7 +721,17 @@ private fun SignupScreen(phone: String, onBack: () -> Unit) {
     var communeMenu by remember { mutableStateOf(false) }
     var accepted by rememberSaveable { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    var communes by remember { mutableStateOf(repo.communes) }
+    val scope = rememberCoroutineScope()
     var readingTerms by remember { mutableStateOf(false) }
+    // Les communes viennent du serveur : rechargées si le réseau a manqué.
+    LaunchedEffect(Unit) {
+        if (communes.isEmpty()) {
+            runCatching { repo.prepare() }.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            communes = repo.communes
+        }
+    }
     val complete = firstName.isNotBlank() && lastName.isNotBlank() && commune != null && accepted
     val termsDate = repo.signupTermsVersion.format(DateTimeFormatter.ofPattern("dd/MM/yyyy", app.locale))
 
@@ -673,9 +760,24 @@ private fun SignupScreen(phone: String, onBack: () -> Unit) {
         heading = app.t("signupTitle"),
         onBack = onBack,
         bottom = {
-            PrimaryButton(app.t("signupCreateProfile"), enabled = complete, onClick = {
-                val created = repo.registerClient(phone, firstName, lastName, commune ?: "", if (accepted) repo.signupTermsVersion else null)
-                if (created) app.signIn() else failed = true
+            PrimaryButton(app.t("signupCreateProfile"), enabled = complete, loading = sending, onClick = {
+                val chosen = commune
+                if (complete && chosen != null && !sending) {
+                    sending = true
+                    failed = false
+                    scope.launch {
+                        try {
+                            repo.registerClient(phone, firstName, lastName, chosen, if (accepted) repo.signupTermsVersion else null)
+                            app.signIn()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            failed = true
+                        } finally {
+                            sending = false
+                        }
+                    }
+                }
             })
         },
     ) {
@@ -708,7 +810,7 @@ private fun SignupScreen(phone: String, onBack: () -> Unit) {
                     }
                 }
                 DropdownMenu(expanded = communeMenu, onDismissRequest = { communeMenu = false }) {
-                    repo.communes.forEach { item ->
+                    communes.forEach { item ->
                         DropdownMenuItem(text = { Text(item, style = body(15)) }, onClick = {
                             commune = item
                             communeMenu = false
@@ -781,5 +883,15 @@ fun CommuneField(value: String?, communes: List<String>, onPick: (String) -> Uni
                 DropdownMenuItem(text = { Text(item, style = body(15)) }, onClick = { onPick(item); open = false })
             }
         }
+    }
+}
+
+/** Ouvre Telegram ou WhatsApp sur le message préparé. Sans l'app ni un
+ * navigateur, rien ne s'ouvre : l'écran du code dit où aller. */
+private fun openChannel(handler: UriHandler, link: String) {
+    try {
+        handler.openUri(link)
+    } catch (e: ActivityNotFoundException) {
+        // Ni Telegram ni WhatsApp ni navigateur : la personne y va elle-même.
     }
 }
