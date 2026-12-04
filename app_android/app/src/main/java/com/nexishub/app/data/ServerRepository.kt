@@ -314,7 +314,7 @@ class ServerRepository(
         .put("commune", commune)
         .put("terms", terms ?: JSONObject.NULL)
 
-    private companion object {
+    internal companion object {
         /** Couleur du carré de chaque service : un choix de design de l'app,
          * pas une donnée du serveur. */
         const val NEUTRAL = 0xFF5B667AL

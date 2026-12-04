@@ -23,6 +23,8 @@ targets:
     type: application
     platform: iOS
     sources:
+      - path: ../app_android/app/src/main/resources/catalogue_demo.json
+        buildPhase: resources
       - path: NexisHub
         excludes:
           - "Resources/Fonts/*.txt"

@@ -383,6 +383,8 @@ private struct SpecialtyStep: View {
     let choose: (CatalogSpecialty) -> Void
     let other: () -> Void
     @State private var reading: CatalogSpecialty?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showInfo = true
 
     var body: some View {
         ScrollView {
@@ -411,10 +413,18 @@ private struct SpecialtyStep: View {
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(specialty.code == selected?.code ? .isSelected : [])
                             Button { reading = specialty } label: {
-                                Image(systemName: "info.circle")
-                                    .font(.system(size: 22))
-                                    .foregroundStyle(Nexis.accent)
-                                    .frame(width: 44, height: 44)
+                                let expanded = showInfo && !reduceMotion
+                                HStack(spacing: 0) {
+                                    Text("i").frame(width: 24)
+                                    Text("nfo").fixedSize().opacity(expanded ? 1 : 0)
+                                }
+                                .font(.system(size: 14, weight: .bold))
+                                .frame(width: expanded ? 52 : 24, height: 24, alignment: .leading)
+                                .foregroundStyle(Nexis.accent)
+                                .background(Nexis.accent.opacity(0.12), in: Capsule())
+                                .clipShape(Capsule())
+                                .frame(width: 52, height: 44, alignment: .leading)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(app.t("sheetOpen", ["name": specialty.name(app.language)]))
@@ -431,12 +441,17 @@ private struct SpecialtyStep: View {
             }
             .padding(18)
         }
+        .task {
+            guard showInfo, !reduceMotion else { showInfo = false; return }
+            do { try await Task.sleep(for: .milliseconds(850)) } catch { return }
+            withAnimation(.easeInOut(duration: 0.45)) { showInfo = false }
+        }
         .sheet(item: $reading) { specialty in
             SpecialtySheetView(item: item, specialty: specialty) {
                 reading = nil
                 choose(specialty)
             }
-            .presentationDetents([.medium, .large])
+
         }
     }
 
@@ -447,6 +462,9 @@ private struct SpecialtyStep: View {
 
 /// Fiche « i » d'une spécialité : ce qu'elle couvre, ce qu'elle ne couvre pas.
 private struct SpecialtySheetView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+    @State private var contentHeight: CGFloat = 400
     @Environment(AppModel.self) private var app
     let item: CatalogService
     let specialty: CatalogSpecialty
@@ -456,26 +474,34 @@ private struct SpecialtySheetView: View {
         if let text = specialty.sheet?.text(app.language) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 14) {
-                        SpecialiteTile(service: item.serverKey ?? item.id, specialite: specialty.code, size: 48)
-                        Text(specialty.name(app.language)).font(.title(19)).foregroundStyle(Nexis.ink)
+                    VStack(spacing: 12) {
+                        Image(PictogrammesSpecialites.ressource(service: item.serverKey ?? item.id, specialite: specialty.code))
+                            .resizable().scaledToFill().frame(width: 64, height: 64)
+                            .clipShape(Circle()).accessibilityHidden(true)
+                            .scaleEffect(reduceMotion || appeared ? 1 : 0.92)
+                            .onAppear {
+                                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) { appeared = true }
+                            }
+                        Text(specialty.name(app.language)).font(.headline).foregroundStyle(Nexis.ink)
+                            .multilineTextAlignment(.center)
                     }
-                    Text(text.description).font(.body(15)).foregroundStyle(Nexis.ink)
-                    SheetList(title: app.t("sheetIncluded"), lines: text.included,
-                              systemImage: "checkmark", tint: Nexis.ok)
+                    .frame(maxWidth: .infinity)
+                    Text(text.description).font(.body).foregroundStyle(Nexis.ink)
+                    Divider()
+                    SheetList(title: app.t("sheetIncluded"), lines: text.included)
                     if !text.excluded.isEmpty {
-                        SheetList(title: app.t("sheetExcluded"), lines: text.excluded,
-                                  systemImage: "xmark", tint: Nexis.danger)
+                        Divider()
+                        SheetList(title: app.t("sheetExcluded"), lines: text.excluded)
                     }
+                    Button(action: choose) { WideLabel(text: app.t("sheetChoose")) }
+                        .nxProminentButton()
                 }
                 .padding(20)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
-            .safeAreaInset(edge: .bottom) {
-                Button(action: choose) { WideLabel(text: app.t("sheetChoose")) }
-                    .nxProminentButton()
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 8)
-            }
+            .scrollBounceBehavior(.basedOnSize)
+            .presentationDetents([.height(contentHeight)])
+            .presentationDragIndicator(.visible)
             .background(Nexis.bg)
         }
     }
@@ -484,17 +510,14 @@ private struct SpecialtySheetView: View {
 private struct SheetList: View {
     let title: String
     let lines: [String]
-    let systemImage: String
-    let tint: Color
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.body(14, .semibold)).foregroundStyle(Nexis.muted)
             ForEach(lines, id: \.self) { line in
-                Label {
-                    Text(line).font(.body(15)).foregroundStyle(Nexis.ink)
-                } icon: {
-                    Image(systemName: systemImage).foregroundStyle(tint)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("•").foregroundStyle(Nexis.muted).accessibilityHidden(true)
+                    Text(line).font(.body).foregroundStyle(Nexis.ink)
                 }
             }
         }

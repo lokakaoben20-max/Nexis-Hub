@@ -495,13 +495,12 @@ class DemoRepository(
      * un service tout juste approuvé apparaît. */
     override suspend fun serviceCatalog(): List<CatalogService> = listOf(
         CatalogService("plomberie", "Plomberie", 0xFF0350E6, service = Service.PLOMBERIE,
-            lastRequested = if (isSample) ago(days = 2) else null, specialties = demoPlumbing),
+            lastRequested = if (isSample) ago(days = 2) else null),
         CatalogService("nettoyage", "Nettoyage", 0xFF1E8A4C, service = Service.NETTOYAGE,
             lastRequested = if (isSample) ago(days = 6) else null),
         CatalogService("electricite", "Électricité", 0xFFC98200, service = Service.ELECTRICITE, recommended = true),
         CatalogService("climatisation", "Climatisation", 0xFF0A84D6, service = Service.CLIMATISATION),
-        CatalogService("informatique", "Informatique", 0xFF021937, service = Service.INFORMATIQUE,
-            specialties = demoComputing),
+        CatalogService("informatique", "Informatique", 0xFF021937, service = Service.INFORMATIQUE),
         CatalogService("peinture", "Peinture", 0xFFB4531A,
             translations = mapOf("en" to "Painting", "ln" to "Kopakola langi"), isNew = true),
         CatalogService("coiffure", "Coiffure", 0xFFC2416B, service = Service.COIFFURE),
@@ -509,39 +508,16 @@ class DemoRepository(
         CatalogService("jardinage", "Jardinage", 0xFF4F8A10, service = Service.JARDINAGE),
         CatalogService("demenagement", "Déménagement", 0xFF2B6CB0,
             translations = mapOf("en" to "Moving", "ln" to "Kokende kofanda esika mosusu"), isNew = true),
-    )
+    ).map { it.copy(specialties = demoSpecialties[it.id].orEmpty()) }
 
-    /** Aperçu : quelques spécialités du catalogue proposé, pour montrer le
-     * parcours (sur place seulement, ou sur place et à distance). */
-    private val demoPlumbing = listOf(
-        CatalogSpecialty("fuites", mapOf("fr" to "Recherche et réparation de fuites",
-            "en" to "Leak detection and repair"), listOf(InterventionMode.ON_SITE), SpecialtySheet("2026-12-04.3", mapOf(
-                "fr" to SheetText(
-                    "De l’eau s’échappe d’un tuyau, d’un raccord ou d’un équipement de plomberie. Le prestataire " +
-                        "cherche l’origine de la fuite et vous propose une réparation adaptée.",
-                    listOf("Repérage du point de fuite sur une installation accessible",
-                        "Réparation localisée du raccord ou du tuyau selon le diagnostic"),
-                    listOf("Débouchage d’une évacuation",
-                        "Recherche d’une fuite encastrée nécessitant une ouverture importante sans accord préalable"),
-                ),
-                "en" to SheetText(
-                    "Water is leaking from a pipe, fitting or plumbing fixture. The provider finds the source and " +
-                        "recommends a suitable repair.",
-                    listOf("Find the source of the leak on accessible plumbing",
-                        "Repair the affected fitting or pipe section as indicated by the assessment"),
-                    listOf("Clear a blocked drain",
-                        "Investigate a concealed leak that requires major opening-up work without prior agreement"),
-                ),
-            ))),
-        CatalogSpecialty("debouchage", mapOf("fr" to "Débouchage de canalisations",
-            "en" to "Drain unblocking"), listOf(InterventionMode.ON_SITE)),
-    )
-    private val demoComputing = listOf(
-        CatalogSpecialty("depannage_logiciel", mapOf("fr" to "Dépannage logiciel d’ordinateurs",
-            "en" to "Computer software troubleshooting"), listOf(InterventionMode.ON_SITE, InterventionMode.REMOTE)),
-        CatalogSpecialty("depannage_materiel", mapOf("fr" to "Dépannage matériel d’ordinateurs",
-            "en" to "Computer hardware repair"), listOf(InterventionMode.ON_SITE)),
-    )
+    private val demoSpecialties by lazy {
+        val resource = requireNotNull(DemoRepository::class.java.getResourceAsStream("/catalogue_demo.json"))
+        val catalog = org.json.JSONObject(resource.bufferedReader().use { it.readText() })
+        catalog.keys().asSequence().associateWith { service ->
+            val rows = catalog.getJSONArray(service)
+            (0 until rows.length()).map { requireNotNull(ServerRepository.specialty(rows.getJSONObject(it))) }
+        }
+    }
 
     override suspend fun requestService(draft: ServiceRequestDraft) {
         val detail = draft.description.trim()

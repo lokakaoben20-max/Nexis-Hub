@@ -63,6 +63,23 @@ final class TextsTests: XCTestCase {
 
 @MainActor
 final class DemoRepositoryTests: XCTestCase {
+    func testDemoCatalogIncludesClimateSheetsAndHybridModes() async throws {
+        let services = try await DemoRepository().serviceCatalog()
+        let all = services.flatMap(\.specialties)
+        XCTAssertEqual(all.count, 50)
+        for specialty in all {
+            let sheet = try XCTUnwrap(specialty.sheet)
+            XCTAssertEqual(Set(sheet.texts.keys), ["fr", "ln", "en"])
+        }
+        let climate = try XCTUnwrap(services.first { $0.id == "climatisation" })
+        XCTAssertEqual(climate.specialties.map(\.code),
+                       ["installation", "entretien", "diagnostic_reparation", "deplacement_reinstallation"])
+        XCTAssertTrue(climate.specialties.allSatisfy { $0.modes == [.onSite] })
+        let computing = services.first { $0.id == "informatique" }
+        let software = try XCTUnwrap(computing?.specialties.first { $0.code == "depannage_logiciel" })
+        XCTAssertEqual(Set(software.modes), [.onSite, .remote])
+    }
+
     func testSignupRequiresCurrentTerms() async throws {
         let repo = DemoRepository()
         do {

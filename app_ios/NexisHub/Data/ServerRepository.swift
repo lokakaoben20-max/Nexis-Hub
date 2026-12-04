@@ -265,7 +265,7 @@ final class ServerRepository: NexisRepository {
     /// Une spécialité sans mode que l'app connaît, ou dont la fiche est
     /// illisible, n'est pas proposée : elle ne pourrait pas être demandée (le
     /// serveur attend la version de la fiche que le client a lue).
-    private static func specialty(_ item: CatalogBody.Specialty) -> CatalogSpecialty? {
+    static func specialty(_ item: CatalogBody.Specialty) -> CatalogSpecialty? {
         let modes = item.modes.compactMap(InterventionMode.init(rawValue:))
         guard !modes.isEmpty, modes.count == item.modes.count, !item.sheetUnreadable else { return nil }
         return CatalogSpecialty(code: item.code, names: item.names, modes: modes, sheet: item.sheet)
@@ -278,7 +278,7 @@ private struct ConfigBody: Decodable {
     let channels: [String]
 }
 
-private struct CatalogBody: Decodable {
+struct CatalogBody: Decodable {
     struct Item: Decodable {
         let key: String
         let names: [String: String]
