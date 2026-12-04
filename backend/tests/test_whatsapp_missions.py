@@ -239,45 +239,6 @@ def test_a_whatsapp_client_is_never_alerted_of_their_own_mission(api, backend):
     assert recipients == {account_of(api, as_telegram(PROVIDER))}
 
 
-def test_mission_preserves_the_published_scope_and_its_replay(api, backend):
-    from backend.app import service_scopes
-
-    service = "service_nettoyage"
-    first = {"fr": {"included": ["Sol du salon"], "excluded": ["Vitres en hauteur"]}}
-    second = {"fr": {"included": ["Sol du salon et cuisine"], "excluded": []}}
-    assert register(api).status_code == 200
-
-    with backend.database.SessionLocal() as db:
-        published = service_scopes.publish(db, service, "v1", first)
-        assert service_scopes.publish(db, service, "v1", first).id == published.id
-        with pytest.raises(service_scopes.ScopeError, match="scope_version_already_published"):
-            service_scopes.publish(db, service, "v1", second)
-        db.commit()
-
-    missing = create_on_whatsapp(api, request_body())
-    assert missing.status_code == 409
-    assert missing.json()["detail"]["code"] == "scope_version_outdated"
-    body = request_body(scope_version="v1")
-    created = create_on_whatsapp(api, body)
-    assert created.status_code == 200, created.json()
-    expected = {"version": "v1", "content": first}
-    assert created.json()["mission"]["service_scope"] == expected
-
-    with backend.database.SessionLocal() as db:
-        service_scopes.publish(db, service, "v2", second)
-        db.commit()
-
-    catalogue = api.get("/api/services", headers=as_whatsapp()).json()["services"]
-    assert next(item for item in catalogue if item["key"] == service)["scope"]["version"] == "v2"
-    invalid = create_on_whatsapp(api, request_body(creation_key="nouvelle-demande", scope_version="v1"))
-    assert invalid.status_code == 409
-    replay = create_on_whatsapp(api, body)
-    assert replay.status_code == 200
-    assert replay.json()["created"] is False
-    assert replay.json()["mission"]["service_scope"] == expected
-    assert len(stored_missions(backend)) == 1
-
-
 def test_provider_place_preferences_are_atomic_and_do_not_grant_industrial_access(api, backend):
     verified_provider(api, backend)
     path = "/api/me/provider-profile/place-types"

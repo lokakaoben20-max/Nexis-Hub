@@ -35,7 +35,6 @@ from backend.app import (
     profils,
     sante,
     service_keys,
-    service_scopes,
     specialties,
     transactions,
     whatsapp_links,
@@ -426,12 +425,14 @@ class MissionCreatePayload(BaseModel):
     # par le client et repère écrit. Vérifié par crud.checked_destination
     # (zone servie, repère non vide).
     destination: MissionDestinationPayload | None = None
-    scope_version: str | None = Field(default=None, min_length=1, max_length=30)
     place_type: PlaceType | None = None
     # Spécialité publiée du service et mode choisi parmi les siens
     # (crud.checked_specialty) : tous deux ou aucun.
     specialty_code: str | None = Field(default=None, min_length=1, max_length=64)
     mode: Literal["sur_place", "a_distance"] | None = None
+    # Version de la fiche « i » de la spécialité que le client a vue : la
+    # demande en garde la copie (specialty_sheets.sheet_for_request).
+    sheet_version: str | None = Field(default=None, min_length=1, max_length=30)
 
 
 class ProviderServicesPayload(BaseModel):
@@ -612,7 +613,7 @@ def _mission_to_dict(mission: BotMission) -> dict:
         "client_account_id": mission.client_account_id,
         "provider_account_id": mission.provider_account_id,
         "service": mission.service,
-        "service_scope": mission.service_scope,
+        "specialty_sheet": mission.specialty_sheet,
         "specialty_code": mission.specialty_code,
         "mode": mission.mode,
         "place_type": mission.place_type,
@@ -1296,7 +1297,7 @@ def create_bot_mission(
                 destination_latitude=destination.latitude if destination is not None else None,
                 destination_longitude=destination.longitude if destination is not None else None,
                 destination_landmark=destination.landmark if destination is not None else None,
-                scope_version=payload.scope_version,
+                sheet_version=payload.sheet_version,
                 place_type=payload.place_type,
                 specialty_code=payload.specialty_code,
                 mode=payload.mode,
@@ -1310,13 +1311,11 @@ def create_bot_mission(
         return jsonable_encoder({"status": "ok", "created": created, **view})
 
     fingerprint_body = payload.model_dump(mode="json")
-    if payload.scope_version is None:
-        # Les rejeux des messages antérieurs à la publication gardent leur empreinte.
-        fingerprint_body.pop("scope_version")
     if payload.place_type is None:
         fingerprint_body.pop("place_type")
-    # Une demande sans spécialité garde l'empreinte d'avant les spécialités.
-    for field in ("specialty_code", "mode"):
+    # Une demande sans spécialité (ni fiche) garde l'empreinte d'avant les
+    # spécialités.
+    for field in ("specialty_code", "mode", "sheet_version"):
         if fingerprint_body[field] is None:
             fingerprint_body.pop(field)
     return _run_idempotent(request, response, actor, idempotency_key, fingerprint_body, action)
@@ -2684,7 +2683,6 @@ def list_services():
     noms sont donnés dans les trois langues : le canal affiche celle de la
     personne."""
     with SessionLocal() as db:
-        scopes = service_scopes.current_scopes(db)
         catalogue_specialties = specialties.active_catalogue(db)
         return {
             "status": "ok",
@@ -2697,7 +2695,6 @@ def list_services():
                     "module": service.module,
                     "requires_inspection": service.requires_inspection,
                     "visit_fee_usd": str(service.visit_fee_usd),
-                    "scope": scopes.get(service.key),
                     "specialties": catalogue_specialties.get(service.key, []),
                 }
                 for service in profils.active_services(db)

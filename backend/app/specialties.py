@@ -5,7 +5,7 @@ from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.app import evenements, profils
+from backend.app import evenements, profils, specialty_sheets
 from backend.app.models import MISSION_MODES, AdminRole, Service, Specialty, SpecialtyChange
 
 
@@ -61,9 +61,15 @@ def active_catalogue(db: Session) -> dict[str, list[dict]]:
         .where(Service.is_active, Specialty.is_active, Specialty.modes.is_not(None), Specialty.diagnostic.is_not(None))
         .order_by(Specialty.service_key, Specialty.position, Specialty.code)
     )
+    # Chaque spécialité porte la dernière version de sa fiche « i » (ou rien
+    # tant que l'équipe ne l'a pas publiée) : le canal la montre et renvoie
+    # sa version avec la demande.
+    sheets = specialty_sheets.current_sheets(db)
     catalogue = {}
     for specialty in rows:
-        catalogue.setdefault(specialty.service_key, []).append(view(specialty))
+        catalogue.setdefault(specialty.service_key, []).append(
+            {**view(specialty), "sheet": sheets.get((specialty.service_key, specialty.code))}
+        )
     return catalogue
 
 

@@ -78,8 +78,9 @@ class BotMission(Base):
     # prestataire est `provider_account_id`.
     provider_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
     service: Mapped[str] = mapped_column(String(255))
-    # Copie de la fiche montrée au client au moment de la commande.
-    service_scope: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Copie de la fiche « i » de la spécialité (version, description, Inclus,
+    # Non inclus) que le client a vue au moment de la commande.
+    specialty_sheet: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     place_type: Mapped[str | None] = mapped_column(String(24), nullable=True)
     # Spécialité choisie dans le service (catalogue publié) et mode de
     # l'intervention : `sur_place` ou `a_distance`. Nuls pour un service sans
@@ -973,22 +974,6 @@ class Service(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
-class ServiceScope(Base):
-    """Versions publiées de la fiche « Inclus / Non inclus »."""
-
-    __tablename__ = "service_scopes"
-    __table_args__ = (
-        UniqueConstraint("service_key", "version", name="uq_service_scopes_service_version"),
-        Index("ix_service_scopes_service_latest", "service_key", "id"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    service_key: Mapped[str] = mapped_column(ForeignKey("services.key"))
-    version: Mapped[str] = mapped_column(String(30))
-    content: Mapped[dict] = mapped_column(JSON)
-    published_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-
-
 class Specialty(Base):
     """Spécialité identifiée par son service et son code stable."""
 
@@ -1007,6 +992,28 @@ class Specialty(Base):
     is_active: Mapped[bool] = mapped_column(Boolean)
     modes: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     diagnostic: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class SpecialtySheet(Base):
+    """Versions publiées de la fiche « i » d'une spécialité (description,
+    Inclus, Non inclus, par langue). Une version publiée ne change jamais."""
+
+    __tablename__ = "specialty_sheets"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["service_key", "specialty_code"], ["specialties.service_key", "specialties.code"],
+            name="fk_specialty_sheets_specialty",
+        ),
+        UniqueConstraint("service_key", "specialty_code", "version", name="uq_specialty_sheets_version"),
+        Index("ix_specialty_sheets_latest", "service_key", "specialty_code", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    service_key: Mapped[str] = mapped_column(String(64))
+    specialty_code: Mapped[str] = mapped_column(String(64))
+    version: Mapped[str] = mapped_column(String(30))
+    content: Mapped[dict] = mapped_column(JSON)
+    published_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class SpecialtyChange(Base):

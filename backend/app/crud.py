@@ -5,7 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.app import app_auth, evenements, ledger, notifications, profils, service_scopes, transactions, whatsapp_links
+from backend.app import app_auth, evenements, ledger, notifications, profils, specialty_sheets, transactions, whatsapp_links
 from backend.app.models import (
     MISSION_MODES,
     ON_SITE_MODE,
@@ -200,7 +200,7 @@ def add_mission(
     destination_latitude: float | None = None,
     destination_longitude: float | None = None,
     destination_landmark: str | None = None,
-    scope_version: str | None = None,
+    sheet_version: str | None = None,
     place_type: str | None = None,
     specialty_code: str | None = None,
     mode: str | None = None,
@@ -273,7 +273,7 @@ def add_mission(
         "service": service,
         "specialty_code": specialty_code,
         "mode": mode,
-        "scope_version": scope_version,
+        "sheet_version": sheet_version,
         "place_type": place_type,
         "commune": commune,
         "currency": currency,
@@ -294,7 +294,7 @@ def add_mission(
             "service": existing.service,
             "specialty_code": existing.specialty_code,
             "mode": existing.mode,
-            "scope_version": (existing.service_scope or {}).get("version"),
+            "sheet_version": (existing.specialty_sheet or {}).get("version"),
             "place_type": existing.place_type,
             "commune": existing.commune,
             "currency": existing.currency,
@@ -316,20 +316,24 @@ def add_mission(
         raise MissionRefused("invalid_place_type", 400) from error
 
     try:
-        scope = service_scopes.scope_for_request(db, service, scope_version)
-    except service_scopes.ScopeError as error:
+        specialty_sheets.lock_service(db, service)
+        # Lus sous le verrou du service, que l'équipe prend aussi pour publier
+        # une spécialité ou une fiche : la demande suit le catalogue tel qu'il
+        # est à cet instant.
+        checked_specialty(db, service, specialty_code, mode)
+        sheet = specialty_sheets.sheet_for_request(db, service, specialty_code, sheet_version)
+    except (specialty_sheets.SheetError, MissionRefused) as error:
         # Si un premier appel a fini entre-temps, son résultat prime sur le catalogue.
         existing = already_created()
         if existing is not None:
             return existing, False
+        if isinstance(error, MissionRefused):
+            raise
         raise MissionRefused(error.code, error.status) from error
     # Un deuxième appel peut avoir créé la demande pendant l'attente du verrou du service.
     existing = already_created()
     if existing is not None:
         return existing, False
-    # Lu sous le verrou du service, que l'équipe prend aussi pour publier une
-    # spécialité : la demande suit le catalogue tel qu'il est à cet instant.
-    checked_specialty(db, service, specialty_code, mode)
     try:
         with db.begin_nested():
             mission = BotMission(
@@ -337,7 +341,7 @@ def add_mission(
                 client_account_id=client_account_id,
                 creation_key=creation_key,
                 service=service,
-                service_scope=scope,
+                specialty_sheet=sheet,
                 place_type=place.value if place is not None else None,
                 specialty_code=specialty_code,
                 mode=mode,

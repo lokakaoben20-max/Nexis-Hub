@@ -48,6 +48,7 @@ _MISSION_FIELDS = (
     "mission_id",
     "service",
     "specialty_code",
+    "specialty_sheet",
     "mode",
     "place_type",
     "commune",
@@ -556,6 +557,8 @@ class MissionRequestPayload(BaseModel):
     mode: Literal["sur_place", "a_distance"] | None = None
     place_type: PlaceType | None = None
     destination: DestinationPoint | None = None
+    # Version de la fiche « i » de la spécialité que la personne a vue.
+    sheet_version: str | None = Field(default=None, min_length=1, max_length=30)
 
 
 def _require_client(db, account_id: int) -> None:
@@ -595,6 +598,7 @@ def create_mission(payload: MissionRequestPayload, authorization: str | None = H
                 place_type=payload.place_type.value if payload.place_type is not None else None,
                 specialty_code=payload.specialty_code,
                 mode=payload.mode,
+                sheet_version=payload.sheet_version,
             )
             db.commit()
         except crud.MissionRefused as refusal:

@@ -11,7 +11,7 @@ liste ne crée ni mission, ni alerte, ni mouvement d'argent.
 
 from sqlalchemy import func, select
 
-from backend.app import ledger, profils, specialties
+from backend.app import ledger, profils, specialties, specialty_sheets
 from backend.app.models import BotMission, ClientServiceRequest, LedgerEntry, MissionAlert
 from backend.tests import profils_de_test
 from test_app_public_api import API, VERSION, alerts, bearer, client, env, login  # noqa: F401
@@ -156,3 +156,26 @@ def test_a_missing_specialty_goes_to_the_team_without_mission_alert_or_money(cli
         assert db.scalar(select(func.count()).select_from(BotMission)) == 0
         assert db.scalar(select(func.count()).select_from(MissionAlert)) == 0
         assert db.scalar(select(func.count()).select_from(LedgerEntry)) == 0
+
+
+def test_the_app_shows_each_specialty_sheet_and_the_request_keeps_the_one_seen(client, env, alerts):
+    database, _ = env
+    _catalogue(database)
+    content = {"fr": {"description": "Trouver la fuite.", "included": ["Recherche"], "excluded": ["Carrelage"]}}
+    with database.SessionLocal() as db:
+        specialty_sheets.publish(db, "service_plomberie", "fuites", "v1", content)
+        db.commit()
+    catalog = client.get(f"{API}/catalog", headers=VERSION).json()["specialties"]["service_plomberie"]
+    sheets = {item["code"]: item["sheet"] for item in catalog}
+    assert sheets == {"fuites": {"version": "v1", "content": content}, "debouchage": None}
+
+    tokens = _client(client, database)
+    request = {
+        "creation_key": "app-fiche-0001", "service": "service_plomberie", "commune": "Gombe",
+        "specialty_code": "fuites", "mode": "sur_place", "place_type": "house", "destination": POINT,
+    }
+    outdated = client.post(f"{API}/missions", json=request, headers=bearer(tokens))
+    assert (outdated.status_code, outdated.json()["detail"]["code"]) == (409, "sheet_version_outdated")
+    created = client.post(f"{API}/missions", json={**request, "sheet_version": "v1"}, headers=bearer(tokens))
+    assert created.status_code == 200, created.text
+    assert created.json()["mission"]["specialty_sheet"] == {"version": "v1", "content": content}
