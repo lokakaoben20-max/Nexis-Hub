@@ -463,6 +463,7 @@ private struct SpecialtyStep: View {
 /// Fiche « i » d'une spécialité : ce qu'elle couvre, ce qu'elle ne couvre pas.
 private struct SpecialtySheetView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dismiss) private var dismiss
     @State private var appeared = false
     @State private var contentHeight: CGFloat = 400
     @Environment(AppModel.self) private var app
@@ -486,6 +487,14 @@ private struct SpecialtySheetView: View {
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
+                    .overlay(alignment: .topTrailing) {
+                        Button { dismiss() } label: {
+                            Image(systemName: "xmark").frame(width: 44, height: 44)
+                        }
+                        .foregroundStyle(Nexis.muted)
+                        .accessibilityLabel(app.t("close"))
+                        .accessibilityIdentifier("specialty-sheet-close")
+                    }
                     Text(text.description).font(.body).foregroundStyle(Nexis.ink)
                     Divider()
                     SheetList(title: app.t("sheetIncluded"), lines: text.included)
