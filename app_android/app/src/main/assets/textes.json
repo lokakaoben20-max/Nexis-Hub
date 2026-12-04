@@ -2905,10 +2905,20 @@
   "fr": "Cette demande est une simulation.",
   "ln": "Bosengi oyo ezali ya komeka."
  },
+ "serviceRequestEdit": {
+  "en": "Edit request",
+  "fr": "Modifier la demande",
+  "ln": "Bongisa bosengi"
+ },
  "serviceRequestNoPay": {
   "en": "There is no charge at this step.",
   "fr": "Vous ne payez rien à cette étape.",
   "ln": "Okofuta eloko te na etape oyo."
+ },
+ "serviceRequestReview": {
+  "en": "Request summary",
+  "fr": "Récapitulatif de la demande",
+  "ln": "Bokuse ya bosengi"
  },
  "serviceRequestSaved": {
   "en": "Test request saved",
