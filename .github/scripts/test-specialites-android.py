@@ -15,18 +15,57 @@ def nodes():
     return list(ET.fromstring(adb("shell", "cat", "/sdcard/specialites-test.xml")).iter("node"))
 
 
+def matching(tree, label):
+    return next((n for n in tree if label in (n.get("text"), n.get("content-desc"))), None)
+
+
+def bounds(node):
+    return tuple(map(int, re.findall(r"-?\d+", node.get("bounds", ""))))
+
+
+def fail(label, tree):
+    visible = sorted({value for n in tree for key in ("text", "content-desc")
+                      if (value := n.get(key))})
+    capture("android-specialites-echec")
+    raise AssertionError(f"Contrôle introuvable : {label}. Contrôles visibles : {visible}")
+
+
 def find(label):
     for _ in range(5):
-        for node in nodes():
-            if label in (node.get("text"), node.get("content-desc")):
-                return node
+        tree = nodes()
+        node = matching(tree, label)
+        if node is not None:
+            return node
         time.sleep(0.3)
-    raise AssertionError(f"Contrôle introuvable : {label}")
+    fail(label, tree)
+
+
+def find_in_catalog(label):
+    # La grille Compose n'expose que les tuiles visibles au test d'accessibilité.
+    find("Plomberie")
+    for _ in range(8):
+        tree = nodes()
+        node = matching(tree, label)
+        if node is not None:
+            return node
+        grids = [n for n in tree if n.get("scrollable") == "true" and len(bounds(n)) == 4]
+        if not grids:
+            break
+        x1, y1, x2, y2 = max(map(bounds, grids), key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
+        x = (x1 + x2) // 2
+        height = y2 - y1
+        adb("shell", "input", "swipe", str(x), str(y1 + height * 4 // 5),
+            str(x), str(y1 + height // 3), "450")
+    fail(label, tree)
+
+
+def tap_node(node):
+    x1, y1, x2, y2 = bounds(node)
+    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 
 def tap(label):
-    x1, y1, x2, y2 = map(int, re.findall(r"\d+", find(label).get("bounds")))
-    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+    tap_node(find(label))
 
 
 def catalog(service, dark=False, record=False):
@@ -34,17 +73,17 @@ def catalog(service, dark=False, record=False):
     adb("shell", "am", "force-stop", "com.nexishub.app")
     adb("shell", "am", "start", "-W", "-n", "com.nexishub.app/.MainActivity",
         "--es", "capture", "services", "--es", "language", "fr")
+    tile = find_in_catalog(service)
     if record:
         # Le runner CI désactive les animations. Enregistrer la transition avec le réglage normal.
-        find(service)
         recording = subprocess.Popen(["adb", "shell", "screenrecord", "--time-limit", "8",
                                       "/sdcard/specialites-info.mp4"])
-        tap(service)
+        tap_node(tile)
         if recording.wait(timeout=20) != 0:
             raise RuntimeError("Échec de l’enregistrement de la transition Info")
         adb("pull", "/sdcard/specialites-info.mp4", "captures/android-specialites-info.mp4")
     else:
-        tap(service)
+        tap_node(tile)
 
 
 def capture(name):
