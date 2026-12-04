@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from backend.app import ledger, profils
 from backend.app.models import (
+    REMOTE_MODE,
     BotMission,
     BotQuote,
     ClientServiceRequest,
@@ -90,6 +91,12 @@ def provider_arrival_buttons(mission_id: int) -> list:
         [_button("button_presence_enter_code", f"presence_code_{mission_id}")],
         [_button("button_view_place", f"mission_place_{mission_id}")],
     ]
+
+
+def provider_remote_buttons(mission_id: int) -> list:
+    """Prestataire d'une mission à distance, démarrée au paiement : aucun
+    lieu à voir, seulement la fin du travail."""
+    return [[_button("button_finish_mission", f"mission_finish_{mission_id}")]]
 
 
 def provider_finish_buttons(mission_id: int) -> list:
@@ -229,13 +236,16 @@ def quote_rejected(db: Session, quote: BotQuote) -> None:
 
 def mission_funded(db: Session, mission: BotMission, method: str) -> None:
     """Mission payée en escrow : le prestataire peut y aller (boutons
-    d'arrivée et lieu exact, lu dans le backend à l'appui)."""
+    d'arrivée et lieu exact, lu dans le backend à l'appui). À distance, elle
+    a déjà démarré : il travaille puis appuie sur « Travail terminé »."""
     funding = ledger.mission_money_state(db, mission.mission_id)["funding"]
+    message_key = "payment_wallet_confirmed_provider_notify" if method == "wallet" else "payment_confirmed_provider_notify"
+    remote = mission.mode == REMOTE_MODE
     enqueue(
         db,
         event_key=f"mission_funded:{mission.mission_id}",
         account_id=mission.provider_account_id,
-        message_key="payment_wallet_confirmed_provider_notify" if method == "wallet" else "payment_confirmed_provider_notify",
+        message_key=f"{message_key}_remote" if remote else message_key,
         params={
             "mission_id": mission.mission_id,
             "brut": float(funding["total"]),
@@ -243,7 +253,7 @@ def mission_funded(db: Session, mission: BotMission, method: str) -> None:
             "net": float(funding["net"]),
             "currency": mission.currency,
         },
-        buttons=provider_arrival_buttons(mission.mission_id),
+        buttons=provider_remote_buttons(mission.mission_id) if remote else provider_arrival_buttons(mission.mission_id),
     )
 
 

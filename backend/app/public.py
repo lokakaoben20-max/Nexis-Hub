@@ -31,10 +31,10 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 
-from backend.app import app_auth, app_sessions, conditions, crud, destinations, ledger, profils
+from backend.app import app_auth, app_sessions, conditions, crud, destinations, idempotency, ledger, profils, specialties
 from backend.app.app_auth import AuthError
 from backend.app.database import SessionLocal
-from backend.app.models import BotMission, NexisAccount, PayoutDestination
+from backend.app.models import BotMission, NexisAccount, PayoutDestination, PlaceType
 from messages import get_message
 
 logger = logging.getLogger(__name__)
@@ -47,6 +47,9 @@ _VERSION = re.compile(r"[0-9]{1,4}(\.[0-9]{1,4}){0,2}")
 _MISSION_FIELDS = (
     "mission_id",
     "service",
+    "specialty_code",
+    "mode",
+    "place_type",
     "commune",
     "currency",
     "description",
@@ -207,6 +210,10 @@ def catalog() -> dict[str, Any]:
                 for service in profils.active_services(db)
             ],
             "communes": profils.communes(db),
+            # Spécialités publiées par service, avec leurs modes : une demande
+            # d'un service qui en a nomme l'une d'elles (crud.checked_specialty).
+            "specialties": specialties.active_catalogue(db),
+            "place_types": [place.value for place in PlaceType],
             "provider_max_services": profils.MAX_PROVIDER_SERVICES,
             "provider_excluded_services": list(profils.PROVIDER_EXCLUDED_SERVICES),
             "client_excluded_services": list(profils.CLIENT_EXCLUDED_SERVICES),
@@ -526,6 +533,140 @@ def my_missions(
         listing = crud.client_missions if role == "client" else crud.provider_missions
         missions = [_mission(mission) for mission in listing(db, principal.account_id, limit)]
     return {"missions": missions}
+
+
+class DestinationPoint(BaseModel):
+    latitude: float
+    longitude: float
+    landmark: str = Field(max_length=crud.MAX_LANDMARK_LENGTH * 2)
+
+
+class MissionRequestPayload(BaseModel):
+    """Demande du client depuis l'app. Mêmes règles que les bots
+    (crud.add_mission) : spécialité publiée et mode qu'elle propose, lieu et
+    type de lieu sur place, ni l'un ni l'autre à distance. `creation_key` :
+    choisie par l'app, la même à chaque nouvel essai de la même demande."""
+
+    creation_key: str = Field(min_length=1, max_length=64)
+    service: str = Field(min_length=1, max_length=64)
+    commune: str = Field(min_length=1, max_length=64)
+    description: str = Field(default="", max_length=4000)
+    urgent: bool = False
+    specialty_code: str | None = Field(default=None, min_length=1, max_length=64)
+    mode: Literal["sur_place", "a_distance"] | None = None
+    place_type: PlaceType | None = None
+    destination: DestinationPoint | None = None
+
+
+def _require_client(db, account_id: int) -> None:
+    """Une demande vient d'un client inscrit qui a coché les conditions en
+    vigueur, comme dans les bots."""
+    if profils.client_profile(db, account_id) is None:
+        raise HTTPException(status_code=403, detail={"code": "client_profile_required"})
+    try:
+        conditions.require(db, account_id, conditions.CLIENT)
+    except conditions.ConditionsError as error:
+        raise _terms_error(error) from error
+
+
+@router.post("/missions")
+def create_mission(payload: MissionRequestPayload, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """Crée la demande et prévient les prestataires qui y correspondent, dans
+    une seule transaction. Rejouer la même `creation_key` avec la même
+    demande rend la même mission (`created: false`) ; avec une autre demande :
+    `creation_key_reused`."""
+    destination = payload.destination
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        _require_client(db, principal.account_id)
+        try:
+            mission, created = crud.add_mission(
+                db,
+                channel=ledger.APP,
+                client_external_id=principal.identity_id,
+                creation_key=payload.creation_key,
+                service=payload.service,
+                commune=payload.commune,
+                description=payload.description,
+                urgent=payload.urgent,
+                destination_latitude=destination.latitude if destination is not None else None,
+                destination_longitude=destination.longitude if destination is not None else None,
+                destination_landmark=destination.landmark if destination is not None else None,
+                place_type=payload.place_type.value if payload.place_type is not None else None,
+                specialty_code=payload.specialty_code,
+                mode=payload.mode,
+            )
+            db.commit()
+        except crud.MissionRefused as refusal:
+            db.rollback()
+            raise HTTPException(status_code=refusal.http_status, detail={"code": refusal.code}) from refusal
+        return _public({
+            "created": created,
+            "mission": _mission(mission),
+            "alerted_provider_count": len(crud.alerted_provider_account_ids(db, mission.mission_id)),
+        })
+
+
+class ServiceRequestPayload(BaseModel):
+    """Besoin hors catalogue : une spécialité absente de la liste d'un
+    service, ou un besoin sans service. Il part à l'équipe Nexis : aucune
+    mission, aucun prestataire prévenu, aucun argent."""
+
+    service_key: str | None = Field(default=None, max_length=64)
+    requested_specialty: str | None = Field(default=None, max_length=200)
+    description: str = Field(max_length=4000)
+
+
+@router.post("/me/service-requests")
+def send_service_request(
+    payload: ServiceRequestPayload,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+) -> dict[str, Any]:
+    """Clé d'idempotence obligatoire : un nouvel essai après une coupure ne
+    dépose jamais le même besoin deux fois (même réponse rejouée)."""
+    try:
+        key = idempotency.check_key(idempotency_key, required=True)
+    except idempotency.IdempotencyError as error:
+        raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        _require_client(db, principal.account_id)
+        request_fingerprint = idempotency.fingerprint(
+            route=f"{request.method} {request.scope['route'].path}",
+            channel=ledger.APP,
+            actor_id=principal.identity_id,
+            path_params={},
+            body=payload.model_dump(mode="json"),
+        )
+
+        def action() -> dict:
+            entry = crud.create_client_request(
+                db, principal.account_id, payload.description,
+                service_key=payload.service_key, requested_specialty=payload.requested_specialty,
+            )
+            return {
+                "service_request": {
+                    "id": entry.id,
+                    "service_key": entry.service_key,
+                    "requested_specialty": entry.requested_specialty,
+                    "description": entry.description,
+                    "status": entry.status,
+                }
+            }
+
+        try:
+            outcome = idempotency.run(
+                db, channel=ledger.APP, key=key, request_fingerprint=request_fingerprint, action=action,
+            )
+        except idempotency.IdempotencyError as error:
+            db.rollback()
+            raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+        except crud.MissionRefused as refusal:
+            db.rollback()
+            raise HTTPException(status_code=refusal.http_status, detail={"code": refusal.code}) from refusal
+        return outcome.body
 
 
 @router.get("/missions/{mission_id}")

@@ -87,6 +87,7 @@ PROVIDER_ROUTES = {
     ("PUT", "/api/me/provider-profile/services"),
     ("PUT", "/api/me/provider-profile/communes"),
     ("PUT", "/api/me/provider-profile/place-types"),
+    ("PUT", "/api/me/provider-profile/specialties"),
     ("PATCH", "/api/me/provider-profile/status"),
     ("GET", "/api/me/service-requests"),
     ("POST", "/api/bot/missions/{mission_id}/decline"),

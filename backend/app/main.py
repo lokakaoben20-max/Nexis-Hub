@@ -422,11 +422,16 @@ class MissionCreatePayload(BaseModel):
     description: str = Field(default="", max_length=4000)
     urgent: bool = False
     media: list[MissionMediaPayload] = Field(default_factory=list, max_length=crud.MAX_MISSION_MEDIA)
-    # Lieu exact (obligatoire) : point partagé par le client et repère écrit.
-    # Vérifié par crud.checked_destination (zone servie, repère non vide).
-    destination: MissionDestinationPayload
+    # Lieu exact (obligatoire sur place, absent à distance) : point partagé
+    # par le client et repère écrit. Vérifié par crud.checked_destination
+    # (zone servie, repère non vide).
+    destination: MissionDestinationPayload | None = None
     scope_version: str | None = Field(default=None, min_length=1, max_length=30)
     place_type: PlaceType | None = None
+    # Spécialité publiée du service et mode choisi parmi les siens
+    # (crud.checked_specialty) : tous deux ou aucun.
+    specialty_code: str | None = Field(default=None, min_length=1, max_length=64)
+    mode: Literal["sur_place", "a_distance"] | None = None
 
 
 class ProviderServicesPayload(BaseModel):
@@ -608,6 +613,8 @@ def _mission_to_dict(mission: BotMission) -> dict:
         "provider_account_id": mission.provider_account_id,
         "service": mission.service,
         "service_scope": mission.service_scope,
+        "specialty_code": mission.specialty_code,
+        "mode": mission.mode,
         "place_type": mission.place_type,
         "commune": mission.commune,
         "currency": mission.currency,
@@ -1271,6 +1278,8 @@ def create_bot_mission(
     renvoyée, même par un autre message) et, pour WhatsApp, la clé
     d'idempotence du message (le même message rejoué rend la même réponse)."""
 
+    destination = payload.destination
+
     def action(db) -> dict:
         try:
             mission, created = crud.add_mission(
@@ -1284,11 +1293,13 @@ def create_bot_mission(
                 description=payload.description,
                 urgent=payload.urgent,
                 media=[(item.kind, item.id) for item in payload.media],
-                destination_latitude=payload.destination.latitude,
-                destination_longitude=payload.destination.longitude,
-                destination_landmark=payload.destination.landmark,
+                destination_latitude=destination.latitude if destination is not None else None,
+                destination_longitude=destination.longitude if destination is not None else None,
+                destination_landmark=destination.landmark if destination is not None else None,
                 scope_version=payload.scope_version,
                 place_type=payload.place_type,
+                specialty_code=payload.specialty_code,
+                mode=payload.mode,
             )
         except crud.MissionRefused as refusal:
             raise HTTPException(status_code=refusal.http_status, detail={"code": refusal.code}) from refusal
@@ -1304,6 +1315,10 @@ def create_bot_mission(
         fingerprint_body.pop("scope_version")
     if payload.place_type is None:
         fingerprint_body.pop("place_type")
+    # Une demande sans spécialité garde l'empreinte d'avant les spécialités.
+    for field in ("specialty_code", "mode"):
+        if fingerprint_body[field] is None:
+            fingerprint_body.pop(field)
     return _run_idempotent(request, response, actor, idempotency_key, fingerprint_body, action)
 
 

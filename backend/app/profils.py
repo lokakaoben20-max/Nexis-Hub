@@ -33,6 +33,8 @@ from sqlalchemy.orm import Session
 
 from backend.app import app_auth, conditions, fichiers
 from backend.app.models import (
+    MISSION_MODES,
+    REMOTE_MODE,
     PROVIDER_STATUSES,
     ClientProfile,
     Commune,
@@ -351,7 +353,7 @@ def provider_services(db: Session, account_id: int) -> list[str]:
 
 
 # L'ordre stable du registre ne dépend pas des langues ni du téléphone.
-_PROVIDER_MODES = ("sur_place", "a_distance")
+_PROVIDER_MODES = MISSION_MODES
 
 
 def provider_specialties(db: Session, account_id: int) -> list[dict]:
@@ -926,12 +928,19 @@ def can_quote_at_place(
 
 def eligible_providers(
     db: Session, service: str, commune: str, *, exclude_account_id: int | None = None,
-    place_type: PlaceType | None = None
+    place_type: PlaceType | None = None, specialty_code: str | None = None, mode: str | None = None,
 ) -> list[ProviderProfile]:
     """Prestataires à qui proposer une mission, du mieux classé au moins bien
     classé (à égalité, le plus ancien inscrit d'abord). Seuls ceux qui ont
     coché les versions en vigueur des conditions des prestataires sont
-    proposés ; si aucune n'est publiée, personne ne l'est."""
+    proposés ; si aucune n'est publiée, personne ne l'est.
+
+    Avec une spécialité : seuls ceux qui l'ont choisie, dans ce mode et, sur
+    place, pour ce type de lieu. La commune ne compte que sur place : à
+    distance, personne ne se déplace."""
+    if (specialty_code is None) != (mode is None):
+        raise ValueError("specialty_code et mode vont ensemble")
+    remote = mode == REMOTE_MODE
     if place_type == PlaceType.INDUSTRIAL_SITE:
         return []
     try:
@@ -942,10 +951,8 @@ def eligible_providers(
     query = (
         select(ProviderProfile)
         .join(ProviderService, ProviderService.account_id == ProviderProfile.account_id)
-        .join(ProviderCommune, ProviderCommune.account_id == ProviderProfile.account_id)
         .where(
             ProviderService.service_key == service,
-            ProviderCommune.commune == commune,
             ProviderProfile.status == "available",
             ProviderProfile.verified_at.is_not(None),
             ProviderProfile.is_suspended.is_(False),
@@ -953,13 +960,31 @@ def eligible_providers(
         )
         .order_by(ProviderProfile.created_at, ProviderProfile.account_id)
     )
+    if not remote:
+        query = query.join(
+            ProviderCommune, ProviderCommune.account_id == ProviderProfile.account_id,
+        ).where(ProviderCommune.commune == commune)
     if place_type is not None:
         query = query.join(
             ProviderPlaceType, ProviderPlaceType.account_id == ProviderProfile.account_id,
         ).where(ProviderPlaceType.place_type == place_type.value)
+    if specialty_code is not None:
+        query = query.add_columns(ProviderSpecialty.modes, ProviderSpecialty.place_types).join(
+            ProviderSpecialty,
+            (ProviderSpecialty.account_id == ProviderProfile.account_id)
+            & (ProviderSpecialty.service_key == service),
+        ).where(ProviderSpecialty.specialty_code == specialty_code)
     if exclude_account_id is not None:
         query = query.where(ProviderProfile.account_id != exclude_account_id)
-    providers = list(db.scalars(query))
+    if specialty_code is None:
+        providers = list(db.scalars(query))
+    else:
+        # Modes et types de lieu sont des listes JSON : comparées ici, pareil
+        # sur Postgres et SQLite.
+        providers = [
+            provider for provider, modes, places in db.execute(query)
+            if mode in (modes or []) and (remote or (place_type is not None and place_type.value in (places or [])))
+        ]
     # Tri stable : l'ordre d'inscription départage les égalités.
     providers.sort(key=lambda provider: -matching_score(provider))
     return providers

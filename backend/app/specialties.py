@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app import profils
-from backend.app.models import AdminRole, Service, Specialty, SpecialtyChange
+from backend.app.models import MISSION_MODES, AdminRole, Service, Specialty, SpecialtyChange
 
 
 class SpecialtyError(ValueError):
@@ -18,7 +18,7 @@ class SpecialtyError(ValueError):
 
 Mode = Literal["sur_place", "a_distance"]
 Diagnostic = Literal["requis", "sans", "devis_direct", "selon_besoin", "selon_besoin_sur_place", "si_panne"]
-MODE_ORDER = ("sur_place", "a_distance")
+MODE_ORDER = MISSION_MODES
 DIAGNOSTICS = frozenset(("requis", "sans", "devis_direct", "selon_besoin", "selon_besoin_sur_place", "si_panne"))
 
 

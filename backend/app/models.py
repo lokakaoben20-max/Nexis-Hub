@@ -21,6 +21,14 @@ class PlaceType(StrEnum):
     INDUSTRIAL_SITE = "industrial_site"
 
 
+# Façon d'intervenir sur une mission, choisie par le client parmi celles de la
+# spécialité. Sur place : lieu exact et type de lieu. À distance : ni l'un ni
+# l'autre, et la mission démarre au paiement (ledger.fund_mission).
+ON_SITE_MODE = "sur_place"
+REMOTE_MODE = "a_distance"
+MISSION_MODES = (ON_SITE_MODE, REMOTE_MODE)
+
+
 class BotMission(Base):
     __tablename__ = "bot_missions"
     __table_args__ = (
@@ -44,6 +52,19 @@ class BotMission(Base):
             "provider_telegram_id IS NULL OR provider_account_id IS NOT NULL",
             name="ck_bot_missions_provider_account",
         ),
+        # Spécialité et mode vont ensemble ; une demande sur place a son type
+        # de lieu et son lieu exact, une demande à distance n'en a aucun.
+        ForeignKeyConstraint(
+            ("service", "specialty_code"), ("specialties.service_key", "specialties.code"),
+            name="fk_bot_missions_specialty",
+        ),
+        CheckConstraint("(specialty_code IS NULL) = (mode IS NULL)", name="ck_bot_missions_specialty_mode"),
+        CheckConstraint(
+            "mode IS NULL"
+            " OR (mode = 'sur_place' AND place_type IS NOT NULL AND destination_latitude IS NOT NULL)"
+            " OR (mode = 'a_distance' AND place_type IS NULL AND destination_latitude IS NULL)",
+            name="ck_bot_missions_mode",
+        ),
     )
 
     # Numéro attribué par le backend, seule mémoire des missions : aucun canal
@@ -60,6 +81,11 @@ class BotMission(Base):
     # Copie de la fiche montrée au client au moment de la commande.
     service_scope: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     place_type: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    # Spécialité choisie dans le service (catalogue publié) et mode de
+    # l'intervention : `sur_place` ou `a_distance`. Nuls pour un service sans
+    # spécialités publiées et pour les demandes d'avant les spécialités.
+    specialty_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    mode: Mapped[str | None] = mapped_column(String(16), nullable=True)
     commune: Mapped[str] = mapped_column(String(255))
     currency: Mapped[str] = mapped_column(String(3), default="USD")
     description: Mapped[str] = mapped_column(Text, default="")

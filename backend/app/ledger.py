@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, aliased
 
 from backend.app import transactions
 from backend.app.models import (
+    REMOTE_MODE,
     BotMission,
     BotQuote,
     ChannelIdentity,
@@ -653,7 +654,13 @@ def fund_mission(
         mission.net_provider = float(amounts["net"])
         mission.payment_status = "paid_escrow"
         _set_status(mission, "confirmed")
-        # Le prestataire apprend qu'il peut y aller, dans la même transaction.
+        if mission.mode == REMOTE_MODE:
+            # À distance (règle « comme Upwork ») : personne ne se déplace, il
+            # n'y a pas de présence à confirmer. L'argent bloqué lance le
+            # travail ; c'est « Travail terminé » qui ouvre les 48 h du client.
+            begin_work(db, mission)
+        # Le prestataire apprend qu'il peut y aller (ou commencer, à distance),
+        # dans la même transaction.
         _events().mission_funded(db, mission, method)
 
     _write(db, mission_id, FUNDING, matches, write, commit=commit)
