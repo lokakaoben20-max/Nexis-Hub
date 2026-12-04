@@ -120,26 +120,3 @@ def test_whatsapp_bot_submits_in_one_message_without_storing_answers(api, backen
     submitted = asyncio.run(conversation.handle(message, started.state))
     assert submitted.state == {}
     assert len(submitted.messages) == 1 and "Ton message a été reçu" in submitted.messages[0].body
-
-
-def test_concurrent_recovery_submissions_share_the_old_number_quota(api, backend, monkeypatch, backend_db_url):
-    from concurrent.futures import ThreadPoolExecutor
-    from threading import Barrier
-
-    import pytest
-
-    from backend.app.models import WhatsAppRecovery
-
-    if not backend_db_url.startswith("postgresql"):
-        pytest.skip("Les verrous transactionnels de quota sont ceux de PostgreSQL.")
-    _, answers = _paid_mission(api, backend, monkeypatch)
-    ready = Barrier(4)
-
-    def send(index):
-        ready.wait(timeout=10)
-        return _submit(api, {**answers, "amount": "1 USD"}, sender=f"CD.123987{index}").json()
-
-    with ThreadPoolExecutor(max_workers=4) as executor:
-        assert list(executor.map(send, range(4), timeout=30)) == [RECEIVED] * 4
-    with backend.database.SessionLocal() as db:
-        assert db.query(WhatsAppRecovery).count() == whatsapp_recovery.MAX_ATTEMPTS

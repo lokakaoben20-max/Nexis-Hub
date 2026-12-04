@@ -355,41 +355,6 @@ def test_admin_cannot_restore_obsolete_phone_or_review_a_replacement_as_contest(
     assert client.get("/api/me/wallet", headers=as_whatsapp(OTHER_BSUID)).status_code == 403
 
 
-def test_concurrent_opposite_decisions_commit_only_once(client, backend, monkeypatch, backend_db_url):
-    from concurrent.futures import ThreadPoolExecutor
-    from threading import Barrier
-
-    import pytest
-
-    from backend.app import admins
-    from backend.app.models import AuthEvent, Notification
-
-    if not backend_db_url.startswith("postgresql"):
-        pytest.skip("Ce test vérifie les verrous de lignes PostgreSQL.")
-    account_id, _, link_id = _linked_account(client, backend, monkeypatch)
-    with backend.database.SessionLocal() as db:
-        admins.grant(db, 98, "Examiner les contestations WhatsApp")
-    user_url, review_url = _contest_routes(link_id)
-    assert client.post(user_url, headers=as_telegram()).status_code == 200
-
-    ready = Barrier(2)
-
-    def decide(admin_id, decision):
-        ready.wait(timeout=10)
-        return client.post(review_url, headers=as_telegram(admin_id), json={
-            "decision": decision, "reason": "Contrôle du dossier",
-        })
-
-    with ThreadPoolExecutor(max_workers=2) as executor:
-        confirm = executor.submit(decide, 98, "confirmed")
-        reject = executor.submit(decide, 99, "rejected")
-        assert sorted([confirm.result(timeout=20).status_code, reject.result(timeout=20).status_code]) == [200, 409]
-
-    with backend.database.SessionLocal() as db:
-        assert db.query(AuthEvent).filter_by(type="wa_link_reviewed", account_id=account_id).count() == 1
-        assert db.query(Notification).filter_by(event_key=f"wa_link_reviewed:{link_id}").count() == 1
-
-
 def test_admin_telegram_command_reads_and_decides_a_contest(client, backend, monkeypatch):
     import asyncio
     from types import SimpleNamespace

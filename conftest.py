@@ -59,15 +59,8 @@ def _postgres_admin_url() -> str:
     return url
 
 
-@pytest.fixture
-def backend_db_url(tmp_path):
-    """URL d'une base vide, propre à ce test."""
-    if _TEST_BACKEND_DB == "sqlite":
-        yield f"sqlite:///{tmp_path / 'backend.db'}"
-        return
-    if _TEST_BACKEND_DB != "postgres":
-        raise RuntimeError(f"NEXIS_TEST_BACKEND_DB inconnu : {_TEST_BACKEND_DB!r}")
-
+def _fresh_postgres_database():
+    """Crée une base Postgres vide sur le serveur de test, la donne, puis la supprime."""
     admin_url = _postgres_admin_url()
     name = f"nexis_t_{uuid.uuid4().hex[:16]}"
     admin = create_engine(admin_url, isolation_level="AUTOCOMMIT", future=True)
@@ -79,6 +72,29 @@ def backend_db_url(tmp_path):
         with admin.connect() as conn:
             conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
         admin.dispose()
+
+
+@pytest.fixture
+def backend_db_url(tmp_path):
+    """URL d'une base vide, propre à ce test."""
+    if _TEST_BACKEND_DB == "sqlite":
+        yield f"sqlite:///{tmp_path / 'backend.db'}"
+        return
+    if _TEST_BACKEND_DB != "postgres":
+        raise RuntimeError(f"NEXIS_TEST_BACKEND_DB inconnu : {_TEST_BACKEND_DB!r}")
+    yield from _fresh_postgres_database()
+
+
+@pytest.fixture
+def postgres_db_url():
+    """Base Postgres vide propre à ce test, quel que soit NEXIS_TEST_BACKEND_DB.
+
+    Pour les tests qui n'ont de sens que sur Postgres (verrous de lignes,
+    transactions concurrentes) : ils vivent dans un fichier `*_postgres.py`
+    marqué `skipif(not NEXIS_TEST_POSTGRES_URL)` et tournent ainsi dans les deux
+    jobs de la CI, sans jamais être sautés.
+    """
+    yield from _fresh_postgres_database()
 
 
 @pytest.fixture(autouse=True)
