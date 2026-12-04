@@ -12,6 +12,7 @@ on:
       - "app_mobile/lib/l10n/*.arb"
       - "outils/textes_apps_natives.py"
       - "outils/pictogrammes_apps_natives.py"
+      - "outils/pictogrammes_fiches.py"
       - ".github/scripts/captures-android.sh"
       - ".github/scripts/test-specialites-android.py"
       - ".github/workflows/apps-natives.yml"
@@ -42,6 +43,10 @@ jobs:
         run: |
           python outils/textes_apps_natives.py
           git diff --exit-code -- app_ios/NexisHub/Resources/textes.json app_android/app/src/main/assets/textes.json
+      - name: Les pictogrammes des fiches suivent ceux du catalogue
+        run: |
+          pip install numpy pillow
+          python outils/pictogrammes_fiches.py --verifier
 
   ios:
     name: iOS

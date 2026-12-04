@@ -38,6 +38,15 @@ final class SpecialtyFlowTests: XCTestCase {
         capture(app, "Climatisation-batiment")
     }
 
+    func testClimateSheetDark() {
+        let app = catalog("Climatisation", dark: true)
+        let info = app.buttons["Voir ce qui est inclus dans Entretien et nettoyage"]
+        XCTAssertTrue(info.waitForExistence(timeout: 5))
+        info.tap()
+        XCTAssertTrue(app.buttons["Choisir cette prestation"].waitForExistence(timeout: 5))
+        capture(app, "Climatisation-entretien-sombre")
+    }
+
     func testLeaksDarkAndHybridMode() {
         let plumbing = catalog("Plomberie", dark: true)
         plumbing.buttons["Voir ce qui est inclus dans Recherche et réparation de fuites"].tap()

@@ -73,6 +73,16 @@ enum PictogrammesSpecialites {
         "electromenager/refrigerateurs": "specialite_2d_electromenager_refrigerateurs",
     ]
 
+    /// Variante transparente réservée aux fiches « i » : le pictogramme seul, sans
+    /// le carré bleu clair du catalogue (PictogrammesFiches.xcassets, produit par
+    /// outils/pictogrammes_fiches.py). nil si la spécialité n'en a pas.
+    static func ressourceFiche(service: String, specialite: String) -> String? {
+        let id = service.hasPrefix("service_") ? String(service.dropFirst(8)) : service
+        guard let ressource = ressources["\(id)/\(specialite)"],
+              ressource.hasPrefix("specialite_2d_") else { return nil }
+        return "fiche_2d_" + ressource.dropFirst("specialite_2d_".count)
+    }
+
     static func ressource(service: String, specialite: String?) -> String {
         let id = service.hasPrefix("service_") ? String(service.dropFirst(8)) : service
         if let specialite, let ressource = ressources["\(id)/\(specialite)"] {

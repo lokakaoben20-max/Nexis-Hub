@@ -7,7 +7,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.res.painterResource
 import com.nexishub.app.ui.PictogrammesSpecialites
@@ -71,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -447,8 +447,11 @@ private fun SpecialtySheetView(item: CatalogService, specialty: CatalogSpecialty
             val scale = remember(specialty.code, reduced) { Animatable(if (reduced) 1f else 0.92f) }
             LaunchedEffect(scale) { if (!reduced) scale.animateTo(1f, tween(220)) }
             Box(Modifier.align(Alignment.CenterHorizontally).scale(scale.value)) {
-                Image(painterResource(PictogrammesSpecialites.ressource(item.serverKey ?: item.id, specialty.code)),
-                    contentDescription = null, modifier = Modifier.size(64.dp).clip(CircleShape))
+                // Le pictogramme seul, sans le carré du catalogue (choix de Ben, 04/12).
+                val service = item.serverKey ?: item.id
+                Image(painterResource(PictogrammesSpecialites.ressourceFiche(service, specialty.code)
+                    ?: PictogrammesSpecialites.ressource(service, specialty.code)),
+                    contentDescription = null, modifier = Modifier.size(84.dp).testTag("specialty-sheet-picto"))
             }
             Text(specialty.label(app.language), style = body(19, FontWeight.SemiBold, p.ink),
                 modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)

@@ -476,9 +476,12 @@ private struct SpecialtySheetView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(spacing: 12) {
-                        Image(PictogrammesSpecialites.ressource(service: item.serverKey ?? item.id, specialite: specialty.code))
-                            .resizable().scaledToFill().frame(width: 64, height: 64)
-                            .clipShape(Circle()).accessibilityHidden(true)
+                        // Le pictogramme seul, sans le carré du catalogue (choix de Ben, 04/12).
+                        Image(PictogrammesSpecialites.ressourceFiche(service: item.serverKey ?? item.id, specialite: specialty.code)
+                              ?? PictogrammesSpecialites.ressource(service: item.serverKey ?? item.id, specialite: specialty.code))
+                            .resizable().scaledToFit().frame(width: 84, height: 84)
+                            .accessibilityHidden(true)
+                            .accessibilityIdentifier("specialty-sheet-picto")
                             .scaleEffect(reduceMotion || appeared ? 1 : 0.92)
                             .onAppear {
                                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) { appeared = true }
