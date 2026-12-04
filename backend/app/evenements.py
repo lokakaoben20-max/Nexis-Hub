@@ -117,6 +117,12 @@ def presence_question_buttons(mission_id: int) -> list:
 # --- Mission et devis --------------------------------------------------------------
 
 
+def _intervention_key(mission: BotMission) -> str:
+    if mission.mode == REMOTE_MODE:
+        return "mission_intervention_remote"
+    return f"mission_intervention_{mission.place_type}"
+
+
 def mission_created(db: Session, mission: BotMission, provider_account_ids: list[int]) -> None:
     """Chaque prestataire prévenu reçoit la demande, puis chaque pièce jointe
     (photo, note vocale, note vidéo) dans l'ordre où le client l'a envoyée."""
@@ -126,19 +132,27 @@ def mission_created(db: Session, mission: BotMission, provider_account_ids: list
         .order_by(MissionMedia.position)
         .all()
     )
+    params = {
+        "mission_id": mission.mission_id,
+        "service": {"$service": mission.service},
+        "commune": mission.commune,
+        "urgent": {"$yes_no": bool(mission.urgent)},
+        "description": mission.description or "",
+    }
+    message_key = "new_mission_alert"
+    if mission.specialty_code is not None:
+        # Le prestataire voit ce qu'il a choisi de recevoir : la spécialité,
+        # et s'il se déplace (type de lieu) ou travaille à distance.
+        message_key = "new_mission_alert_specialty"
+        params["specialty"] = {"$specialty": [mission.service, mission.specialty_code]}
+        params["intervention"] = {"$message": _intervention_key(mission)}
     for account_id in provider_account_ids:
         enqueue(
             db,
             event_key=f"mission_alert:{mission.mission_id}",
             account_id=account_id,
-            message_key="new_mission_alert",
-            params={
-                "mission_id": mission.mission_id,
-                "service": {"$service": mission.service},
-                "commune": mission.commune,
-                "urgent": {"$yes_no": bool(mission.urgent)},
-                "description": mission.description or "",
-            },
+            message_key=message_key,
+            params=params,
             buttons=mission_alert_buttons(mission.mission_id),
         )
         for item in media:

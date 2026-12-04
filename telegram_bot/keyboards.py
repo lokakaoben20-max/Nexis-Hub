@@ -311,6 +311,39 @@ def clavier_retour_services(lang: str = "fr"):
     return builder.as_markup()
 
 
+def clavier_specialites(service: str, lang: str = "fr"):
+    """Spécialités publiées du service, puis « pas dans la liste » (le besoin
+    part à l'équipe) et le retour aux services."""
+    builder = InlineKeyboardBuilder()
+    for item in catalogue.specialties_of(service):
+        builder.button(
+            text=catalogue.specialty_label(service, item["code"], lang),
+            callback_data=f"{catalogue.SPECIALTY_PREFIX}{item['code']}",
+        )
+    builder.button(text=get_message("button_missing_specialty", lang), callback_data="req_sp_missing")
+    builder.button(text=button_label("back_services", lang), callback_data="client_demande")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def clavier_modes(lang: str = "fr"):
+    builder = InlineKeyboardBuilder()
+    builder.button(text=get_message("button_mode_on_site", lang), callback_data=f"req_mode:{catalogue.ON_SITE}")
+    builder.button(text=get_message("button_mode_remote", lang), callback_data=f"req_mode:{catalogue.REMOTE}")
+    builder.button(text=button_label("back_services", lang), callback_data="client_demande")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def clavier_types_lieu(lang: str = "fr"):
+    builder = InlineKeyboardBuilder()
+    for place in catalogue.CLIENT_PLACE_TYPES:
+        builder.button(text=get_message(f"button_place_{place}", lang), callback_data=f"req_place:{place}")
+    builder.button(text=button_label("back_services", lang), callback_data="client_demande")
+    builder.adjust(2, 2, 1)
+    return builder.as_markup()
+
+
 def clavier_urgence(lang: str = "fr"):
     builder = InlineKeyboardBuilder()
     builder.button(text=button_label("urgent_yes", lang), callback_data="urgent_oui")

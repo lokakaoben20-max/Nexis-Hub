@@ -58,6 +58,8 @@ valeur simple (échappée pour le HTML de Telegram) ou une valeur typée :
 
 - ``{"$service": clé}`` : nom du service dans la langue du destinataire ;
 - ``{"$services": [clés]}`` : plusieurs services, séparés par des virgules ;
+- ``{"$specialty": [service, code]}`` : nom de la spécialité dans la langue du
+  destinataire ;
 - ``{"$yes_no": bool}`` : Oui / Non ;
 - ``{"$message": clé}`` : un autre texte traduit ;
 - ``{"$html": texte}`` : texte déjà sûr, écrit par le backend (alertes admin) ;
@@ -85,7 +87,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app import database
-from backend.app.models import AdminRole, ChannelIdentity, NexisAccount, Notification, Service
+from backend.app.models import AdminRole, ChannelIdentity, NexisAccount, Notification, Service, Specialty
 from messages import get_message
 
 logger = logging.getLogger("nexis.notifications")
@@ -178,6 +180,8 @@ def _check_param(value) -> None:
         if kind in ("$service", "$message", "$html") and isinstance(inner, str):
             return
         if kind == "$services" and isinstance(inner, list) and all(isinstance(key, str) for key in inner):
+            return
+        if kind == "$specialty" and isinstance(inner, list) and len(inner) == 2 and all(isinstance(key, str) for key in inner):
             return
         if kind == "$yes_no" and isinstance(inner, bool):
             return
@@ -361,6 +365,14 @@ def _service_label(db: Session, key: str, lang: str) -> str:
     return f"{service.icon_emoji or ''} {name}".strip()
 
 
+def _specialty_label(db: Session, service: str, code: str, lang: str) -> str:
+    specialty = db.get(Specialty, (service, code))
+    if specialty is None:
+        return code
+    names = specialty.names or {}
+    return names.get(lang) or names.get("fr") or code
+
+
 def trust_line(trust: dict, lang: str) -> str:
     """Ligne de confiance d'un prestataire montrée avec son devis (note,
     missions, réussite, badge, vérifié)."""
@@ -388,6 +400,8 @@ def _param(db: Session, value, lang: str, escape):
             return escape(_service_label(db, inner, lang))
         if kind == "$services":
             return escape(", ".join(_service_label(db, key, lang) for key in inner))
+        if kind == "$specialty":
+            return escape(_specialty_label(db, inner[0], inner[1], lang))
         if kind == "$yes_no":
             return get_message("yes" if inner else "no", lang)
         if kind == "$message":

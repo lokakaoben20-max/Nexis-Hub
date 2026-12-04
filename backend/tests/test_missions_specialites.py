@@ -229,3 +229,38 @@ def test_an_on_site_mission_still_waits_for_presence(api, backend, catalogue):
             event_key=f"mission_funded:{mission_id}", recipient_account_id=on_site_provider,
         ).one()
         assert notice.message_key == "payment_confirmed_provider_notify"
+
+
+def test_the_alert_tells_the_provider_the_specialty_and_how_to_work(api, backend):
+    publish(api, "fuites", ["sur_place", "a_distance"], names={"fr": "Fuites d'eau", "ln": "Mai ezali kobima", "en": "Water leaks"})
+    on_site_provider = provider(api, 11, [("fuites", ["sur_place"], ["apartment"])])
+    remote_provider = provider(api, 15, [("fuites", ["a_distance"], [])])
+    on_site = ask(api, specialty_code="fuites", mode="sur_place", place_type="apartment", destination=GOMBE_POINT)
+    remote = ask(api, specialty_code="fuites", mode="a_distance")
+
+    def alert(mission_id, account_id, lang):
+        with backend.database.SessionLocal() as db:
+            notice = db.query(notifications.Notification).filter_by(
+                event_key=f"mission_alert:{mission_id}", recipient_account_id=account_id,
+            ).one()
+            assert notice.message_key == "new_mission_alert_specialty"
+            return notifications.render(db, notice, lang).text
+
+    on_site_text = alert(on_site.json()["mission"]["mission_id"], on_site_provider, "fr")
+    assert "Spécialité : <b>Fuites d&#x27;eau</b>" in on_site_text
+    assert "Intervention : <b>Sur place · appartement</b>" in on_site_text
+    remote_text = alert(remote.json()["mission"]["mission_id"], remote_provider, "en")
+    assert "Specialty: <b>Water leaks</b>" in remote_text
+    assert "How: <b>Remotely</b>" in remote_text
+
+
+def test_a_mission_without_specialty_keeps_the_usual_alert(api, backend):
+    plain_provider = provider(api, 11, [])
+    created = ask(api, destination=GOMBE_POINT)
+    assert alerted(created) == [11]
+    with backend.database.SessionLocal() as db:
+        notice = db.query(notifications.Notification).filter_by(
+            event_key=f"mission_alert:{created.json()['mission']['mission_id']}", recipient_account_id=plain_provider,
+        ).one()
+        assert notice.message_key == "new_mission_alert"
+        assert "specialty" not in notice.params

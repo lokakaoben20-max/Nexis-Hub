@@ -11,6 +11,7 @@ importés voient le catalogue chargé.
 
 import asyncio
 import logging
+import time
 import unicodedata
 
 import httpx
@@ -28,6 +29,31 @@ PROVIDER_RULES: dict = {"max_services": None, "excluded_services": ()}
 # Services qu'un client ne choisit plus pour une mission (« Autre service » :
 # son besoin part à l'équipe, mission.client_need).
 CLIENT_EXCLUDED_SERVICES: list[str] = []
+# Spécialités publiées de chaque service (clé du service -> liste de
+# {"code", "names", "modes"}), dans l'ordre du catalogue. Un service absent
+# n'a pas de spécialité : sa demande part sans spécialité ni mode.
+SPECIALTIES: dict[str, list[dict]] = {}
+
+# Façons d'intervenir connues du bot (backend, models.MISSION_MODES) et types
+# de lieu qu'un client choisit (le site industriel n'est pas proposé : aucun
+# prestataire particulier ne le prend).
+MODES = ("sur_place", "a_distance")
+ON_SITE = "sur_place"
+REMOTE = "a_distance"
+CLIENT_PLACE_TYPES = ("house", "apartment", "office", "shop")
+PLACE_TYPES = ("house", "apartment", "office", "shop", "industrial_site")
+
+# Préfixe du bouton d'une spécialité : `callback_data` de Telegram tient en
+# 64 octets.
+SPECIALTY_PREFIX = "req_sp:"
+MAX_CALLBACK_BYTES = 64
+
+# Le catalogue est relu au plus une fois par minute à l'ouverture d'une
+# demande : une spécialité publiée par l'équipe apparaît sans redémarrer le
+# bot. Un refus du backend (spécialité exigée, retirée) force la relecture.
+REFRESH_INTERVAL_SECONDS = 60.0
+_SOURCE: dict = {}
+_LOADED_AT = [0.0]
 
 logger = logging.getLogger("nexis.bot")
 
@@ -59,6 +85,7 @@ def fill(body: dict) -> None:
         client_excluded = [str(key) for key in body.get("client_excluded_services") or ()]
         if max_services is not None and (not isinstance(max_services, int) or max_services < 1):
             raise TypeError("provider_max_services")
+        specialties = {item["key"]: _specialties(item.get("specialties") or []) for item in body["services"]}
     except (KeyError, TypeError) as error:
         raise CatalogueUnavailable(f"catalogue illisible : {error!r}") from error
     if not services or not communes:
@@ -79,11 +106,35 @@ def fill(body: dict) -> None:
     COMMUNES[:] = list(zip(communes, callbacks))
     PROVIDER_RULES.update(max_services=max_services, excluded_services=excluded_services)
     CLIENT_EXCLUDED_SERVICES[:] = client_excluded
+    SPECIALTIES.clear()
+    SPECIALTIES.update({key: items for key, items in specialties.items() if items})
+    _LOADED_AT[0] = time.monotonic()
+
+
+def _specialties(items: list) -> list[dict]:
+    """Spécialités d'un service telles que le backend les publie. Une
+    spécialité dont le bot ne connaît pas un mode, ou dont le bouton ne
+    tiendrait pas dans Telegram, n'est pas proposée (elle ne pourrait pas être
+    demandée) ; le reste du catalogue garde sa valeur."""
+    kept = []
+    for item in items:
+        code = item["code"]
+        names = {language: str(item["names"].get(language) or item["names"]["fr"]) for language in ("fr", "ln", "en")}
+        modes = [str(mode) for mode in item["modes"]]
+        if not isinstance(code, str) or not code or not modes or not set(modes) <= set(MODES):
+            logger.warning("Spécialité ignorée (mode inconnu du bot) : %r", code)
+            continue
+        if len(f"{SPECIALTY_PREFIX}{code}".encode()) > MAX_CALLBACK_BYTES:
+            logger.error("Spécialité ignorée (code trop long pour un bouton Telegram) : %r", code)
+            continue
+        kept.append({"code": code, "names": names, "modes": [mode for mode in MODES if mode in modes]})
+    return kept
 
 
 async def load(base_url: str, headers: dict, attempts: int = 10, delay: float = 3.0) -> None:
     """Charge le catalogue au démarrage. Le backend peut démarrer juste après
     le bot : quelques essais, puis refus de démarrer."""
+    _SOURCE.update(base_url=base_url, headers=headers)
     last_error: Exception | None = None
     for attempt in range(1, attempts + 1):
         try:
@@ -98,6 +149,38 @@ async def load(base_url: str, headers: dict, attempts: int = 10, delay: float = 
             if attempt < attempts:
                 await asyncio.sleep(delay)
     raise CatalogueUnavailable(f"le backend n'a pas donné le catalogue : {last_error!r}")
+
+
+async def refresh(force: bool = False) -> None:
+    """Relit le catalogue (au plus une fois par minute, sauf `force`). Un
+    échec garde le catalogue d'avant : le backend reste juge à la création
+    de la mission."""
+    if not _SOURCE or (not force and time.monotonic() - _LOADED_AT[0] < REFRESH_INTERVAL_SECONDS):
+        return
+    try:
+        async with httpx.AsyncClient(timeout=5.0, headers=_SOURCE["headers"]) as client:
+            response = await client.get(f"{_SOURCE['base_url']}/api/services")
+        response.raise_for_status()
+        fill(response.json())
+    except (httpx.HTTPError, ValueError, CatalogueUnavailable) as error:
+        logger.warning("Catalogue non relu, celui d'avant reste : %r", error)
+
+
+def specialties_of(service: str) -> list[dict]:
+    return SPECIALTIES.get(service, [])
+
+
+def specialty(service: str, code: str) -> dict | None:
+    return next((item for item in specialties_of(service) if item["code"] == code), None)
+
+
+def specialty_label(service: str, code: str, lang: str = "fr") -> str:
+    """Nom d'une spécialité dans la langue de la personne ; le code brut pour
+    une spécialité qui n'est plus publiée."""
+    item = specialty(service, code)
+    if item is None:
+        return code
+    return item["names"].get(lang) or item["names"]["fr"]
 
 
 def is_service_key(value) -> bool:
