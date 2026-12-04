@@ -34,3 +34,25 @@ jobs:
         with:
           name: fiches-iphone
           path: ${{ runner.temp }}/captures-ios
+      - name: Captures dans le journal
+        if: always()
+        working-directory: ${{ runner.temp }}/captures-ios
+        run: |
+          # Copie lisible depuis le journal quand les artefacts ne sont pas accessibles.
+          python3 - <<'PY'
+          import base64, json, pathlib, subprocess
+          manifeste = json.loads(pathlib.Path("manifest.json").read_text())
+          for test in manifeste:
+              for piece in test.get("attachments", []):
+                  fichier = pathlib.Path(piece["exportedFileName"])
+                  if fichier.suffix.lower() != ".png":
+                      continue
+                  nom = piece.get("suggestedHumanReadableName", fichier.stem).split("_")[0]
+                  jpg = fichier.with_suffix(".jpg")
+                  subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "70",
+                                  "-Z", "1100", str(fichier), "--out", str(jpg)],
+                                 check=True, capture_output=True)
+                  print(f"@@CAPTURE ios-{nom}.jpg")
+                  print(base64.b64encode(jpg.read_bytes()).decode())
+                  print("@@FIN")
+          PY
