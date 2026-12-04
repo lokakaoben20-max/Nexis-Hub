@@ -109,6 +109,15 @@ fun NexisRoot(app: AppModel, capture: Capture?) {
             launched = true
         }
     }
+    // Parcours de démonstration : les écrans se relisent seuls pendant que le
+    // prestataire simulé avance (devis, trajet, travail terminé).
+    LaunchedEffect(app.signedIn) {
+        val demo = app.repository as? com.nexishub.app.data.DemoRepository ?: return@LaunchedEffect
+        while (app.signedIn) {
+            delay(2_000)
+            if (demo.storyInMotion()) app.dataChanged()
+        }
+    }
     // Hors de l'app au moins une minute : le code est redemandé au retour.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
