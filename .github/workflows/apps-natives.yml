@@ -12,6 +12,8 @@ on:
       - "app_mobile/lib/l10n/*.arb"
       - "outils/textes_apps_natives.py"
       - "outils/pictogrammes_apps_natives.py"
+      - ".github/scripts/captures-android.sh"
+      - ".github/scripts/test-specialites-android.py"
       - ".github/workflows/apps-natives.yml"
   workflow_dispatch:
     inputs:
