@@ -3,6 +3,16 @@
     {
       "filename": "parcours_a_distance.png",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "parcours_a_distance-sombre.png",
+      "idiom": "universal"
     }
   ],
   "info": {

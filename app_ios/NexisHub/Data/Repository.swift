@@ -393,10 +393,10 @@ final class DemoRepository: NexisRepository {
     /// Fictif : « Peinture » et « Déménagement » montrent seulement comment
     /// un service tout juste approuvé apparaît.
     func serviceCatalog() async throws -> [CatalogService] {
-        [
+        let specialties = try Self.demoSpecialties.get()
+        return [
             CatalogService(id: "plomberie", baseName: "Plomberie", color: 0x0350E6,
-                           service: .plomberie, lastRequested: isSample ? ago(days: 2) : nil,
-                           specialties: Self.demoPlumbing),
+                           service: .plomberie, lastRequested: isSample ? ago(days: 2) : nil),
             CatalogService(id: "nettoyage", baseName: "Nettoyage", color: 0x1E8A4C,
                            service: .nettoyage, lastRequested: isSample ? ago(days: 6) : nil),
             CatalogService(id: "electricite", baseName: "Électricité", color: 0xC98200,
@@ -404,7 +404,7 @@ final class DemoRepository: NexisRepository {
             CatalogService(id: "climatisation", baseName: "Climatisation", color: 0x0A84D6,
                            service: .climatisation),
             CatalogService(id: "informatique", baseName: "Informatique", color: 0x021937,
-                           service: .informatique, specialties: Self.demoComputing),
+                           service: .informatique),
             CatalogService(id: "peinture", baseName: "Peinture", color: 0xB4531A,
                            translations: ["en": "Painting", "ln": "Kopakola langi"],
                            isNew: true),
@@ -417,47 +417,20 @@ final class DemoRepository: NexisRepository {
             CatalogService(id: "demenagement", baseName: "Déménagement", color: 0x2B6CB0,
                            translations: ["en": "Moving", "ln": "Kokende kofanda esika mosusu"],
                            isNew: true),
-        ]
+        ].map { service in
+            var item = service
+            item.specialties = specialties[item.id] ?? []
+            return item
+        }
     }
 
-    /// Aperçu : quelques spécialités du catalogue proposé, pour montrer le
-    /// parcours (sur place seulement, ou sur place et à distance) et une
-    /// fiche « i ».
-    static let demoPlumbing = [
-        CatalogSpecialty(code: "fuites", names: ["fr": "Recherche et réparation de fuites",
-                                                 "en": "Leak detection and repair",
-                                                 "ln": "Koluka mpe kobongisa esika mai ebimi"],
-                         modes: [.onSite], sheet: DemoRepository.demoLeakSheet),
-        CatalogSpecialty(code: "debouchage", names: ["fr": "Débouchage de canalisations",
-                                                     "en": "Drain unblocking",
-                                                     "ln": "Kofungola bapipe ekangami"],
-                         modes: [.onSite]),
-    ]
-    static let demoComputing = [
-        CatalogSpecialty(code: "depannage_logiciel", names: ["fr": "Dépannage logiciel d’ordinateurs",
-                                                             "en": "Computer software troubleshooting"],
-                         modes: [.onSite, .remote]),
-        CatalogSpecialty(code: "depannage_materiel", names: ["fr": "Dépannage matériel d’ordinateurs",
-                                                             "en": "Computer hardware repair"],
-                         modes: [.onSite]),
-    ]
-    /// Fiche relue (docs/fiches_specialites.json), en français et en anglais.
-    static let demoLeakSheet = SpecialtySheet(version: "2026-12-04.3", texts: [
-        "fr": SheetText(
-            description: "De l’eau s’échappe d’un tuyau, d’un raccord ou d’un équipement de plomberie. "
-                + "Le prestataire cherche l’origine de la fuite et vous propose une réparation adaptée.",
-            included: ["Repérage du point de fuite sur une installation accessible",
-                       "Réparation localisée du raccord ou du tuyau selon le diagnostic"],
-            excluded: ["Débouchage d’une évacuation",
-                       "Recherche d’une fuite encastrée nécessitant une ouverture importante sans accord préalable"]),
-        "en": SheetText(
-            description: "Water is leaking from a pipe, fitting or plumbing fixture. "
-                + "The provider finds the source and recommends a suitable repair.",
-            included: ["Find the source of the leak on accessible plumbing",
-                       "Repair the affected fitting or pipe section as indicated by the assessment"],
-            excluded: ["Clear a blocked drain",
-                       "Investigate a concealed leak that requires major opening-up work without prior agreement"]),
-    ])
+    private static let demoSpecialties = Result {
+        guard let url = Bundle.main.url(forResource: "catalogue_demo", withExtension: "json") else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let rows = try JSONDecoder().decode([String: [CatalogBody.Specialty]].self, from: Data(contentsOf: url))
+        return rows.mapValues { $0.compactMap(ServerRepository.specialty) }
+    }
 
     func requestService(_ draft: ServiceRequestDraft) async throws {
         let detail = draft.description.trimmingCharacters(in: .whitespacesAndNewlines)

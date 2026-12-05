@@ -3,6 +3,16 @@
     {
       "filename": "parcours_autre_specialite.png",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "parcours_autre_specialite-sombre.png",
+      "idiom": "universal"
     }
   ],
   "info": {
