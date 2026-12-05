@@ -2,7 +2,7 @@ name: Vérification ponctuelle des fiches iPhone
 on:
   push:
     branches: [feature/codex-specialites-fiches-info]
-    paths: ['.github/workflows/verifier-fiches-ios.yml', 'app_ios/NexisHubUITests/SpecialtyFlowTests.swift']
+    paths: ['.github/workflows/verifier-fiches-ios.yml', 'app_ios/**']
 permissions:
   contents: read
 jobs:
