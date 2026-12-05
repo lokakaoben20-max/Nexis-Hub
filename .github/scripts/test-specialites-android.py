@@ -30,18 +30,20 @@ def fail(label, tree):
     raise AssertionError(f"Contrôle introuvable : {label}. Contrôles visibles : {visible}")
 
 
+class SystemDialog(Exception):
+    """Un dialogue système a été fermé : l'écran de l'app n'est plus sûr."""
+
+
 def dismiss_system_dialog(tree):
     """Un émulateur qui démarre peut afficher « … isn't responding » (ANR d'une
-    app système, par exemple le lanceur). Ce n'est pas l'app testée : on
-    répond « Wait » et on reprend."""
-    if not any("isn't responding" in (n.get("text") or "") for n in tree):
-        return False
-    wait = matching(tree, "Wait")
-    if wait is None:
-        return False
-    tap_node(wait)
-    time.sleep(1)
-    return True
+    app système, par exemple le lanceur). Ce n'est pas l'app testée : on le
+    ferme avec la touche Retour, qui ne peut pas toucher un contrôle de l'app
+    (un appui sur « Wait » tombait parfois sur l'app si le dialogue venait de
+    disparaître), puis on relance l'app depuis le début."""
+    if any("isn't responding" in (n.get("text") or "") for n in tree):
+        adb("shell", "input", "keyevent", "BACK")
+        time.sleep(1)
+        raise SystemDialog()
 
 
 def find(label):
@@ -50,8 +52,8 @@ def find(label):
         node = matching(tree, label)
         if node is not None:
             return node
-        if not dismiss_system_dialog(tree):
-            time.sleep(0.3)
+        dismiss_system_dialog(tree)
+        time.sleep(0.3)
     fail(label, tree)
 
 
@@ -85,10 +87,16 @@ def tap(label):
 
 def catalog(service, dark=False, record=False):
     adb("shell", "cmd", "uimode", "night", "yes" if dark else "no")
-    adb("shell", "am", "force-stop", "com.nexishub.app")
-    adb("shell", "am", "start", "-W", "-n", "com.nexishub.app/.MainActivity",
-        "--es", "capture", "services", "--es", "language", "fr")
-    tile = find_in_catalog(service)
+    for essai in range(3):
+        adb("shell", "am", "force-stop", "com.nexishub.app")
+        adb("shell", "am", "start", "-W", "-n", "com.nexishub.app/.MainActivity",
+            "--es", "capture", "services", "--es", "language", "fr")
+        try:
+            tile = find_in_catalog(service)
+            break
+        except SystemDialog:
+            if essai == 2:
+                raise
     if record:
         # Le runner CI désactive les animations. Enregistrer la transition avec le réglage normal.
         recording = subprocess.Popen(["adb", "shell", "screenrecord", "--time-limit", "8",
