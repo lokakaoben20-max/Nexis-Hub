@@ -1,7 +1,18 @@
 package com.nexishub.app.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nexishub.app.R
@@ -169,8 +180,28 @@ object PictogrammesSpecialites {
     }
 }
 
-/** Tenir le libellé visible à côté de l'icône ; TalkBack lit le libellé. */
+/**
+ * Tenir le libellé visible à côté de l'icône ; TalkBack lit le libellé.
+ *
+ * En mode sombre, l'image du catalogue (carré bleu clair sur blanc) ferait une
+ * tache claire : le carré est alors dessiné ici, teinté du bleu du thème, avec
+ * la variante transparente du pictogramme (éclaircie pour le sombre). Les
+ * icônes du catalogue ne changent pas (choix de Ben, 05/12).
+ */
 @Composable
 fun SpecialiteTile(service: String, specialite: String?, size: Dp = 46.dp) {
-    ServiceTile(listOf(PictogrammesSpecialites.ressource(service, specialite)), size)
+    val fiche = specialite?.let { PictogrammesSpecialites.ressourceFiche(service, it) }
+    if (fiche == null || !isSystemInDarkTheme()) {
+        ServiceTile(listOf(PictogrammesSpecialites.ressource(service, specialite)), size)
+        return
+    }
+    val p = LocalPalette.current
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.24f))
+            .background(p.accent.copy(alpha = 0.16f))
+            .clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(painterResource(fiche), contentDescription = null, modifier = Modifier.size(size * 0.72f))
+    }
 }

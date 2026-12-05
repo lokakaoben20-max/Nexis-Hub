@@ -43,6 +43,7 @@ final class SpecialtyFlowTests: XCTestCase {
         let app = catalog("Climatisation")
         let info = app.buttons["Voir ce qui est inclus dans Entretien et nettoyage"]
         XCTAssertTrue(info.waitForExistence(timeout: 5))
+        capture(app, "Climatisation-liste-sombre")
         info.tap()
         XCTAssertTrue(app.buttons["Choisir cette prestation"].waitForExistence(timeout: 5))
         capture(app, "Climatisation-entretien-sombre")
