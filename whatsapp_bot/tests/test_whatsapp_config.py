@@ -16,13 +16,13 @@ HOSTED = {
     "BACKEND_BASE_URL": "https://api.nexis.example",
     "REDIS_URL": "redis://redis:6379/0",
     "NEXIS_BOT_USERNAME": "NexisHubBot",
-    "MINI_APP_URL": "https://nexis.example/app/",
+    "NEXIS_PUBLIC_URL": "https://nexis.example",
 }
 
 
 @pytest.fixture
 def env(monkeypatch):
-    for name in [*GOOD, *HOSTED, "WHATSAPP_GRAPH_URL", "APP_ENV"]:
+    for name in [*GOOD, *HOSTED, "WHATSAPP_GRAPH_URL", "APP_ENV", "MINI_APP_URL", "WEBHOOK_URL"]:
         monkeypatch.delenv(name, raising=False)
 
     def apply(values):

@@ -2955,21 +2955,27 @@ async def upload_service_photo(request: Request, actor: Actor = Depends(current_
     l'image). Le type réel est lu dans le contenu. Renvoie son identifiant, à
     joindre ensuite à une demande d'ajout de service."""
     data = await _bounded_body(request, fichiers.MAX_PHOTO_BYTES)
-    with SessionLocal() as db:
-        provider = _my_provider(db, actor)
-        try:
-            stored = fichiers.store_photo(db, provider.account_id, data)
-            db.commit()
-        except fichiers.FileRefused as refusal:
-            db.rollback()
-            raise HTTPException(status_code=refusal.http_status, detail={"code": refusal.code}) from refusal
-        except fichiers.StorageNotConfigured as exc:
-            db.rollback()
-            raise HTTPException(status_code=503, detail={"code": "file_storage_unavailable"}) from exc
-        return {
-            "status": "ok",
-            "file": {"id": stored.id, "content_type": stored.content_type, "size_bytes": stored.size_bytes},
-        }
+
+    # Base et stockage (un appel réseau au bucket, hébergé) hors de la boucle
+    # d'événements : une écriture lente ne bloque pas les autres requêtes.
+    def store():
+        with SessionLocal() as db:
+            provider = _my_provider(db, actor)
+            try:
+                stored = fichiers.store_photo(db, provider.account_id, data)
+                db.commit()
+            except fichiers.FileRefused as refusal:
+                db.rollback()
+                raise HTTPException(status_code=refusal.http_status, detail={"code": refusal.code}) from refusal
+            except fichiers.StorageError as exc:
+                db.rollback()
+                raise HTTPException(status_code=503, detail={"code": "file_storage_unavailable"}) from exc
+            return {
+                "status": "ok",
+                "file": {"id": stored.id, "content_type": stored.content_type, "size_bytes": stored.size_bytes},
+            }
+
+    return await run_in_threadpool(store)
 
 
 @router.post("/api/me/provider-profile/service-additions")
@@ -3181,7 +3187,7 @@ def admin_read_file(file_id: str, actor: Actor = Depends(current_actor)):
             data = fichiers.read(stored)
         except fichiers.FileRefused as refusal:
             raise HTTPException(status_code=refusal.http_status, detail={"code": refusal.code}) from refusal
-        except fichiers.StorageNotConfigured as exc:
+        except fichiers.StorageError as exc:
             raise HTTPException(status_code=503, detail={"code": "file_storage_unavailable"}) from exc
         return Response(
             content=data,

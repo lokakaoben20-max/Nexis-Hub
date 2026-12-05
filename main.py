@@ -103,7 +103,7 @@ async def cmd_app(message: Message):
     lang = await get_language(message.from_user)
     if not MINI_APP_URL:
         await message.answer(
-            "La Mini App est prête côté code, mais il manque encore MINI_APP_URL dans le fichier .env."
+            "La Mini App est prête côté code, mais il manque encore NEXIS_PUBLIC_URL dans le fichier .env."
         )
         return
     await message.answer(

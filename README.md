@@ -79,9 +79,9 @@ Les flux disponibles sont `encaissements` et `versements`. Une raison est obliga
 
 ## Adresse publique et webhook
 
-À ce HEAD, le code ne lit pas `NEXIS_PUBLIC_URL`. Il lit encore `MINI_APP_URL` pour les boutons Mini App et `WEBHOOK_URL` lorsque le bot tourne en mode webhook. Le tunnel de test communiqué, `https://nexishub.dpdns.org`, n'est pas encore raccordé à une variable publique unique.
+Une seule variable : `NEXIS_PUBLIC_URL` (`https://domaine`, sans chemin ; sur le PC, le tunnel `https://nexishub.dpdns.org`). En découlent la Mini App (`/`), le webhook Telegram (`/webhook`) et les pages des conditions (`nexis_adresses.py`). Les anciennes `MINI_APP_URL` et `WEBHOOK_URL` sont refusées, même en développement : les remplacer par `NEXIS_PUBLIC_URL` dans le `.env`.
 
-Le bot démarre en polling par défaut. Le mode webhook demande `BOT_RUN_MODE=webhook`, `WEBHOOK_URL`, `WEBHOOK_SECRET_TOKEN` et un tunnel HTTPS pointant vers `WEBHOOK_LISTEN_HOST:WEBHOOK_LISTEN_PORT`. Le secret ne doit jamais être commité.
+Le bot démarre en polling par défaut. Le mode webhook demande `BOT_RUN_MODE=webhook`, `NEXIS_PUBLIC_URL`, `WEBHOOK_SECRET_TOKEN` et un tunnel HTTPS qui envoie `/webhook` vers `WEBHOOK_LISTEN_HOST:WEBHOOK_LISTEN_PORT` et le reste vers la Mini App. Le secret ne doit jamais être commité.
 
 ## Configuration
 

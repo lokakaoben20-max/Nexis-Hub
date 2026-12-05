@@ -71,7 +71,6 @@ class Harness:
     def __init__(self, monkeypatch, fail_times: int = 0):
         _redis_or_skip()
         monkeypatch.setenv("WEBHOOK_SECRET_TOKEN", SECRET)
-        monkeypatch.setenv("WEBHOOK_PATH", "/webhook")
         from telegram_bot import webhook_server
 
         self.module = importlib.reload(webhook_server)
@@ -250,8 +249,7 @@ class _FakeTelegram:
 def test_the_server_refuses_to_start_when_telegram_sends_elsewhere(monkeypatch):
     from telegram_bot import webhook_server
 
-    monkeypatch.setattr(webhook_server, "WEBHOOK_URL", "https://bot.example.org")
-    monkeypatch.setattr(webhook_server, "WEBHOOK_PATH", "/webhook")
+    monkeypatch.setenv("NEXIS_PUBLIC_URL", "https://bot.example.org")
     with pytest.raises(RuntimeError, match="webhook_setup"):
         asyncio.run(webhook_server.ensure_webhook_registered(_FakeTelegram("https://ancien.example.org/webhook")))
     asyncio.run(webhook_server.ensure_webhook_registered(_FakeTelegram("https://bot.example.org/webhook")))
@@ -268,8 +266,7 @@ def test_the_server_never_registers_the_webhook_itself():
 def test_setup_registers_without_dropping_pending_updates(monkeypatch):
     from telegram_bot import webhook_server, webhook_setup
 
-    monkeypatch.setattr(webhook_server, "WEBHOOK_URL", "https://bot.example.org/")
-    monkeypatch.setattr(webhook_server, "WEBHOOK_PATH", "/webhook")
+    monkeypatch.setenv("NEXIS_PUBLIC_URL", "https://bot.example.org/")
     monkeypatch.setattr(webhook_server, "WEBHOOK_SECRET_TOKEN", SECRET)
     telegram = _FakeTelegram(None)
 
@@ -281,21 +278,19 @@ def test_setup_registers_without_dropping_pending_updates(monkeypatch):
     ]
 
 
-def test_run_webhook_requires_webhook_url(monkeypatch):
+def test_run_webhook_requires_the_public_address(monkeypatch):
     from telegram_bot import webhook_server
 
-    # Patch direct des constantes : `load_dotenv()` réinjecterait un vrai
-    # WEBHOOK_URL du .env local après un `monkeypatch.delenv`.
-    monkeypatch.setattr(webhook_server, "WEBHOOK_URL", None)
+    monkeypatch.delenv("NEXIS_PUBLIC_URL", raising=False)
     monkeypatch.setattr(webhook_server, "WEBHOOK_SECRET_TOKEN", SECRET)
-    with pytest.raises(RuntimeError, match="WEBHOOK_URL"):
+    with pytest.raises(RuntimeError, match="NEXIS_PUBLIC_URL"):
         asyncio.run(webhook_server.run_webhook(Bot(token="123:ABC"), Dispatcher(storage=MemoryStorage())))
 
 
 def test_run_webhook_requires_secret_token(monkeypatch):
     from telegram_bot import webhook_server
 
-    monkeypatch.setattr(webhook_server, "WEBHOOK_URL", "https://example.org")
+    monkeypatch.setenv("NEXIS_PUBLIC_URL", "https://example.org")
     monkeypatch.setattr(webhook_server, "WEBHOOK_SECRET_TOKEN", None)
     with pytest.raises(RuntimeError, match="WEBHOOK_SECRET_TOKEN"):
         asyncio.run(webhook_server.run_webhook(Bot(token="123:ABC"), Dispatcher(storage=MemoryStorage())))

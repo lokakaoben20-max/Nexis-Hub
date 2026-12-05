@@ -20,13 +20,13 @@ pour l'argent. Rien de publié : on bloque aussi, avec un message clair.
 import html
 import logging
 import time
-from urllib.parse import urlsplit
 
 from aiogram import BaseMiddleware, F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+import nexis_adresses
 from messages import get_message
 from telegram_bot import backend_client
 from telegram_bot.backend_client import BackendUnavailable, MoneyRefused
@@ -132,14 +132,9 @@ def document_label(document_key: str, lang: str) -> str:
 
 def page_url(document_key: str, version: str, lang: str) -> str | None:
     """Page de lecture servie par la Mini App (`/conditions/...`), sur le
-    même domaine qu'elle. Sans adresse publique configurée : None, le texte
-    est alors envoyé dans la conversation."""
-    from telegram_bot.keyboards import MINI_APP_URL
-
-    parts = urlsplit(MINI_APP_URL or "")
-    if parts.scheme != "https" or not parts.netloc:
-        return None
-    return f"https://{parts.netloc}/conditions/{document_key}/{version}?lang={lang}"
+    domaine public. Sans adresse publique configurée : None, le texte est
+    alors envoyé dans la conversation."""
+    return nexis_adresses.page_conditions(document_key, version, lang)
 
 
 def screen_text(kind: str, documents: list[dict], lang: str) -> str:

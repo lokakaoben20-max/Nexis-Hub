@@ -2,7 +2,7 @@
 # (et l'application mobile Google Cloud si Ben l'installe).
 #
 # - Sondes HTTPS chaque minute, depuis plusieurs continents, par le domaine
-#   public (donc à travers Cloudflare) : Mini App, backend, bot.
+#   public (donc à travers Cloudflare) : un par service déployé.
 # - Échec d'une tâche planifiée ou de son déclenchement.
 # - Disque de la base au-delà de 80 %.
 # - Budget mensuel : 50 %, 90 %, 100 %.
@@ -20,16 +20,14 @@ resource "google_monitoring_notification_channel" "email" {
 }
 
 locals {
-  sondes = {
-    miniapp = "/health/ready"
-    backend = "/sante/backend"
-    bot     = "/sante/bot"
-  }
+  # La Mini App sert `/health/ready` à la racine ; les autres services sont
+  # publiés sous /sante/<rôle> par l'entrée (module entree).
+  sondes = { for role in var.services : role => role == "miniapp" ? "/health/ready" : "/sante/${role}" }
   canaux = [google_monitoring_notification_channel.email.id]
 }
 
 resource "google_monitoring_uptime_check_config" "sonde" {
-  for_each     = var.services_deployes ? local.sondes : {}
+  for_each     = local.sondes
   display_name = "${var.prefixe} ${each.key}"
   timeout      = "10s"
   period       = "60s"

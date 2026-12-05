@@ -109,13 +109,21 @@ def test_whatsapp_identity_suspension_blocks_issued_and_new_codes(db):
     assert refused(lambda: write(db, next_challenge, now=later)).code == "channel_identity_suspended"
 
 
-def test_whatsapp_is_offered_only_when_the_backend_can_answer_and_knows_the_number(db, monkeypatch):
+def test_whatsapp_is_offered_only_with_a_valid_public_number(db, monkeypatch):
     assert app_auth.available_deliveries() == ("telegram", "whatsapp")
     monkeypatch.setenv(app_auth.WHATSAPP_NUMBER_ENV, "pas-un-numero")
     assert app_auth.available_deliveries() == ("telegram",)
-    monkeypatch.setenv(app_auth.WHATSAPP_NUMBER_ENV, "243990000000")
-    monkeypatch.delenv("WHATSAPP_CALLBACK_KEY")
+    monkeypatch.delenv(app_auth.WHATSAPP_NUMBER_ENV)
     assert app_auth.available_deliveries() == ("telegram",)
+
+
+def test_the_app_api_offers_whatsapp_without_holding_the_meta_token(db, monkeypatch):
+    """L'API de l'app n'a que le numéro public : le jeton de Meta reste au
+    backend, qui envoie le code."""
+    for name in ("WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_CALLBACK_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv(app_auth.WHATSAPP_NUMBER_ENV, "243990000000")
+    assert app_auth.available_deliveries() == ("telegram", "whatsapp")
 
 
 def test_a_new_person_writing_from_the_link_gets_an_account_its_whatsapp_and_its_number(db):

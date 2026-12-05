@@ -34,7 +34,7 @@ Branche examinée : `feature/mobile-money`, HEAD `fed4a85a`.
 - **Identifiant WhatsApp : le BSUID, pas le numéro.** Depuis 2026, Meta attribue à chaque utilisateur un identifiant propre à l'entreprise (« business-scoped user ID », par exemple `CD.13491208655302741918`) et peut masquer le numéro d'un utilisateur qui a pris un nom d'utilisateur WhatsApp : `wa_id` devient facultatif dans les webhooks. L'identité `whatsapp` de `channel_identities` porte donc le BSUID ; le numéro, quand Meta le donne, est enregistré comme numéro prouvé du compte (`accounts.phone_e164`). Le BSUID change quand l'utilisateur change de numéro (message système `user_changed_user_id`) : c'est un cas de l'étape 9 (« Numéro changé »).
 - Conditions d'utilisation : l'inscription `POST /api/whatsapp/client` porte la case cochée (`terms`, surface `whatsapp`), et `GET`/`POST /api/me/terms` servent à recocher une nouvelle version. Voir `CONCEPTION_CONDITIONS.md`.
 - Les tâches backend tournent par le planificateur de `backend/app/taches.py`; Celery n'est plus utilisé.
-- Le code ne lit pas `NEXIS_PUBLIC_URL`. Les URLs actuellement lues sont `MINI_APP_URL` (Mini App) et `WEBHOOK_URL` (webhook Telegram). L'URL Cloudflare de test `https://nexishub.dpdns.org` n'est pas raccordée à un réglage unique dans le code.
+- Adresse publique unique : `NEXIS_PUBLIC_URL` (`nexis_adresses.py`), dont découlent la Mini App, le webhook Telegram et les pages des conditions. Hébergé, le webhook WhatsApp est `/whatsapp/webhook` sur ce domaine (infra/README.md).
 
 Les tableaux et parcours qui suivent sous « Architecture cible » décrivent les travaux planifiés, pas un service WhatsApp déjà exploitable.
 

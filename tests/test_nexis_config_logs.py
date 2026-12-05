@@ -22,7 +22,7 @@ ARGENT = {
 @pytest.fixture
 def env(monkeypatch):
     for nom in list(ARGENT) + [v for role in nexis_config.ROLES.values() for v in role] + [
-        "APP_ENV", "WEBHOOK_URL", "WEBHOOK_SECRET_TOKEN",
+        "APP_ENV", "WEBHOOK_URL", "MINI_APP_URL", "WEBHOOK_SECRET_TOKEN", "FILES_DIR", *nexis_config.EXPEDITEUR_WHATSAPP,
     ]:
         monkeypatch.delenv(nom, raising=False)
 
@@ -41,8 +41,9 @@ def _backend_complet(env, app_env="production", passerelle="flexpay"):
         APP_CODE_HMAC_KEY=SECRET,
         BOT_TOKEN="123:abc",
         PAYMENT_GATEWAY=passerelle,
-        FILES_DIR="/var/nexis/fichiers",
+        FILES_BUCKET="nexis-test-fichiers",
         FILES_ENCRYPTION_KEY="A" * 43 + "=",
+        PRESENCE_CODE_KEY=SECRET,
         **ARGENT,
     )
 
@@ -72,13 +73,19 @@ def test_en_production_aucun_reglage_d_argent_ne_prend_de_valeur_par_defaut(env)
     assert "PAYOUT_FEE_RATE n'est pas un nombre" in erreurs
 
 
-def test_les_photos_exigent_un_dossier_et_une_cle_de_32_octets(env):
+def test_les_photos_exigent_un_bucket_et_une_cle_de_32_octets(env):
     _backend_complet(env)
     env(FILES_ENCRYPTION_KEY="trop-courte")
     assert any("FILES_ENCRYPTION_KEY doit être 32 octets" in erreur for erreur in nexis_config.problemes("backend"))
-    env(FILES_DIR="", FILES_ENCRYPTION_KEY="")
+    env(FILES_BUCKET="", FILES_ENCRYPTION_KEY="")
     erreurs = nexis_config.problemes("backend")
-    assert {"FILES_DIR manquant", "FILES_ENCRYPTION_KEY manquant"} <= set(erreurs)
+    assert {"FILES_BUCKET manquant", "FILES_ENCRYPTION_KEY manquant"} <= set(erreurs)
+
+
+def test_heberge_les_photos_ne_vont_jamais_sur_le_disque_de_l_instance(env):
+    _backend_complet(env)
+    env(FILES_DIR="/var/nexis/fichiers")
+    assert any("FILES_DIR ne sert qu'en développement" in erreur for erreur in nexis_config.problemes("backend"))
 
 
 def test_toutes_les_erreurs_sont_donnees_d_un_coup_sans_les_valeurs(env):
@@ -113,15 +120,24 @@ def test_paiement_simule_interdit_en_production_et_obligatoire_en_test(env):
 def test_le_bot_heberge_est_en_webhook_https_avec_secret(env):
     env(
         APP_ENV="test", BOT_TOKEN="123:abc", BACKEND_BASE_URL="http://backend.interne", BACKEND_API_KEY_TELEGRAM=SECRET,
-        REDIS_URL="rediss://r", MINI_APP_URL="https://app.example.org", BOT_RUN_MODE="polling",
+        REDIS_URL="rediss://r", NEXIS_PUBLIC_URL="http://nexis.example.org", BOT_RUN_MODE="polling",
     )
-    assert "BOT_RUN_MODE doit valoir webhook hors développement" in nexis_config.problemes("bot")
-    env(BOT_RUN_MODE="webhook", WEBHOOK_URL="http://bot.example.org")
+    erreurs = nexis_config.problemes("bot")
+    assert "BOT_RUN_MODE doit valoir webhook hors développement" in erreurs
+    assert "NEXIS_PUBLIC_URL doit être en https" in erreurs
+    env(BOT_RUN_MODE="webhook", NEXIS_PUBLIC_URL="https://nexis.example.org/app")
     erreurs = nexis_config.problemes("bot")
     assert "WEBHOOK_SECRET_TOKEN manquant" in erreurs
-    assert "WEBHOOK_URL doit être en https" in erreurs
-    env(WEBHOOK_URL="https://bot.example.org", WEBHOOK_SECRET_TOKEN=SECRET)
+    assert "NEXIS_PUBLIC_URL : origine seule attendue (https://domaine, sans chemin)" in erreurs
+    env(NEXIS_PUBLIC_URL="https://nexis.example.org", WEBHOOK_SECRET_TOKEN=SECRET)
     assert nexis_config.problemes("bot") == []
+
+
+@pytest.mark.parametrize("ancienne", ["MINI_APP_URL", "WEBHOOK_URL"])
+def test_les_anciennes_adresses_sont_refusees_pour_ne_jamais_viser_le_pc(env, monkeypatch, ancienne):
+    _backend_complet(env)
+    monkeypatch.setenv(ancienne, "https://nexishub.dpdns.org")
+    assert f"{ancienne} n'est plus lue : remplace-la par NEXIS_PUBLIC_URL" in nexis_config.problemes("backend")
 
 
 @pytest.mark.parametrize(
@@ -174,3 +190,48 @@ def test_une_ligne_json_par_evenement_masquee_jusque_dans_l_exception(monkeypatc
     assert [ligne["severity"] for ligne in lignes] == ["INFO", "ERROR"]
     assert lignes[0]["service"] == "backend" and "812345678" not in lignes[0]["message"]
     assert "AAHdqTcv" not in lignes[1]["exception"]
+
+
+EXPEDITEUR = {
+    "WHATSAPP_ACCESS_TOKEN": "jeton-meta",
+    "WHATSAPP_PHONE_NUMBER_ID": "100000000000001",
+    "WHATSAPP_CALLBACK_KEY": SECRET,
+}
+
+
+def test_un_backend_sans_whatsapp_demarre(env):
+    _backend_complet(env)
+    assert nexis_config.problemes("backend") == []
+
+
+def test_whatsapp_a_moitie_configure_est_refuse_dans_le_backend_et_les_taches(env, monkeypatch):
+    _backend_complet(env)
+    env(BACKEND_API_KEY_WHATSAPP="w" * 40, WHATSAPP_ACCESS_TOKEN="jeton-meta")
+    erreurs = nexis_config.problemes("backend")
+    assert "WhatsApp à moitié configuré : il manque WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_CALLBACK_KEY" in erreurs
+    assert any("WhatsApp à moitié configuré" in erreur for erreur in nexis_config.problemes("taches"))
+    env(**EXPEDITEUR)
+    assert nexis_config.problemes("backend") == []
+    assert nexis_config.problemes("taches") == []
+    monkeypatch.delenv("BACKEND_API_KEY_WHATSAPP")
+    env(WHATSAPP_CALLBACK_KEY="court")
+    assert "WHATSAPP_CALLBACK_KEY trop court (au moins 32 caractères)" in nexis_config.problemes("backend")
+
+
+def test_le_service_whatsapp_heberge_a_toute_sa_configuration(env, monkeypatch):
+    for nom in nexis_config.ROLES["whatsapp"]:
+        monkeypatch.delenv(nom, raising=False)
+    env(APP_ENV="test")
+    assert {f"{nom} manquant" for nom in nexis_config.ROLES["whatsapp"]} <= set(nexis_config.problemes("whatsapp"))
+    env(
+        WHATSAPP_APP_SECRET="secret-app",
+        WHATSAPP_VERIFY_TOKEN="v" * 40,
+        WHATSAPP_ACCESS_TOKEN="jeton-meta",
+        WHATSAPP_PHONE_NUMBER_ID="100000000000001",
+        BACKEND_BASE_URL="http://backend.interne",
+        BACKEND_API_KEY_WHATSAPP="w" * 40,
+        REDIS_URL="rediss://redis.interne:6378/0",
+        NEXIS_BOT_USERNAME="@NexisHubTestBot",
+        NEXIS_PUBLIC_URL="http://pas-https.example",
+    )
+    assert nexis_config.problemes("whatsapp") == ["NEXIS_PUBLIC_URL doit être en https"]

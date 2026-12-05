@@ -2,6 +2,11 @@ variable "prefixe" {
   type = string
 }
 
+variable "projet" {
+  description = "Projet Google Cloud (nom du bucket des fichiers, unique au monde)."
+  type        = string
+}
+
 variable "region" {
   type = string
 }
@@ -48,6 +53,25 @@ variable "app_env" {
   }
 }
 
+variable "whatsapp" {
+  description = <<-EOT
+    Canal WhatsApp de l'environnement, ou null tant qu'il est fermé (Meta
+    n'a pas encore validé l'entreprise). Ouvert : service whatsapp, route
+    /whatsapp/webhook, expéditeur dans le backend et les tâches, numéro public
+    donné à l'API de l'app. Les secrets WHATSAPP_* et BACKEND_API_KEY_WHATSAPP
+    doivent alors avoir une valeur dans Secret Manager.
+  EOT
+  type = object({
+    phone_number_id = string # identifiant du numéro chez Meta (pas un secret)
+    numero_public   = string # numéro montré aux personnes, chiffres seulement (243...)
+  })
+  default = null
+  validation {
+    condition     = var.whatsapp == null ? true : can(regex("^[0-9]{5,20}$", var.whatsapp.phone_number_id)) && can(regex("^[1-9][0-9]{7,14}$", var.whatsapp.numero_public))
+    error_message = "WhatsApp : phone_number_id en chiffres, numero_public au format international sans + (243...)."
+  }
+}
+
 variable "nom_bot_telegram" {
   description = "Nom du bot Telegram de l'environnement (@...)."
   type        = string
@@ -70,7 +94,7 @@ variable "reglages_argent" {
 }
 
 variable "instances_min_backend" {
-  description = "Instances toujours prêtes du backend (2 en production : deux zones)."
+  description = "Instances toujours prêtes du backend et de l'API de l'app (2 en production : deux zones)."
   type        = number
 }
 
@@ -89,4 +113,9 @@ variable "protection_suppression" {
 variable "etiquettes" {
   type    = map(string)
   default = {}
+}
+
+variable "lectures_secrets" {
+  description = "Secret -> rôles qui peuvent le lire (sortie `lectures_secrets` du module identites), pour la vérification du contrat."
+  type        = map(list(string))
 }

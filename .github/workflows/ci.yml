@@ -171,7 +171,7 @@ jobs:
           set +e
           docker run --rm nexis:ci inconnu
           test $? -eq 64
-      - name: Migration puis backend prêt, en configuration de production
+      - name: Migration puis backend et API de l'app prêts, en configuration de production
         env:
           DATABASE_URL: postgresql+psycopg://nexis:nexis-ci-seulement@localhost:5432/nexis_image
         run: |
@@ -179,9 +179,11 @@ jobs:
           DATABASE_URL=${DATABASE_URL}
           BACKEND_API_KEY_TELEGRAM=$(openssl rand -hex 32)
           APP_CODE_HMAC_KEY=$(openssl rand -hex 32)
-          FILES_DIR=/tmp/fichiers
+          PRESENCE_CODE_KEY=$(openssl rand -hex 32)
+          FILES_BUCKET=nexis-ci-fichiers
           FILES_ENCRYPTION_KEY=$(openssl rand -base64 32 | tr '+/' '-_')
           BOT_TOKEN=123456:jeton-factice-de-la-ci
+          NEXIS_BOT_USERNAME=@NexisHubCiBot
           PAYMENT_GATEWAY=flexpay
           COLLECTION_FEE_RATE=0.025
           PAYOUT_FEE_RATE=0
@@ -205,6 +207,16 @@ jobs:
           curl -sf localhost:8000/health/ready
           docker stop -t 10 backend
           docker logs backend | tail -n 5
+          # API de l'app : même image, rôle api-app, sur son propre port.
+          docker run -d --name api-app --network host --env-file prod.env -e PORT=8004 nexis:ci api-app
+          for i in $(seq 1 30); do
+            if curl -sf localhost:8004/health/ready; then break; fi
+            sleep 1
+          done
+          curl -sf localhost:8004/health/ready
+          curl -sf -H "X-App-Version: 1.0.0" localhost:8004/api/app/v1/config
+          docker stop -t 10 api-app
+          docker logs api-app | tail -n 5
 
   infrastructure:
     name: Infrastructure (Terraform)
@@ -232,6 +244,16 @@ jobs:
           for dossier in infra/modules/* infra/environnements/test infra/environnements/prod infra/bootstrap; do
             echo "== $dossier"
             (cd "$dossier" && terraform init -backend=false -input=false -no-color >/dev/null && terraform validate -no-color)
+          done
+      - name: Plan complet de test et de prod, hors ligne (fournisseur Google simulé)
+        # terraform test + mock_provider : un vrai plan, sans compte Google.
+        # Attrape ce que validate ne voit pas (for_each connu seulement après
+        # création, précondition non tenue, premier apply sans image).
+        run: |
+          set -eu
+          for dossier in infra/environnements/test infra/environnements/prod; do
+            echo "== $dossier"
+            (cd "$dossier" && terraform test -no-color)
           done
       - name: Calendrier des tâches (copie lue par Terraform)
         run: python3 -c "import json,sys; json.load(open('infra/calendrier.json'))"

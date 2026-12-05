@@ -37,7 +37,7 @@ Les rôles admin sont conservés dans `admin_roles`. Utiliser `python -m backend
 
 Les admins Telegram peuvent afficher l'état avec `/interrupteurs`, couper un flux avec `/couper encaissements <raison>` ou `/couper versements <raison>`, et le rouvrir avec `/rouvrir encaissements <raison>` ou `/rouvrir versements <raison>`. En secours depuis le serveur : `python -m backend.app.interrupteurs etat`, puis les sous-commandes `couper` / `rouvrir` avec `--raison`.
 
-**Adresse publique :** le code de cette branche ne lit pas `NEXIS_PUBLIC_URL`. Il lit `MINI_APP_URL` pour le lien Mini App et `WEBHOOK_URL` pour le webhook Telegram. Le tunnel de test indiqué (`https://nexishub.dpdns.org`) n'est donc pas encore un réglage unique reconnu par le code ; ne pas présenter cette unification comme déjà implémentée.
+**Adresse publique :** un seul réglage, `NEXIS_PUBLIC_URL` (`https://domaine`, sans chemin ; sur le PC, le tunnel `https://nexishub.dpdns.org`). `nexis_adresses.py` en tire la Mini App (`/`), le webhook Telegram (`/webhook`) et les pages des conditions. `MINI_APP_URL` et `WEBHOOK_URL` ne sont plus lues et leur présence est refusée, même en développement.
 
 ## Exigence de qualité (non négociable, demandée par Ben le 2026-10-02)
 
@@ -198,10 +198,10 @@ Le port 8002 (mode webhook) est le port d'**écoute local** du bot — c'est le
 tunnel (ngrok/Cloudflare Tunnel) qui doit le cibler, pas un port exposé
 directement sur le réseau. Voir la section démarrage du bot ci-dessous et
 le skill `demarrage-local` pour le détail du geste manuel (tunnel à relancer
-à chaque session, `WEBHOOK_URL` à mettre à jour dans `.env`).
+à chaque session, `NEXIS_PUBLIC_URL` à mettre à jour dans `.env`).
 
 **Image Docker de production** (`Dockerfile`, `docker/lancer.sh`) : une seule
-image, un rôle par processus (`backend`, `miniapp`, `bot`, `webhook-setup`,
+image, un rôle par processus (`backend`, `api-app` (API de l'app mobile), `miniapp`, `bot`, `whatsapp`, `webhook-setup`,
 `migration`, `tache <nom>`, `planificateur`, `calendrier`,
 `controle-registre`). Utilisateur non root, code en lecture seule,
 `APP_ENV=production` par défaut (donc configuration complète exigée).
@@ -309,7 +309,7 @@ Par défaut (`BOT_RUN_MODE` absent ou `polling` dans `.env`) : long-polling
 classique, aucun tunnel nécessaire. Pour tester le mode webhook (voir
 `telegram_bot/webhook_server.py`, `V5_MIGRATION_PLAN.md` section Phase 3) :
 lancer un tunnel local (`ngrok http 8002` ou équivalent), copier son URL
-HTTPS dans `WEBHOOK_URL`, générer un `WEBHOOK_SECRET_TOKEN`
+HTTPS dans `NEXIS_PUBLIC_URL`, générer un `WEBHOOK_SECRET_TOKEN`
 (`python -c "import secrets; print(secrets.token_hex(32))"`), passer
 `BOT_RUN_MODE=webhook` dans `.env`, enregistrer l'adresse chez Telegram
 **une fois** avec `python -m telegram_bot.webhook_setup` (à refaire
@@ -636,6 +636,6 @@ La référence produit reste [`docs/ARCHITECTURE_WHATSAPP.md`](docs/ARCHITECTURE
 - Les routes client WhatsApp sont présentes côté backend, dont `POST /api/whatsapp/client`. Le service `whatsapp_bot/` (étape 4) reçoit le webhook Meta signé et gère inscription, menu, refus prestataire création de mission (étape 5), décision sur les devis et paiement (étape 6), suivi d'une demande payée et « Mon solde » (étape 7), contestation et accords amiables (étape 7b). Une mission d'un client WhatsApp n'a pas de `telegram_id` : le client d'une mission est toujours `client_account_id`.
 - Les tâches périodiques tournent via `python -m backend.app.taches planificateur`; Celery n'est plus utilisé.
 - Notifications : tout message à une autre personne que celle qui agit passe par la table `notifications` (`backend/app/notifications.py`), écrite avec l'événement par `backend/app/evenements.py`. Ne jamais envoyer directement depuis le bot ou le backend : un test l'interdit. Expéditeur Telegram : `backend/app/notify.py` ; expéditeur WhatsApp : `backend/app/notify_whatsapp.py` (message libre dans la fenêtre de 24 h, modèle `nexis_suivi` de `backend/app/modeles_whatsapp.py` en dehors, statuts Meta relayés par le service). Un bouton de notification montré sur WhatsApp doit être traité par le service (`WHATSAPP_ACTIONS`, test).
-- Le code ne lit pas `NEXIS_PUBLIC_URL` : `MINI_APP_URL` et `WEBHOOK_URL` restent deux réglages distincts. Le tunnel Cloudflare de test `nexishub.dpdns.org` n'est pas encore exposé comme configuration unique.
+- Adresse publique : `NEXIS_PUBLIC_URL` seule (`nexis_adresses.py`) ; `MINI_APP_URL` et `WEBHOOK_URL` sont refusées.
 
 Connexion à l'app par WhatsApp : lien `wa.me` avec un message déjà écrit (jeton), la personne écrit au bot, le backend lui envoie le code (`app_auth.issue_code_for_whatsapp`, `POST /api/whatsapp/app-login`, réglage `NEXIS_WHATSAPP_NUMBER`) ; 5 codes faux par numéro tous canaux bloquent 15 minutes (`login_failures`), renvoi après 60 s. Avant de poursuivre WhatsApp : liaison Telegram ↔ WhatsApp (étape 9) et la configuration publique commune. Garder cette note et la section d'état au début du fichier synchronisées avec le code.

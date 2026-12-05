@@ -56,6 +56,15 @@ variable "pool_identite_github" {
   type = string
 }
 
+variable "whatsapp" {
+  description = "Canal WhatsApp (voir modules/services) ; null tant que Meta ne l'a pas autorisé."
+  type = object({
+    phone_number_id = string
+    numero_public   = string
+  })
+  default = null
+}
+
 variable "plages_cloudflare" {
   type = object({ ipv4 = list(string), ipv6 = list(string) })
 }
@@ -64,6 +73,7 @@ locals {
   prefixe    = "nexis-prod"
   etiquettes = { environnement = "prod", projet = "nexis-hub" }
   calendrier = jsondecode(file("${path.module}/../../calendrier.json"))
+  deploye    = var.image_initiale != null
 }
 
 module "reseau" {
@@ -116,16 +126,19 @@ module "services" {
   source = "../../modules/services"
 
   prefixe            = local.prefixe
+  projet             = var.projet
   region             = var.region
   domaine            = var.domaine
   image_initiale     = var.image_initiale
   comptes            = module.identites.comptes
   compte_deploiement = module.identites.deploiement
   secrets            = module.secrets.ids
+  lectures_secrets   = module.identites.lectures_secrets
   reseau_id          = module.reseau.reseau_id
   sous_reseau_id     = module.reseau.sous_reseau_id
 
   app_env          = "production"
+  whatsapp         = var.whatsapp
   nom_bot_telegram = "@NexisHubBot"
 
   reglages_argent = {
@@ -147,8 +160,12 @@ module "services" {
   etiquettes             = local.etiquettes
 }
 
+# L'entrée publique et les tâches planifiées visent les services : elles
+# n'existent qu'à partir du deuxième apply, une fois la première image publiée
+# dans le registre créé par le premier (infra/README.md).
 module "entree" {
   source            = "../../modules/entree"
+  count             = local.deploye ? 1 : 0
   prefixe           = local.prefixe
   region            = var.region
   domaine           = var.domaine
@@ -158,6 +175,7 @@ module "entree" {
 
 module "planification" {
   source               = "../../modules/planification"
+  count                = local.deploye ? 1 : 0
   projet               = var.projet
   prefixe              = local.prefixe
   region               = var.region
@@ -172,18 +190,20 @@ module "supervision" {
   projet             = var.projet
   prefixe            = local.prefixe
   domaine            = var.domaine
-  services_deployes  = module.services.deploye
+  services           = toset(keys(module.services.services))
   email_alertes      = var.email_alertes
   compte_facturation = var.compte_facturation
   budget_mensuel_usd = 400
 }
 
 output "ip_entree" {
-  value = module.entree.ip
+  description = "Vide avant le premier déploiement."
+  value       = one(module.entree[*].ip)
 }
 
 output "validation_certificat" {
-  value = module.entree.dns_validation_certificat
+  description = "Vide avant le premier déploiement."
+  value       = one(module.entree[*].dns_validation_certificat)
 }
 
 output "ip_sortie_agregateur" {

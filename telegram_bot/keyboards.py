@@ -10,7 +10,6 @@ définir localement — rien ne change pour les handlers hors scope qui les util
 """
 
 import html
-import os
 
 from aiogram.types import (
     InputRichBlockParagraph,
@@ -24,11 +23,14 @@ from aiogram.types import (
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from dotenv import load_dotenv
 
+import nexis_adresses
 from messages import get_message
 from telegram_bot import catalogue
 
 load_dotenv()
-MINI_APP_URL = os.getenv("MINI_APP_URL")
+# Lien de la Mini App, tiré de NEXIS_PUBLIC_URL (nexis_adresses.py) ; None
+# sans adresse publique (développement en polling).
+MINI_APP_URL = nexis_adresses.mini_app()
 
 # Catalogue lu dans le backend au démarrage du bot (telegram_bot/catalogue.py).
 SERVICES = catalogue.SERVICES

@@ -358,11 +358,9 @@ def test_the_gate_lets_a_person_without_a_role_through(published, answered):
 
 
 def test_the_read_button_opens_the_page_when_the_mini_app_has_an_address(monkeypatch):
-    from telegram_bot import keyboards
-
-    monkeypatch.setattr(keyboards, "MINI_APP_URL", "https://nexishub.dpdns.org/?vue=client")
+    monkeypatch.setenv("NEXIS_PUBLIC_URL", "https://nexishub.dpdns.org")
     assert case.page_url("cgu", "v1", "ln") == "https://nexishub.dpdns.org/conditions/cgu/v1?lang=ln"
-    monkeypatch.setattr(keyboards, "MINI_APP_URL", None)
+    monkeypatch.delenv("NEXIS_PUBLIC_URL")
     assert case.page_url("cgu", "v1", "fr") is None
     buttons = [button for row in case.keyboard("terms_again", [{"document_key": "cgu", "version": "v1"}], False, "fr").inline_keyboard for button in row]
     assert buttons[0].callback_data == "terms_read:cgu:v1"
