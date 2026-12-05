@@ -416,7 +416,7 @@ class MissionCreatePayload(BaseModel):
 
     creation_key: str = Field(min_length=1, max_length=64)
     service: str = Field(min_length=1, max_length=255)
-    commune: str = Field(min_length=1, max_length=255)
+    commune: str | None = Field(default=None, min_length=1, max_length=255)
     currency: str = "USD"
     description: str = Field(default="", max_length=4000)
     urgent: bool = False
@@ -1311,6 +1311,8 @@ def create_bot_mission(
         return jsonable_encoder({"status": "ok", "created": created, **view})
 
     fingerprint_body = payload.model_dump(mode="json")
+    if payload.commune is None:
+        fingerprint_body.pop("commune")
     if payload.place_type is None:
         fingerprint_body.pop("place_type")
     # Une demande sans spécialité (ni fiche) garde l'empreinte d'avant les

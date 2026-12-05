@@ -36,6 +36,10 @@ class BotMission(Base):
             _in("place_type", tuple(place.value for place in PlaceType)),
             name="ck_bot_missions_place_type",
         ),
+        CheckConstraint(
+            "commune IS NOT NULL OR (mode IS NOT NULL AND mode = 'a_distance')",
+            name="ck_bot_missions_commune_required_on_site",
+        ),
         # Une demande de création rejouée (réseau coupé, double clic) retrouve
         # la mission déjà créée au lieu d'en créer une seconde.
         UniqueConstraint("client_account_id", "creation_key", name="uq_bot_missions_client_creation_key"),
@@ -88,7 +92,7 @@ class BotMission(Base):
     # spécialités publiées et pour les demandes d'avant les spécialités.
     specialty_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     mode: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    commune: Mapped[str] = mapped_column(String(255))
+    commune: Mapped[str | None] = mapped_column(String(255), nullable=True)
     currency: Mapped[str] = mapped_column(String(3), default="USD")
     description: Mapped[str] = mapped_column(Text, default="")
     # Lieu exact où le service est rendu, et repère écrit par le client. Jamais
