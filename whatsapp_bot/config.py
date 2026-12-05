@@ -13,7 +13,7 @@ message. Les messages d'erreur nomment les variables, jamais leur valeur.
 | `WHATSAPP_GRAPH_URL` | Adresse de l'API de Meta (défaut : https://graph.facebook.com/v23.0) ; le faux serveur Meta en local |
 | `BACKEND_BASE_URL`, `BACKEND_API_KEY_WHATSAPP` | Le backend, et la clé du canal WhatsApp |
 | `REDIS_URL` | Messages déjà traités et étape de chaque conversation |
-| `NEXIS_BOT_USERNAME`, `MINI_APP_URL` | Liens montrés à qui veut devenir prestataire (Telegram, Mini App) |
+| `NEXIS_BOT_USERNAME`, `NEXIS_PUBLIC_URL` | Liens montrés à qui veut devenir prestataire (Telegram, Mini App) et pages des conditions |
 | `WHATSAPP_LISTEN_HOST`, `WHATSAPP_LISTEN_PORT` | Écoute locale (défaut 127.0.0.1:8003) |
 """
 
@@ -22,6 +22,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from urllib.parse import urlparse
+
+import nexis_adresses
 
 DEFAULT_GRAPH_URL = "https://graph.facebook.com/v23.0"
 MIN_SECRET_LENGTH = 32
@@ -98,6 +100,11 @@ def load() -> Settings:
     port = _get("WHATSAPP_LISTEN_PORT", "8003")
     if not port.isdigit():
         errors.append("WHATSAPP_LISTEN_PORT n'est pas un nombre")
+    try:
+        mini_app_url = nexis_adresses.mini_app()
+    except nexis_adresses.AdresseInvalide as error:
+        errors.append(str(error))
+        mini_app_url = None
     if errors:
         raise ConfigurationError(f"Configuration WhatsApp invalide ({env}) : " + " ; ".join(errors))
     return Settings(
@@ -110,7 +117,7 @@ def load() -> Settings:
         backend_key=_get("BACKEND_API_KEY_WHATSAPP"),
         redis_url=_get("REDIS_URL", "redis://localhost:6379/0"),
         telegram_bot_username=username or None,
-        mini_app_url=_get("MINI_APP_URL") or None,
+        mini_app_url=mini_app_url,
         listen_host=_get("WHATSAPP_LISTEN_HOST", "127.0.0.1"),
         listen_port=int(port),
     )

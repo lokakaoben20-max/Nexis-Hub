@@ -1,7 +1,7 @@
 """Serveur webhook Telegram (mode dual, voir `main.py`).
 
 Alternative à `dp.start_polling(bot)` : un serveur `aiohttp` reçoit les
-updates poussées par Telegram sur `WEBHOOK_URL` au lieu de les demander en
+updates poussées par Telegram sur `NEXIS_PUBLIC_URL` + `/webhook` au lieu de les demander en
 boucle via `getUpdates`. Nécessaire pour lever la contrainte long-polling
 (un seul process peut consommer `getUpdates` avec un token donné à la fois)
 qui bloque tout découplage de `telegram_bot/` en process séparé — voir
@@ -46,6 +46,8 @@ from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_applicati
 from aiohttp import web
 from dotenv import load_dotenv
 
+import nexis_adresses
+
 from telegram_bot import webhook_watch
 from telegram_bot.update_ledger import Claim, UpdateLedger
 
@@ -53,8 +55,8 @@ load_dotenv()
 
 logger = logging.getLogger(__name__)
 
-WEBHOOK_URL = os.getenv("WEBHOOK_URL")
-WEBHOOK_PATH = os.getenv("WEBHOOK_PATH", "/webhook")
+# Chemin fixe : le répartiteur de charge envoie /webhook au bot (infra/).
+WEBHOOK_PATH = nexis_adresses.CHEMIN_WEBHOOK_TELEGRAM
 WEBHOOK_SECRET_TOKEN = os.getenv("WEBHOOK_SECRET_TOKEN")
 WEBHOOK_LISTEN_HOST = os.getenv("WEBHOOK_LISTEN_HOST", "127.0.0.1")
 WEBHOOK_LISTEN_PORT = int(os.getenv("WEBHOOK_LISTEN_PORT", "8002"))
@@ -63,12 +65,13 @@ SHUTDOWN_GRACE_SECONDS = 8
 
 
 def expected_webhook_url() -> str:
-    if not WEBHOOK_URL:
+    site = nexis_adresses.site()
+    if not site:
         raise RuntimeError(
-            "BOT_RUN_MODE=webhook mais WEBHOOK_URL manquant dans .env "
-            "(URL publique du tunnel, sans le chemin)."
+            "BOT_RUN_MODE=webhook mais NEXIS_PUBLIC_URL manquant dans .env "
+            "(adresse publique https://domaine, sans chemin)."
         )
-    return WEBHOOK_URL.rstrip("/") + WEBHOOK_PATH
+    return site + WEBHOOK_PATH
 
 
 def _require_secret() -> str:

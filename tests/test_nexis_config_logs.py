@@ -22,7 +22,7 @@ ARGENT = {
 @pytest.fixture
 def env(monkeypatch):
     for nom in list(ARGENT) + [v for role in nexis_config.ROLES.values() for v in role] + [
-        "APP_ENV", "WEBHOOK_URL", "WEBHOOK_SECRET_TOKEN", "FILES_DIR", *nexis_config.EXPEDITEUR_WHATSAPP,
+        "APP_ENV", "WEBHOOK_URL", "MINI_APP_URL", "WEBHOOK_SECRET_TOKEN", "FILES_DIR", *nexis_config.EXPEDITEUR_WHATSAPP,
     ]:
         monkeypatch.delenv(nom, raising=False)
 
@@ -43,6 +43,7 @@ def _backend_complet(env, app_env="production", passerelle="flexpay"):
         PAYMENT_GATEWAY=passerelle,
         FILES_BUCKET="nexis-test-fichiers",
         FILES_ENCRYPTION_KEY="A" * 43 + "=",
+        PRESENCE_CODE_KEY=SECRET,
         **ARGENT,
     )
 
@@ -119,15 +120,24 @@ def test_paiement_simule_interdit_en_production_et_obligatoire_en_test(env):
 def test_le_bot_heberge_est_en_webhook_https_avec_secret(env):
     env(
         APP_ENV="test", BOT_TOKEN="123:abc", BACKEND_BASE_URL="http://backend.interne", BACKEND_API_KEY_TELEGRAM=SECRET,
-        REDIS_URL="rediss://r", MINI_APP_URL="https://app.example.org", BOT_RUN_MODE="polling",
+        REDIS_URL="rediss://r", NEXIS_PUBLIC_URL="http://nexis.example.org", BOT_RUN_MODE="polling",
     )
-    assert "BOT_RUN_MODE doit valoir webhook hors développement" in nexis_config.problemes("bot")
-    env(BOT_RUN_MODE="webhook", WEBHOOK_URL="http://bot.example.org")
+    erreurs = nexis_config.problemes("bot")
+    assert "BOT_RUN_MODE doit valoir webhook hors développement" in erreurs
+    assert "NEXIS_PUBLIC_URL doit être en https" in erreurs
+    env(BOT_RUN_MODE="webhook", NEXIS_PUBLIC_URL="https://nexis.example.org/app")
     erreurs = nexis_config.problemes("bot")
     assert "WEBHOOK_SECRET_TOKEN manquant" in erreurs
-    assert "WEBHOOK_URL doit être en https" in erreurs
-    env(WEBHOOK_URL="https://bot.example.org", WEBHOOK_SECRET_TOKEN=SECRET)
+    assert "NEXIS_PUBLIC_URL : origine seule attendue (https://domaine, sans chemin)" in erreurs
+    env(NEXIS_PUBLIC_URL="https://nexis.example.org", WEBHOOK_SECRET_TOKEN=SECRET)
     assert nexis_config.problemes("bot") == []
+
+
+@pytest.mark.parametrize("ancienne", ["MINI_APP_URL", "WEBHOOK_URL"])
+def test_les_anciennes_adresses_sont_refusees_pour_ne_jamais_viser_le_pc(env, monkeypatch, ancienne):
+    _backend_complet(env)
+    monkeypatch.setenv(ancienne, "https://nexishub.dpdns.org")
+    assert f"{ancienne} n'est plus lue : remplace-la par NEXIS_PUBLIC_URL" in nexis_config.problemes("backend")
 
 
 @pytest.mark.parametrize(
@@ -222,6 +232,6 @@ def test_le_service_whatsapp_heberge_a_toute_sa_configuration(env, monkeypatch):
         BACKEND_API_KEY_WHATSAPP="w" * 40,
         REDIS_URL="rediss://redis.interne:6378/0",
         NEXIS_BOT_USERNAME="@NexisHubTestBot",
-        MINI_APP_URL="http://pas-https.example",
+        NEXIS_PUBLIC_URL="http://pas-https.example",
     )
-    assert nexis_config.problemes("whatsapp") == ["MINI_APP_URL doit être en https"]
+    assert nexis_config.problemes("whatsapp") == ["NEXIS_PUBLIC_URL doit être en https"]

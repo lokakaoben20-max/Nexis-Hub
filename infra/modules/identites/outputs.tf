@@ -18,3 +18,8 @@ output "acces_secrets" {
     secret => { for role in roles : role => google_service_account.execution[role].email }
   }
 }
+
+output "lectures_secrets" {
+  description = "Secret -> rôles qui peuvent le lire (vérifié par le module services)."
+  value       = local.lectures_secrets
+}

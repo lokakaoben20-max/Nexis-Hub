@@ -61,7 +61,7 @@ une dépense : elle attend l'accord de Ben.
    enregistrée dans l'historique du shell :
    `printf '%s' "$VALEUR" | gcloud secrets versions add NOM --data-file=-`.
    Les noms sont ceux de `module.identites` (`lectures_secrets`). Générés
-   localement : `APP_CODE_HMAC_KEY`, `WEBHOOK_SECRET_TOKEN`,
+   localement : `APP_CODE_HMAC_KEY`, `PRESENCE_CODE_KEY`, `WEBHOOK_SECRET_TOKEN`,
    `BACKEND_API_KEY_TELEGRAM` (au moins 32 caractères), `FILES_ENCRYPTION_KEY`
    (`python -m backend.app.fichiers`, à garder aussi hors ligne : sans elle,
    aucune photo ne se relit). Fournis par ailleurs :
@@ -112,3 +112,15 @@ rarement). Un oubli bloque le trafic légitime, jamais l'argent.
   environnement hors ligne (`terraform test`, fournisseur Google simulé, dans
   `environnements/*/tests/`) : il attrape ce que `validate` ne voit pas, mais
   pas un refus de Google lui-même (quota, API non activée, droit manquant).
+
+## Contrat avec le code
+
+`infra/contrat_config.json` dit ce que chaque processus exige pour démarrer
+hébergé ; il est produit par `nexis_config.py`
+(`python -m nexis_config contrat > infra/contrat_config.json`) et un test
+(`tests/test_contrat_infra.py`) refuse qu'il prenne du retard. À chaque plan,
+`modules/services/contrat.tf` vérifie que chaque service et chaque Job reçoit
+toutes ses variables, que chaque secret donné à un rôle lui est lisible
+(`modules/identites`), et qu'aucun droit de lecture ne reste inutilisé. Une
+variable ajoutée dans `nexis_config.py` sans l'infrastructure qui va avec fait
+donc échouer la CI (`terraform test`), pas le démarrage d'une instance.

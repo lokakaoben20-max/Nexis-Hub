@@ -42,19 +42,18 @@ locals {
   env_bot = {
     APP_ENV          = var.app_env
     BACKEND_BASE_URL = local.url_backend
-    MINI_APP_URL     = local.url_site
-    WEBHOOK_URL      = local.url_site
+    NEXIS_PUBLIC_URL = local.url_site
     BOT_RUN_MODE     = "webhook"
   }
   secrets_bot = {
-    BOT_TOKEN                = local.secret["BOT_TOKEN"]
-    BACKEND_API_KEY_TELEGRAM = local.secret["BACKEND_API_KEY_TELEGRAM"]
-    WEBHOOK_SECRET_TOKEN     = local.secret["WEBHOOK_SECRET_TOKEN"]
-    REDIS_URL                = local.secret["REDIS_URL"]
+    BOT_TOKEN                = "BOT_TOKEN"
+    BACKEND_API_KEY_TELEGRAM = "BACKEND_API_KEY_TELEGRAM"
+    WEBHOOK_SECRET_TOKEN     = "WEBHOOK_SECRET_TOKEN"
+    REDIS_URL                = "REDIS_URL"
   }
 
   redis_ca = {
-    "redis-ca" = { secret = local.secret["REDIS_CA"], dossier = "/secrets/redis", fichier = "ca.pem" }
+    "redis-ca" = { secret = "REDIS_CA", dossier = "/secrets/redis", fichier = "ca.pem" }
   }
 
   # Expéditeur WhatsApp (backend/app/notify_whatsapp.py), tout ou rien : le
@@ -63,9 +62,95 @@ locals {
     WHATSAPP_PHONE_NUMBER_ID = var.whatsapp.phone_number_id
   } : {}
   secrets_expediteur_whatsapp = local.whatsapp_actif ? {
-    WHATSAPP_ACCESS_TOKEN = local.secret["WHATSAPP_ACCESS_TOKEN"]
-    WHATSAPP_CALLBACK_KEY = local.secret["WHATSAPP_CALLBACK_KEY"]
+    WHATSAPP_ACCESS_TOKEN = "WHATSAPP_ACCESS_TOKEN"
+    WHATSAPP_CALLBACK_KEY = "WHATSAPP_CALLBACK_KEY"
   } : {}
+
+  # Ce que reçoit chaque rôle, en trois parties : variables en clair,
+  # secrets (variable -> NOM du secret dans Secret Manager) et fichiers
+  # secrets montés. Source unique des services et des Jobs ci-dessous, et de
+  # la vérification du contrat (contrat.tf). Les variables en clair du
+  # backend sont à part : celles des autres rôles contiennent son adresse.
+  env_backend = merge(local.env_argent, { FILES_BUCKET = google_storage_bucket.fichiers.name }, local.env_expediteur_whatsapp)
+
+  env_par_role = merge({
+    backend = local.env_backend
+    # API de l'application mobile (/api/app/v1, backend/app/public.py). Le
+    # numéro WhatsApp seul : le jeton d'envoi de Meta reste au backend.
+    "api-app" = merge(
+      {
+        APP_ENV            = var.app_env
+        NEXIS_BOT_USERNAME = var.nom_bot_telegram
+      },
+      local.whatsapp_actif ? { NEXIS_WHATSAPP_NUMBER = var.whatsapp.numero_public } : {},
+    )
+    miniapp = {
+      APP_ENV          = var.app_env
+      BACKEND_BASE_URL = local.url_backend
+    }
+    bot       = local.env_bot
+    migration = { APP_ENV = var.app_env }
+    taches    = merge(local.env_argent, local.env_expediteur_whatsapp)
+    }, local.whatsapp_actif ? {
+    whatsapp = {
+      APP_ENV                  = var.app_env
+      WHATSAPP_PHONE_NUMBER_ID = var.whatsapp.phone_number_id
+      BACKEND_BASE_URL         = local.url_backend
+      NEXIS_BOT_USERNAME       = var.nom_bot_telegram
+      NEXIS_PUBLIC_URL         = local.url_site
+    }
+  } : {})
+
+  secrets_par_role = merge({
+    backend = merge({
+      DATABASE_URL             = "DATABASE_URL"
+      BACKEND_API_KEY_TELEGRAM = "BACKEND_API_KEY_TELEGRAM"
+      APP_CODE_HMAC_KEY        = "APP_CODE_HMAC_KEY"
+      BOT_TOKEN                = "BOT_TOKEN"
+      FILES_ENCRYPTION_KEY     = "FILES_ENCRYPTION_KEY"
+      PRESENCE_CODE_KEY        = "PRESENCE_CODE_KEY"
+      },
+      local.secrets_expediteur_whatsapp,
+      local.whatsapp_actif ? { BACKEND_API_KEY_WHATSAPP = "BACKEND_API_KEY_WHATSAPP" } : {},
+    )
+    "api-app" = {
+      DATABASE_URL      = "DATABASE_URL"
+      APP_CODE_HMAC_KEY = "APP_CODE_HMAC_KEY"
+    }
+    miniapp = {
+      BOT_TOKEN                = "BOT_TOKEN"
+      BACKEND_API_KEY_TELEGRAM = "BACKEND_API_KEY_TELEGRAM"
+    }
+    bot = local.secrets_bot
+    # `alembic upgrade head`, avec le compte propriétaire du schéma.
+    migration = { DATABASE_URL = "DATABASE_URL_MIGRATION" }
+    taches = merge({
+      DATABASE_URL = "DATABASE_URL"
+      BOT_TOKEN    = "BOT_TOKEN"
+    }, local.secrets_expediteur_whatsapp)
+    }, local.whatsapp_actif ? {
+    whatsapp = {
+      WHATSAPP_APP_SECRET      = "WHATSAPP_APP_SECRET"
+      WHATSAPP_VERIFY_TOKEN    = "WHATSAPP_VERIFY_TOKEN"
+      WHATSAPP_ACCESS_TOKEN    = "WHATSAPP_ACCESS_TOKEN"
+      BACKEND_API_KEY_WHATSAPP = "BACKEND_API_KEY_WHATSAPP"
+      REDIS_URL                = "REDIS_URL"
+    }
+  } : {})
+
+  fichiers_par_role = {
+    for role in keys(local.secrets_par_role) : role => contains(["bot", "whatsapp"], role) ? local.redis_ca : {}
+  }
+
+  # Ce que les services et les Jobs reçoivent vraiment : identifiants des secrets.
+  env_secrets = {
+    for role, secrets in local.secrets_par_role : role => { for variable, nom in secrets : variable => local.secret[nom] }
+  }
+  fichiers_secrets = {
+    for role, fichiers in local.fichiers_par_role : role => {
+      for nom, fichier in fichiers : nom => merge(fichier, { secret = local.secret[fichier.secret] })
+    }
+  }
 }
 
 # --- Fichiers envoyés par les personnes (photos, plus tard pièces) -------------
@@ -154,24 +239,15 @@ module "backend" {
   source = "../service_run"
   count  = local.deploye ? 1 : 0
 
-  nom            = "${var.prefixe}-backend"
-  role           = "backend"
-  region         = var.region
-  image          = var.image_initiale
-  compte         = var.comptes["backend"]
-  reseau_id      = var.reseau_id
-  sous_reseau_id = var.sous_reseau_id
-  env            = merge(local.env_argent, { FILES_BUCKET = google_storage_bucket.fichiers.name }, local.env_expediteur_whatsapp)
-  env_secrets = merge({
-    DATABASE_URL             = local.secret["DATABASE_URL"]
-    BACKEND_API_KEY_TELEGRAM = local.secret["BACKEND_API_KEY_TELEGRAM"]
-    APP_CODE_HMAC_KEY        = local.secret["APP_CODE_HMAC_KEY"]
-    BOT_TOKEN                = local.secret["BOT_TOKEN"]
-    FILES_ENCRYPTION_KEY     = local.secret["FILES_ENCRYPTION_KEY"]
-    },
-    local.secrets_expediteur_whatsapp,
-    local.whatsapp_actif ? { BACKEND_API_KEY_WHATSAPP = local.secret["BACKEND_API_KEY_WHATSAPP"] } : {},
-  )
+  nom                    = "${var.prefixe}-backend"
+  role                   = "backend"
+  region                 = var.region
+  image                  = var.image_initiale
+  compte                 = var.comptes["backend"]
+  reseau_id              = var.reseau_id
+  sous_reseau_id         = var.sous_reseau_id
+  env                    = local.env_backend
+  env_secrets            = local.env_secrets["backend"]
   instances_min          = var.instances_min_backend
   instances_max          = var.instances_max
   protection_suppression = var.protection_suppression
@@ -184,25 +260,15 @@ module "api_app" {
   source = "../service_run"
   count  = local.deploye ? 1 : 0
 
-  nom            = "${var.prefixe}-api-app"
-  role           = "api-app"
-  region         = var.region
-  image          = var.image_initiale
-  compte         = var.comptes["api-app"]
-  reseau_id      = var.reseau_id
-  sous_reseau_id = var.sous_reseau_id
-  env = merge(
-    {
-      APP_ENV            = var.app_env
-      NEXIS_BOT_USERNAME = var.nom_bot_telegram
-    },
-    # Le numéro seul : le jeton d'envoi de Meta reste au backend.
-    local.whatsapp_actif ? { NEXIS_WHATSAPP_NUMBER = var.whatsapp.numero_public } : {},
-  )
-  env_secrets = {
-    DATABASE_URL      = local.secret["DATABASE_URL"]
-    APP_CODE_HMAC_KEY = local.secret["APP_CODE_HMAC_KEY"]
-  }
+  nom                    = "${var.prefixe}-api-app"
+  role                   = "api-app"
+  region                 = var.region
+  image                  = var.image_initiale
+  compte                 = var.comptes["api-app"]
+  reseau_id              = var.reseau_id
+  sous_reseau_id         = var.sous_reseau_id
+  env                    = local.env_par_role["api-app"]
+  env_secrets            = local.env_secrets["api-app"]
   instances_min          = var.instances_min_backend
   instances_max          = var.instances_max
   protection_suppression = var.protection_suppression
@@ -213,21 +279,15 @@ module "miniapp" {
   source = "../service_run"
   count  = local.deploye ? 1 : 0
 
-  nom            = "${var.prefixe}-miniapp"
-  role           = "miniapp"
-  region         = var.region
-  image          = var.image_initiale
-  compte         = var.comptes["miniapp"]
-  reseau_id      = var.reseau_id
-  sous_reseau_id = var.sous_reseau_id
-  env = {
-    APP_ENV          = var.app_env
-    BACKEND_BASE_URL = local.url_backend
-  }
-  env_secrets = {
-    BOT_TOKEN                = local.secret["BOT_TOKEN"]
-    BACKEND_API_KEY_TELEGRAM = local.secret["BACKEND_API_KEY_TELEGRAM"]
-  }
+  nom                    = "${var.prefixe}-miniapp"
+  role                   = "miniapp"
+  region                 = var.region
+  image                  = var.image_initiale
+  compte                 = var.comptes["miniapp"]
+  reseau_id              = var.reseau_id
+  sous_reseau_id         = var.sous_reseau_id
+  env                    = local.env_par_role["miniapp"]
+  env_secrets            = local.env_secrets["miniapp"]
   instances_min          = var.instances_min_autres
   instances_max          = var.instances_max
   protection_suppression = var.protection_suppression
@@ -245,9 +305,9 @@ module "bot" {
   compte                 = var.comptes["bot"]
   reseau_id              = var.reseau_id
   sous_reseau_id         = var.sous_reseau_id
-  env                    = local.env_bot
-  env_secrets            = local.secrets_bot
-  fichiers_secrets       = local.redis_ca
+  env                    = local.env_par_role["bot"]
+  env_secrets            = local.env_secrets["bot"]
+  fichiers_secrets       = local.fichiers_secrets["bot"]
   instances_min          = var.instances_min_autres
   instances_max          = var.instances_max
   protection_suppression = var.protection_suppression
@@ -260,28 +320,16 @@ module "whatsapp" {
   source = "../service_run"
   count  = local.deploye && local.whatsapp_actif ? 1 : 0
 
-  nom            = "${var.prefixe}-whatsapp"
-  role           = "whatsapp"
-  region         = var.region
-  image          = var.image_initiale
-  compte         = var.comptes["whatsapp"]
-  reseau_id      = var.reseau_id
-  sous_reseau_id = var.sous_reseau_id
-  env = {
-    APP_ENV                  = var.app_env
-    WHATSAPP_PHONE_NUMBER_ID = var.whatsapp.phone_number_id
-    BACKEND_BASE_URL         = local.url_backend
-    NEXIS_BOT_USERNAME       = var.nom_bot_telegram
-    MINI_APP_URL             = local.url_site
-  }
-  env_secrets = {
-    WHATSAPP_APP_SECRET      = local.secret["WHATSAPP_APP_SECRET"]
-    WHATSAPP_VERIFY_TOKEN    = local.secret["WHATSAPP_VERIFY_TOKEN"]
-    WHATSAPP_ACCESS_TOKEN    = local.secret["WHATSAPP_ACCESS_TOKEN"]
-    BACKEND_API_KEY_WHATSAPP = local.secret["BACKEND_API_KEY_WHATSAPP"]
-    REDIS_URL                = local.secret["REDIS_URL"]
-  }
-  fichiers_secrets       = local.redis_ca
+  nom                    = "${var.prefixe}-whatsapp"
+  role                   = "whatsapp"
+  region                 = var.region
+  image                  = var.image_initiale
+  compte                 = var.comptes["whatsapp"]
+  reseau_id              = var.reseau_id
+  sous_reseau_id         = var.sous_reseau_id
+  env                    = local.env_par_role["whatsapp"]
+  env_secrets            = local.env_secrets["whatsapp"]
+  fichiers_secrets       = local.fichiers_secrets["whatsapp"]
   instances_min          = var.instances_min_autres
   instances_max          = var.instances_max
   protection_suppression = var.protection_suppression
@@ -296,24 +344,21 @@ locals {
     migration = {
       compte      = var.comptes["migration"]
       args        = ["migration"]
-      env         = { APP_ENV = var.app_env }
-      env_secrets = { DATABASE_URL = local.secret["DATABASE_URL_MIGRATION"] }
-      fichiers    = {}
+      env         = local.env_par_role["migration"]
+      env_secrets = local.env_secrets["migration"]
+      fichiers    = local.fichiers_secrets["migration"]
       timeout     = "600s"
       essais      = 0
     }
     # Une tâche du calendrier ; Cloud Scheduler donne son nom en argument
     # (module planification). Sans argument, le Job affiche le calendrier.
     taches = {
-      compte = var.comptes["taches"]
-      args   = ["calendrier"]
-      env    = merge(local.env_argent, local.env_expediteur_whatsapp)
-      env_secrets = merge({
-        DATABASE_URL = local.secret["DATABASE_URL"]
-        BOT_TOKEN    = local.secret["BOT_TOKEN"]
-      }, local.secrets_expediteur_whatsapp)
-      fichiers = {}
-      timeout  = "540s"
+      compte      = var.comptes["taches"]
+      args        = ["calendrier"]
+      env         = local.env_par_role["taches"]
+      env_secrets = local.env_secrets["taches"]
+      fichiers    = local.fichiers_secrets["taches"]
+      timeout     = "540s"
       # Les tâches sont idempotentes et protégées par un verrou Postgres.
       essais = 1
     }
@@ -321,9 +366,9 @@ locals {
     reglage-webhook = {
       compte      = var.comptes["bot"]
       args        = ["webhook-setup"]
-      env         = local.env_bot
-      env_secrets = local.secrets_bot
-      fichiers    = local.redis_ca
+      env         = local.env_par_role["bot"]
+      env_secrets = local.env_secrets["bot"]
+      fichiers    = local.fichiers_secrets["bot"]
       timeout     = "120s"
       essais      = 0
     }

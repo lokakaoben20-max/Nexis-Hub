@@ -114,3 +114,8 @@ variable "etiquettes" {
   type    = map(string)
   default = {}
 }
+
+variable "lectures_secrets" {
+  description = "Secret -> rôles qui peuvent le lire (sortie `lectures_secrets` du module identites), pour la vérification du contrat."
+  type        = map(list(string))
+}

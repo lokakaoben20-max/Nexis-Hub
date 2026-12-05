@@ -26,16 +26,17 @@ Par défaut le bot tourne en long-polling (`BOT_RUN_MODE` absent ou
 
 1. Lancer un tunnel HTTPS local : `ngrok http 8002` (ou Cloudflare Tunnel
    équivalent). Noter l'URL `https://...` affichée.
-2. Dans `.env` : `BOT_RUN_MODE=webhook`, `WEBHOOK_URL=<url du tunnel, sans
-   le chemin>`, `WEBHOOK_SECRET_TOKEN=<généré une fois avec
+2. Dans `.env` : `BOT_RUN_MODE=webhook`, `NEXIS_PUBLIC_URL=<url du tunnel, sans
+   le chemin>` (le tunnel envoie `/webhook` au port 8002, le reste au 8001),
+   `WEBHOOK_SECRET_TOKEN=<généré une fois avec
    python -c "import secrets; print(secrets.token_hex(32))">`.
 3. Lancer `.venv\Scripts\python.exe main.py` comme d'habitude.
 
 **L'URL ngrok change à chaque relance du tunnel** (offre gratuite) — à
-remettre à jour dans `WEBHOOK_URL` à chaque session, puis redémarrer le bot
+remettre à jour dans `NEXIS_PUBLIC_URL` à chaque session, puis redémarrer le bot
 (`set_webhook` est rappelé à chaque démarrage, donc la nouvelle URL est
 réenregistrée automatiquement côté Telegram, aucun autre geste nécessaire).
-Si `python main.py` échoue immédiatement avec un message `WEBHOOK_URL
+Si `python main.py` échoue immédiatement avec un message `NEXIS_PUBLIC_URL
 manquant` ou `WEBHOOK_SECRET_TOKEN manquant`, ces variables ne sont pas
 posées dans `.env`. Si `set_webhook` échoue avec une erreur réseau, vérifier
 que le tunnel est bien lancé et que l'URL dans `.env` est à jour.

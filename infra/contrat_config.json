@@ -1,0 +1,86 @@
+{
+  "expediteur_whatsapp": {
+    "roles": [
+      "backend",
+      "taches"
+    ],
+    "variables": [
+      "WHATSAPP_ACCESS_TOKEN",
+      "WHATSAPP_CALLBACK_KEY",
+      "WHATSAPP_PHONE_NUMBER_ID"
+    ]
+  },
+  "roles": {
+    "api-app": [
+      "APP_CODE_HMAC_KEY",
+      "APP_ENV",
+      "DATABASE_URL",
+      "NEXIS_BOT_USERNAME"
+    ],
+    "backend": [
+      "APP_CODE_HMAC_KEY",
+      "APP_ENV",
+      "BACKEND_API_KEY_TELEGRAM",
+      "BOT_TOKEN",
+      "COLLECTION_FEE_RATE",
+      "DATABASE_URL",
+      "FILES_BUCKET",
+      "FILES_ENCRYPTION_KEY",
+      "PAYMENT_GATEWAY",
+      "PAYOUT_AUTO_LIMIT_CDF",
+      "PAYOUT_AUTO_LIMIT_USD",
+      "PAYOUT_FEE_FIXED_CDF",
+      "PAYOUT_FEE_FIXED_USD",
+      "PAYOUT_FEE_RATE",
+      "PAYOUT_MINIMUM_CDF",
+      "PAYOUT_MINIMUM_USD",
+      "PRESENCE_CODE_KEY"
+    ],
+    "bot": [
+      "APP_ENV",
+      "BACKEND_API_KEY_TELEGRAM",
+      "BACKEND_BASE_URL",
+      "BOT_RUN_MODE",
+      "BOT_TOKEN",
+      "NEXIS_PUBLIC_URL",
+      "REDIS_URL",
+      "WEBHOOK_SECRET_TOKEN"
+    ],
+    "migration": [
+      "APP_ENV",
+      "DATABASE_URL"
+    ],
+    "miniapp": [
+      "APP_ENV",
+      "BACKEND_API_KEY_TELEGRAM",
+      "BACKEND_BASE_URL",
+      "BOT_TOKEN"
+    ],
+    "taches": [
+      "APP_ENV",
+      "BOT_TOKEN",
+      "COLLECTION_FEE_RATE",
+      "DATABASE_URL",
+      "PAYMENT_GATEWAY",
+      "PAYOUT_AUTO_LIMIT_CDF",
+      "PAYOUT_AUTO_LIMIT_USD",
+      "PAYOUT_FEE_FIXED_CDF",
+      "PAYOUT_FEE_FIXED_USD",
+      "PAYOUT_FEE_RATE",
+      "PAYOUT_MINIMUM_CDF",
+      "PAYOUT_MINIMUM_USD"
+    ],
+    "whatsapp": [
+      "APP_ENV",
+      "BACKEND_API_KEY_WHATSAPP",
+      "BACKEND_BASE_URL",
+      "NEXIS_BOT_USERNAME",
+      "NEXIS_PUBLIC_URL",
+      "REDIS_URL",
+      "WHATSAPP_ACCESS_TOKEN",
+      "WHATSAPP_APP_SECRET",
+      "WHATSAPP_PHONE_NUMBER_ID",
+      "WHATSAPP_VERIFY_TOKEN"
+    ]
+  }
+}

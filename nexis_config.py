@@ -16,9 +16,12 @@ from __future__ import annotations
 
 import base64
 import binascii
+import json
 import os
+import sys
 from decimal import Decimal, InvalidOperation
-from urllib.parse import urlparse
+
+import nexis_adresses
 
 ENVIRONNEMENTS = ("developpement", "test", "production")
 DEVISES = ("USD", "CDF")
@@ -39,6 +42,9 @@ ROLES = {
         # hébergé, un bucket Cloud Storage, jamais le disque de l'instance.
         "FILES_BUCKET",
         "FILES_ENCRYPTION_KEY",
+        # Code de présence des missions sur place (backend/app/presence.py) :
+        # sans cette clé, aucun code n'est donné ni vérifié.
+        "PRESENCE_CODE_KEY",
     ),
     # API de l'application mobile (backend/app/public.py, rôle Docker
     # `api-app`) : la base, la clé des codes de connexion et le bot qui
@@ -46,7 +52,7 @@ ROLES = {
     "api-app": ("DATABASE_URL", "APP_CODE_HMAC_KEY", "NEXIS_BOT_USERNAME"),
     "taches": ("DATABASE_URL", "BOT_TOKEN", "PAYMENT_GATEWAY"),
     "migration": ("DATABASE_URL",),
-    "bot": ("BOT_TOKEN", "BACKEND_BASE_URL", "BACKEND_API_KEY_TELEGRAM", "REDIS_URL", "MINI_APP_URL", "BOT_RUN_MODE"),
+    "bot": ("BOT_TOKEN", "BACKEND_BASE_URL", "BACKEND_API_KEY_TELEGRAM", "REDIS_URL", "NEXIS_PUBLIC_URL", "BOT_RUN_MODE"),
     "miniapp": ("BOT_TOKEN", "BACKEND_BASE_URL", "BACKEND_API_KEY_TELEGRAM"),
     # Service WhatsApp (whatsapp_bot/), hébergé. whatsapp_bot/config.py exige
     # en plus ses secrets Meta même en développement.
@@ -59,13 +65,14 @@ ROLES = {
         "BACKEND_API_KEY_WHATSAPP",
         "REDIS_URL",
         "NEXIS_BOT_USERNAME",
-        "MINI_APP_URL",
+        "NEXIS_PUBLIC_URL",
     ),
 }
 SECRETS = (
     "BACKEND_API_KEY_TELEGRAM",
     "BACKEND_API_KEY_WHATSAPP",
     "APP_CODE_HMAC_KEY",
+    "PRESENCE_CODE_KEY",
     "WEBHOOK_SECRET_TOKEN",
     "WHATSAPP_VERIFY_TOKEN",
 )
@@ -115,7 +122,7 @@ def problemes(role: str) -> list[str]:
     erreurs: list[str] = []
     requises = list(ROLES[role])
     if role == "bot" and os.getenv("BOT_RUN_MODE", "").strip() == "webhook":
-        requises += ["WEBHOOK_URL", "WEBHOOK_SECRET_TOKEN"]
+        requises += ["WEBHOOK_SECRET_TOKEN"]
     for nom in requises:
         if not os.getenv(nom, "").strip():
             erreurs.append(f"{nom} manquant")
@@ -154,10 +161,15 @@ def problemes(role: str) -> list[str]:
         if cle_retour and len(cle_retour) < LONGUEUR_MIN_SECRET:
             erreurs.append(f"WHATSAPP_CALLBACK_KEY trop court (au moins {LONGUEUR_MIN_SECRET} caractères)")
 
-    for nom in ("WEBHOOK_URL", "MINI_APP_URL"):
-        valeur = os.getenv(nom, "").strip()
-        if nom in requises and valeur and urlparse(valeur).scheme != "https":
-            erreurs.append(f"{nom} doit être en https")
+    # Adresse publique unique (nexis_adresses.py) ; les anciennes variables
+    # sont refusées partout, pour qu'aucun lien ne vise encore le PC.
+    for nom in nexis_adresses.anciennes_variables():
+        erreurs.append(f"{nom} n'est plus lue : remplace-la par {nexis_adresses.VARIABLE}")
+    adresse = os.getenv(nexis_adresses.VARIABLE, "").strip()
+    if nexis_adresses.VARIABLE in requises and adresse:
+        probleme_adresse = nexis_adresses.probleme(adresse)
+        if probleme_adresse:
+            erreurs.append(probleme_adresse)
 
     if "FILES_BUCKET" in requises and os.getenv("FILES_DIR", "").strip():
         erreurs.append("FILES_DIR ne sert qu'en développement : hébergé, les fichiers vont dans FILES_BUCKET")
@@ -194,3 +206,43 @@ def verifier(role: str) -> str:
             f"Configuration invalide pour « {role} » ({environnement()}) : " + " ; ".join(erreurs)
         )
     return environnement()
+
+
+# --- Contrat avec l'infrastructure ------------------------------------------------
+#
+# Ce que chaque rôle doit recevoir une fois hébergé, écrit dans
+# infra/contrat_config.json. Terraform (modules/services) refuse tout plan où
+# un service ou un Job n'a pas l'une de ces variables : un oubli se voit avant
+# le déploiement, pas au démarrage d'une instance. Un test vérifie que le
+# fichier suit ce module (python -m nexis_config contrat > infra/contrat_config.json).
+
+def _requises_hebergees(role: str) -> list[str]:
+    requises = {"APP_ENV", *ROLES[role]}
+    if role == "bot":
+        # Hébergé, le bot ne tourne qu'en webhook (voir problemes()).
+        requises.add("WEBHOOK_SECRET_TOKEN")
+    if role in ROLES_ARGENT:
+        requises.update(TAUX)
+        requises.update(f"{prefixe}_{devise}" for prefixe in MONTANTS_PAR_DEVISE for devise in DEVISES)
+    return sorted(requises)
+
+
+def contrat() -> dict:
+    return {
+        "roles": {role: _requises_hebergees(role) for role in sorted(ROLES)},
+        # Tout ou rien : exigé dans ces rôles dès que le canal WhatsApp est ouvert.
+        "expediteur_whatsapp": {
+            "roles": sorted(ROLES_EXPEDITEUR_WHATSAPP),
+            "variables": sorted(EXPEDITEUR_WHATSAPP),
+        },
+    }
+
+
+def contrat_json() -> str:
+    return json.dumps(contrat(), indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] != ["contrat"]:
+        sys.exit("usage : python -m nexis_config contrat > infra/contrat_config.json")
+    sys.stdout.write(contrat_json())

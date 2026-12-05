@@ -81,6 +81,7 @@ locals {
     BACKEND_API_KEY_TELEGRAM = ["backend", "miniapp", "bot"]
     APP_CODE_HMAC_KEY        = ["backend", "api-app"]
     FILES_ENCRYPTION_KEY     = ["backend"]
+    PRESENCE_CODE_KEY        = ["backend"]
     WEBHOOK_SECRET_TOKEN     = ["bot"]
     REDIS_URL                = ["bot", "whatsapp"]
     REDIS_CA                 = ["bot", "whatsapp"]

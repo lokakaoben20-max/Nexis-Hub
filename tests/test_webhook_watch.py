@@ -187,7 +187,6 @@ def test_the_probe_recognises_the_real_webhook_server_and_nothing_else(monkeypat
     et rien n'est traité ni inscrit au registre."""
     _redis_or_skip()
     monkeypatch.setenv("WEBHOOK_SECRET_TOKEN", "secret-test")
-    monkeypatch.setenv("WEBHOOK_PATH", "/webhook")
     from telegram_bot import webhook_server
 
     module = importlib.reload(webhook_server)

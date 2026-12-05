@@ -132,6 +132,7 @@ module "services" {
   comptes            = module.identites.comptes
   compte_deploiement = module.identites.deploiement
   secrets            = module.secrets.ids
+  lectures_secrets   = module.identites.lectures_secrets
   reseau_id          = module.reseau.reseau_id
   sous_reseau_id     = module.reseau.sous_reseau_id
 

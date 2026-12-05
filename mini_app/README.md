@@ -24,11 +24,14 @@ http://127.0.0.1:8001
 ## Brancher à Telegram
 
 Telegram Mini App demande une URL HTTPS. Pour tester, utilise un tunnel HTTPS comme
-ngrok ou Cloudflare Tunnel **pointant vers le port 8001**, puis ajoute l'URL dans `.env` :
+ngrok ou Cloudflare Tunnel **pointant vers le port 8001** (et `/webhook` vers le
+port 8002 si le bot tourne en webhook), puis ajoute l'adresse publique dans `.env` :
 
 ```text
-MINI_APP_URL=https://ton-url-https
+NEXIS_PUBLIC_URL=https://ton-domaine
 ```
+
+La Mini App est servie à la racine de ce domaine.
 
 Après ça, redémarre le bot. Le bouton « Ouvrir Nexis Hub » apparaîtra dans les menus
 client/prestataire et via la commande `/app`.
