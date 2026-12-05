@@ -3,6 +3,16 @@
     {
       "filename": "icone.png",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "icone-sombre.png",
+      "idiom": "universal"
     }
   ],
   "info": {

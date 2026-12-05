@@ -35,4 +35,13 @@ final class PictogrammesSpecialitesTests: XCTestCase {
         XCTAssertNotNil(sombre)
         XCTAssertNotEqual(clair?.pngData(), sombre?.pngData())
     }
+
+    func testIconesDuCatalogueOntUneVersionSombre() {
+        for nom in ["specialite_2d_climatisation_entretien", "service_2d_plomberie_tuyau", "parcours_bureau"] {
+            let clair = UIImage(named: nom, in: nil, compatibleWith: UITraitCollection(userInterfaceStyle: .light))
+            let sombre = UIImage(named: nom, in: nil, compatibleWith: UITraitCollection(userInterfaceStyle: .dark))
+            XCTAssertNotNil(sombre, nom)
+            XCTAssertNotEqual(clair?.pngData(), sombre?.pngData(), nom)
+        }
+    }
 }

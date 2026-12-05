@@ -18,6 +18,11 @@ Chaque variante a sa version pour le mode sombre (fonction sombre), au même
 nom : drawable-night-nodpi sur Android, apparence « dark » de l'imageset sur
 iOS. Le téléphone choisit seul la bonne version.
 
+Les icônes en carré du catalogue (spécialités, services, étapes du parcours)
+reçoivent aussi une version sombre au même nom (fonction tuile_sombre) : le
+carré bleu clair sur blanc y devient un carré teinté discret. Les images
+claires du catalogue ne changent jamais.
+
     python outils/pictogrammes_fiches.py           # écrit les variantes
     python outils/pictogrammes_fiches.py --verifier  # échoue si elles sont périmées
 
@@ -33,7 +38,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 RACINE = Path(__file__).resolve().parents[1]
 ANDROID = RACINE / "app_android" / "app" / "src" / "main" / "res" / "drawable-nodpi"
@@ -116,8 +121,16 @@ def _dilate(masque: np.ndarray) -> np.ndarray:
     return v
 
 
+def _sur_blanc(image: Image.Image) -> Image.Image:
+    """Les icônes de services et du parcours ont des coins transparents : on
+    les pose sur du blanc, comme celles des spécialités."""
+    fond = Image.new("RGBA", image.size, (255, 255, 255, 255))
+    fond.alpha_composite(image.convert("RGBA"))
+    return fond.convert("RGB")
+
+
 def transparente(image: Image.Image) -> Image.Image:
-    rgb = np.asarray(image.convert("RGB"), dtype=float)
+    rgb = np.asarray(_sur_blanc(image), dtype=float)
     fond, fonce, vif = _teintes(rgb)
     blanc = np.array([255.0, 255.0, 255.0])
     h, w, _ = rgb.shape
@@ -209,7 +222,7 @@ def sombre(source: Image.Image, claire: Image.Image) -> Image.Image:
     deux, un mélange. Plus clair que le bleu vif (les détails clairs), le
     décalage s'efface jusqu'au blanc, qui ne change pas.
     """
-    _, fonce, vif = _teintes(np.asarray(source.convert("RGB"), dtype=float))
+    _, fonce, vif = _teintes(np.asarray(_sur_blanc(source), dtype=float))
     rgba = np.asarray(claire, dtype=float).copy()
     c = rgba[..., :3]
     y = _luminance(c)
@@ -228,6 +241,39 @@ def sombre(source: Image.Image, claire: Image.Image) -> Image.Image:
         )
     rgba[..., :3] = np.where(rgba[..., 3:] > 0, c + decalage, 0)
     return Image.fromarray(np.clip(np.rint(rgba), 0, 255).astype(np.uint8), "RGBA")
+
+
+# Carré des icônes en mode sombre : le bleu du thème sombre (#5B8CFF) à 16 %,
+# posé sur le fond de l'écran, comme les autres surfaces teintées de l'app.
+TUILE_SOMBRE = (0x5B, 0x8C, 0xFF, round(0.16 * 255))
+
+
+def _carre(image: Image.Image) -> tuple[int, int, int, int]:
+    """Bornes du carré arrondi bleu clair de l'icône du catalogue."""
+    rgb = np.asarray(_sur_blanc(image), dtype=float)
+    fond, _, _ = _teintes(rgb)
+    proche = np.abs(rgb - fond).max(axis=2) <= 8
+    lignes = np.nonzero(proche.sum(axis=1) >= 12)[0]
+    colonnes = np.nonzero(proche.sum(axis=0) >= 12)[0]
+    return colonnes.min(), lignes.min(), colonnes.max(), lignes.max()
+
+
+def tuile_sombre(source: Image.Image) -> Image.Image:
+    """Version mode sombre d'une icône du catalogue, au même format : le carré
+    bleu clair sur blanc devient un carré teinté discret (TUILE_SOMBRE), et le
+    pictogramme passe à sa variante éclaircie, à la même place."""
+    claire = transparente(source)
+    picto = sombre(source, claire)
+    x0, y0, x1, y1 = _carre(source)
+    echelle = 4
+    w, h = source.size
+    grande = Image.new("RGBA", (w * echelle, h * echelle), (0, 0, 0, 0))
+    ImageDraw.Draw(grande).rounded_rectangle(
+        (x0 * echelle, y0 * echelle, (x1 + 1) * echelle - 1, (y1 + 1) * echelle - 1),
+        radius=round(0.24 * (x1 - x0 + 1) * echelle), fill=TUILE_SOMBRE)
+    tuile = grande.resize((w, h), Image.LANCZOS)
+    tuile.alpha_composite(picto)
+    return tuile
 
 
 def _png(image: Image.Image) -> bytes:
@@ -273,6 +319,47 @@ def attendus() -> dict[Path, bytes]:
         fichiers[dossier / "icone.png"] = png
         fichiers[dossier / "icone-sombre.png"] = png_sombre
         fichiers[dossier / "Contents.json"] = (json.dumps(CONTENTS_IMAGE, indent=2) + "\n").encode()
+    fichiers.update(tuiles_sombres())
+    return fichiers
+
+
+# Icônes du catalogue en carré (spécialités, services, étapes du parcours) qui
+# reçoivent une version sombre au même nom.
+PREFIXES_TUILES = ("specialite_2d_", "service_2d_", "parcours_")
+IOS_RESSOURCES = RACINE / "app_ios" / "NexisHub" / "Resources"
+
+
+def tuiles_sombres() -> dict[Path, bytes]:
+    """Version sombre des icônes en carré du catalogue (choix de Ben, 05/12).
+
+    Android : même nom de ressource dans drawable-night-nodpi. iOS : image
+    « <nom>-sombre.png » ajoutée à l'imageset avec l'apparence « dark ». L'image
+    claire du catalogue ne change pas ; le téléphone choisit seul.
+    """
+    fichiers: dict[Path, bytes] = {}
+    for prefixe in PREFIXES_TUILES:
+        for source in sorted(ANDROID.glob(f"{prefixe}*.png")):
+            dossiers = list(IOS_RESSOURCES.glob(f"*.xcassets/{source.stem}.imageset"))
+            if len(dossiers) != 1:
+                raise SystemExit(f"{source.stem} : imageset iOS introuvable ou en double.")
+            dossier = dossiers[0]
+            contenu = json.loads((dossier / "Contents.json").read_text())
+            claires = [i for i in contenu["images"] if "appearances" not in i]
+            if len(claires) != 1:
+                raise SystemExit(f"{dossier.name} : une seule image claire attendue.")
+            ios = dossier / claires[0]["filename"]
+            if ios.read_bytes() != source.read_bytes():
+                raise SystemExit(f"{source.name} diffère entre Android et iOS.")
+            png = _png(tuile_sombre(Image.open(source)))
+            nom_sombre = f"{ios.stem}-sombre.png"
+            fichiers[ANDROID_SOMBRE / source.name] = png
+            fichiers[dossier / nom_sombre] = png
+            contenu["images"] = claires + [{
+                "appearances": [{"appearance": "luminosity", "value": "dark"}],
+                "filename": nom_sombre,
+                "idiom": "universal",
+            }]
+            fichiers[dossier / "Contents.json"] = (json.dumps(contenu, indent=2) + "\n").encode()
     return fichiers
 
 
@@ -294,19 +381,23 @@ def main(arguments: list[str]) -> int:
         orphelins = [str(c.relative_to(RACINE))
                      for dossier in (ANDROID, ANDROID_SOMBRE)
                      for c in dossier.glob(f"{PREFIXE_FICHE}*.png") if c not in fichiers]
+        orphelins += [str(c.relative_to(RACINE)) for c in ANDROID_SOMBRE.glob("*.png")
+                      if c not in fichiers]
+        orphelins += [str(c.relative_to(RACINE)) for c in IOS_RESSOURCES.glob("*.xcassets/*.imageset/*-sombre.png")
+                      if c not in fichiers and c.name != "icone-sombre.png"]
         orphelins += [str(c.relative_to(RACINE)) for c in IOS_FICHES.glob("*.imageset")
                       if c / "icone.png" not in fichiers]
         if perimes or orphelins:
             print("Variantes de fiches à régénérer :", *perimes, *orphelins, sep="\n  ")
             print("Lancer : python outils/pictogrammes_fiches.py")
             return 1
-        print(f"{(len(fichiers) - 1) // 5} variantes de fiches à jour.")
+        print(f"{len(fichiers)} fichiers de variantes à jour.")
         return 0
     for chemin, contenu in fichiers.items():
         chemin.parent.mkdir(parents=True, exist_ok=True)
         if not chemin.exists() or chemin.read_bytes() != contenu:
             chemin.write_bytes(contenu)
-    print(f"{(len(fichiers) - 1) // 5} variantes de fiches écrites.")
+    print(f"{len(fichiers)} fichiers de variantes écrits.")
     return 0
 
 

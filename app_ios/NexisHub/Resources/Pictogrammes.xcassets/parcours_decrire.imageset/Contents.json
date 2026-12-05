@@ -3,6 +3,16 @@
     {
       "filename": "parcours_decrire.png",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "parcours_decrire-sombre.png",
+      "idiom": "universal"
     }
   ],
   "info": {

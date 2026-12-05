@@ -93,31 +93,12 @@ enum PictogrammesSpecialites {
 }
 
 /// Tenir le libellé visible à côté de l'icône ; le lecteur d'écran lit le libellé.
-///
-/// En mode sombre, l'image du catalogue (carré bleu clair sur blanc) ferait une
-/// tache claire : le carré est alors dessiné ici, teinté du bleu du thème, avec
-/// la variante transparente du pictogramme (éclaircie pour le sombre). Les
-/// icônes du catalogue ne changent pas (choix de Ben, 05/12).
 struct SpecialiteTile: View {
     let service: String
     let specialite: String?
     var size: CGFloat = 46
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        if colorScheme == .dark, let specialite,
-           let fiche = PictogrammesSpecialites.ressourceFiche(service: service, specialite: specialite) {
-            RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-                .fill(Nexis.accent.opacity(0.16))
-                .frame(width: size, height: size)
-                .overlay {
-                    Image(fiche).resizable().renderingMode(.original).scaledToFit()
-                        .frame(width: size * 0.72, height: size * 0.72)
-                }
-                .accessibilityHidden(true)
-        } else {
-            ServiceTile(icons: [PictogrammesSpecialites.ressource(service: service, specialite: specialite)], size: size)
-        }
+        ServiceTile(icons: [PictogrammesSpecialites.ressource(service: service, specialite: specialite)], size: size)
     }
 }

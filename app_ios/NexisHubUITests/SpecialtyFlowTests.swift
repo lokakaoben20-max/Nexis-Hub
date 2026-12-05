@@ -40,6 +40,12 @@ final class SpecialtyFlowTests: XCTestCase {
     }
 
     func testClimateSheetDark() {
+        let grid = XCUIApplication()
+        grid.launchArguments = ["-capture", "services", "-language", "fr"]
+        grid.launch()
+        XCTAssertTrue(grid.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Plomberie")).firstMatch.waitForExistence(timeout: 10))
+        capture(grid, "Services-sombre")
+        grid.terminate()
         let app = catalog("Climatisation")
         let info = app.buttons["Voir ce qui est inclus dans Entretien et nettoyage"]
         XCTAssertTrue(info.waitForExistence(timeout: 5))
