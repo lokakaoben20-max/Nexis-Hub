@@ -15,16 +15,31 @@ Règles :
 - **chiffrement** : AES-256-GCM, une clé (`FILES_ENCRYPTION_KEY`), un nonce
   aléatoire par fichier, l'identifiant du fichier lié au chiffré (données
   associées) : un fichier copié sous un autre nom ne se déchiffre pas ;
-- **écriture atomique** : fichier temporaire puis renommage ; la ligne en base
-  n'est validée par l'appelant qu'après l'écriture réussie. Un fichier sur
-  disque sans ligne (transaction annulée) n'est jamais servi ;
+- **écriture atomique** : un fichier apparaît entier ou pas du tout ; hébergé,
+  un identifiant déjà écrit n'est jamais réécrit (refus du bucket). La ligne en
+  base n'est validée par l'appelant qu'après l'écriture réussie. Un fichier
+  écrit sans ligne (transaction annulée) n'est jamais servi ;
 - **lecture** : seuls les admins (routes /api/admin/files) ; la personne qui
   a envoyé la photo ne la relit pas par l'API (elle l'a sur son téléphone).
 
-Emplacement : `FILES_DIR`. En développement, défaut `var/fichiers` à la racine
-du dépôt, et une clé créée une fois dans ce dossier (`.cle`). Hors
-développement, `FILES_DIR` et `FILES_ENCRYPTION_KEY` sont obligatoires
-(nexis_config) ; hébergé, `FILES_DIR` est un bucket monté dans le conteneur.
+Emplacement, selon `APP_ENV` (une seule règle, sans choix ambigu) :
+
+- **développement** (PC, tests) : un dossier, `FILES_DIR` (défaut
+  `var/fichiers` à la racine du dépôt), et une clé créée une fois dans ce
+  dossier (`.cle`) si `FILES_ENCRYPTION_KEY` est vide. Écriture : fichier
+  temporaire, `fsync`, puis renommage ;
+- **hébergé** (`test`, `production`) : un bucket Cloud Storage privé,
+  `FILES_BUCKET`, et `FILES_ENCRYPTION_KEY` obligatoire. Le disque d'une
+  instance Cloud Run s'efface à chaque redémarrage : `FILES_DIR` y est refusé.
+  Le bucket n'est PAS monté comme un dossier : sur un bucket monté, le
+  renommage est une copie suivie d'une suppression, donc pas atomique.
+  L'écriture passe par l'API JSON de Cloud Storage, avec la condition
+  `ifGenerationMatch=0` : l'objet est créé entier, une seule fois, ou la
+  requête échoue. Le compte du backend peut créer et lire des objets, jamais
+  les remplacer ni les supprimer (Terraform, module services).
+
+Un service de stockage injoignable lève `StorageUnavailable` : l'appelant
+annule sa transaction et répond 503, rien n'est enregistré à moitié.
 """
 
 from __future__ import annotations
@@ -35,8 +50,13 @@ import hashlib
 import os
 import secrets
 import tempfile
+import threading
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
+from urllib.parse import quote
+
+import httpx
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from sqlalchemy import func, select
@@ -65,8 +85,17 @@ class FileRefused(ValueError):
         self.http_status = http_status
 
 
-class StorageNotConfigured(RuntimeError):
+class StorageError(RuntimeError):
+    """Stockage impossible à utiliser : l'appelant annule et répond 503."""
+
+
+class StorageNotConfigured(StorageError):
     pass
+
+
+class StorageUnavailable(StorageError):
+    """Le service de stockage n'a pas répondu comme attendu (réseau, délai,
+    erreur Google). Rien n'est considéré comme écrit."""
 
 
 def sniff_image(data: bytes) -> str | None:
@@ -88,12 +117,22 @@ def _development() -> bool:
 
 
 def storage_dir() -> Path:
+    """Dossier des fichiers, en développement seulement."""
+    if not _development():
+        raise StorageNotConfigured("hébergé, les fichiers vont dans FILES_BUCKET, jamais sur le disque")
     configured = os.getenv("FILES_DIR", "").strip()
     if configured:
         return Path(configured)
-    if not _development():
-        raise StorageNotConfigured("FILES_DIR manquant")
     return _repo_root() / "var" / "fichiers"
+
+
+def _bucket() -> str:
+    if os.getenv("FILES_DIR", "").strip():
+        raise StorageNotConfigured("FILES_DIR ne sert qu'en développement")
+    bucket = os.getenv("FILES_BUCKET", "").strip()
+    if not bucket:
+        raise StorageNotConfigured("FILES_BUCKET manquant")
+    return bucket
 
 
 def _key() -> bytes:
@@ -143,6 +182,104 @@ def _decrypt(file_id: str, blob: bytes) -> bytes:
     return AESGCM(_key()).decrypt(blob[:NONCE_BYTES], blob[NONCE_BYTES:], file_id.encode())
 
 
+# --- Bucket Cloud Storage (hébergé) ---------------------------------------------
+
+GCS_API = "https://storage.googleapis.com"
+# Serveur de métadonnées de Google Cloud : jeton du compte de service de
+# l'instance, sans aucune clé stockée nulle part.
+METADATA_TOKEN_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
+TIMEOUT = httpx.Timeout(15.0, connect=5.0)
+# Un jeton est renouvelé quand il lui reste moins que ça.
+TOKEN_MARGIN_SECONDS = 300
+OBJECT_PREFIX = "fichiers/"
+
+_http_client: httpx.Client | None = None
+_token_lock = threading.Lock()
+_token: tuple[str, float] | None = None  # (jeton, expiration en temps monotone)
+
+
+def _http() -> httpx.Client:
+    """Seul accès réseau du module (remplacé par un faux Google dans les tests)."""
+    global _http_client
+    if _http_client is None:
+        _http_client = httpx.Client(timeout=TIMEOUT)
+    return _http_client
+
+
+def _access_token() -> str:
+    global _token
+    with _token_lock:
+        if _token is not None and _token[1] - time.monotonic() > TOKEN_MARGIN_SECONDS:
+            return _token[0]
+        try:
+            response = _http().get(METADATA_TOKEN_URL, headers={"Metadata-Flavor": "Google"})
+        except httpx.HTTPError as exc:
+            raise StorageUnavailable("jeton Google injoignable") from exc
+        if response.status_code != 200:
+            raise StorageUnavailable(f"jeton Google refusé ({response.status_code})")
+        try:
+            body = response.json()
+            token, expires_in = str(body["access_token"]), int(body["expires_in"])
+        except (ValueError, KeyError, TypeError) as exc:
+            raise StorageUnavailable("jeton Google illisible") from exc
+        _token = (token, time.monotonic() + expires_in)
+        return token
+
+
+def _object_name(file_id: str) -> str:
+    return OBJECT_PREFIX + file_id
+
+
+def _write_to_bucket(bucket: str, file_id: str, blob: bytes) -> None:
+    try:
+        response = _http().post(
+            f"{GCS_API}/upload/storage/v1/b/{quote(bucket, safe='')}/o",
+            params={"uploadType": "media", "name": _object_name(file_id), "ifGenerationMatch": "0"},
+            headers={"Authorization": f"Bearer {_access_token()}", "Content-Type": "application/octet-stream"},
+            content=blob,
+        )
+    except httpx.HTTPError as exc:
+        raise StorageUnavailable("bucket injoignable") from exc
+    if response.status_code == 412:
+        # L'objet existe déjà : jamais d'écrasement. Avec 128 bits aléatoires,
+        # seule une erreur de programme peut y mener.
+        raise StorageUnavailable("objet déjà présent, écriture refusée")
+    if response.status_code != 200:
+        raise StorageUnavailable(f"écriture refusée par le bucket ({response.status_code})")
+
+
+def _read_from_bucket(bucket: str, file_id: str) -> bytes:
+    try:
+        response = _http().get(
+            f"{GCS_API}/storage/v1/b/{quote(bucket, safe='')}/o/{quote(_object_name(file_id), safe='')}",
+            params={"alt": "media"},
+            headers={"Authorization": f"Bearer {_access_token()}"},
+        )
+    except httpx.HTTPError as exc:
+        raise StorageUnavailable("bucket injoignable") from exc
+    if response.status_code == 404:
+        raise FileNotFoundError(file_id)
+    if response.status_code != 200:
+        raise StorageUnavailable(f"lecture refusée par le bucket ({response.status_code})")
+    return response.content
+
+
+# --- Écriture et lecture, quel que soit l'emplacement ------------------------------
+
+
+def _write_new(file_id: str, blob: bytes) -> None:
+    if _development():
+        _write_atomically(_path(file_id), blob)
+    else:
+        _write_to_bucket(_bucket(), file_id, blob)
+
+
+def _read_blob(file_id: str) -> bytes:
+    if _development():
+        return _path(file_id).read_bytes()
+    return _read_from_bucket(_bucket(), file_id)
+
+
 def _write_atomically(path: Path, blob: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=".envoi-")
@@ -184,7 +321,7 @@ def store_photo(db: Session, owner_account_id: int, data: bytes, purpose: str = 
         raise FileRefused("too_many_files", 429)
 
     file_id = secrets.token_hex(16)
-    _write_atomically(_path(file_id), _encrypt(file_id, data))
+    _write_new(file_id, _encrypt(file_id, data))
     stored = StoredFile(
         id=file_id,
         owner_account_id=owner_account_id,
@@ -204,7 +341,7 @@ def read(stored: StoredFile) -> bytes:
     if stored.deleted_at is not None:
         raise FileRefused("file_deleted", 410)
     try:
-        data = _decrypt(stored.id, _path(stored.id).read_bytes())
+        data = _decrypt(stored.id, _read_blob(stored.id))
     except FileNotFoundError as exc:
         raise FileRefused("file_missing", 500) from exc
     if hashlib.sha256(data).hexdigest() != stored.sha256:

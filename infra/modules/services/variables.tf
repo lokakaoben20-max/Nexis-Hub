@@ -2,6 +2,11 @@ variable "prefixe" {
   type = string
 }
 
+variable "projet" {
+  description = "Projet Google Cloud (nom du bucket des fichiers, unique au monde)."
+  type        = string
+}
+
 variable "region" {
   type = string
 }

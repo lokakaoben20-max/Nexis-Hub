@@ -35,8 +35,9 @@ ROLES = {
         "APP_CODE_HMAC_KEY",
         "BOT_TOKEN",
         "PAYMENT_GATEWAY",
-        # Photos envoyées par les personnes (backend/app/fichiers.py).
-        "FILES_DIR",
+        # Photos envoyées par les personnes (backend/app/fichiers.py) :
+        # hébergé, un bucket Cloud Storage, jamais le disque de l'instance.
+        "FILES_BUCKET",
         "FILES_ENCRYPTION_KEY",
     ),
     # API de l'application mobile (backend/app/public.py, rôle Docker
@@ -117,6 +118,9 @@ def problemes(role: str) -> list[str]:
         valeur = os.getenv(nom, "").strip()
         if nom in requises and valeur and urlparse(valeur).scheme != "https":
             erreurs.append(f"{nom} doit être en https")
+
+    if "FILES_BUCKET" in requises and os.getenv("FILES_DIR", "").strip():
+        erreurs.append("FILES_DIR ne sert qu'en développement : hébergé, les fichiers vont dans FILES_BUCKET")
 
     cle_fichiers = os.getenv("FILES_ENCRYPTION_KEY", "").strip()
     if "FILES_ENCRYPTION_KEY" in requises and cle_fichiers:

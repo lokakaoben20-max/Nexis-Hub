@@ -116,6 +116,7 @@ module "services" {
   source = "../../modules/services"
 
   prefixe            = local.prefixe
+  projet             = var.projet
   region             = var.region
   domaine            = var.domaine
   image_initiale     = var.image_initiale

@@ -22,7 +22,7 @@ ARGENT = {
 @pytest.fixture
 def env(monkeypatch):
     for nom in list(ARGENT) + [v for role in nexis_config.ROLES.values() for v in role] + [
-        "APP_ENV", "WEBHOOK_URL", "WEBHOOK_SECRET_TOKEN",
+        "APP_ENV", "WEBHOOK_URL", "WEBHOOK_SECRET_TOKEN", "FILES_DIR",
     ]:
         monkeypatch.delenv(nom, raising=False)
 
@@ -41,7 +41,7 @@ def _backend_complet(env, app_env="production", passerelle="flexpay"):
         APP_CODE_HMAC_KEY=SECRET,
         BOT_TOKEN="123:abc",
         PAYMENT_GATEWAY=passerelle,
-        FILES_DIR="/var/nexis/fichiers",
+        FILES_BUCKET="nexis-test-fichiers",
         FILES_ENCRYPTION_KEY="A" * 43 + "=",
         **ARGENT,
     )
@@ -72,13 +72,19 @@ def test_en_production_aucun_reglage_d_argent_ne_prend_de_valeur_par_defaut(env)
     assert "PAYOUT_FEE_RATE n'est pas un nombre" in erreurs
 
 
-def test_les_photos_exigent_un_dossier_et_une_cle_de_32_octets(env):
+def test_les_photos_exigent_un_bucket_et_une_cle_de_32_octets(env):
     _backend_complet(env)
     env(FILES_ENCRYPTION_KEY="trop-courte")
     assert any("FILES_ENCRYPTION_KEY doit être 32 octets" in erreur for erreur in nexis_config.problemes("backend"))
-    env(FILES_DIR="", FILES_ENCRYPTION_KEY="")
+    env(FILES_BUCKET="", FILES_ENCRYPTION_KEY="")
     erreurs = nexis_config.problemes("backend")
-    assert {"FILES_DIR manquant", "FILES_ENCRYPTION_KEY manquant"} <= set(erreurs)
+    assert {"FILES_BUCKET manquant", "FILES_ENCRYPTION_KEY manquant"} <= set(erreurs)
+
+
+def test_heberge_les_photos_ne_vont_jamais_sur_le_disque_de_l_instance(env):
+    _backend_complet(env)
+    env(FILES_DIR="/var/nexis/fichiers")
+    assert any("FILES_DIR ne sert qu'en développement" in erreur for erreur in nexis_config.problemes("backend"))
 
 
 def test_toutes_les_erreurs_sont_donnees_d_un_coup_sans_les_valeurs(env):

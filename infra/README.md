@@ -17,7 +17,7 @@ une dépense : elle attend l'accord de Ben.
   - `redis` : Memorystore Redis 7, AUTH et TLS.
   - `secrets` : déclarations Secret Manager (les valeurs ne passent jamais par Terraform).
   - `identites` : un compte de service par rôle, droits minimaux, identité GitHub.
-  - `services` : registre, services Cloud Run (backend, api-app, bot, miniapp), Jobs
+  - `services` : registre, bucket des fichiers, services Cloud Run (backend, api-app, bot, miniapp), Jobs
     (migration, tâches, réglage du webhook).
   - `service_run` : un service Cloud Run, utilisé par `services`.
   - `planification` : Cloud Scheduler, une tâche par entrée de `calendrier.json`.
@@ -44,7 +44,7 @@ une dépense : elle attend l'accord de Ben.
 1. **Projet Google Cloud** : créer le projet `test` (sans organisation pour
    l'instant). Activer la facturation et les API : Cloud Run, Cloud SQL,
    Memorystore, Compute Engine, Secret Manager, Artifact Registry, Cloud
-   Scheduler, Cloud Monitoring, Service Networking, Certificate Manager,
+   Storage, Cloud Scheduler, Cloud Monitoring, Service Networking, Certificate Manager,
    IAM, IAM Credentials, Cloud Resource Manager.
 2. **Amorçage** : `cd infra/bootstrap && terraform init && terraform apply`
    (variables `projet` et `region`). Reporter les sorties
@@ -62,7 +62,9 @@ une dépense : elle attend l'accord de Ben.
    `printf '%s' "$VALEUR" | gcloud secrets versions add NOM --data-file=-`.
    Les noms sont ceux de `module.identites` (`lectures_secrets`). Générés
    localement : `APP_CODE_HMAC_KEY`, `WEBHOOK_SECRET_TOKEN`,
-   `BACKEND_API_KEY_TELEGRAM` (au moins 32 caractères). Fournis par ailleurs :
+   `BACKEND_API_KEY_TELEGRAM` (au moins 32 caractères), `FILES_ENCRYPTION_KEY`
+   (`python -m backend.app.fichiers`, à garder aussi hors ligne : sans elle,
+   aucune photo ne se relit). Fournis par ailleurs :
    `BOT_TOKEN` (le bot de test en test), `REDIS_URL` (URL `rediss://` avec le
    mot de passe AUTH), `REDIS_CA` (certificat public de Redis).
 6. **Premier déploiement, en deux applies.** Le premier `apply` (sans

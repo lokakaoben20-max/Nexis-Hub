@@ -56,6 +56,66 @@ locals {
   }
 }
 
+# --- Fichiers envoyés par les personnes (photos, plus tard pièces) -------------
+#
+# Contenu déjà chiffré par le backend (AES-256-GCM, FILES_ENCRYPTION_KEY,
+# backend/app/fichiers.py) avant d'arriver ici. Le backend écrit par l'API
+# JSON avec ifGenerationMatch=0 (jamais par un dossier monté, où le renommage
+# n'est pas atomique). Son compte peut créer et lire des objets, jamais les
+# remplacer ni les supprimer : remplacer exige le droit de suppression.
+
+resource "google_storage_bucket" "fichiers" {
+  #checkov:skip=CKV_GCP_62:Journaux d'usage historiques remplacés par les journaux d'audit « accès aux données » de Cloud Storage (google_project_iam_audit_config.stockage), qui disent qui a lu ou écrit quel objet.
+  name                        = "${var.projet}-fichiers"
+  location                    = var.region
+  storage_class               = "STANDARD"
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+  force_destroy               = false
+  labels                      = var.etiquettes
+
+  # Une suppression par erreur (console, script) se rattrape : les versions
+  # supprimées restent 30 jours.
+  versioning {
+    enabled = true
+  }
+
+  soft_delete_policy {
+    retention_duration_seconds = 30 * 24 * 3600
+  }
+
+  lifecycle_rule {
+    condition {
+      days_since_noncurrent_time = 30
+      with_state                 = "ARCHIVED"
+    }
+    action {
+      type = "Delete"
+    }
+  }
+}
+
+resource "google_storage_bucket_iam_member" "fichiers_backend" {
+  for_each = toset(["roles/storage.objectCreator", "roles/storage.objectViewer"])
+  bucket   = google_storage_bucket.fichiers.name
+  role     = each.value
+  member   = "serviceAccount:${var.comptes["backend"]}"
+}
+
+# Qui a lu ou écrit quel fichier : journal d'audit de Cloud Storage.
+resource "google_project_iam_audit_config" "stockage" {
+  project = var.projet
+  service = "storage.googleapis.com"
+
+  audit_log_config {
+    log_type = "DATA_READ"
+  }
+
+  audit_log_config {
+    log_type = "DATA_WRITE"
+  }
+}
+
 resource "google_artifact_registry_repository" "images" {
   #checkov:skip=CKV_GCP_84:Chiffrement par les clés gérées par Google. Les clés propres (CSEK) ajoutent une gestion de clés sans gain pour un dépôt privé.
   repository_id = var.prefixe
@@ -89,12 +149,13 @@ module "backend" {
   compte         = var.comptes["backend"]
   reseau_id      = var.reseau_id
   sous_reseau_id = var.sous_reseau_id
-  env            = local.env_argent
+  env            = merge(local.env_argent, { FILES_BUCKET = google_storage_bucket.fichiers.name })
   env_secrets = {
     DATABASE_URL             = local.secret["DATABASE_URL"]
     BACKEND_API_KEY_TELEGRAM = local.secret["BACKEND_API_KEY_TELEGRAM"]
     APP_CODE_HMAC_KEY        = local.secret["APP_CODE_HMAC_KEY"]
     BOT_TOKEN                = local.secret["BOT_TOKEN"]
+    FILES_ENCRYPTION_KEY     = local.secret["FILES_ENCRYPTION_KEY"]
   }
   instances_min          = var.instances_min_backend
   instances_max          = var.instances_max
