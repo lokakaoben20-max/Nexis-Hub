@@ -120,7 +120,9 @@ class QuotesFlow:
             lang,
             reference=reference(mission["mission_id"]),
             service=names.get(mission.get("service"), mission.get("service") or ""),
-            commune=mission.get("commune") or "",
+            commune_line="" if mission.get("mode") == "a_distance" else text(
+                "wa_mission_header_commune_line", lang, commune=mission.get("commune") or "",
+            ),
             status=status_label(mission, lang),
         )
         messages = list(intro) + [meta.Text(header)]
