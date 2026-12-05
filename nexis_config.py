@@ -48,8 +48,33 @@ ROLES = {
     "migration": ("DATABASE_URL",),
     "bot": ("BOT_TOKEN", "BACKEND_BASE_URL", "BACKEND_API_KEY_TELEGRAM", "REDIS_URL", "MINI_APP_URL", "BOT_RUN_MODE"),
     "miniapp": ("BOT_TOKEN", "BACKEND_BASE_URL", "BACKEND_API_KEY_TELEGRAM"),
+    # Service WhatsApp (whatsapp_bot/), hébergé. whatsapp_bot/config.py exige
+    # en plus ses secrets Meta même en développement.
+    "whatsapp": (
+        "WHATSAPP_APP_SECRET",
+        "WHATSAPP_VERIFY_TOKEN",
+        "WHATSAPP_ACCESS_TOKEN",
+        "WHATSAPP_PHONE_NUMBER_ID",
+        "BACKEND_BASE_URL",
+        "BACKEND_API_KEY_WHATSAPP",
+        "REDIS_URL",
+        "NEXIS_BOT_USERNAME",
+        "MINI_APP_URL",
+    ),
 }
-SECRETS = ("BACKEND_API_KEY_TELEGRAM", "APP_CODE_HMAC_KEY", "WEBHOOK_SECRET_TOKEN")
+SECRETS = (
+    "BACKEND_API_KEY_TELEGRAM",
+    "BACKEND_API_KEY_WHATSAPP",
+    "APP_CODE_HMAC_KEY",
+    "WEBHOOK_SECRET_TOKEN",
+    "WHATSAPP_VERIFY_TOKEN",
+)
+# Envoi par WhatsApp (backend/app/notify_whatsapp.py) : tout ou rien, dans
+# chaque processus qui envoie (backend : codes de connexion ; tâches : file
+# des notifications). À moitié réglé, un envoi partirait sans signature de
+# retour ou échouerait en silence.
+EXPEDITEUR_WHATSAPP = ("WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_CALLBACK_KEY")
+ROLES_EXPEDITEUR_WHATSAPP = ("backend", "taches")
 ROLES_ARGENT = ("backend", "taches")
 
 
@@ -114,6 +139,21 @@ def problemes(role: str) -> list[str]:
         if mode and mode != "webhook":
             # Hébergé, un seul mode : plusieurs instances, aucune ne fait de polling.
             erreurs.append("BOT_RUN_MODE doit valoir webhook hors développement")
+    if role in ROLES_EXPEDITEUR_WHATSAPP:
+        poses = [nom for nom in EXPEDITEUR_WHATSAPP if os.getenv(nom, "").strip()]
+        if role == "backend" and os.getenv("BACKEND_API_KEY_WHATSAPP", "").strip():
+            # Le canal WhatsApp parle au backend : le backend doit pouvoir répondre.
+            poses.append("BACKEND_API_KEY_WHATSAPP")
+            attendus = EXPEDITEUR_WHATSAPP + ("BACKEND_API_KEY_WHATSAPP",)
+        else:
+            attendus = EXPEDITEUR_WHATSAPP
+        if poses and len(poses) != len(attendus):
+            manquants = ", ".join(nom for nom in attendus if nom not in poses)
+            erreurs.append(f"WhatsApp à moitié configuré : il manque {manquants}")
+        cle_retour = os.getenv("WHATSAPP_CALLBACK_KEY", "").strip()
+        if cle_retour and len(cle_retour) < LONGUEUR_MIN_SECRET:
+            erreurs.append(f"WHATSAPP_CALLBACK_KEY trop court (au moins {LONGUEUR_MIN_SECRET} caractères)")
+
     for nom in ("WEBHOOK_URL", "MINI_APP_URL"):
         valeur = os.getenv(nom, "").strip()
         if nom in requises and valeur and urlparse(valeur).scheme != "https":

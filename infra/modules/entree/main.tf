@@ -6,7 +6,9 @@
 # - Cloud Armor : seules les adresses de Cloudflare passent (infra/cloudflare_ips.json),
 #   tout le reste reçoit 403. Personne ne contourne donc le pare-feu de Cloudflare.
 # - Routes : /api/app/* vers l'API de l'app (api-app), /api/payments/webhook/*
-#   vers le backend, /webhook vers le bot, tout le reste vers la Mini App. Les
+#   vers le backend, /webhook vers le bot Telegram, /whatsapp/webhook vers le
+#   service WhatsApp (qui l'écoute sur /webhook ; seulement si le canal est
+#   ouvert), tout le reste vers la Mini App. Les
 #   routes /api/bot/* du backend ne sont PAS publiées ici (elles restent sur le
 #   réseau privé).
 # - /sante/<rôle> : `/health/ready` de chaque service sauf la Mini App (qui le
@@ -150,6 +152,19 @@ resource "google_compute_url_map" "entree" {
     path_rule {
       paths   = ["/webhook"]
       service = google_compute_backend_service.service["bot"].id
+    }
+
+    dynamic "path_rule" {
+      for_each = contains(keys(var.services), "whatsapp") ? ["whatsapp"] : []
+      content {
+        paths   = ["/whatsapp/webhook"]
+        service = google_compute_backend_service.service["whatsapp"].id
+        route_action {
+          url_rewrite {
+            path_prefix_rewrite = "/webhook"
+          }
+        }
+      }
     }
 
     dynamic "path_rule" {

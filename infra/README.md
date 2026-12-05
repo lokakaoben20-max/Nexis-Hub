@@ -17,7 +17,7 @@ une dépense : elle attend l'accord de Ben.
   - `redis` : Memorystore Redis 7, AUTH et TLS.
   - `secrets` : déclarations Secret Manager (les valeurs ne passent jamais par Terraform).
   - `identites` : un compte de service par rôle, droits minimaux, identité GitHub.
-  - `services` : registre, bucket des fichiers, services Cloud Run (backend, api-app, bot, miniapp), Jobs
+  - `services` : registre, bucket des fichiers, services Cloud Run (backend, api-app, bot, miniapp, whatsapp), Jobs
     (migration, tâches, réglage du webhook).
   - `service_run` : un service Cloud Run, utilisé par `services`.
   - `planification` : Cloud Scheduler, une tâche par entrée de `calendrier.json`.
@@ -79,6 +79,25 @@ une dépense : elle attend l'accord de Ben.
 8. **Agrégateur** : déclarer `ip_sortie_agregateur` comme adresse autorisée.
 9. **Webhook Telegram** : lancer le Job `reglage-webhook` (la CI le fait après
    chaque déploiement du bot).
+
+## Ouvrir le canal WhatsApp (quand Meta l'autorise)
+
+Tant que la variable `whatsapp` vaut `null`, le canal est fermé : ni service
+WhatsApp, ni route, ni jeton Meta dans le backend ou les tâches, et l'app ne
+propose pas WhatsApp. Pour l'ouvrir, dans cet ordre :
+
+1. Déposer les valeurs des secrets `WHATSAPP_APP_SECRET`,
+   `WHATSAPP_VERIFY_TOKEN` et `BACKEND_API_KEY_WHATSAPP` (au moins 32
+   caractères chacun pour les deux derniers, générés localement),
+   `WHATSAPP_ACCESS_TOKEN` (jeton d'utilisateur système Meta) et
+   `WHATSAPP_CALLBACK_KEY` (32 caractères au moins, généré localement).
+2. Renseigner `whatsapp = { phone_number_id = "...", numero_public = "243..." }`
+   et appliquer (PR, plan relu par Ben).
+3. Chez Meta, adresse du webhook : `https://<domaine>/whatsapp/webhook`, avec
+   le même `WHATSAPP_VERIFY_TOKEN`.
+
+Le backend et les tâches refusent de démarrer avec un expéditeur WhatsApp à
+moitié réglé (`nexis_config.py`).
 
 ## Mettre à jour les plages Cloudflare
 

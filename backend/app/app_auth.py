@@ -230,9 +230,13 @@ def prove_phone(db: Session, account_id: int, phone: str, *, now: datetime | Non
 
 
 def available_deliveries() -> tuple[str, ...]:
-    from backend.app import notify_whatsapp
-
-    whatsapp = notify_whatsapp.WhatsAppTransport().configured() and whatsapp_number() is not None
+    """WhatsApp est proposé dès que le numéro public de NexisHub est connu
+    (`NEXIS_WHATSAPP_NUMBER`). L'API de l'app, qui pose cette question, ne
+    détient pas le jeton d'envoi de Meta (moindre privilège) : c'est le
+    backend qui envoie le code. Hébergé, l'infrastructure ne donne le numéro
+    à l'API de l'app que si le canal WhatsApp est en service, et le backend
+    refuse alors de démarrer sans son expéditeur complet (nexis_config)."""
+    whatsapp = whatsapp_number() is not None
     return tuple(delivery for delivery in ALL_DELIVERIES if delivery != "whatsapp" or whatsapp)
 
 

@@ -39,3 +39,20 @@ run "avec_une_image" {
     error_message = "Services attendus : backend, api-app, bot, miniapp."
   }
 }
+
+run "avec_le_canal_whatsapp" {
+  command = plan
+
+  variables {
+    image_initiale = "africa-south1-docker.pkg.dev/nexis-prod-essai/nexis-prod/nexis@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    whatsapp = {
+      phone_number_id = "100000000000001"
+      numero_public   = "243990000000"
+    }
+  }
+
+  assert {
+    condition     = toset(keys(module.services.services)) == toset(["backend", "api-app", "bot", "miniapp", "whatsapp"])
+    error_message = "Canal ouvert : le service whatsapp s'ajoute aux quatre autres."
+  }
+}

@@ -1,5 +1,5 @@
 output "comptes" {
-  description = "Rôle -> adresse du compte de service (backend, api-app, bot, miniapp, taches, migration)."
+  description = "Rôle -> adresse du compte de service (backend, api-app, bot, miniapp, whatsapp, taches, migration)."
   value       = { for role, compte in google_service_account.execution : role => compte.email }
 }
 

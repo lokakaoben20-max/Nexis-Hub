@@ -55,6 +55,15 @@ variable "pool_identite_github" {
   type = string
 }
 
+variable "whatsapp" {
+  description = "Canal WhatsApp (voir modules/services) ; null tant que Meta ne l'a pas autorisé."
+  type = object({
+    phone_number_id = string
+    numero_public   = string
+  })
+  default = null
+}
+
 variable "plages_cloudflare" {
   type = object({ ipv4 = list(string), ipv6 = list(string) })
 }
@@ -127,6 +136,7 @@ module "services" {
   sous_reseau_id     = module.reseau.sous_reseau_id
 
   app_env          = "test"
+  whatsapp         = var.whatsapp
   nom_bot_telegram = "@NexisHubTestBot"
 
   reglages_argent = {
@@ -178,7 +188,7 @@ module "supervision" {
   projet             = var.projet
   prefixe            = local.prefixe
   domaine            = var.domaine
-  services_deployes  = module.services.deploye
+  services           = toset(keys(module.services.services))
   email_alertes      = var.email_alertes
   compte_facturation = var.compte_facturation
   budget_mensuel_usd = 100

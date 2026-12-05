@@ -22,7 +22,7 @@ ARGENT = {
 @pytest.fixture
 def env(monkeypatch):
     for nom in list(ARGENT) + [v for role in nexis_config.ROLES.values() for v in role] + [
-        "APP_ENV", "WEBHOOK_URL", "WEBHOOK_SECRET_TOKEN", "FILES_DIR",
+        "APP_ENV", "WEBHOOK_URL", "WEBHOOK_SECRET_TOKEN", "FILES_DIR", *nexis_config.EXPEDITEUR_WHATSAPP,
     ]:
         monkeypatch.delenv(nom, raising=False)
 
@@ -180,3 +180,48 @@ def test_une_ligne_json_par_evenement_masquee_jusque_dans_l_exception(monkeypatc
     assert [ligne["severity"] for ligne in lignes] == ["INFO", "ERROR"]
     assert lignes[0]["service"] == "backend" and "812345678" not in lignes[0]["message"]
     assert "AAHdqTcv" not in lignes[1]["exception"]
+
+
+EXPEDITEUR = {
+    "WHATSAPP_ACCESS_TOKEN": "jeton-meta",
+    "WHATSAPP_PHONE_NUMBER_ID": "100000000000001",
+    "WHATSAPP_CALLBACK_KEY": SECRET,
+}
+
+
+def test_un_backend_sans_whatsapp_demarre(env):
+    _backend_complet(env)
+    assert nexis_config.problemes("backend") == []
+
+
+def test_whatsapp_a_moitie_configure_est_refuse_dans_le_backend_et_les_taches(env, monkeypatch):
+    _backend_complet(env)
+    env(BACKEND_API_KEY_WHATSAPP="w" * 40, WHATSAPP_ACCESS_TOKEN="jeton-meta")
+    erreurs = nexis_config.problemes("backend")
+    assert "WhatsApp à moitié configuré : il manque WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_CALLBACK_KEY" in erreurs
+    assert any("WhatsApp à moitié configuré" in erreur for erreur in nexis_config.problemes("taches"))
+    env(**EXPEDITEUR)
+    assert nexis_config.problemes("backend") == []
+    assert nexis_config.problemes("taches") == []
+    monkeypatch.delenv("BACKEND_API_KEY_WHATSAPP")
+    env(WHATSAPP_CALLBACK_KEY="court")
+    assert "WHATSAPP_CALLBACK_KEY trop court (au moins 32 caractères)" in nexis_config.problemes("backend")
+
+
+def test_le_service_whatsapp_heberge_a_toute_sa_configuration(env, monkeypatch):
+    for nom in nexis_config.ROLES["whatsapp"]:
+        monkeypatch.delenv(nom, raising=False)
+    env(APP_ENV="test")
+    assert {f"{nom} manquant" for nom in nexis_config.ROLES["whatsapp"]} <= set(nexis_config.problemes("whatsapp"))
+    env(
+        WHATSAPP_APP_SECRET="secret-app",
+        WHATSAPP_VERIFY_TOKEN="v" * 40,
+        WHATSAPP_ACCESS_TOKEN="jeton-meta",
+        WHATSAPP_PHONE_NUMBER_ID="100000000000001",
+        BACKEND_BASE_URL="http://backend.interne",
+        BACKEND_API_KEY_WHATSAPP="w" * 40,
+        REDIS_URL="rediss://redis.interne:6378/0",
+        NEXIS_BOT_USERNAME="@NexisHubTestBot",
+        MINI_APP_URL="http://pas-https.example",
+    )
+    assert nexis_config.problemes("whatsapp") == ["MINI_APP_URL doit être en https"]

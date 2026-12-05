@@ -10,9 +10,9 @@ variable "domaine" {
   type = string
 }
 
-variable "services_deployes" {
-  description = "Vrai une fois les services créés : les sondes n'ont de sens qu'après."
-  type        = bool
+variable "services" {
+  description = "Rôles des services déployés (vide avant le premier déploiement) : une sonde chacun."
+  type        = set(string)
 }
 
 variable "email_alertes" {

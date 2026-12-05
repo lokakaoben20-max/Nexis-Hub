@@ -83,8 +83,10 @@ def load() -> Settings:
         if value and len(value) < MIN_SECRET_LENGTH:
             errors.append(f"{name} trop court (au moins {MIN_SECRET_LENGTH} caractères)")
     if env != "developpement":
-        for name in ("BACKEND_BASE_URL", "REDIS_URL", "NEXIS_BOT_USERNAME", "MINI_APP_URL"):
-            if not _get(name):
+        # Liste hébergée : une seule source, nexis_config (rôle « whatsapp »),
+        # que l'infrastructure doit couvrir (test de contrat de la CI).
+        for name in nexis_config.ROLES["whatsapp"]:
+            if name not in required and not _get(name):
                 errors.append(f"{name} manquant")
         graph = _get("WHATSAPP_GRAPH_URL", DEFAULT_GRAPH_URL)
         if urlparse(graph).scheme != "https":

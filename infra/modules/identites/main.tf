@@ -1,6 +1,6 @@
 # Comptes de service : un par rôle, chacun avec le strict nécessaire.
 #
-# - backend, api-app, bot, miniapp : les services Cloud Run ;
+# - backend, api-app, bot, miniapp, whatsapp : les services Cloud Run ;
 # - taches : les tâches planifiées (Cloud Run Job) ;
 # - migration : `alembic upgrade head`, seul à pouvoir changer le schéma ;
 # - planificateur : Cloud Scheduler, qui lance les tâches ;
@@ -14,7 +14,7 @@
 # ressources sont créées (modules secrets, services, planification).
 
 locals {
-  roles_execution = ["backend", "api-app", "bot", "miniapp", "taches", "migration"]
+  roles_execution = ["backend", "api-app", "bot", "miniapp", "whatsapp", "taches", "migration"]
 }
 
 resource "google_service_account" "execution" {
@@ -82,7 +82,14 @@ locals {
     APP_CODE_HMAC_KEY        = ["backend", "api-app"]
     FILES_ENCRYPTION_KEY     = ["backend"]
     WEBHOOK_SECRET_TOKEN     = ["bot"]
-    REDIS_URL                = ["bot"]
-    REDIS_CA                 = ["bot"]
+    REDIS_URL                = ["bot", "whatsapp"]
+    REDIS_CA                 = ["bot", "whatsapp"]
+    # Canal WhatsApp. Déclarés même tant que le canal est fermé : les valeurs
+    # sont déposées le jour où Meta l'autorise.
+    WHATSAPP_APP_SECRET      = ["whatsapp"]
+    WHATSAPP_VERIFY_TOKEN    = ["whatsapp"]
+    WHATSAPP_ACCESS_TOKEN    = ["whatsapp", "backend", "taches"]
+    WHATSAPP_CALLBACK_KEY    = ["backend", "taches"]
+    BACKEND_API_KEY_WHATSAPP = ["backend", "whatsapp"]
   }
 }

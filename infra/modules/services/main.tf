@@ -1,5 +1,6 @@
 # Ce qui fait tourner le code : registre d'images, les services Cloud Run
-# (backend, api-app, bot, miniapp) et trois Cloud Run Jobs (migration, taches,
+# (backend, api-app, bot, miniapp, et whatsapp si le canal est ouvert) et
+# trois Cloud Run Jobs (migration, taches,
 # reglage-webhook). Une seule image pour tout ; le rôle est le premier
 # argument (docker/lancer.sh).
 #
@@ -18,8 +19,9 @@
 # (sortie VPC), avec la clé de service du canal Telegram.
 
 locals {
-  deploye  = var.image_initiale != null
-  url_site = "https://${var.domaine}"
+  deploye        = var.image_initiale != null
+  whatsapp_actif = var.whatsapp != null
+  url_site       = "https://${var.domaine}"
 
   # Processus qui touchent à l'argent (backend, tâches) : nexis_config refuse
   # de démarrer hors développement s'il manque un de ces réglages.
@@ -54,6 +56,16 @@ locals {
   redis_ca = {
     "redis-ca" = { secret = local.secret["REDIS_CA"], dossier = "/secrets/redis", fichier = "ca.pem" }
   }
+
+  # Expéditeur WhatsApp (backend/app/notify_whatsapp.py), tout ou rien : le
+  # backend (codes de connexion) et les tâches (file des notifications).
+  env_expediteur_whatsapp = local.whatsapp_actif ? {
+    WHATSAPP_PHONE_NUMBER_ID = var.whatsapp.phone_number_id
+  } : {}
+  secrets_expediteur_whatsapp = local.whatsapp_actif ? {
+    WHATSAPP_ACCESS_TOKEN = local.secret["WHATSAPP_ACCESS_TOKEN"]
+    WHATSAPP_CALLBACK_KEY = local.secret["WHATSAPP_CALLBACK_KEY"]
+  } : {}
 }
 
 # --- Fichiers envoyés par les personnes (photos, plus tard pièces) -------------
@@ -149,14 +161,17 @@ module "backend" {
   compte         = var.comptes["backend"]
   reseau_id      = var.reseau_id
   sous_reseau_id = var.sous_reseau_id
-  env            = merge(local.env_argent, { FILES_BUCKET = google_storage_bucket.fichiers.name })
-  env_secrets = {
+  env            = merge(local.env_argent, { FILES_BUCKET = google_storage_bucket.fichiers.name }, local.env_expediteur_whatsapp)
+  env_secrets = merge({
     DATABASE_URL             = local.secret["DATABASE_URL"]
     BACKEND_API_KEY_TELEGRAM = local.secret["BACKEND_API_KEY_TELEGRAM"]
     APP_CODE_HMAC_KEY        = local.secret["APP_CODE_HMAC_KEY"]
     BOT_TOKEN                = local.secret["BOT_TOKEN"]
     FILES_ENCRYPTION_KEY     = local.secret["FILES_ENCRYPTION_KEY"]
-  }
+    },
+    local.secrets_expediteur_whatsapp,
+    local.whatsapp_actif ? { BACKEND_API_KEY_WHATSAPP = local.secret["BACKEND_API_KEY_WHATSAPP"] } : {},
+  )
   instances_min          = var.instances_min_backend
   instances_max          = var.instances_max
   protection_suppression = var.protection_suppression
@@ -176,10 +191,14 @@ module "api_app" {
   compte         = var.comptes["api-app"]
   reseau_id      = var.reseau_id
   sous_reseau_id = var.sous_reseau_id
-  env = {
-    APP_ENV            = var.app_env
-    NEXIS_BOT_USERNAME = var.nom_bot_telegram
-  }
+  env = merge(
+    {
+      APP_ENV            = var.app_env
+      NEXIS_BOT_USERNAME = var.nom_bot_telegram
+    },
+    # Le numéro seul : le jeton d'envoi de Meta reste au backend.
+    local.whatsapp_actif ? { NEXIS_WHATSAPP_NUMBER = var.whatsapp.numero_public } : {},
+  )
   env_secrets = {
     DATABASE_URL      = local.secret["DATABASE_URL"]
     APP_CODE_HMAC_KEY = local.secret["APP_CODE_HMAC_KEY"]
@@ -235,6 +254,40 @@ module "bot" {
   etiquettes             = var.etiquettes
 }
 
+# Service WhatsApp (whatsapp_bot/) : webhook de Meta, signé. Publié sous
+# /whatsapp/webhook par l'entrée (le service l'écoute sur /webhook).
+module "whatsapp" {
+  source = "../service_run"
+  count  = local.deploye && local.whatsapp_actif ? 1 : 0
+
+  nom            = "${var.prefixe}-whatsapp"
+  role           = "whatsapp"
+  region         = var.region
+  image          = var.image_initiale
+  compte         = var.comptes["whatsapp"]
+  reseau_id      = var.reseau_id
+  sous_reseau_id = var.sous_reseau_id
+  env = {
+    APP_ENV                  = var.app_env
+    WHATSAPP_PHONE_NUMBER_ID = var.whatsapp.phone_number_id
+    BACKEND_BASE_URL         = local.url_backend
+    NEXIS_BOT_USERNAME       = var.nom_bot_telegram
+    MINI_APP_URL             = local.url_site
+  }
+  env_secrets = {
+    WHATSAPP_APP_SECRET      = local.secret["WHATSAPP_APP_SECRET"]
+    WHATSAPP_VERIFY_TOKEN    = local.secret["WHATSAPP_VERIFY_TOKEN"]
+    WHATSAPP_ACCESS_TOKEN    = local.secret["WHATSAPP_ACCESS_TOKEN"]
+    BACKEND_API_KEY_WHATSAPP = local.secret["BACKEND_API_KEY_WHATSAPP"]
+    REDIS_URL                = local.secret["REDIS_URL"]
+  }
+  fichiers_secrets       = local.redis_ca
+  instances_min          = var.instances_min_autres
+  instances_max          = var.instances_max
+  protection_suppression = var.protection_suppression
+  etiquettes             = var.etiquettes
+}
+
 # --- Jobs ------------------------------------------------------------------------
 
 locals {
@@ -254,11 +307,11 @@ locals {
     taches = {
       compte = var.comptes["taches"]
       args   = ["calendrier"]
-      env    = local.env_argent
-      env_secrets = {
+      env    = merge(local.env_argent, local.env_expediteur_whatsapp)
+      env_secrets = merge({
         DATABASE_URL = local.secret["DATABASE_URL"]
         BOT_TOKEN    = local.secret["BOT_TOKEN"]
-      }
+      }, local.secrets_expediteur_whatsapp)
       fichiers = {}
       timeout  = "540s"
       # Les tâches sont idempotentes et protégées par un verrou Postgres.

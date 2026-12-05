@@ -5,12 +5,12 @@ output "registre" {
 
 output "services" {
   description = "Rôle -> nom du service Cloud Run (vide avant le premier déploiement)."
-  value = local.deploye ? {
+  value = local.deploye ? merge({
     backend   = module.backend[0].nom
     "api-app" = module.api_app[0].nom
     miniapp   = module.miniapp[0].nom
     bot       = module.bot[0].nom
-  } : {}
+  }, local.whatsapp_actif ? { whatsapp = module.whatsapp[0].nom } : {}) : {}
 }
 
 output "job_taches" {
