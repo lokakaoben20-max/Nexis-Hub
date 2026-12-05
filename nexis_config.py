@@ -39,6 +39,10 @@ ROLES = {
         "FILES_DIR",
         "FILES_ENCRYPTION_KEY",
     ),
+    # API de l'application mobile (backend/app/public.py, rôle Docker
+    # `api-app`) : la base, la clé des codes de connexion et le bot qui
+    # envoie le code par Telegram.
+    "api-app": ("DATABASE_URL", "APP_CODE_HMAC_KEY", "NEXIS_BOT_USERNAME"),
     "taches": ("DATABASE_URL", "BOT_TOKEN", "PAYMENT_GATEWAY"),
     "migration": ("DATABASE_URL",),
     "bot": ("BOT_TOKEN", "BACKEND_BASE_URL", "BACKEND_API_KEY_TELEGRAM", "REDIS_URL", "MINI_APP_URL", "BOT_RUN_MODE"),

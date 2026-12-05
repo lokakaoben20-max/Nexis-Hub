@@ -1,5 +1,5 @@
 output "comptes" {
-  description = "Rôle -> adresse du compte de service (backend, bot, miniapp, taches, migration)."
+  description = "Rôle -> adresse du compte de service (backend, api-app, bot, miniapp, taches, migration)."
   value       = { for role, compte in google_service_account.execution : role => compte.email }
 }
 
@@ -12,9 +12,9 @@ output "deploiement" {
 }
 
 output "acces_secrets" {
-  description = "Secret -> adresses des comptes qui peuvent le lire (entrée du module secrets)."
+  description = "Secret -> { rôle -> adresse du compte qui peut le lire } (entrée du module secrets)."
   value = {
     for secret, roles in local.lectures_secrets :
-    secret => [for role in roles : google_service_account.execution[role].email]
+    secret => { for role in roles : role => google_service_account.execution[role].email }
   }
 }

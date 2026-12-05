@@ -11,11 +11,11 @@ variable "domaine" {
 }
 
 variable "services" {
-  description = "Rôle -> nom du service Cloud Run ; doit contenir backend, bot et miniapp."
+  description = "Rôle -> nom du service Cloud Run ; doit contenir backend, api-app, bot et miniapp."
   type        = map(string)
   validation {
-    condition     = alltrue([for role in ["backend", "bot", "miniapp"] : contains(keys(var.services), role)])
-    error_message = "Les services backend, bot et miniapp sont attendus."
+    condition     = alltrue([for role in ["backend", "api-app", "bot", "miniapp"] : contains(keys(var.services), role)])
+    error_message = "Les services backend, api-app, bot et miniapp sont attendus."
   }
 }
 

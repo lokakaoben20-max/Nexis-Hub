@@ -63,6 +63,7 @@ locals {
   prefixe    = "nexis-test"
   etiquettes = { environnement = "test", projet = "nexis-hub" }
   calendrier = jsondecode(file("${path.module}/../../calendrier.json"))
+  deploye    = var.image_initiale != null
 }
 
 module "reseau" {
@@ -146,8 +147,12 @@ module "services" {
   etiquettes             = local.etiquettes
 }
 
+# L'entrée publique et les tâches planifiées visent les services : elles
+# n'existent qu'à partir du deuxième apply, une fois la première image publiée
+# dans le registre créé par le premier (infra/README.md).
 module "entree" {
   source            = "../../modules/entree"
+  count             = local.deploye ? 1 : 0
   prefixe           = local.prefixe
   region            = var.region
   domaine           = var.domaine
@@ -157,6 +162,7 @@ module "entree" {
 
 module "planification" {
   source               = "../../modules/planification"
+  count                = local.deploye ? 1 : 0
   projet               = var.projet
   prefixe              = local.prefixe
   region               = var.region
@@ -178,11 +184,13 @@ module "supervision" {
 }
 
 output "ip_entree" {
-  value = module.entree.ip
+  description = "Vide avant le premier déploiement."
+  value       = one(module.entree[*].ip)
 }
 
 output "validation_certificat" {
-  value = module.entree.dns_validation_certificat
+  description = "Vide avant le premier déploiement."
+  value       = one(module.entree[*].dns_validation_certificat)
 }
 
 output "ip_sortie_agregateur" {

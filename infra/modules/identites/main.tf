@@ -1,6 +1,6 @@
 # Comptes de service : un par rôle, chacun avec le strict nécessaire.
 #
-# - backend, bot, miniapp : les trois services Cloud Run ;
+# - backend, api-app, bot, miniapp : les services Cloud Run ;
 # - taches : les tâches planifiées (Cloud Run Job) ;
 # - migration : `alembic upgrade head`, seul à pouvoir changer le schéma ;
 # - planificateur : Cloud Scheduler, qui lance les tâches ;
@@ -14,7 +14,7 @@
 # ressources sont créées (modules secrets, services, planification).
 
 locals {
-  roles_execution = ["backend", "bot", "miniapp", "taches", "migration"]
+  roles_execution = ["backend", "api-app", "bot", "miniapp", "taches", "migration"]
 }
 
 resource "google_service_account" "execution" {
@@ -75,11 +75,11 @@ resource "google_service_account_iam_member" "deploiement_github" {
 # droits ; les valeurs, elles, sont déposées à la main.
 locals {
   lectures_secrets = {
-    DATABASE_URL             = ["backend", "taches"]
+    DATABASE_URL             = ["backend", "api-app", "taches"]
     DATABASE_URL_MIGRATION   = ["migration"]
     BOT_TOKEN                = ["backend", "miniapp", "bot", "taches"]
     BACKEND_API_KEY_TELEGRAM = ["backend", "miniapp", "bot"]
-    APP_CODE_HMAC_KEY        = ["backend"]
+    APP_CODE_HMAC_KEY        = ["backend", "api-app"]
     WEBHOOK_SECRET_TOKEN     = ["bot"]
     REDIS_URL                = ["bot"]
     REDIS_CA                 = ["bot"]

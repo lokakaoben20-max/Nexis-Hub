@@ -11,6 +11,11 @@ case "$role" in
   backend)
     exec uvicorn backend.app.main:app --host 0.0.0.0 --port "${PORT:-8000}" \
       --proxy-headers --no-server-header --timeout-graceful-shutdown 8 ;;
+  api-app)
+    # API de l'application mobile (/api/app/v1) : une application à part, qui
+    # ne charge ni le bot ni les routes /api/bot du backend.
+    exec uvicorn backend.app.public:app --host 0.0.0.0 --port "${PORT:-8004}" \
+      --proxy-headers --no-server-header --timeout-graceful-shutdown 8 ;;
   miniapp)
     exec uvicorn mini_app.app:app --host 0.0.0.0 --port "${PORT:-8001}" \
       --proxy-headers --no-server-header --timeout-graceful-shutdown 8 ;;
@@ -33,6 +38,6 @@ case "$role" in
   controle-registre)
     exec python -m backend.app.controle_registre "$@" ;;
   *)
-    echo "rôle inconnu : '$role' (backend, miniapp, bot, whatsapp, webhook-setup, migration, tache <nom>, planificateur, calendrier, controle-registre)" >&2
+    echo "rôle inconnu : '$role' (backend, api-app, miniapp, bot, whatsapp, webhook-setup, migration, tache <nom>, planificateur, calendrier, controle-registre)" >&2
     exit 64 ;;
 esac

@@ -70,7 +70,7 @@ variable "reglages_argent" {
 }
 
 variable "instances_min_backend" {
-  description = "Instances toujours prêtes du backend (2 en production : deux zones)."
+  description = "Instances toujours prêtes du backend et de l'API de l'app (2 en production : deux zones)."
   type        = number
 }
 

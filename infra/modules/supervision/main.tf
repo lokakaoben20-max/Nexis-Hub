@@ -2,7 +2,7 @@
 # (et l'application mobile Google Cloud si Ben l'installe).
 #
 # - Sondes HTTPS chaque minute, depuis plusieurs continents, par le domaine
-#   public (donc à travers Cloudflare) : Mini App, backend, bot.
+#   public (donc à travers Cloudflare) : Mini App, backend, API de l'app, bot.
 # - Échec d'une tâche planifiée ou de son déclenchement.
 # - Disque de la base au-delà de 80 %.
 # - Budget mensuel : 50 %, 90 %, 100 %.
@@ -21,9 +21,10 @@ resource "google_monitoring_notification_channel" "email" {
 
 locals {
   sondes = {
-    miniapp = "/health/ready"
-    backend = "/sante/backend"
-    bot     = "/sante/bot"
+    miniapp   = "/health/ready"
+    backend   = "/sante/backend"
+    "api-app" = "/sante/api-app"
+    bot       = "/sante/bot"
   }
   canaux = [google_monitoring_notification_channel.email.id]
 }

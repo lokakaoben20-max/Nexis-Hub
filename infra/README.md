@@ -9,7 +9,7 @@ une dépense : elle attend l'accord de Ben.
 
 ## Structure
 
-- `bootstrap/` : état Terraform, identité GitHub sans clé, registre d'images.
+- `bootstrap/` : bucket de l'état Terraform et identité GitHub sans clé.
   Appliqué une fois, à la main, avec l'état local (il ne contient aucun secret).
 - `modules/` : un module par sujet, sans valeur propre à un environnement.
   - `reseau` : VPC, sous-réseau, IP de sortie fixe (Cloud NAT).
@@ -17,7 +17,7 @@ une dépense : elle attend l'accord de Ben.
   - `redis` : Memorystore Redis 7, AUTH et TLS.
   - `secrets` : déclarations Secret Manager (les valeurs ne passent jamais par Terraform).
   - `identites` : un compte de service par rôle, droits minimaux, identité GitHub.
-  - `services` : registre, services Cloud Run (backend, bot, miniapp), Jobs
+  - `services` : registre, services Cloud Run (backend, api-app, bot, miniapp), Jobs
     (migration, tâches, réglage du webhook).
   - `service_run` : un service Cloud Run, utilisé par `services`.
   - `planification` : Cloud Scheduler, une tâche par entrée de `calendrier.json`.
@@ -65,9 +65,12 @@ une dépense : elle attend l'accord de Ben.
    `BACKEND_API_KEY_TELEGRAM` (au moins 32 caractères). Fournis par ailleurs :
    `BOT_TOKEN` (le bot de test en test), `REDIS_URL` (URL `rediss://` avec le
    mot de passe AUTH), `REDIS_CA` (certificat public de Redis).
-6. **Premier déploiement** : publier l'image dans le registre (`docker push`
-   par la CI), puis renseigner `image_initiale` et appliquer. Les services ne
-   sont créés qu'avec une image.
+6. **Premier déploiement, en deux applies.** Le premier `apply` (sans
+   `image_initiale`) crée le réseau, la base, Redis, les comptes, les secrets
+   et le registre d'images, mais ni service, ni entrée publique, ni tâche
+   planifiée : ils visent des services qui n'existent pas encore. La CI publie
+   ensuite l'image dans le registre ; on renseigne `image_initiale` et le
+   deuxième `apply` crée les services, les Jobs, l'entrée et le calendrier.
 7. **Domaine** : créer chez Cloudflare l'enregistrement de validation du
    certificat (sortie `validation_certificat`, sans proxy), puis l'enregistrement
    `A` du domaine vers `ip_entree`, proxy activé.
@@ -84,4 +87,7 @@ rarement). Un oubli bloque le trafic légitime, jamais l'argent.
 ## Limites connues (à traiter avant la production)
 
 - `checkov` et `tflint` tournent dans la CI (versions et empreintes épinglées). Chaque règle `checkov` écartée est justifiée à côté de la ressource (`#checkov:skip=...`). Restent à décider : la montée en version de Postgres (17), les journaux d'accès du bucket d'état (CKV_GCP_62) et les clés propres pour le registre d'images (CSEK).
-- Le premier `apply` n'a jamais été joué : la validation est statique seulement.
+- Le premier `apply` n'a jamais été joué. La CI fait un plan complet de chaque
+  environnement hors ligne (`terraform test`, fournisseur Google simulé, dans
+  `environnements/*/tests/`) : il attrape ce que `validate` ne voit pas, mais
+  pas un refus de Google lui-même (quota, API non activée, droit manquant).

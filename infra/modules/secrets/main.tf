@@ -24,7 +24,7 @@ resource "google_secret_manager_secret" "secret" {
 locals {
   lectures = merge([
     for secret, comptes in var.acces : {
-      for compte in comptes : "${secret}/${compte}" => { secret = secret, compte = compte }
+      for role, compte in comptes : "${secret}/${role}" => { secret = secret, compte = compte }
     }
   ]...)
 }

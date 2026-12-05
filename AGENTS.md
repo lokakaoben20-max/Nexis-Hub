@@ -201,7 +201,7 @@ le skill `demarrage-local` pour le détail du geste manuel (tunnel à relancer
 à chaque session, `WEBHOOK_URL` à mettre à jour dans `.env`).
 
 **Image Docker de production** (`Dockerfile`, `docker/lancer.sh`) : une seule
-image, un rôle par processus (`backend`, `miniapp`, `bot`, `webhook-setup`,
+image, un rôle par processus (`backend`, `api-app` (API de l'app mobile), `miniapp`, `bot`, `whatsapp`, `webhook-setup`,
 `migration`, `tache <nom>`, `planificateur`, `calendrier`,
 `controle-registre`). Utilisateur non root, code en lecture seule,
 `APP_ENV=production` par défaut (donc configuration complète exigée).

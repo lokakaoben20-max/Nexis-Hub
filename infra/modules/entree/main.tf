@@ -1,17 +1,21 @@
-# Entrée publique : répartiteur de charge HTTPS de Google devant les trois
+# Entrée publique : répartiteur de charge HTTPS de Google devant les
 # services, derrière Cloudflare.
 #
 # - Certificat géré par Google, validé par un enregistrement DNS (fonctionne
 #   même derrière le proxy Cloudflare). Rien de secret dans Terraform.
 # - Cloud Armor : seules les adresses de Cloudflare passent (infra/cloudflare_ips.json),
 #   tout le reste reçoit 403. Personne ne contourne donc le pare-feu de Cloudflare.
-# - Routes : /api/app/* et /api/payments/webhook/* vers le backend, /webhook
-#   vers le bot, tout le reste vers la Mini App. Les routes /api/bot/* du
-#   backend ne sont PAS publiées ici (elles restent sur le réseau privé).
-# - /sante/backend et /sante/bot : `/health/ready` de chaque service, pour les
-#   sondes de la supervision.
+# - Routes : /api/app/* vers l'API de l'app (api-app), /api/payments/webhook/*
+#   vers le backend, /webhook vers le bot, tout le reste vers la Mini App. Les
+#   routes /api/bot/* du backend ne sont PAS publiées ici (elles restent sur le
+#   réseau privé).
+# - /sante/<rôle> : `/health/ready` de chaque service sauf la Mini App (qui le
+#   sert déjà à sa place), pour les sondes de la supervision.
 
 locals {
+  # Services dont la santé est publiée sous /sante/<rôle>.
+  sondes = toset([for role in keys(var.services) : role if role != "miniapp"])
+
   # Cloud Armor : 10 plages au plus par règle.
   plages = concat(var.plages_cloudflare.ipv4, var.plages_cloudflare.ipv6)
   groupes_plages = [
@@ -134,7 +138,12 @@ resource "google_compute_url_map" "entree" {
     default_service = google_compute_backend_service.service["miniapp"].id
 
     path_rule {
-      paths   = ["/api/app/*", "/api/payments/webhook/*"]
+      paths   = ["/api/app/*"]
+      service = google_compute_backend_service.service["api-app"].id
+    }
+
+    path_rule {
+      paths   = ["/api/payments/webhook/*"]
       service = google_compute_backend_service.service["backend"].id
     }
 
@@ -143,22 +152,15 @@ resource "google_compute_url_map" "entree" {
       service = google_compute_backend_service.service["bot"].id
     }
 
-    path_rule {
-      paths   = ["/sante/backend"]
-      service = google_compute_backend_service.service["backend"].id
-      route_action {
-        url_rewrite {
-          path_prefix_rewrite = "/health/ready"
-        }
-      }
-    }
-
-    path_rule {
-      paths   = ["/sante/bot"]
-      service = google_compute_backend_service.service["bot"].id
-      route_action {
-        url_rewrite {
-          path_prefix_rewrite = "/health/ready"
+    dynamic "path_rule" {
+      for_each = local.sondes
+      content {
+        paths   = ["/sante/${path_rule.key}"]
+        service = google_compute_backend_service.service[path_rule.key].id
+        route_action {
+          url_rewrite {
+            path_prefix_rewrite = "/health/ready"
+          }
         }
       }
     }

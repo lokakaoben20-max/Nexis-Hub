@@ -1,5 +1,5 @@
-# Ce qui fait tourner le code : registre d'images, trois services Cloud Run
-# (backend, bot, miniapp) et trois Cloud Run Jobs (migration, taches,
+# Ce qui fait tourner le code : registre d'images, les services Cloud Run
+# (backend, api-app, bot, miniapp) et trois Cloud Run Jobs (migration, taches,
 # reglage-webhook). Une seule image pour tout ; le rôle est le premier
 # argument (docker/lancer.sh).
 #
@@ -11,8 +11,9 @@
 #
 # Exposition : aucun service n'est joignable directement depuis Internet
 # (`INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`). Le public passe par le
-# répartiteur de charge (module entree), qui n'accepte que Cloudflare et ne
-# route vers le backend que /api/app/* et /api/payments/webhook/*. Le bot et la
+# répartiteur de charge (module entree), qui n'accepte que Cloudflare : /api/app/*
+# va à l'API de l'app (api-app, une application à part, sans route /api/bot),
+# et le backend ne reçoit du public que /api/payments/webhook/*. Le bot et la
 # Mini App appellent les routes /api/bot/* du backend par le réseau privé
 # (sortie VPC), avec la clé de service du canal Telegram.
 
@@ -88,12 +89,39 @@ module "backend" {
   compte         = var.comptes["backend"]
   reseau_id      = var.reseau_id
   sous_reseau_id = var.sous_reseau_id
-  env            = merge(local.env_argent, { NEXIS_BOT_USERNAME = var.nom_bot_telegram })
+  env            = local.env_argent
   env_secrets = {
     DATABASE_URL             = local.secret["DATABASE_URL"]
     BACKEND_API_KEY_TELEGRAM = local.secret["BACKEND_API_KEY_TELEGRAM"]
     APP_CODE_HMAC_KEY        = local.secret["APP_CODE_HMAC_KEY"]
     BOT_TOKEN                = local.secret["BOT_TOKEN"]
+  }
+  instances_min          = var.instances_min_backend
+  instances_max          = var.instances_max
+  protection_suppression = var.protection_suppression
+  etiquettes             = var.etiquettes
+}
+
+# API de l'application mobile (/api/app/v1, backend/app/public.py). Comme le
+# backend, deux instances toujours prêtes en production (deux zones).
+module "api_app" {
+  source = "../service_run"
+  count  = local.deploye ? 1 : 0
+
+  nom            = "${var.prefixe}-api-app"
+  role           = "api-app"
+  region         = var.region
+  image          = var.image_initiale
+  compte         = var.comptes["api-app"]
+  reseau_id      = var.reseau_id
+  sous_reseau_id = var.sous_reseau_id
+  env = {
+    APP_ENV            = var.app_env
+    NEXIS_BOT_USERNAME = var.nom_bot_telegram
+  }
+  env_secrets = {
+    DATABASE_URL      = local.secret["DATABASE_URL"]
+    APP_CODE_HMAC_KEY = local.secret["APP_CODE_HMAC_KEY"]
   }
   instances_min          = var.instances_min_backend
   instances_max          = var.instances_max

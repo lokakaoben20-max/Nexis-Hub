@@ -2,8 +2,8 @@
 
 Plan : app-mobile/plan-etape1-connexion-api-2026-11-07.md, sections 5 et 6.
 
-Lancement : `uvicorn backend.app.public:app`, sur un port distinct de l'API
-du bot. Cette application n'a **aucune** route `/api/bot` ni `/api/admin` :
+Lancement : rôle Docker `api-app` (`uvicorn backend.app.public:app`), sur un
+port et un service distincts de l'API du bot. Cette application n'a **aucune** route `/api/bot` ni `/api/admin` :
 elle n'accepte ni la clé partagée du bot (`X-API-Key`) ni les en-têtes
 `X-Actor-*`. Une personne est reconnue par sa session (jeton d'accès) et, pour
 les actions qui touchent à l'argent ou aux téléphones, par la signature de la
@@ -22,6 +22,7 @@ import hashlib
 import logging
 import os
 import re
+from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Any, Literal
 from urllib.parse import quote
@@ -31,7 +32,9 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 
-from backend.app import app_auth, app_sessions, conditions, crud, destinations, idempotency, ledger, profils, specialties
+import nexis_config
+import nexis_logs
+from backend.app import app_auth, app_sessions, conditions, crud, destinations, idempotency, ledger, profils, sante, specialties
 from backend.app.app_auth import AuthError
 from backend.app.database import SessionLocal
 from backend.app.models import BotMission, NexisAccount, PayoutDestination, PlaceType
@@ -65,7 +68,33 @@ _MISSION_FIELDS = (
     "dispute_reason",
 )
 
-app = FastAPI(title="Nexis Hub application mobile")
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    # Hors développement, une configuration incomplète empêche le démarrage.
+    nexis_config.verifier("api-app")
+    nexis_logs.configurer("api-app")
+    yield
+
+
+app = FastAPI(title="Nexis Hub application mobile", lifespan=_lifespan)
+
+
+# Santé, hors du préfixe : lue par Cloud Run (`/health/live`) et par la
+# supervision (`/health/ready`, via /sante/api-app sur le répartiteur).
+@app.get("/health/live")
+def health_live() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/health/ready")
+def health_ready():
+    with SessionLocal() as db:
+        problemes = sante.problemes_base(db)
+    if problemes:
+        return JSONResponse({"status": "indisponible", "problemes": problemes}, status_code=503)
+    return {"status": "ok"}
 
 
 @app.exception_handler(AuthError)
