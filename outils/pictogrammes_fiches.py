@@ -14,6 +14,10 @@ transparence ; les bords lissés gardent ainsi leur douceur, sans liseré
 clair. Le blanc autour du carré n'a aucune part de bleu foncé : il devient
 transparent.
 
+Chaque variante a sa version pour le mode sombre (fonction sombre), au même
+nom : drawable-night-nodpi sur Android, apparence « dark » de l'imageset sur
+iOS. Le téléphone choisit seul la bonne version.
+
     python outils/pictogrammes_fiches.py           # écrit les variantes
     python outils/pictogrammes_fiches.py --verifier  # échoue si elles sont périmées
 
@@ -33,6 +37,8 @@ from PIL import Image
 
 RACINE = Path(__file__).resolve().parents[1]
 ANDROID = RACINE / "app_android" / "app" / "src" / "main" / "res" / "drawable-nodpi"
+# Variante sombre : même nom de ressource, Android la choisit en mode sombre.
+ANDROID_SOMBRE = RACINE / "app_android" / "app" / "src" / "main" / "res" / "drawable-night-nodpi"
 IOS_CATALOGUE = RACINE / "app_ios" / "NexisHub" / "Resources" / "PictogrammesSpecialites.xcassets"
 IOS_FICHES = RACINE / "app_ios" / "NexisHub" / "Resources" / "PictogrammesFiches.xcassets"
 
@@ -41,6 +47,13 @@ PREFIXE_FICHE = "fiche_2d_"
 
 # En dessous de cette opacité, un pixel est du bruit de compression du fond.
 ALPHA_MIN = 0.12
+
+# Mode sombre (choix de Ben, 05/12) : le bleu foncé du pictogramme se perd sur
+# le fond sombre de l'app (#0B1424, contraste 2:1). Il devient le bleu de la
+# charte en sombre, #2F7BFF (contraste 4,7:1), et le bleu vif s'éclaircit en
+# #8ACBFF pour rester distinct de lui.
+FONCE_SOMBRE = np.array([0x2F, 0x7B, 0xFF], dtype=float)
+VIF_SOMBRE = np.array([0x8A, 0xCB, 0xFF], dtype=float)
 
 
 def _teintes(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -181,6 +194,42 @@ def transparente(image: Image.Image) -> Image.Image:
     return Image.fromarray(rgba, "RGBA")
 
 
+def _luminance(rgb: np.ndarray) -> np.ndarray:
+    c = rgb / 255.0
+    c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    return c @ np.array([0.2126, 0.7152, 0.0722])
+
+
+def sombre(source: Image.Image, claire: Image.Image) -> Image.Image:
+    """Variante pour le mode sombre de la variante transparente « claire ».
+
+    Chaque pixel garde sa transparence ; sa couleur est décalée selon sa
+    luminance : au niveau du bleu foncé, il prend tout le décalage vers
+    FONCE_SOMBRE ; au niveau du bleu vif, celui vers VIF_SOMBRE ; entre les
+    deux, un mélange. Plus clair que le bleu vif (les détails clairs), le
+    décalage s'efface jusqu'au blanc, qui ne change pas.
+    """
+    _, fonce, vif = _teintes(np.asarray(source.convert("RGB"), dtype=float))
+    rgba = np.asarray(claire, dtype=float).copy()
+    c = rgba[..., :3]
+    y = _luminance(c)
+    yf = float(_luminance(fonce))
+    if vif is None:
+        w = np.clip((1.0 - y) / (1.0 - yf), 0.0, 1.0)[..., None]
+        decalage = w * (FONCE_SOMBRE - fonce)
+    else:
+        yv = float(_luminance(vif))
+        w = np.clip((yv - y) / (yv - yf), 0.0, 1.0)[..., None]
+        t = np.clip((y - yv) / (1.0 - yv), 0.0, 1.0)[..., None]
+        decalage = np.where(
+            (y <= yv)[..., None],
+            w * (FONCE_SOMBRE - fonce) + (1 - w) * (VIF_SOMBRE - vif),
+            (1 - t) * (VIF_SOMBRE - vif),
+        )
+    rgba[..., :3] = np.where(rgba[..., 3:] > 0, c + decalage, 0)
+    return Image.fromarray(np.clip(np.rint(rgba), 0, 255).astype(np.uint8), "RGBA")
+
+
 def _png(image: Image.Image) -> bytes:
     tampon = io.BytesIO()
     image.save(tampon, "PNG", optimize=True)
@@ -188,7 +237,14 @@ def _png(image: Image.Image) -> bytes:
 
 
 CONTENTS_IMAGE = {
-    "images": [{"filename": "icone.png", "idiom": "universal"}],
+    "images": [
+        {"filename": "icone.png", "idiom": "universal"},
+        {
+            "appearances": [{"appearance": "luminosity", "value": "dark"}],
+            "filename": "icone-sombre.png",
+            "idiom": "universal",
+        },
+    ],
     "info": {"author": "xcode", "version": 1},
     "properties": {"template-rendering-intent": "original"},
 }
@@ -208,10 +264,14 @@ def attendus() -> dict[Path, bytes]:
         ios = IOS_CATALOGUE / f"{source.stem}.imageset" / "icone.png"
         if not ios.exists() or ios.read_bytes() != source.read_bytes():
             raise SystemExit(f"{source.name} diffère entre Android et iOS.")
-        png = _png(transparente(Image.open(source)))
+        claire = transparente(Image.open(source))
+        png = _png(claire)
+        png_sombre = _png(sombre(Image.open(source), claire))
         fichiers[ANDROID / f"{PREFIXE_FICHE}{cle}.png"] = png
+        fichiers[ANDROID_SOMBRE / f"{PREFIXE_FICHE}{cle}.png"] = png_sombre
         dossier = IOS_FICHES / f"{PREFIXE_FICHE}{cle}.imageset"
         fichiers[dossier / "icone.png"] = png
+        fichiers[dossier / "icone-sombre.png"] = png_sombre
         fichiers[dossier / "Contents.json"] = (json.dumps(CONTENTS_IMAGE, indent=2) + "\n").encode()
     return fichiers
 
@@ -231,21 +291,22 @@ def main(arguments: list[str]) -> int:
     if "--verifier" in arguments:
         perimes = [str(c.relative_to(RACINE)) for c, v in fichiers.items()
                    if not c.exists() or not _identique(c, v)]
-        orphelins = [str(c.relative_to(RACINE)) for c in ANDROID.glob(f"{PREFIXE_FICHE}*.png")
-                     if c not in fichiers]
+        orphelins = [str(c.relative_to(RACINE))
+                     for dossier in (ANDROID, ANDROID_SOMBRE)
+                     for c in dossier.glob(f"{PREFIXE_FICHE}*.png") if c not in fichiers]
         orphelins += [str(c.relative_to(RACINE)) for c in IOS_FICHES.glob("*.imageset")
                       if c / "icone.png" not in fichiers]
         if perimes or orphelins:
             print("Variantes de fiches à régénérer :", *perimes, *orphelins, sep="\n  ")
             print("Lancer : python outils/pictogrammes_fiches.py")
             return 1
-        print(f"{(len(fichiers) - 1) // 3} variantes de fiches à jour.")
+        print(f"{(len(fichiers) - 1) // 5} variantes de fiches à jour.")
         return 0
     for chemin, contenu in fichiers.items():
         chemin.parent.mkdir(parents=True, exist_ok=True)
         if not chemin.exists() or chemin.read_bytes() != contenu:
             chemin.write_bytes(contenu)
-    print(f"{(len(fichiers) - 1) // 3} variantes de fiches écrites.")
+    print(f"{(len(fichiers) - 1) // 5} variantes de fiches écrites.")
     return 0
 
 

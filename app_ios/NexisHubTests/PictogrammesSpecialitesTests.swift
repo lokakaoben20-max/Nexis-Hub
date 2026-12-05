@@ -26,4 +26,13 @@ final class PictogrammesSpecialitesTests: XCTestCase {
         }
         XCTAssertNil(PictogrammesSpecialites.ressourceFiche(service: "plomberie", specialite: "luminaires"))
     }
+
+    func testPictogrammeDeFicheAUneVersionSombre() {
+        let nom = "fiche_2d_climatisation_entretien"
+        let clair = UIImage(named: nom, in: nil, compatibleWith: UITraitCollection(userInterfaceStyle: .light))
+        let sombre = UIImage(named: nom, in: nil, compatibleWith: UITraitCollection(userInterfaceStyle: .dark))
+        XCTAssertNotNil(clair)
+        XCTAssertNotNil(sombre)
+        XCTAssertNotEqual(clair?.pngData(), sombre?.pngData())
+    }
 }
