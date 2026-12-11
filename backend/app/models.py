@@ -1384,7 +1384,11 @@ class LegalAcceptance(Base):
 
 # --- Notifications (backend/app/notifications.py) ----------------------------
 
-NOTIFICATION_CHANNELS = ("telegram", "whatsapp")
+# Bots, puis push des téléphones (Android : FCM de Google ; iPhone : APNs d'Apple).
+BOT_CHANNELS = ("telegram", "whatsapp")
+PUSH_SERVICES = ("fcm", "apns")
+NOTIFICATION_CHANNELS = BOT_CHANNELS + PUSH_SERVICES
+PUSH_ENVIRONMENTS = ("test", "production")
 NOTIFICATION_STATUSES = ("pending", "sending", "sent", "uncertain", "failed")
 # Pour qui est la notification : la personne concernée par l'événement
 # (montrée dans la cloche de l'app) ou l'équipe (alertes admin, jamais dans
@@ -1435,17 +1439,28 @@ class Notification(Base):
 
 
 class NotificationDelivery(Base):
-    """L'envoi d'une notification par un canal (bot Telegram ou WhatsApp),
-    avec son état : pending, sending, sent, uncertain, failed
-    (backend/app/notifications.py). Une notification a au plus un envoi par
-    canal (`notification_id`, `channel`) : un événement rejoué ou un second
-    passage de l'expéditeur n'envoie jamais deux fois par le même canal."""
+    """L'envoi d'une notification par un canal, avec son état : pending,
+    sending, sent, uncertain, failed (backend/app/notifications.py). Un envoi
+    par bot (`device_id` vide) ou un push vers un téléphone (`device_id`).
+    Une notification a au plus un envoi par bot et un par téléphone : un
+    événement rejoué ou un second passage de l'expéditeur n'envoie jamais
+    deux fois au même endroit."""
 
     __tablename__ = "notification_deliveries"
     __table_args__ = (
-        UniqueConstraint("notification_id", "channel", name="uq_notification_deliveries_channel"),
+        Index(
+            "uq_notification_deliveries_bot", "notification_id", "channel", unique=True,
+            postgresql_where=text("device_id IS NULL"), sqlite_where=text("device_id IS NULL"),
+        ),
+        Index(
+            "uq_notification_deliveries_device", "notification_id", "device_id", unique=True,
+            postgresql_where=text("device_id IS NOT NULL"), sqlite_where=text("device_id IS NOT NULL"),
+        ),
         CheckConstraint(_in("status", NOTIFICATION_STATUSES), name="ck_notification_deliveries_status"),
         CheckConstraint(_in("channel", NOTIFICATION_CHANNELS), name="ck_notification_deliveries_channel"),
+        CheckConstraint(
+            f"({_in('channel', PUSH_SERVICES)}) = (device_id IS NOT NULL)", name="ck_notification_deliveries_push_device"
+        ),
         CheckConstraint("attempts >= 0 AND uncertain_count >= 0", name="ck_notification_deliveries_counters"),
         CheckConstraint("(status = 'sent') = (sent_at IS NOT NULL)", name="ck_notification_deliveries_sent_at"),
         Index("ix_notification_deliveries_due", "status", "next_attempt_at"),
@@ -1456,6 +1471,9 @@ class NotificationDelivery(Base):
     # Canal choisi à la création : celui du destinataire, jamais celui de
     # l'événement.
     channel: Mapped[str] = mapped_column(String(16))
+    # Push : le téléphone visé. Son jeton est lu au moment de l'envoi (le
+    # système peut l'avoir changé entre-temps).
+    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id"), nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(12), default="pending")
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     uncertain_count: Mapped[int] = mapped_column(Integer, default=0)
@@ -1471,3 +1489,38 @@ class NotificationDelivery(Base):
     # erreur 131047, connue par le webhook de statut) : le prochain envoi est
     # un modèle validé.
     template_required: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+
+
+class DevicePushToken(Base):
+    """Jeton de push d'un téléphone de l'app : FCM (Android) ou APNs (iPhone).
+
+    Un seul jeton par téléphone : le système le change parfois, l'app envoie
+    alors le nouveau, qui remplace l'ancien. Effacé à la déconnexion et quand
+    le téléphone est coupé. Un même jeton n'appartient qu'à un téléphone (il
+    quitte l'ancien s'il réapparaît ailleurs, après une réinstallation).
+    `environment` : jetons de test (APNs sandbox, projet Firebase de test) et
+    de production séparés ; un serveur n'accepte que ceux de son
+    environnement. `disabled_at` : Google ou Apple ont dit que le jeton ne
+    vaut plus ; il n'est plus jamais essayé."""
+
+    __tablename__ = "device_push_tokens"
+    __table_args__ = (
+        UniqueConstraint("device_id", name="uq_device_push_tokens_device"),
+        UniqueConstraint("service", "token", name="uq_device_push_tokens_token"),
+        CheckConstraint(_in("service", PUSH_SERVICES), name="ck_device_push_tokens_service"),
+        CheckConstraint(_in("environment", PUSH_ENVIRONMENTS), name="ck_device_push_tokens_environment"),
+        CheckConstraint(
+            "(disabled_at IS NULL AND disabled_reason IS NULL) OR (disabled_at IS NOT NULL AND disabled_reason IS NOT NULL)",
+            name="ck_device_push_tokens_disabled_reason",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"))
+    service: Mapped[str] = mapped_column(String(8))
+    environment: Mapped[str] = mapped_column(String(12))
+    token: Mapped[str] = mapped_column(String(512))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    disabled_reason: Mapped[str | None] = mapped_column(String(60), nullable=True)

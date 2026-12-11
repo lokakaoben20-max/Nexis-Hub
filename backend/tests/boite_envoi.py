@@ -11,6 +11,7 @@ from types import SimpleNamespace
 # État d'un envoi (table `notification_deliveries`), recopié par `envois`.
 DELIVERY_FIELDS = (
     "channel",
+    "device_id",
     "status",
     "attempts",
     "uncertain_count",
@@ -67,11 +68,31 @@ def messages(db, *, telegram_id: int | None = None, event_prefix: str | None = N
 
 
 def _delivery(db, notification_id: int):
+    """L'envoi par bot de la notification (au plus un), sinon son premier
+    push, sinon None."""
     from backend.app import models
 
-    deliveries = db.query(models.NotificationDelivery).filter_by(notification_id=notification_id).all()
-    assert len(deliveries) <= 1, "un seul canal par notification dans cette version"
-    return deliveries[0] if deliveries else None
+    deliveries = (
+        db.query(models.NotificationDelivery)
+        .filter_by(notification_id=notification_id)
+        .order_by(models.NotificationDelivery.id)
+        .all()
+    )
+    bots = [row for row in deliveries if row.device_id is None]
+    assert len(bots) <= 1, "un seul envoi par bot pour une notification"
+    return bots[0] if bots else (deliveries[0] if deliveries else None)
+
+
+def deliveries_of(db, notification_id: int) -> list:
+    """Tous les envois d'une notification (bot et push), dans l'ordre."""
+    from backend.app import models
+
+    return (
+        db.query(models.NotificationDelivery)
+        .filter_by(notification_id=notification_id)
+        .order_by(models.NotificationDelivery.id)
+        .all()
+    )
 
 
 def envoi(db, notification):
