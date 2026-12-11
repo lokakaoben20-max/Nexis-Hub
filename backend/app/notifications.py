@@ -55,13 +55,26 @@ Canaux (décision de Ben du 11/12/2026 : l'app d'abord, le bot en secours)
 Choisis à la création, ceux du destinataire, jamais celui de l'événement :
 un client WhatsApp reçoit sur WhatsApp le devis d'un prestataire Telegram.
 
-- La personne a un bot (Telegram, sinon WhatsApp, `recipient_channel`) :
-  un envoi par ce bot. Tant que l'app ne reçoit pas de push, le bot est le
-  seul moyen de la prévenir hors de l'app.
+- La personne a des téléphones qui peuvent recevoir un push (jeton valide,
+  service configuré, backend/app/push.py) : un envoi push par téléphone
+  (FCM ou APNs, backend/app/notify_push.py), aucun envoi par bot.
+- Sinon, elle a un bot (Telegram, sinon WhatsApp, `recipient_channel`) : un
+  envoi par ce bot.
 - Pas de bot, mais un téléphone actif dans l'app : aucun envoi ; la
   notification est dans la cloche de l'app. Pas d'alerte admin.
 - Ni bot ni téléphone actif (ou alerte admin sans bot) : personne ne peut la
   voir, l'admin est prévenu (`no_channel`).
+
+Secours par le bot (`_push_fallback`) : aucun push de la notification n'est
+parti (tous en échec : jeton refusé, téléphone déconnecté...), ou une alerte
+de mission n'est peut-être pas arrivée (push incertain, aucun autre accepté) :
+la notification part par le bot de la personne, si elle en a un. Un push en
+échec ne prévient pas l'admin : la notification reste dans la cloche.
+
+Alertes de l'équipe : toujours par le bot, jamais de push. Pièces jointes qui
+suivent une demande (sans texte de cloche) : pas de push ; par le bot
+seulement si la personne ne reçoit pas de push. Code de liaison WhatsApp :
+toujours par Telegram (`cloche.BOT_ALWAYS`).
 
 Un canal dont l'expéditeur n'est pas configuré (jeton absent) n'est pas
 tenté : ses envois attendent, sans compter d'essai.
@@ -103,7 +116,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.app import database
+from backend.app import database, push
 from backend.app.models import (
     AdminRole,
     ChannelIdentity,
@@ -120,7 +133,11 @@ logger = logging.getLogger("nexis.notifications")
 
 TELEGRAM = "telegram"
 WHATSAPP = "whatsapp"
-CHANNELS = (TELEGRAM, WHATSAPP)
+CHANNELS = (TELEGRAM, WHATSAPP)  # bots
+FCM, APNS = "fcm", "apns"
+PUSH_CHANNELS = (FCM, APNS)
+# Alertes de mission : si le push n'est peut-être pas arrivé, le bot prend le relais.
+MISSION_ALERT_KEYS = ("new_mission_alert", "new_mission_alert_specialty", "new_mission_alert_specialty_remote")
 LANGUAGES = ("fr", "ln", "en")
 # Pour qui : la personne concernée (dans la cloche de l'app) ou l'équipe.
 PERSON, ADMIN = "person", "admin"
@@ -266,8 +283,9 @@ def enqueue(
     audience: str = PERSON,
     now: datetime | None = None,
 ) -> bool:
-    """Ajoute la notification, et son envoi par le bot de la personne s'il y
-    en a un, à la transaction en cours, sans valider. Rend False si elle
+    """Ajoute la notification et ses envois (un push par téléphone qui peut
+    le recevoir, sinon le bot de la personne) à la transaction en cours, sans
+    valider. Rend False si elle
     existait déjà (événement rejoué) ou s'il n'y a personne à prévenir
     (`account_id` None)."""
     if account_id is None:
@@ -276,15 +294,24 @@ def enqueue(
         raise ValueError(f"Destinataire inconnu : {audience!r}")
     params, buttons = dict(params or {}), [list(row) for row in (buttons or [])]
     _check_content(event_key, message_key, params, buttons, media)
+    phones: list[tuple[int, str]] = []
+    pushed = False
+    from backend.app import cloche
+
     if audience == PERSON:
         # Une notification d'une personne est toujours lue dans la cloche :
         # son texte court doit exister (refus à l'écriture, comme un texte
         # inconnu).
-        from backend.app import cloche
-
         cloche.check_message_key(message_key, params)
     now = now or _utcnow()
-    channel = recipient_channel(db, account_id)
+    if audience == PERSON and message_key not in cloche.BOT_ALWAYS:
+        phones = push.push_targets(db, account_id, ready_push_services(), now)
+        pushed = cloche.APP_TEXTS[message_key] is not None
+    bot = recipient_channel(db, account_id)
+    if phones:
+        deliveries = [(service, device_id) for device_id, service in phones] if pushed else []
+    else:
+        deliveries = [(bot, None)] if bot is not None else []
     notification = Notification(
         event_key=event_key,
         recipient_account_id=account_id,
@@ -301,29 +328,32 @@ def enqueue(
         with db.begin_nested():
             db.add(notification)
             db.flush()
-            if channel is not None:
-                db.add(
-                    NotificationDelivery(
-                        notification_id=notification.id,
-                        channel=channel,
-                        status=PENDING,
-                        attempts=0,
-                        uncertain_count=0,
-                        created_at=now,
-                        next_attempt_at=now,
-                    )
-                )
-                db.flush()
+            for channel, device_id in deliveries:
+                db.add(_new_delivery(notification.id, channel, device_id, now))
+            db.flush()
     except IntegrityError:
         return False
-    if channel is None and not (audience == PERSON and has_active_device(db, account_id)):
+    if not deliveries and not phones and not (audience == PERSON and has_active_device(db, account_id)):
         logger.error("Notification %s : compte %s sans canal joignable", notification.id, account_id)
         _alert_failure(db, notification, "no_channel", now)
-    if channel is not None:
+    if deliveries:
         pending = _REQUEST.get()
         if pending is not None:
             pending.added = True
     return True
+
+
+def _new_delivery(notification_id: int, channel: str, device_id: int | None, now: datetime) -> NotificationDelivery:
+    return NotificationDelivery(
+        notification_id=notification_id,
+        channel=channel,
+        device_id=device_id,
+        status=PENDING,
+        attempts=0,
+        uncertain_count=0,
+        created_at=now,
+        next_attempt_at=now,
+    )
 
 
 def withdraw(db: Session, event_key: str) -> int:
@@ -552,11 +582,18 @@ def transport_for(channel: str) -> Transport | None:
 
 def _ready_channels() -> list[str]:
     # Expéditeurs connus : Telegram (backend/app/notify.py), WhatsApp
-    # (backend/app/notify_whatsapp.py). Importés ici pour que tout processus
-    # qui envoie les ait enregistrés.
-    from backend.app import notify, notify_whatsapp  # noqa: F401
+    # (backend/app/notify_whatsapp.py), push FCM et APNs
+    # (backend/app/notify_push.py). Importés ici pour que tout processus qui
+    # envoie les ait enregistrés.
+    from backend.app import notify, notify_push, notify_whatsapp  # noqa: F401
 
     return [channel for channel, transport in _TRANSPORTS.items() if transport.configured()]
+
+
+def ready_push_services() -> set[str]:
+    """Services de push configurés sur ce serveur : un service non configuré
+    n'est pas tenté (la personne reçoit alors par son bot)."""
+    return {channel for channel in _ready_channels() if channel in PUSH_CHANNELS}
 
 
 @dataclass
@@ -584,6 +621,7 @@ def recover_interrupted(db: Session, now: datetime) -> int:
     )
     for delivery in stale:
         _note_uncertain(db, delivery, "interrupted", now)
+        _push_fallback(db, delivery, now)
     db.commit()
     return len(stale)
 
@@ -602,8 +640,84 @@ def _note_failed(db: Session, delivery: NotificationDelivery, error: str, now: d
     delivery.status = FAILED
     delivery.next_attempt_at = None
     delivery.last_error = error[:200]
+    if delivery.channel in PUSH_CHANNELS:
+        # Pas d'alerte admin : la notification est dans la cloche, et le bot
+        # prend le relais si aucun push n'est parti (`_push_fallback`).
+        logger.warning("Notification %s : push %s (%s) non parti (%s)", delivery.notification_id, delivery.id, delivery.channel, error)
+        return
     logger.error("Notification %s : envoi %s (%s) non parti (%s)", delivery.notification_id, delivery.id, delivery.channel, error)
     _alert_failure(db, notification_of(db, delivery), delivery.last_error, now, delivery)
+
+
+def _push_fallback(db: Session, delivery: NotificationDelivery, now: datetime) -> bool:
+    """Après un push en échec (ou incertain pour une alerte de mission) :
+    si aucun push de la notification n'est parti ni ne peut encore partir,
+    la notification part par le bot de la personne, une seule fois. La ligne
+    de la notification est verrouillée : deux expéditeurs qui finissent deux
+    push de la même notification ne décident jamais ensemble. Ne valide pas.
+    Rend True si un envoi par bot a été ajouté."""
+    if delivery.channel not in PUSH_CHANNELS:
+        return False
+    notification = (
+        db.query(Notification).filter(Notification.id == delivery.notification_id).with_for_update().one()
+    )
+    siblings = db.query(NotificationDelivery).filter(NotificationDelivery.notification_id == notification.id).all()
+    if any(row.channel in CHANNELS for row in siblings):
+        return False
+    pushes = [row for row in siblings if row.channel in PUSH_CHANNELS]
+    mission_alert = notification.message_key in MISSION_ALERT_KEYS
+    for row in pushes:
+        if row.status == SENT or row.status in (PENDING, SENDING):
+            return False
+        if row.status == UNCERTAIN and not mission_alert:
+            return False
+    bot = recipient_channel(db, notification.recipient_account_id)
+    if bot is None:
+        return False
+    try:
+        with db.begin_nested():
+            db.add(_new_delivery(notification.id, bot, None, now))
+            db.flush()
+    except IntegrityError:
+        return False
+    uncertain = [row.id for row in pushes if row.status == UNCERTAIN]
+    if uncertain:
+        # Alerte de mission : le bot l'a prise, le push incertain n'est pas
+        # renvoyé (la personne la recevrait trois fois). La condition sur
+        # l'état est relue au moment de l'écriture : un renvoi déjà pris par
+        # un autre expéditeur n'est pas touché.
+        db.query(NotificationDelivery).filter(
+            NotificationDelivery.id.in_(uncertain), NotificationDelivery.status == UNCERTAIN
+        ).update(
+            {"status": FAILED, "next_attempt_at": None, "last_error": "bot_took_over"}, synchronize_session="fetch"
+        )
+    logger.info("Notification %s : aucun push parti, envoi par le bot (%s)", notification.id, bot)
+    return True
+
+
+def _reroute_paused_pushes(db: Session, ready: list[str], now: datetime, limit: int) -> int:
+    """Push en attente d'un service qui ne peut plus envoyer (clé refusée par
+    Google ou Apple, réglage retiré) : ils échouent et la notification part
+    par le bot (`_push_fallback`), au lieu d'attendre. Rend leur nombre."""
+    paused = [channel for channel in PUSH_CHANNELS if channel not in ready]
+    rows = (
+        db.query(NotificationDelivery)
+        .filter(NotificationDelivery.status.in_((PENDING, UNCERTAIN)), NotificationDelivery.channel.in_(paused))
+        .order_by(NotificationDelivery.id)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+        .all()
+    )
+    for delivery in rows:
+        delivery.status = FAILED
+        delivery.next_attempt_at = None
+        delivery.last_error = "push_service_unavailable"
+        db.flush()
+        _push_fallback(db, delivery, now)
+    db.commit()
+    if rows:
+        logger.warning("%s push sans service disponible : relais par les bots", len(rows))
+    return len(rows)
 
 
 def _claim(db: Session, now: datetime, channels: list[str], limit: int) -> list[tuple[int, datetime]]:
@@ -731,6 +845,7 @@ def send_due(db: Session | None = None, *, now: datetime | None = None, limit: i
     try:
         recover_interrupted(db, clock())
         channels = _ready_channels()
+        _reroute_paused_pushes(db, channels, clock(), limit)
         if not channels:
             return report
         for delivery_id, claimed_at in _claim(db, clock(), channels, limit):
@@ -755,6 +870,7 @@ def send_due(db: Session | None = None, *, now: datetime | None = None, limit: i
                 db.commit()
                 continue
             _apply(db, delivery, outcome, clock(), report)
+            _push_fallback(db, delivery, clock())
             db.commit()
         return report
     finally:

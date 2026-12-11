@@ -23,6 +23,10 @@ notification n'est pas montrée dans la cloche (pièces jointes envoyées à la
 suite d'une demande, code de liaison WhatsApp destiné à Telegram seul).
 
 Les alertes de l'équipe (`audience` admin) ne sont jamais dans la cloche.
+
+Le push (backend/app/notify_push.py) montre le même titre et la même phrase
+(`push_content`), avec l'identifiant de la notification et de la mission pour
+ouvrir le bon écran.
 """
 
 from __future__ import annotations
@@ -122,6 +126,9 @@ APP_TEXTS: dict[str, str | None] = {
 }
 
 SHOWN_MESSAGE_KEYS = tuple(sorted(key for key, text in APP_TEXTS.items() if text is not None))
+# Toujours par le bot, jamais par push : le code de liaison WhatsApp est fait
+# pour être lu dans Telegram (backend/app/whatsapp_links.py).
+BOT_ALWAYS = frozenset({"wa_link_telegram_code"})
 DEFAULT_PAGE = 20
 MAX_PAGE = 50
 
@@ -188,6 +195,21 @@ def view(db: Session, notification: Notification, lang: str) -> dict:
 
 def language_of(db: Session, account_id: int) -> str:
     return notifications.language_of(db, account_id)
+
+
+def push_content(db: Session, notification: Notification) -> dict:
+    """Ce que montre un push : le texte de la cloche, dans la langue de la
+    personne, et de quoi ouvrir le bon écran (jamais un montant ni un
+    numéro)."""
+    item = view(db, notification, language_of(db, notification.recipient_account_id))
+    return {
+        "title": item["title"],
+        "body": item["body"],
+        "notification_id": item["id"],
+        "kind": item["kind"],
+        "mission_id": item["mission_id"],
+        "mission_alert": notification.message_key in notifications.MISSION_ALERT_KEYS,
+    }
 
 
 def _own(db: Session, account_id: int):
