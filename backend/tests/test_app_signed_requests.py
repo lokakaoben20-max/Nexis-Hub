@@ -365,12 +365,17 @@ def test_no_alert_for_the_first_phone_of_a_brand_new_account(db):
     assert new_device_alerts(db) == []
 
 
-def test_a_phone_cut_before_the_alert_gets_none(db):
+def test_a_phone_cut_before_the_alert_gets_no_message_but_stays_in_the_bell(db):
+    """Le bot ne l'envoie plus (elle ne sert plus), mais la connexion reste
+    dans la cloche : couper un téléphone n'efface jamais sa trace (un intrus
+    qui coupe son propre téléphone ne fait rien disparaître)."""
     existing_account(db)
     tokens = sign_in(db, Phone())
     app_sessions.report_not_me(db, account_id=tokens.account_id, device_id=tokens.device_id, now=NOW)
 
-    assert new_device_alerts(db) == []
+    [alert] = new_device_alerts(db)
+    assert alert.status is None  # aucun envoi : rien ne partira
+    assert db.query(models.NotificationDelivery).filter_by(notification_id=alert.id).count() == 0
 
 
 def test_an_alert_already_sent_stays_when_the_phone_is_cut(db):
@@ -379,7 +384,7 @@ def test_an_alert_already_sent_stays_when_the_phone_is_cut(db):
     existing_account(db)
     tokens = sign_in(db, Phone())
     row = db.query(models.Notification).filter_by(event_key=f"new_device:{tokens.device_id}").one()
-    notifications.mark_sent(db, row, "1", NOW)
+    notifications.mark_sent(db, boite_envoi.delivery_of(db, row.id), "1", NOW)
     db.commit()
 
     app_sessions.report_not_me(db, account_id=tokens.account_id, device_id=tokens.device_id, now=NOW)

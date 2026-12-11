@@ -756,8 +756,8 @@ def new_device(db: Session, device, account_language: str | None = None) -> None
 
 
 def device_revoked(db: Session, device_id: int) -> None:
-    """Téléphone coupé : son alerte « Nouvel appareil » ne part plus si elle
-    attend encore."""
+    """Téléphone coupé : son alerte « Nouvel appareil » ne part plus par le
+    bot si elle attend encore. Elle reste dans la cloche de l'app."""
     withdraw(db, f"new_device:{device_id}")
 
 

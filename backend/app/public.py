@@ -31,7 +31,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 
-from backend.app import app_auth, app_sessions, conditions, crud, destinations, idempotency, ledger, profils, specialties
+from backend.app import app_auth, app_sessions, cloche, conditions, crud, destinations, idempotency, ledger, profils, specialties
 from backend.app.app_auth import AuthError
 from backend.app.database import SessionLocal
 from backend.app.models import BotMission, NexisAccount, PayoutDestination, PlaceType
@@ -43,6 +43,8 @@ PREFIX = "/api/app/v1"
 MIN_VERSION_ENV = "NEXIS_APP_MIN_VERSION"
 BOT_USERNAME_ENV = "NEXIS_BOT_USERNAME"
 DEFAULT_MIN_VERSION = "1.0.0"
+# Plus grand identifiant d'une ligne (entier sur 32 bits).
+MAX_ID = 2**31 - 1
 _VERSION = re.compile(r"[0-9]{1,4}(\.[0-9]{1,4}){0,2}")
 _MISSION_FIELDS = (
     "mission_id",
@@ -406,6 +408,67 @@ def revoke_device(
         )
         app_sessions.revoke_own_device(db, principal, device_id)
     return {"status": "ok", "revoked": True}
+
+
+# --- Cloche (backend/app/cloche.py) ---------------------------------------------
+# Les notifications de la personne, rédigées dans la langue de son compte.
+# Demandes signées par la clé du téléphone : seul un appareil actif du compte
+# lit ou marque ses notifications. Sans corps : la signature porte
+# l'empreinte du corps vide, et le chemin signé contient la requête
+# (`?limit=...&before=...`).
+
+
+def _signed(request: Request, db, authorization, timestamp, nonce, signature) -> app_sessions.AppPrincipal:
+    path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    return app_sessions.verify_signed_request(
+        db,
+        access_token=_bearer(authorization),
+        method=request.method,
+        path=path,
+        body=b"",
+        timestamp=timestamp,
+        nonce=nonce,
+        signature=signature,
+    )
+
+
+@router.get("/me/notifications")
+def my_notifications(
+    request: Request,
+    limit: int = cloche.DEFAULT_PAGE,
+    before: int | None = None,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Les plus récentes d'abord. Page suivante : `before` = `next_before`.
+    Jamais d'alerte de l'équipe, jamais un montant ni un numéro."""
+    if before is not None and not 1 <= before <= MAX_ID:
+        raise HTTPException(status_code=400, detail={"code": "invalid_cursor"})
+    with SessionLocal() as db:
+        principal = _signed(request, db, authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+        return cloche.listing(db, principal.account_id, limit=limit, before=before)
+
+
+@router.post("/me/notifications/{notification_id}/read")
+def read_my_notification(
+    notification_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Marquer comme lue : sans effet si elle l'est déjà. La notification
+    d'une autre personne n'existe pas (même réponse qu'un numéro inconnu)."""
+    with SessionLocal() as db:
+        principal = _signed(request, db, authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+        notification = cloche.mark_read(db, principal.account_id, notification_id, datetime.utcnow())
+        if notification is None:
+            raise HTTPException(status_code=404, detail={"code": "notification_not_found"})
+        db.commit()
+        return {"notification": cloche.view(db, notification, cloche.language_of(db, principal.account_id))}
 
 
 @router.get("/me/wallet")
