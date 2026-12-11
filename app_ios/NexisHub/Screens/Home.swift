@@ -11,6 +11,7 @@ struct HomeView: View {
     @State private var profile: Profile?
     @State private var wallet: Wallet = .empty
     @State private var missions: [Mission] = []
+    @State private var loaded = false
     @State private var showDone = false
     @State private var comingSoon: SheetTitle?
     @State private var notifications: [AppNotification] = []
@@ -30,7 +31,9 @@ struct HomeView: View {
                     }
                     if !app.has(.requests) {
                         servicesSoon
-                    } else if missions.isEmpty {
+                    } else if !loaded {
+                        lastServicesPlaceholder
+                    } else if missions.isEmpty, app.outgoing == nil {
                         firstRequest
                     } else {
                         lastServices
@@ -67,7 +70,7 @@ struct HomeView: View {
             }
             .sheet(item: $comingSoon) { item in ComingSoonView(title: item.id) }
             .missionDestinations()
-            .task(id: app.revision) { await load() }
+            .liveRefresh { await load() }
         }
         .missionFlow(flow, tab: .home)
     }
@@ -84,6 +87,17 @@ struct HomeView: View {
         if app.has(.money) { wallet = (try? await repo.wallet()) ?? .empty }
         if app.has(.requests) { missions = (try? await repo.missions()) ?? [] }
         if app.has(.notifications) { notifications = (try? await repo.notifications()) ?? [] }
+        loaded = true
+    }
+
+    /// Les deux dernières prestations, pendant la première lecture.
+    private var lastServicesPlaceholder: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(app.t("lastServices"))
+                .font(.title(18)).foregroundStyle(Nexis.ink)
+            VStack(spacing: 0) { MissionRowsPlaceholder(count: shown, padded: true) }
+                .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
     }
 
     private var quickActions: some View {
@@ -154,12 +168,20 @@ struct HomeView: View {
                 Text(app.t("tabDone")).tag(true)
             }
             .pickerStyle(.segmented)
-            if list.isEmpty {
+            let outgoing = showDone ? nil : app.outgoing
+            if list.isEmpty, outgoing == nil {
                 Text(app.t("noMissions"))
                     .font(.body(15)).foregroundStyle(Nexis.muted)
                     .padding(.vertical, 12)
             } else {
                 VStack(spacing: 0) {
+                    if let outgoing {
+                        OutgoingRow(outgoing: outgoing)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                        if !list.isEmpty { Divider().padding(.leading, 74) }
+                    }
                     ForEach(list.prefix(shown)) { mission in
                         Button { flow.open(mission, app: app) } label: {
                             MissionRow(mission: mission)
@@ -168,12 +190,15 @@ struct HomeView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .missionMenu(mission, flow: flow)
                         if mission.id != list.prefix(shown).last?.id {
                             Divider().padding(.leading, 74)
                         }
                     }
                 }
                 .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .animation(.snappy, value: app.outgoing)
+                .animation(.snappy, value: list.map(\.id))
                 if list.count > shown {
                     Button(app.t("seeMissions", ["count": String(list.count)])) { onTab(.missions) }
                         .font(.body(15, .semibold))
@@ -344,6 +369,9 @@ private struct NotificationRow: View {
 private struct CurrencySwitch: View {
     @Binding var selection: Currency
     let label: String
+    /// La pastille blanche glisse d'une devise à l'autre.
+    @Namespace private var pill
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 2) {
@@ -355,7 +383,11 @@ private struct CurrencySwitch: View {
                         .foregroundStyle(isOn ? Nexis.brand : Color.white)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 30)
-                        .background(Capsule().fill(isOn ? Color.white : Color.clear))
+                        .background {
+                            if isOn {
+                                Capsule().fill(Color.white).matchedGeometryEffect(id: "pill", in: pill)
+                            }
+                        }
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -365,7 +397,7 @@ private struct CurrencySwitch: View {
         .padding(3)
         .nxOnBrandPill()
         .fixedSize()
-        .animation(.snappy(duration: 0.2), value: selection)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: selection)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
     }

@@ -26,9 +26,15 @@ struct NexisHubApp: App {
         if let capture = defaults.string(forKey: "capture") {
             let repository = DemoRepository()
             repository.demoPreset(capture)
+            // Réglages à part, vidés à chaque capture : une demande gardée par
+            // une capture n'apparaît pas dans la suivante.
+            let suite = "com.nexishub.captures"
+            let captureDefaults = UserDefaults(suiteName: suite) ?? .standard
+            captureDefaults.removePersistentDomain(forName: suite)
             let model = AppModel(repository: repository,
                                  security: AppSecurity(vault: MemoryCodeVault()),
-                                 language: defaults.string(forKey: "language"))
+                                 language: defaults.string(forKey: "language"),
+                                 defaults: captureDefaults)
             model.capture = capture
             // Espace entreprise ouvert d'emblée pour ses écrans.
             if OrgDemo.spaceCaptures.contains(capture) { model.orgSpaceId = 1 }
