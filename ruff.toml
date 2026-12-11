@@ -7,7 +7,7 @@ target-version = "py311"
 select = ["F", "E9"]
 
 [lint.per-file-ignores]
-# Les fixtures `db`, `gateway` et `backend` sont importées d'un autre fichier de test et
+# Les fixtures `db`, `gateway`, `backend`, `client` et `env` sont importées d'un autre fichier de test et
 # reçues en paramètre : pytest les retrouve par leur nom, ruff y voit une
 # redéfinition.
 "backend/tests/test_payment_mismatch.py" = ["F811"]
@@ -15,3 +15,4 @@ select = ["F", "E9"]
 "backend/tests/test_profils_postgres.py" = ["F811"]
 "backend/tests/test_interrupteurs.py" = ["F811"]
 "backend/tests/test_destinations.py" = ["F811"]
+"backend/tests/test_app_notifications.py" = ["F811"]
