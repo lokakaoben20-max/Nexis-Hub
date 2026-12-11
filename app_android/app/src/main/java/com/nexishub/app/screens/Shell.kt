@@ -594,8 +594,6 @@ fun WalletCard(wallet: Wallet, org: Boolean = false, caption: String? = null) {
 
 // Missions
 
-/** Les notifications : la liste, ou un écran vide tant qu'il n'y en a pas. */
-@OptIn(ExperimentalMaterial3Api::class)
 /** FC ou USD : la pastille blanche glisse d'une devise à l'autre (sans
  * glisser avec « Supprimer les animations »). */
 @Composable
@@ -639,6 +637,8 @@ private fun CurrencySwitch(selected: Currency, onSelect: (Currency) -> Unit) {
     }
 }
 
+/** Les notifications : la liste, ou un écran vide tant qu'il n'y en a pas. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotificationsSheet(items: List<AppNotification>, onDismiss: () -> Unit) {
     val app = LocalApp.current
@@ -809,6 +809,7 @@ fun MovementRow(movement: Movement, app: AppModel, p: NexisPalette) {
 @Composable
 private fun ProfileTab(onComingSoon: (String) -> Unit) {
     val app = LocalApp.current
+    val flow = LocalFlow.current
     val p = LocalPalette.current
     var profile by remember { mutableStateOf<Profile?>(null) }
     var devicesCount by remember { mutableStateOf(1) }
