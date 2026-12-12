@@ -1,0 +1,1526 @@
+from datetime import datetime
+
+from decimal import Decimal
+from enum import StrEnum
+
+from sqlalchemy import JSON, BigInteger, Boolean, CheckConstraint, DateTime, Float, ForeignKey, ForeignKeyConstraint, Index, Integer, Numeric, String, Text, UniqueConstraint, text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from backend.app.database import Base
+
+
+def _in(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN ({', '.join(repr(value) for value in values)})"
+
+
+class PlaceType(StrEnum):
+    HOUSE = "house"
+    APARTMENT = "apartment"
+    OFFICE = "office"
+    SHOP = "shop"
+    INDUSTRIAL_SITE = "industrial_site"
+
+
+# Façon d'intervenir sur une mission, choisie par le client parmi celles de la
+# spécialité. Sur place : lieu exact et type de lieu. À distance : ni l'un ni
+# l'autre, et la mission démarre au paiement (ledger.fund_mission).
+ON_SITE_MODE = "sur_place"
+REMOTE_MODE = "a_distance"
+MISSION_MODES = (ON_SITE_MODE, REMOTE_MODE)
+
+
+class BotMission(Base):
+    __tablename__ = "bot_missions"
+    __table_args__ = (
+        CheckConstraint(
+            _in("place_type", tuple(place.value for place in PlaceType)),
+            name="ck_bot_missions_place_type",
+        ),
+        CheckConstraint(
+            "commune IS NOT NULL OR (mode IS NOT NULL AND mode = 'a_distance')",
+            name="ck_bot_missions_commune_required_on_site",
+        ),
+        # Une demande de création rejouée (réseau coupé, double clic) retrouve
+        # la mission déjà créée au lieu d'en créer une seconde.
+        UniqueConstraint("client_account_id", "creation_key", name="uq_bot_missions_client_creation_key"),
+        # Lieu exact : les trois champs ensemble, ou aucun (missions créées
+        # avant le lieu exact).
+        CheckConstraint(
+            "(destination_latitude IS NULL AND destination_longitude IS NULL AND destination_landmark IS NULL)"
+            " OR (destination_latitude IS NOT NULL AND destination_longitude IS NOT NULL AND destination_landmark IS NOT NULL)",
+            name="ck_bot_missions_destination_complete",
+        ),
+        # Un prestataire nommé par son Telegram (colonne d'affichage du bot)
+        # a toujours son compte : c'est le compte que le règlement crédite.
+        CheckConstraint(
+            "provider_telegram_id IS NULL OR provider_account_id IS NOT NULL",
+            name="ck_bot_missions_provider_account",
+        ),
+        # Spécialité et mode vont ensemble ; une demande sur place a son type
+        # de lieu et son lieu exact, une demande à distance n'en a aucun.
+        ForeignKeyConstraint(
+            ("service", "specialty_code"), ("specialties.service_key", "specialties.code"),
+            name="fk_bot_missions_specialty",
+        ),
+        CheckConstraint("(specialty_code IS NULL) = (mode IS NULL)", name="ck_bot_missions_specialty_mode"),
+        CheckConstraint(
+            "mode IS NULL"
+            " OR (mode = 'sur_place' AND place_type IS NOT NULL AND destination_latitude IS NOT NULL)"
+            " OR (mode = 'a_distance' AND place_type IS NULL AND destination_latitude IS NULL)",
+            name="ck_bot_missions_mode",
+        ),
+    )
+
+    # Numéro attribué par le backend, seule mémoire des missions : aucun canal
+    # ne choisit le numéro d'une mission.
+    mission_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Telegram du client, pour un client Telegram seulement : un client
+    # WhatsApp n'en a pas. Le client est `client_account_id`.
+    telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
+    # Telegram du prestataire, pour l'affichage du bot Telegram seulement : un
+    # prestataire peut ne pas avoir de Telegram (entreprise, app). Le
+    # prestataire est `provider_account_id`.
+    provider_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
+    service: Mapped[str] = mapped_column(String(255))
+    # Copie de la fiche « i » de la spécialité (version, description, Inclus,
+    # Non inclus) que le client a vue au moment de la commande.
+    # Sans fiche : NULL SQL (pas le JSON « null »), pour que « aucune copie » se lise en SQL.
+    specialty_sheet: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    place_type: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    # Spécialité choisie dans le service (catalogue publié) et mode de
+    # l'intervention : `sur_place` ou `a_distance`. Nuls pour un service sans
+    # spécialités publiées et pour les demandes d'avant les spécialités.
+    specialty_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    mode: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    commune: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    currency: Mapped[str] = mapped_column(String(3), default="USD")
+    description: Mapped[str] = mapped_column(Text, default="")
+    # Lieu exact où le service est rendu, et repère écrit par le client. Jamais
+    # renvoyé avec la mission : route à part, réservée au client, à l'admin et
+    # au prestataire d'une mission payée (crud.destination_access).
+    destination_latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    destination_longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    destination_landmark: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    urgent: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    payment_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    commission_amount: Mapped[float] = mapped_column(Float, default=0.0)
+    tola_fee: Mapped[float] = mapped_column(Float, default=0.0)
+    aggregator_fee: Mapped[float] = mapped_column(Float, default=0.0)
+    total_client: Mapped[float] = mapped_column(Float, default=0.0)
+    net_provider: Mapped[float] = mapped_column(Float, default=0.0)
+    dispute_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    dispute_opened_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    dispute_deadline: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Dernière alerte admin « litige sans décision après le délai de réponse »
+    # (tâche `litiges-en-retard`) : une alerte, puis une relance par jour.
+    dispute_overdue_alerted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Échéance de la libération automatique, fixée quand le prestataire déclare
+    # la mission terminée (`ledger.finish_mission`) : la règle annoncée au
+    # client à ce moment-là ne change plus, même si le délai change ensuite.
+    release_after: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    # Devis accepté (bot_quotes.id) sur lequel la mission a été payée.
+    accepted_quote_ref: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Comptes Nexis (indépendants du canal) du client et du prestataire : le
+    # client dès la création, le prestataire au choix du devis. Le règlement
+    # crédite ces comptes, quel que soit le canal.
+    client_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False)
+    provider_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # Mise à jour à chaque changement de `status` (voir crud._touch_status) — sert
+    # à mesurer "en attente de confirmation depuis quand" (auto-libération) et
+    # "sans devis depuis quand" (relances), sans dupliquer un timestamp par statut.
+    status_changed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    reminder_sent_10min: Mapped[bool] = mapped_column(Boolean, default=False)
+    reminder_sent_20min: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Clé choisie par le canal pour une demande de création (idempotence).
+    creation_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class MissionMedia(Base):
+    """Photo ou note vocale jointe à une mission. L'identifiant n'a de sens que
+    pour son canal (un identifiant de fichier Telegram ne sert qu'au bot
+    Telegram) : il est toujours rangé avec ce canal."""
+
+    __tablename__ = "mission_media"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    mission_id: Mapped[int] = mapped_column(ForeignKey("bot_missions.mission_id"), index=True)
+    channel: Mapped[str] = mapped_column(String(20))
+    kind: Mapped[str] = mapped_column(String(10))
+    external_id: Mapped[str] = mapped_column(String(255))
+    position: Mapped[int] = mapped_column(Integer)
+
+
+class MissionAlert(Base):
+    """Prestataire prévenu d'une mission. Seul un prestataire prévenu peut lire
+    la mission et y répondre par un devis."""
+
+    __tablename__ = "mission_alerts"
+    __table_args__ = (UniqueConstraint("mission_id", "provider_account_id", name="uq_mission_alerts_mission_provider"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    mission_id: Mapped[int] = mapped_column(ForeignKey("bot_missions.mission_id"), index=True)
+    provider_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    alerted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # « Pas disponible » : posé une seule fois, le refus ne compte qu'une fois
+    # par alerte (crud.decline_alert).
+    declined_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class MissionPresence(Base):
+    """Arrivée du prestataire chez le client (CONCEPTION_MISSIONS.md,
+    « Arrivée confirmée »). La présence n'est confirmée que par l'appui du
+    client (« Oui, il est là ») ou par le code de présence du client, tapé par
+    le prestataire : le « je suis arrivé » du prestataire seul ne vaut rien.
+    Le code n'est jamais enregistré (backend.app.presence.presence_code).
+    Une ligne par mission, créée au premier événement."""
+
+    __tablename__ = "mission_presence"
+    __table_args__ = (
+        CheckConstraint("confirmed_by IS NULL OR confirmed_by IN ('client', 'presence_code')", name="ck_mission_presence_confirmed_by"),
+        CheckConstraint(
+            "(confirmed_at IS NULL AND confirmed_by IS NULL) OR (confirmed_at IS NOT NULL AND confirmed_by IS NOT NULL)",
+            name="ck_mission_presence_confirmation_complete",
+        ),
+        CheckConstraint("failed_code_attempts >= 0 AND failed_code_attempts <= 5", name="ck_mission_presence_attempts"),
+        CheckConstraint(
+            "(code_locked_at IS NULL AND failed_code_attempts < 5) OR (code_locked_at IS NOT NULL AND failed_code_attempts = 5)",
+            name="ck_mission_presence_code_lock",
+        ),
+    )
+
+    mission_id: Mapped[int] = mapped_column(ForeignKey("bot_missions.mission_id"), primary_key=True)
+    # Premier « je suis arrivé » du prestataire.
+    arrival_declared_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Dernière question « votre prestataire est-il arrivé ? » envoyée au client.
+    client_asked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Dernier « pas encore » du client.
+    not_yet_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    confirmed_by: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    failed_code_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Cinq mauvais codes : seul l'appui du client peut encore confirmer.
+    code_locked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # « Ce n'est pas lui » : litige ouvert, fonds gelés jusqu'à l'admin.
+    wrong_person_reported_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class BotQuote(Base):
+    __tablename__ = "bot_quotes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    mission_id: Mapped[int] = mapped_column(ForeignKey("bot_missions.mission_id"), index=True)
+    # Le prestataire du devis est son compte. Son Telegram n'est gardé que
+    # pour l'affichage du bot Telegram, quand il en a un.
+    provider_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
+    provider_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False, index=True)
+    amount: Mapped[float] = mapped_column(Float)
+    currency: Mapped[str] = mapped_column(String(3), default="USD")
+    delay_hours: Mapped[int] = mapped_column(Integer)
+    message: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class BotTransaction(Base):
+    """Historique d'avant le registre (ledger) : conservé en lecture seule,
+    plus jamais écrit. Voir CONCEPTION_ARGENT.md."""
+
+    __tablename__ = "bot_transactions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    mission_id: Mapped[int] = mapped_column(ForeignKey("bot_missions.mission_id"), index=True)
+    quote_id: Mapped[int | None] = mapped_column(ForeignKey("bot_quotes.id"), nullable=True)
+    type: Mapped[str] = mapped_column(String(20))
+    amount: Mapped[float] = mapped_column(Float)
+    currency: Mapped[str] = mapped_column(String(3), default="USD")
+    commission_amount: Mapped[float] = mapped_column(Float, default=0.0)
+    tola_fee: Mapped[float] = mapped_column(Float, default=0.0)
+    aggregator_fee: Mapped[float] = mapped_column(Float, default=0.0)
+    net_provider: Mapped[float] = mapped_column(Float, default=0.0)
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    mobile_money_ref: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    operator: Mapped[str | None] = mapped_column(String(50), nullable=True)
+
+
+class BotReview(Base):
+    __tablename__ = "bot_reviews"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    mission_id: Mapped[int] = mapped_column(ForeignKey("bot_missions.mission_id"), unique=True, index=True)
+    # L'auteur et le prestataire noté sont leurs comptes. Les colonnes
+    # Telegram ne servent qu'à l'affichage du bot Telegram, quand il y en a un.
+    client_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
+    provider_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
+    client_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False, index=True)
+    provider_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False, index=True)
+    rating: Mapped[int] = mapped_column(Integer)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class NexisAccount(Base):
+    """Une personne pour Nexis Hub, indépendamment du canal (architecture du
+    canal WhatsApp : table `accounts`). Elle peut être cliente, prestataire,
+    ou les deux, avec un seul wallet dans le registre, rattaché à cet
+    identifiant et jamais à un identifiant Telegram ou WhatsApp. Les autres
+    attributs du compte (rôles, numéro vérifié, langue) arrivent avec le
+    chantier d'identité multicanal."""
+
+    __tablename__ = "accounts"
+    __table_args__ = (
+        Index(
+            "uq_accounts_verified_phone_e164",
+            "phone_e164",
+            unique=True,
+            postgresql_where=text("phone_verified_at IS NOT NULL"),
+            sqlite_where=text("phone_verified_at IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    roles: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # Les numéros saisis avant la vérification multicanal restent sur les
+    # profils legacy. Seul un numéro dont la preuve a été vérifiée remplit
+    # ces colonnes et participe à l'unicité.
+    phone_e164: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    phone_verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Seule langue de la personne, quel que soit son rôle ou son canal.
+    language: Mapped[str] = mapped_column(String(5), default="fr")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class AdminRole(Base):
+    """Personne de Nexis Hub autorisée à agir comme admin (litiges, retraits,
+    vérification des prestataires). Plusieurs personnes peuvent l'être : une
+    décision de litige contestée doit être revue par une autre personne que
+    celle qui l'a prise.
+
+    Le rôle est donné et retiré par `python -m backend.app.admins`, jamais par
+    l'API. Une ligne n'est jamais effacée : un retrait remplit `revoked_at`.
+    Au plus un rôle actif par compte."""
+
+    __tablename__ = "admin_roles"
+    __table_args__ = (
+        Index(
+            "uq_admin_roles_active_account",
+            "account_id",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL"),
+            sqlite_where=text("revoked_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    granted_at: Mapped[datetime] = mapped_column(DateTime)
+    granted_reason: Mapped[str] = mapped_column(Text)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class ChannelIdentity(Base):
+    """Rattache un identifiant de canal (`telegram` + telegram_id,
+    `whatsapp` + BSUID) à un compte Nexis. Un même canal + identifiant ne
+    désigne qu'un seul compte."""
+
+    __tablename__ = "channel_identities"
+    __table_args__ = (
+        UniqueConstraint("channel", "external_id", name="uq_channel_identities_channel_external_id"),
+        Index(
+            "uq_channel_identities_account_channel_active", "account_id", "channel", unique=True,
+            postgresql_where=text("channel <> 'whatsapp' OR suspended_at IS NULL"),
+            sqlite_where=text("channel <> 'whatsapp' OR suspended_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    channel: Mapped[str] = mapped_column(String(20))
+    # Telegram : l'identifiant numérique. WhatsApp : le BSUID de Meta (code
+    # pays de 2 lettres, un point, puis jusqu'à 128 caractères).
+    external_id: Mapped[str] = mapped_column(String(160))
+    # Telegram et WhatsApp garantissent eux-mêmes l'identifiant de
+    # l'expéditeur : une identité créée depuis un message reçu est vérifiée.
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # WhatsApp : heure (UTC) du dernier message reçu de la personne, d'après
+    # Meta. Ouvre la fenêtre de 24 h où un message libre est permis ; en
+    # dehors, seul un modèle validé par Meta part (backend/app/notify_whatsapp.py).
+    last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Une identité suspendue garde son identifiant pour empêcher sa réinscription.
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Les identifiants de connexion émis avant une réactivation restent inutilisables.
+    reauthenticate_after: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class WhatsAppLink(Base):
+    """Preuve Telegram et trace de la liaison d'une nouvelle identité WhatsApp."""
+
+    __tablename__ = "whatsapp_links"
+    __table_args__ = (
+        CheckConstraint("attempts BETWEEN 0 AND 5", name="ck_whatsapp_links_attempts"),
+        CheckConstraint("contested_at IS NULL OR linked_at IS NOT NULL", name="ck_whatsapp_links_contest"),
+        CheckConstraint(
+            "(decision IS NULL AND decided_at IS NULL AND decided_by IS NULL AND decision_reason IS NULL) OR "
+            "(decision IS NOT NULL AND decision IN ('confirmed', 'rejected') AND contested_at IS NOT NULL "
+            "AND decided_at IS NOT NULL AND decided_by IS NOT NULL AND decision_reason IS NOT NULL "
+            "AND length(trim(decision_reason)) BETWEEN 1 AND 500)",
+            name="ck_whatsapp_links_decision",
+        ),
+        Index("ix_whatsapp_links_sender_latest", "wa_bsuid", "id"),
+        Index("ix_whatsapp_links_account_latest", "account_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    telegram_identity_id: Mapped[int] = mapped_column(ForeignKey("channel_identities.id"))
+    wa_bsuid: Mapped[str] = mapped_column(String(160))
+    phone_digest: Mapped[str] = mapped_column(String(64))
+    nonce: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    linked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    previous_identity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channel_identities.id", name="fk_whatsapp_links_previous_identity"), nullable=True
+    )
+    previous_phone_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    linked_identity_id: Mapped[int | None] = mapped_column(ForeignKey("channel_identities.id"), nullable=True)
+    contested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decided_by: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", name="fk_whatsapp_links_decided_by"), nullable=True
+    )
+    decision: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    decision_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+
+class WhatsAppRecovery(Base):
+    """Preuve examinée et trace d'une demande de récupération depuis WhatsApp."""
+
+    __tablename__ = "whatsapp_recoveries"
+    __table_args__ = (
+        Index("ix_whatsapp_recoveries_sender_date", "sender_digest", "created_at"),
+        Index("ix_whatsapp_recoveries_previous_date", "previous_phone_digest", "created_at"),
+        CheckConstraint(
+            "NOT evidence_matches OR (account_id IS NOT NULL AND new_phone_digest IS NOT NULL)",
+            name="ck_whatsapp_recoveries_matched_identity",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    sender_digest: Mapped[str] = mapped_column(String(64))
+    previous_phone_digest: Mapped[str] = mapped_column(String(64))
+    new_phone_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    evidence_matches: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class MoneyOperation(Base):
+    """Une opération d'argent (paiement, libération, remboursement, partage,
+    solde d'ouverture). Écrite uniquement par backend/app/ledger.py.
+
+    (mission_id, phase) est unique : au plus un paiement (`funding`) et un
+    règlement (`settlement`) par mission. C'est la base elle-même qui empêche
+    de payer ou de régler deux fois, même sous requêtes simultanées.
+    """
+
+    __tablename__ = "money_operations"
+    __table_args__ = (UniqueConstraint("mission_id", "phase", name="uq_money_operations_mission_phase"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(30))
+    mission_id: Mapped[int | None] = mapped_column(ForeignKey("bot_missions.mission_id"), nullable=True, index=True)
+    phase: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Qui a déclenché l'opération : son compte Nexis, et l'identifiant Telegram
+    # quand l'action vient de Telegram (admin compris). Vides pour une
+    # opération automatique.
+    actor_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True, index=True)
+    actor_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    reference: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class DisputeDecision(Base):
+    """Décision de Nexis Hub sur un litige, en deux temps (règles du
+    8 novembre 2026, CONCEPTION_ARGENT.md). Écrite uniquement par
+    backend/app/ledger.py ; une ligne n'est jamais effacée.
+
+    - Tour 1 : décision de l'admin. Les montants sont calculés et figés ici,
+      l'argent reste gelé, et la décision n'est exécutée qu'à `execute_after`
+      (3 jours plus tard), sauf si le client ou le prestataire la conteste.
+    - Tour 2 : révision d'une décision contestée, par une autre personne de
+      Nexis Hub que celle du tour 1. Elle est finale et exécutée tout de suite.
+
+    `executed_operation_id` pointe vers le règlement du registre : une
+    décision exécutée l'est exactement une fois (règlement unique par
+    mission dans `money_operations`)."""
+
+    __tablename__ = "dispute_decisions"
+    __table_args__ = (
+        UniqueConstraint("mission_id", "round", name="uq_dispute_decisions_mission_round"),
+        CheckConstraint("round IN (1, 2)", name="ck_dispute_decisions_round"),
+        CheckConstraint("decision IN ('refund', 'release', 'split')", name="ck_dispute_decisions_decision"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    mission_id: Mapped[int] = mapped_column(ForeignKey("bot_missions.mission_id"), index=True)
+    round: Mapped[int] = mapped_column(Integer)
+    decision: Mapped[str] = mapped_column(String(20))
+    # Pourcentage versé au prestataire (partage seulement), au centième.
+    provider_percentage: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
+    currency: Mapped[str] = mapped_column(String(3))
+    provider_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    client_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    platform_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    decided_by_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    decided_by_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    decided_at: Mapped[datetime] = mapped_column(DateTime)
+    execute_after: Mapped[datetime] = mapped_column(DateTime, index=True)
+    contested_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    # `client` ou `provider` : qui a contesté, tel que montré aux parties.
+    contested_by_role: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    contested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    contest_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    executed_operation_id: Mapped[int | None] = mapped_column(ForeignKey("money_operations.id"), nullable=True, unique=True)
+
+
+class DisputeSettlementOffer(Base):
+    """Proposition d'accord amiable sur un litige (« On s'est arrangés »).
+    Écrite uniquement par backend/app/ledger.py ; une ligne n'est jamais
+    effacée.
+
+    Le client propose, le prestataire accepte ou refuse :
+
+    - `redo` : le prestataire repasse. La mission revient en cours et
+      l'argent reste bloqué ; quand il termine à nouveau, le client a de
+      nouveau 48 h.
+    - `release`, `refund` ou `split` : le serveur règle tout de suite à
+      l'acceptation, avec les montants figés ici à la proposition. Il n'y a
+      pas de délai de contestation, puisque les deux parties sont d'accord.
+
+    Au plus une proposition en attente par mission. Sans réponse, elle expire
+    à `expires_at` (48 h) ; une décision de Nexis Hub l'annule, et aucune
+    proposition n'est possible une fois que Nexis Hub a décidé."""
+
+    __tablename__ = "dispute_settlement_offers"
+    __table_args__ = (
+        CheckConstraint("kind IN ('redo', 'release', 'refund', 'split')", name="ck_dispute_offers_kind"),
+        CheckConstraint(
+            "status IN ('pending', 'accepted', 'declined', 'expired', 'cancelled')", name="ck_dispute_offers_status"
+        ),
+        CheckConstraint(
+            "(kind = 'split') = (provider_percentage IS NOT NULL)", name="ck_dispute_offers_split_percentage"
+        ),
+        Index(
+            "uq_dispute_offers_pending_mission",
+            "mission_id",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+            sqlite_where=text("status = 'pending'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    mission_id: Mapped[int] = mapped_column(ForeignKey("bot_missions.mission_id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    # Pourcentage versé au prestataire (partage seulement), au centième.
+    provider_percentage: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
+    # Montants figés à la proposition (vides pour `redo`) : le prestataire
+    # accepte exactement ce qu'on lui a montré.
+    currency: Mapped[str] = mapped_column(String(3))
+    provider_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    client_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    platform_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    status: Mapped[str] = mapped_column(String(20))
+    proposed_by_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    proposed_at: Mapped[datetime] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    responded_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    # Réponse, expiration ou annulation : quand la proposition a cessé d'attendre.
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    settlement_operation_id: Mapped[int | None] = mapped_column(ForeignKey("money_operations.id"), nullable=True, unique=True)
+
+
+class LedgerEntry(Base):
+    """Un mouvement d'un compte. La somme des mouvements d'une opération vaut
+    toujours 0 ; le solde d'un compte est la somme de ses mouvements.
+    `account_id` : id `accounts` pour `wallet`, id de mission pour `escrow`,
+    vide pour `platform`/`external`."""
+
+    __tablename__ = "ledger_entries"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    operation_id: Mapped[int] = mapped_column(ForeignKey("money_operations.id"), index=True)
+    account_type: Mapped[str] = mapped_column(String(20), index=True)
+    account_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
+    currency: Mapped[str] = mapped_column(String(3))
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class PaymentIntent(Base):
+    """Demande de paiement Mobile Money d'une mission (CONCEPTION_MOBILE_MONEY.md).
+
+    N'est pas de l'argent : seul l'agrégateur, en confirmant, fait payer la
+    mission dans le registre. Une seule intention ouverte (`created` ou
+    `pending`) par mission, garanti par l'index partiel ci-dessous."""
+
+    __tablename__ = "payment_intents"
+    __table_args__ = (
+        Index(
+            "uq_payment_intents_open_per_mission",
+            "mission_id",
+            unique=True,
+            postgresql_where=text("status IN ('created', 'pending')"),
+            sqlite_where=text("status IN ('created', 'pending')"),
+        ),
+        UniqueConstraint("gateway", "gateway_reference", name="uq_payment_intents_gateway_reference"),
+        UniqueConstraint("reference", name="uq_payment_intents_reference"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Notre référence, unique dans toute l'histoire de Nexis Hub (tous
+    # environnements) : créée avant tout appel, envoyée à l'agrégateur, qui
+    # s'en sert pour le statut et refuse un second ordre qui la porte.
+    reference: Mapped[str] = mapped_column(String(40))
+    mission_id: Mapped[int] = mapped_column(ForeignKey("bot_missions.mission_id"), index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    gateway: Mapped[str] = mapped_column(String(30))
+    gateway_reference: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    operator: Mapped[str] = mapped_column(String(20))
+    phone: Mapped[str] = mapped_column(String(32))
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(3))
+    # Tout ce que `ledger.fund_mission` doit recevoir quand l'argent arrive.
+    funding_request: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(20), default="created", index=True)
+    failure_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Montant reçu par l'agrégateur quand il diffère de la demande (statut
+    # `mismatch`), puis décision de l'admin (`mobile_money.resolve_mismatch`).
+    received_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    received_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    resolved_by_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+PAYOUT_DESTINATION_STATUSES = ("active", "removed")
+PAYOUT_DESTINATION_KINDS = ("mobile_money",)
+
+
+class PayoutDestination(Base):
+    """Numéro (plus tard carte ou compte bancaire) que la personne a
+    enregistré pour recevoir ses retraits.
+
+    La personne gère elle-même ses numéros (jusqu'à
+    `destinations.MAX_ACTIVE_DESTINATIONS`) : aucun contrôle du nom du
+    titulaire, peu fiable en RDC. Un retrait ne part que vers l'un d'eux, sorti
+    de son délai de sécurité (`usable_after`). Voir `backend/app/destinations.py`."""
+
+    __tablename__ = "payout_destinations"
+    __table_args__ = (
+        CheckConstraint(_in("status", PAYOUT_DESTINATION_STATUSES), name="ck_payout_destinations_status"),
+        CheckConstraint(_in("kind", PAYOUT_DESTINATION_KINDS), name="ck_payout_destinations_kind"),
+        # Un numéro retiré a toujours sa date de retrait, un numéro actif n'en a pas.
+        CheckConstraint(
+            "(status = 'active' AND removed_at IS NULL) OR (status = 'removed' AND removed_at IS NOT NULL)",
+            name="ck_payout_destinations_removed",
+        ),
+        # Un même numéro n'est actif qu'une fois par compte.
+        Index(
+            "uq_payout_destinations_active",
+            "account_id",
+            "operator",
+            "phone",
+            unique=True,
+            postgresql_where=text("status = 'active'"),
+            sqlite_where=text("status = 'active'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="mobile_money")
+    operator: Mapped[str] = mapped_column(String(20))
+    phone: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # Aucun retrait vers ce numéro avant cette heure (vide : tout de suite).
+    # Fixé à l'ajout, jamais repoussé ni avancé ensuite.
+    usable_after: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class Payout(Base):
+    """Retrait d'un wallet vers le Mobile Money (CONCEPTION_MOBILE_MONEY.md).
+
+    Le montant est bloqué dans le registre (compte `payout_pending`) dès la
+    demande ; il n'en sort que vers l'extérieur (versement confirmé) ou vers
+    le wallet (refus ou échec)."""
+
+    __tablename__ = "payouts"
+    __table_args__ = (
+        UniqueConstraint("gateway", "gateway_reference", name="uq_payouts_gateway_reference"),
+        UniqueConstraint("reference", name="uq_payouts_reference"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Notre référence (voir PaymentIntent.reference) : un versement renvoyé
+    # après une coupure porte toujours la même.
+    reference: Mapped[str] = mapped_column(String(40))
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    # Identité Telegram du demandeur (audit, messages) ; vide pour un autre canal.
+    requested_by_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    gateway: Mapped[str] = mapped_column(String(30))
+    gateway_reference: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Numéro enregistré choisi (vide pour les retraits d'avant les numéros
+    # enregistrés). Opérateur et numéro en sont recopiés à la demande : le
+    # retrait part vers le numéro choisi, même s'il est retiré ensuite.
+    destination_id: Mapped[int | None] = mapped_column(ForeignKey("payout_destinations.id"), nullable=True, index=True)
+    operator: Mapped[str] = mapped_column(String(20))
+    phone: Mapped[str] = mapped_column(String(32))
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    fee: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(3))
+    status: Mapped[str] = mapped_column(String(20), default="awaiting_approval", index=True)
+    needs_review_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    decided_by_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    failure_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Dernier envoi de l'ordre à l'agrégateur (réponse reçue ou non). Un
+    # versement inconnu de l'agrégateur n'est renvoyé qu'après un délai depuis
+    # ce moment, pour ne pas croiser une demande encore en route.
+    last_sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Nombre d'envois de l'ordre (même référence à chaque fois), plafonné par
+    # `mobile_money.MAX_PAYOUT_SENDS`.
+    send_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+MONEY_SWITCHES = ("collections", "payouts")
+MONEY_SWITCH_SOURCES = ("bot", "cli")
+
+
+class MoneySwitch(Base):
+    """Interrupteur d'arrêt d'un flux Mobile Money (`backend.app.interrupteurs`) :
+    `collections` (encaissements) ou `payouts` (versements). Une ligne par
+    interrupteur, créée au premier changement ; sans ligne, le flux est
+    ouvert. Seul `interrupteurs.switch` l'écrit, avec une ligne de journal
+    dans la même transaction."""
+
+    __tablename__ = "money_switches"
+    __table_args__ = (CheckConstraint(_in("name", MONEY_SWITCHES), name="ck_money_switches_name"),)
+
+    name: Mapped[str] = mapped_column(String(20), primary_key=True)
+    is_open: Mapped[bool] = mapped_column(Boolean)
+    changed_at: Mapped[datetime] = mapped_column(DateTime)
+    # Admin qui a changé l'interrupteur depuis le bot ; vide depuis la
+    # commande serveur (la personne a alors accès à la machine).
+    changed_by_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    reason: Mapped[str] = mapped_column(Text)
+
+
+class MoneySwitchEvent(Base):
+    """Journal des changements d'interrupteur, jamais modifié ni effacé."""
+
+    __tablename__ = "money_switch_events"
+    __table_args__ = (
+        CheckConstraint(_in("name", MONEY_SWITCHES), name="ck_money_switch_events_name"),
+        CheckConstraint(_in("source", MONEY_SWITCH_SOURCES), name="ck_money_switch_events_source"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(20), index=True)
+    is_open: Mapped[bool] = mapped_column(Boolean)
+    at: Mapped[datetime] = mapped_column(DateTime)
+    by_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    source: Mapped[str] = mapped_column(String(10))
+    reason: Mapped[str] = mapped_column(Text)
+
+
+# ---------------------------------------------------------------------------
+# Application mobile : appareils, sessions, codes de connexion
+# (plan : app-mobile/plan-etape1-connexion-api-2026-11-07.md, section 4).
+#
+# Aucun secret n'est stocké en clair : jetons et codes sont hachés, seule la
+# clé publique d'un appareil est connue (la clé privée ne quitte jamais le
+# coffre matériel du téléphone). Les contraintes de base de données, et non le
+# seul code, garantissent les états impossibles.
+# ---------------------------------------------------------------------------
+
+DEVICE_PLATFORMS = ("android", "ios")
+# `verified` : Google (attestation de clé + Play Integrity) ou Apple (App
+# Attest) a confirmé l'app et le téléphone. `unverified` : lecture permise,
+# aucune action d'argent sortante (décision de Ben, 2026-11-07).
+DEVICE_ATTESTATIONS = ("verified", "unverified")
+LOGIN_PURPOSES = ("signup", "login")
+LOGIN_DELIVERIES = ("whatsapp", "telegram")
+MAX_CODE_ATTEMPTS = 5
+
+
+class Device(Base):
+    """Un téléphone relié à un compte Nexis par l'application.
+
+    Un appareil coupé (`revoked_at`) ne revit jamais : une reconnexion crée un
+    nouvel appareil, avec une nouvelle clé. `money_unlocked_at` porte le délai
+    de sécurité avant toute action d'argent sortante (72 h pour un appareil
+    ajouté à un compte existant)."""
+
+    __tablename__ = "devices"
+    __table_args__ = (
+        CheckConstraint(_in("platform", DEVICE_PLATFORMS), name="ck_devices_platform"),
+        CheckConstraint(_in("attestation", DEVICE_ATTESTATIONS), name="ck_devices_attestation"),
+        CheckConstraint(
+            "(revoked_at IS NULL AND revoked_reason IS NULL) OR (revoked_at IS NOT NULL AND revoked_reason IS NOT NULL)",
+            name="ck_devices_revocation_reason",
+        ),
+        CheckConstraint("money_unlocked_at >= created_at", name="ck_devices_money_unlock_after_creation"),
+        UniqueConstraint("key_thumbprint", name="uq_devices_key_thumbprint"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    platform: Mapped[str] = mapped_column(String(10))
+    # Clé publique P-256 (SubjectPublicKeyInfo, DER en base64) et son empreinte
+    # SHA-256 en hexadécimal, par laquelle l'appareil est retrouvé.
+    public_key: Mapped[str] = mapped_column(Text)
+    key_thumbprint: Mapped[str] = mapped_column(String(64))
+    attestation: Mapped[str] = mapped_column(String(12))
+    label: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    app_version: Mapped[str] = mapped_column(String(20))
+    money_unlocked_at: Mapped[datetime] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_reason: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    # L'alerte « Nouvel appareil » est une notification (table `notifications`,
+    # événement `new_device:<id>`), écrite avec le téléphone.
+
+
+class AppSession(Base):
+    """Jetons d'une session d'appareil, hachés (SHA-256). Chaque renouvellement
+    crée une nouvelle ligne de la même famille et pointe l'ancienne vers elle
+    (`replaced_by_id`) : un ancien jeton présenté à nouveau trahit un vol, et
+    toute la famille est coupée."""
+
+    __tablename__ = "app_sessions"
+    __table_args__ = (
+        CheckConstraint("access_expires_at > created_at", name="ck_app_sessions_access_expiry"),
+        CheckConstraint("refresh_expires_at >= access_expires_at", name="ck_app_sessions_refresh_expiry"),
+        CheckConstraint(
+            "(revoked_at IS NULL AND revoked_reason IS NULL) OR (revoked_at IS NOT NULL AND revoked_reason IS NOT NULL)",
+            name="ck_app_sessions_revocation_reason",
+        ),
+        UniqueConstraint("access_hash", name="uq_app_sessions_access_hash"),
+        UniqueConstraint("refresh_hash", name="uq_app_sessions_refresh_hash"),
+        UniqueConstraint("replaced_by_id", name="uq_app_sessions_replaced_by_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"), index=True)
+    family_id: Mapped[str] = mapped_column(String(32), index=True)
+    source_identity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channel_identities.id", name="fk_app_sessions_source_identity"), nullable=True, index=True
+    )
+    access_hash: Mapped[str] = mapped_column(String(64))
+    access_expires_at: Mapped[datetime] = mapped_column(DateTime)
+    refresh_hash: Mapped[str] = mapped_column(String(64))
+    refresh_expires_at: Mapped[datetime] = mapped_column(DateTime)
+    replaced_by_id: Mapped[int | None] = mapped_column(ForeignKey("app_sessions.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_reason: Mapped[str | None] = mapped_column(String(30), nullable=True)
+
+
+class LoginChallenge(Base):
+    """Une demande de code de connexion, liée à la clé de l'appareil qui l'a
+    faite : le code ne vaut que pour ce téléphone.
+
+    `public_id` est le seul identifiant montré à l'app (aléatoire, pour qu'on
+    ne puisse pas parcourir les demandes). `code_hash` (HMAC avec une clé
+    serveur) est vide tant que le code n'est pas parti, par exemple avant que
+    la personne ait partagé son numéro au bot Telegram. `telegram_start_hash`
+    est l'empreinte du lien de démarrage du bot, à usage unique."""
+
+    __tablename__ = "login_challenges"
+    __table_args__ = (
+        CheckConstraint(_in("purpose", LOGIN_PURPOSES), name="ck_login_challenges_purpose"),
+        CheckConstraint(_in("delivery", LOGIN_DELIVERIES), name="ck_login_challenges_delivery"),
+        CheckConstraint(f"attempts >= 0 AND attempts <= {MAX_CODE_ATTEMPTS}", name="ck_login_challenges_attempts"),
+        CheckConstraint("expires_at > created_at", name="ck_login_challenges_expiry"),
+        CheckConstraint("consumed_at IS NULL OR code_hash IS NOT NULL", name="ck_login_challenges_consumed_needs_code"),
+        Index("ix_login_challenges_phone_created", "phone_e164", "created_at"),
+        Index("ix_login_challenges_device_created", "device_key_thumbprint", "created_at"),
+        UniqueConstraint("public_id", name="uq_login_challenges_public_id"),
+        UniqueConstraint("telegram_start_hash", name="uq_login_challenges_telegram_start_hash"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    public_id: Mapped[str] = mapped_column(String(32))
+    phone_e164: Mapped[str] = mapped_column(String(32))
+    purpose: Mapped[str] = mapped_column(String(10))
+    delivery: Mapped[str] = mapped_column(String(10))
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True, index=True)
+    device_key_thumbprint: Mapped[str] = mapped_column(String(64))
+    source_identity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channel_identities.id", name="fk_login_challenges_source_identity"), nullable=True, index=True
+    )
+    code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    telegram_start_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    ip_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class LoginFailure(Base):
+    """Un code faux, pour le numéro de la demande, quel que soit le canal :
+    5 codes faux en 10 minutes bloquent ce numéro 15 minutes
+    (`backend/app/app_auth.py`). Ajout seul ; ni code ni appareil."""
+
+    __tablename__ = "login_failures"
+    __table_args__ = (Index("ix_login_failures_phone_failed", "phone_e164", "failed_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    phone_e164: Mapped[str] = mapped_column(String(32))
+    failed_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class RequestNonce(Base):
+    """Nonce d'une demande signée par un appareil : la base refuse de voir
+    deux fois le même, même sous demandes simultanées (anti-rejeu)."""
+
+    __tablename__ = "request_nonces"
+    __table_args__ = (UniqueConstraint("device_id", "nonce", name="uq_request_nonces_device_nonce"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"))
+    nonce: Mapped[str] = mapped_column(String(64))
+    seen_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class AuthEvent(Base):
+    """Journal d'audit des connexions, en ajout seul : aucune fonction du
+    backend ne le modifie ni ne l'efface. Ni numéro en clair, ni code, ni
+    jeton : seulement le compte, l'appareil, le type, le résultat et une
+    empreinte de l'adresse réseau."""
+
+    __tablename__ = "auth_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True, index=True)
+    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id"), nullable=True, index=True)
+    type: Mapped[str] = mapped_column(String(40))
+    result: Mapped[str] = mapped_column(String(20))
+    ip_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+# --- Profils (chantier « profils au backend ») ----------------------------
+#
+# Le backend est la seule mémoire des profils : un profil client et un profil
+# prestataire au plus par compte Nexis, quel que soit le canal. L'identifiant
+# Telegram ou WhatsApp ne vit que dans `channel_identities`. Les règles (qui
+# change quoi, qui est éligible) sont dans `backend/app/profils.py` ; les
+# contraintes ci-dessous rendent impossibles, dans la base elle-même, les états
+# que ces règles interdisent.
+
+SERVICE_MODULES = ("A", "B")
+PROVIDER_STATUSES = ("pending_verification", "rejected", "available", "offline", "paused")
+# Statuts d'un prestataire vérifié, et d'eux seuls : un prestataire non
+# vérifié ne peut jamais être disponible, donc jamais recevoir une mission.
+PROVIDER_VERIFIED_STATUSES = ("available", "offline", "paused")
+PROVIDER_BADGES = ("pending", "verified", "premium", "expert", "partner")
+SERVICE_REQUEST_STATUSES = ("pending", "accepted", "rejected")
+SERVICE_ADDITION_STATUSES = ("pending", "approved", "rejected", "cancelled")
+STORED_FILE_PURPOSES = ("service_photo",)
+STORED_FILE_TYPES = ("image/jpeg", "image/png", "image/webp")
+
+
+def _sql_in(values) -> str:
+    return "(" + ", ".join(f"'{value}'" for value in values) + ")"
+
+
+class Service(Base):
+    """Catalogue des services. Rempli et modifié par migration seulement :
+    les frais de visite (module B) sont une règle d'argent, à un seul endroit."""
+
+    __tablename__ = "services"
+    __table_args__ = (
+        CheckConstraint(f"module IN {_sql_in(SERVICE_MODULES)}", name="ck_services_module"),
+        # Module B = visite payante avant devis ; module A = ni visite ni frais.
+        CheckConstraint(
+            "(module = 'B' AND requires_inspection AND visit_fee_usd > 0)"
+            " OR (module = 'A' AND NOT requires_inspection AND visit_fee_usd = 0)",
+            name="ck_services_visit_fee",
+        ),
+        UniqueConstraint("position", name="uq_services_position"),
+    )
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name_fr: Mapped[str] = mapped_column(String(100))
+    name_ln: Mapped[str] = mapped_column(String(100))
+    name_en: Mapped[str] = mapped_column(String(100))
+    category: Mapped[str] = mapped_column(String(50))
+    icon_emoji: Mapped[str] = mapped_column(String(16))
+    module: Mapped[str] = mapped_column(String(1))
+    requires_inspection: Mapped[bool] = mapped_column(Boolean)
+    visit_fee_usd: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    position: Mapped[int] = mapped_column(Integer)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Specialty(Base):
+    """Spécialité identifiée par son service et son code stable."""
+
+    __tablename__ = "specialties"
+    __table_args__ = (
+        CheckConstraint("position >= 0", name="ck_specialties_position"),
+        CheckConstraint(
+            "(modes IS NULL) = (diagnostic IS NULL)", name="ck_specialties_intervention_complete",
+        ),
+    )
+
+    service_key: Mapped[str] = mapped_column(ForeignKey("services.key"), primary_key=True)
+    code: Mapped[str] = mapped_column(String(64), primary_key=True)
+    names: Mapped[dict] = mapped_column(JSON)
+    position: Mapped[int] = mapped_column(Integer)
+    is_active: Mapped[bool] = mapped_column(Boolean)
+    modes: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    diagnostic: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class SpecialtySheet(Base):
+    """Versions publiées de la fiche « i » d'une spécialité (description,
+    Inclus, Non inclus, par langue). Une version publiée ne change jamais."""
+
+    __tablename__ = "specialty_sheets"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["service_key", "specialty_code"], ["specialties.service_key", "specialties.code"],
+            name="fk_specialty_sheets_specialty",
+        ),
+        UniqueConstraint("service_key", "specialty_code", "version", name="uq_specialty_sheets_version"),
+        Index("ix_specialty_sheets_latest", "service_key", "specialty_code", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    service_key: Mapped[str] = mapped_column(String(64))
+    specialty_code: Mapped[str] = mapped_column(String(64))
+    version: Mapped[str] = mapped_column(String(30))
+    content: Mapped[dict] = mapped_column(JSON)
+    published_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class SpecialtyChange(Base):
+    """Trace des modifications du catalogue par l'équipe."""
+
+    __tablename__ = "specialty_changes"
+    __table_args__ = (
+        ForeignKeyConstraint(["service_key", "code"], ["specialties.service_key", "specialties.code"]),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    service_key: Mapped[str] = mapped_column(String(64))
+    code: Mapped[str] = mapped_column(String(64))
+    admin_role_id: Mapped[int] = mapped_column(ForeignKey("admin_roles.id"))
+    state: Mapped[dict] = mapped_column(JSON)
+    changed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Commune(Base):
+    """Communes servies, telles que les canaux les proposent. Remplies par
+    migration seulement."""
+
+    __tablename__ = "communes"
+    __table_args__ = (UniqueConstraint("position", name="uq_communes_position"),)
+
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer)
+
+
+class ClientProfile(Base):
+    """Profil client d'un compte Nexis (Telegram, WhatsApp ou l'app)."""
+
+    __tablename__ = "client_profiles"
+
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), primary_key=True, autoincrement=False)
+    first_name: Mapped[str] = mapped_column(String(255))
+    # Nom et commune : demandés par l'app à l'inscription ; vides pour un
+    # client inscrit par Telegram ou WhatsApp, qui ne les donne pas.
+    last_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    commune: Mapped[str | None] = mapped_column(
+        ForeignKey("communes.name", name="fk_client_profiles_commune_communes"), nullable=True
+    )
+    # Numéro donné par la personne, pour la contacter. Seul le numéro prouvé
+    # du compte (`accounts.phone_e164`) sert à l'identifier.
+    phone_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ProviderProfile(Base):
+    """Profil prestataire d'un compte Nexis. Services et communes : tables
+    `provider_services` et `provider_communes`."""
+
+    __tablename__ = "provider_profiles"
+    __table_args__ = (
+        CheckConstraint(f"status IN {_sql_in(PROVIDER_STATUSES)}", name="ck_provider_profiles_status"),
+        # Vérifié <=> statut de prestataire vérifié. Un prestataire en attente
+        # ou refusé ne peut pas être disponible, même par erreur de code.
+        CheckConstraint(
+            f"(verified_at IS NOT NULL AND status IN {_sql_in(PROVIDER_VERIFIED_STATUSES)})"
+            f" OR (verified_at IS NULL AND status NOT IN {_sql_in(PROVIDER_VERIFIED_STATUSES)})",
+            name="ck_provider_profiles_verified_status",
+        ),
+        CheckConstraint(
+            "(is_suspended AND suspended_at IS NOT NULL) OR (NOT is_suspended AND suspended_at IS NULL)",
+            name="ck_provider_profiles_suspension",
+        ),
+        CheckConstraint(f"badge IN {_sql_in(PROVIDER_BADGES)}", name="ck_provider_profiles_badge"),
+        CheckConstraint("consecutive_ignored >= 0", name="ck_provider_profiles_ignored"),
+        Index("ix_provider_profiles_status", "status"),
+    )
+
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), primary_key=True, autoincrement=False)
+    full_name: Mapped[str] = mapped_column(String(255))
+    phone_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="pending_verification")
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Suspension par l'admin : indépendante du statut, qui est retrouvé tel
+    # quel au rétablissement.
+    is_suspended: Mapped[bool] = mapped_column(Boolean, default=False)
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    badge: Mapped[str] = mapped_column(String(20), default="pending")
+    # Statistiques recalculées depuis les missions et les avis
+    # (crud._recompute_provider_stats), jamais saisies.
+    average_rating: Mapped[float] = mapped_column(Float, default=0.0)
+    total_reviews: Mapped[int] = mapped_column(Integer, default=0)
+    total_missions: Mapped[int] = mapped_column(Integer, default=0)
+    success_rate: Mapped[float] = mapped_column(Float, default=0.0)
+    consecutive_ignored: Mapped[int] = mapped_column(Integer, default=0)
+    # Vérification à l'inscription : identifiants de fichiers Telegram. Leur
+    # stockage chiffré relève du chantier « vérification des prestataires ».
+    id_document_file_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    selfie_file_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    portfolio_file_ids: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ProviderService(Base):
+    __tablename__ = "provider_services"
+
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("provider_profiles.account_id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    service_key: Mapped[str] = mapped_column(ForeignKey("services.key"), primary_key=True, index=True)
+
+
+class ProviderSpecialty(Base):
+    """Compétence choisie dans un service déjà déclaré par le prestataire."""
+
+    __tablename__ = "provider_specialties"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ("account_id", "service_key"), ("provider_services.account_id", "provider_services.service_key"),
+            name="fk_provider_specialties_service", ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ("service_key", "specialty_code"), ("specialties.service_key", "specialties.code"),
+            name="fk_provider_specialties_catalogue",
+        ),
+        Index("ix_provider_specialties_lookup", "service_key", "specialty_code"),
+    )
+
+    account_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    service_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    specialty_code: Mapped[str] = mapped_column(String(64), primary_key=True)
+    modes: Mapped[list[str]] = mapped_column(JSON)
+    place_types: Mapped[list[str]] = mapped_column(JSON)
+
+
+class ProviderPlaceType(Base):
+    __tablename__ = "provider_place_types"
+    __table_args__ = (
+        CheckConstraint(
+            _in("place_type", tuple(place.value for place in PlaceType)),
+            name="ck_provider_place_types_type",
+        ),
+    )
+
+    account_id: Mapped[int] = mapped_column(ForeignKey("provider_profiles.account_id"), primary_key=True)
+    place_type: Mapped[str] = mapped_column(String(24), primary_key=True)
+
+
+class ProviderCommune(Base):
+    __tablename__ = "provider_communes"
+
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("provider_profiles.account_id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    commune: Mapped[str] = mapped_column(ForeignKey("communes.name"), primary_key=True, index=True)
+
+
+class ProviderServiceRequest(Base):
+    """Demande d'un prestataire pour un service absent du catalogue."""
+
+    __tablename__ = "provider_service_requests"
+    __table_args__ = (
+        CheckConstraint(f"status IN {_sql_in(SERVICE_REQUEST_STATUSES)}", name="ck_provider_service_requests_status"),
+        CheckConstraint(
+            "(status = 'pending' AND reviewed_at IS NULL) OR (status <> 'pending' AND reviewed_at IS NOT NULL)",
+            name="ck_provider_service_requests_reviewed",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    provider_account_id: Mapped[int] = mapped_column(ForeignKey("provider_profiles.account_id"), index=True)
+    service_name: Mapped[str] = mapped_column(String(255))
+    description: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    admin_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ProviderServiceAddition(Base):
+    """Demande d'un prestataire vérifié pour proposer un service de plus
+    (décision de Ben, 2026-11-15) : le service n'est actif qu'une fois
+    approuvé par l'équipe, comme à l'inscription. Photos de réalisations
+    facultatives : des `StoredFile` jointes à la demande.
+
+    pending ──admin──> approved (service ajouté dans la même transaction)
+       │ ──admin──> rejected
+       └──le prestataire──> cancelled
+
+    Une seule demande en attente par prestataire et par service (index
+    unique partiel)."""
+
+    __tablename__ = "provider_service_additions"
+    __table_args__ = (
+        CheckConstraint(f"status IN {_sql_in(SERVICE_ADDITION_STATUSES)}", name="ck_provider_service_additions_status"),
+        CheckConstraint(
+            "(status = 'pending' AND decided_at IS NULL) OR (status <> 'pending' AND decided_at IS NOT NULL)",
+            name="ck_provider_service_additions_decided",
+        ),
+        Index(
+            "uq_provider_service_additions_pending",
+            "account_id",
+            "service_key",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+            sqlite_where=text("status = 'pending'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("provider_profiles.account_id"), index=True)
+    service_key: Mapped[str] = mapped_column(String(64), ForeignKey("services.key"))
+    description: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    admin_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class StoredFile(Base):
+    """Fichier envoyé par une personne et gardé chiffré par le backend
+    (backend/app/fichiers.py). Le contenu est sur disque sous `id` ; la ligne
+    garde le type réel, la taille et l'empreinte du contenu en clair.
+
+    `id` : 128 bits aléatoires, jamais un compteur. Jointe à une demande
+    d'ajout de service au plus une fois (`service_addition_id`)."""
+
+    __tablename__ = "stored_files"
+    __table_args__ = (
+        CheckConstraint(f"purpose IN {_sql_in(STORED_FILE_PURPOSES)}", name="ck_stored_files_purpose"),
+        CheckConstraint(f"content_type IN {_sql_in(STORED_FILE_TYPES)}", name="ck_stored_files_content_type"),
+        CheckConstraint("size_bytes > 0", name="ck_stored_files_size"),
+        Index("ix_stored_files_owner_created", "owner_account_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    owner_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    purpose: Mapped[str] = mapped_column(String(30))
+    content_type: Mapped[str] = mapped_column(String(30))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    service_addition_id: Mapped[int | None] = mapped_column(
+        ForeignKey("provider_service_additions.id"), nullable=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ClientServiceRequest(Base):
+    """Besoin d'un client qui n'entre dans aucun service du catalogue : il
+    l'écrit et l'envoie à l'équipe Nexis Hub, qui lui répond. Ni mission ni
+    argent (décision du 2026-11-15, remplace « Autre service » pour les
+    clients)."""
+
+    __tablename__ = "client_service_requests"
+    __table_args__ = (
+        CheckConstraint(f"status IN {_sql_in(SERVICE_REQUEST_STATUSES)}", name="ck_client_service_requests_status"),
+        CheckConstraint(
+            "(status = 'pending' AND reviewed_at IS NULL) OR (status <> 'pending' AND reviewed_at IS NOT NULL)",
+            name="ck_client_service_requests_reviewed",
+        ),
+        CheckConstraint(
+            "(service_key IS NULL) = (requested_specialty IS NULL)",
+            name="ck_client_service_requests_specialty_context",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    description: Mapped[str] = mapped_column(Text)
+    service_key: Mapped[str | None] = mapped_column(
+        ForeignKey("services.key", name="fk_client_service_requests_service"), nullable=True,
+    )
+    requested_specialty: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    admin_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class IdempotencyKey(Base):
+    """Une action d'écriture déjà faite pour un canal, sous la clé choisie par
+    ce canal (WhatsApp : l'identifiant du message, `wamid`). Écrite dans la
+    **même transaction** que l'action : si l'action est annulée, la clé l'est
+    aussi ; si elle est validée, un même message reçu de nouveau rend la même
+    réponse sans rien refaire (backend/app/idempotency.py).
+
+    `fingerprint` : empreinte de la demande (route, acteur, paramètres, corps).
+    Une même clé avec une autre demande est refusée."""
+
+    __tablename__ = "idempotency_keys"
+    __table_args__ = (
+        UniqueConstraint("channel", "key", name="uq_idempotency_keys_channel_key"),
+        CheckConstraint("response_status >= 200 AND response_status < 300", name="ck_idempotency_keys_success_only"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    channel: Mapped[str] = mapped_column(String(20))
+    key: Mapped[str] = mapped_column(String(200))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    response_status: Mapped[int] = mapped_column(Integer)
+    response_body: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+# --- Conditions d'utilisation (backend/app/conditions.py) -------------------
+
+LEGAL_DOCUMENTS = ("cgu", "conditions_prestataires")
+LEGAL_ROLES = ("client", "provider")
+# D'où la personne a coché la case : le bot Telegram, la Mini App (même clé
+# de service que le bot), WhatsApp ou l'application.
+LEGAL_SURFACES = ("telegram_bot", "mini_app", "whatsapp", "app")
+
+
+class LegalDocumentVersion(Base):
+    """Une version publiée d'un document à accepter (CGU, conditions des
+    prestataires). Publiée par `python -m backend.app.conditions publier`,
+    jamais par l'API. **Jamais modifiée ni effacée** : un texte corrigé est
+    une nouvelle version. Le texte exact est gardé avec son empreinte, pour
+    prouver ce que la personne a accepté.
+
+    Version en vigueur d'un document : la dernière dont `effective_at` est
+    passée."""
+
+    __tablename__ = "legal_document_versions"
+    __table_args__ = (
+        UniqueConstraint("document_key", "version", name="uq_legal_document_versions_key_version"),
+        CheckConstraint(f"document_key IN {_sql_in(LEGAL_DOCUMENTS)}", name="ck_legal_document_versions_key"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    document_key: Mapped[str] = mapped_column(String(40), index=True)
+    version: Mapped[str] = mapped_column(String(30))
+    # Langue du texte publié (le français fait foi tant que le juriste n'a pas
+    # dit autre chose).
+    language: Mapped[str] = mapped_column(String(5))
+    text: Mapped[str] = mapped_column(Text)
+    text_sha256: Mapped[str] = mapped_column(String(64))
+    effective_at: Mapped[datetime] = mapped_column(DateTime)
+    published_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class LegalAcceptance(Base):
+    """Une personne a coché la case pour une version précise. **Ajout seul** :
+    aucune ligne n'est modifiée ni effacée. Une seule ligne par compte et par
+    version : cocher de nouveau ne crée rien (idempotence).
+
+    `role` : le rôle pour lequel la case a été cochée (inscription client,
+    inscription ou bascule prestataire, réacceptation). `surface` et
+    `language` : où et dans quelle langue l'écran a été montré."""
+
+    __tablename__ = "legal_acceptances"
+    __table_args__ = (
+        UniqueConstraint("account_id", "version_id", name="uq_legal_acceptances_account_version"),
+        CheckConstraint(f"role IN {_sql_in(LEGAL_ROLES)}", name="ck_legal_acceptances_role"),
+        CheckConstraint(f"surface IN {_sql_in(LEGAL_SURFACES)}", name="ck_legal_acceptances_surface"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    version_id: Mapped[int] = mapped_column(ForeignKey("legal_document_versions.id"), index=True)
+    role: Mapped[str] = mapped_column(String(10))
+    surface: Mapped[str] = mapped_column(String(20))
+    language: Mapped[str] = mapped_column(String(5))
+    accepted_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+# --- Notifications (backend/app/notifications.py) ----------------------------
+
+# Bots, puis push des téléphones (Android : FCM de Google ; iPhone : APNs d'Apple).
+BOT_CHANNELS = ("telegram", "whatsapp")
+PUSH_SERVICES = ("fcm", "apns")
+NOTIFICATION_CHANNELS = BOT_CHANNELS + PUSH_SERVICES
+PUSH_ENVIRONMENTS = ("test", "production")
+NOTIFICATION_STATUSES = ("pending", "sending", "sent", "uncertain", "failed")
+# Pour qui est la notification : la personne concernée par l'événement
+# (montrée dans la cloche de l'app) ou l'équipe (alertes admin, jamais dans
+# la cloche).
+NOTIFICATION_AUDIENCES = ("person", "admin")
+
+
+class Notification(Base):
+    """Un message pour une personne, écrit **dans la transaction de
+    l'événement** qui le cause (devis reçu, paiement confirmé, litige...) :
+    si l'événement est annulé, la notification l'est aussi ; s'il est
+    validé, elle ne peut plus se perdre (backend/app/notifications.py).
+
+    Une seule notification par événement et par destinataire (`event_key`,
+    `recipient_account_id`) : un événement rejoué n'en crée pas une seconde.
+
+    Le contenu est gardé sous forme de clé de traduction et de paramètres,
+    jamais de texte figé : il est rédigé à l'envoi ou à la lecture, dans la
+    langue du destinataire et au format de son canal. Aucune notification ne
+    porte d'action d'argent : l'argent a été décidé avant elle.
+
+    L'envoi est suivi à part, une ligne par canal visé
+    (`NotificationDelivery`). Une notification sans envoi existe quand même :
+    une notification d'une personne est toujours lue dans la cloche de l'app
+    (`read_at` : lue dans l'app)."""
+
+    __tablename__ = "notifications"
+    __table_args__ = (
+        UniqueConstraint("event_key", "recipient_account_id", name="uq_notifications_event_recipient"),
+        CheckConstraint(_in("audience", NOTIFICATION_AUDIENCES), name="ck_notifications_audience"),
+        Index("ix_notifications_bell", "recipient_account_id", "audience", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Événement métier qui cause le message, par exemple `quote_received:42`.
+    event_key: Mapped[str] = mapped_column(String(120))
+    recipient_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    audience: Mapped[str] = mapped_column(String(8), default="person", server_default=text("'person'"))
+    message_key: Mapped[str] = mapped_column(String(80))
+    params: Mapped[dict] = mapped_column(JSON, default=dict)
+    # Boutons : lignes de {"label": clé de traduction, "action": identifiant}.
+    buttons: Mapped[list] = mapped_column(JSON, default=list)
+    # Pièce jointe : {"kind": "photo"|"voice"|"video_note", "channel": ..., "id": ...}.
+    media: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    # Marquée comme lue par la personne dans l'app (jamais remise à vide).
+    read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class NotificationDelivery(Base):
+    """L'envoi d'une notification par un canal, avec son état : pending,
+    sending, sent, uncertain, failed (backend/app/notifications.py). Un envoi
+    par bot (`device_id` vide) ou un push vers un téléphone (`device_id`).
+    Une notification a au plus un envoi par bot et un par téléphone : un
+    événement rejoué ou un second passage de l'expéditeur n'envoie jamais
+    deux fois au même endroit."""
+
+    __tablename__ = "notification_deliveries"
+    __table_args__ = (
+        Index(
+            "uq_notification_deliveries_bot", "notification_id", "channel", unique=True,
+            postgresql_where=text("device_id IS NULL"), sqlite_where=text("device_id IS NULL"),
+        ),
+        Index(
+            "uq_notification_deliveries_device", "notification_id", "device_id", unique=True,
+            postgresql_where=text("device_id IS NOT NULL"), sqlite_where=text("device_id IS NOT NULL"),
+        ),
+        CheckConstraint(_in("status", NOTIFICATION_STATUSES), name="ck_notification_deliveries_status"),
+        CheckConstraint(_in("channel", NOTIFICATION_CHANNELS), name="ck_notification_deliveries_channel"),
+        CheckConstraint(
+            f"({_in('channel', PUSH_SERVICES)}) = (device_id IS NOT NULL)", name="ck_notification_deliveries_push_device"
+        ),
+        CheckConstraint("attempts >= 0 AND uncertain_count >= 0", name="ck_notification_deliveries_counters"),
+        CheckConstraint("(status = 'sent') = (sent_at IS NOT NULL)", name="ck_notification_deliveries_sent_at"),
+        Index("ix_notification_deliveries_due", "status", "next_attempt_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    notification_id: Mapped[int] = mapped_column(ForeignKey("notifications.id", ondelete="CASCADE"))
+    # Canal choisi à la création : celui du destinataire, jamais celui de
+    # l'événement.
+    channel: Mapped[str] = mapped_column(String(16))
+    # Push : le téléphone visé. Son jeton est lu au moment de l'envoi (le
+    # système peut l'avoir changé entre-temps).
+    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id"), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(12), default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    uncertain_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Début de l'envoi en cours (`sending`) : un envoi interrompu se reconnaît.
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Identifiant du message chez Telegram ou Meta (`wamid`), une fois accepté.
+    provider_message_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # WhatsApp : Meta a refusé le message libre (fenêtre de 24 h fermée,
+    # erreur 131047, connue par le webhook de statut) : le prochain envoi est
+    # un modèle validé.
+    template_required: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+
+
+class DevicePushToken(Base):
+    """Jeton de push d'un téléphone de l'app : FCM (Android) ou APNs (iPhone).
+
+    Un seul jeton par téléphone : le système le change parfois, l'app envoie
+    alors le nouveau, qui remplace l'ancien. Effacé à la déconnexion et quand
+    le téléphone est coupé. Un même jeton n'appartient qu'à un téléphone (il
+    quitte l'ancien s'il réapparaît ailleurs, après une réinstallation).
+    `environment` : jetons de test (APNs sandbox, projet Firebase de test) et
+    de production séparés ; un serveur n'accepte que ceux de son
+    environnement. `disabled_at` : Google ou Apple ont dit que le jeton ne
+    vaut plus ; il n'est plus jamais essayé."""
+
+    __tablename__ = "device_push_tokens"
+    __table_args__ = (
+        UniqueConstraint("device_id", name="uq_device_push_tokens_device"),
+        UniqueConstraint("service", "token", name="uq_device_push_tokens_token"),
+        CheckConstraint(_in("service", PUSH_SERVICES), name="ck_device_push_tokens_service"),
+        CheckConstraint(_in("environment", PUSH_ENVIRONMENTS), name="ck_device_push_tokens_environment"),
+        CheckConstraint(
+            "(disabled_at IS NULL AND disabled_reason IS NULL) OR (disabled_at IS NOT NULL AND disabled_reason IS NOT NULL)",
+            name="ck_device_push_tokens_disabled_reason",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"))
+    service: Mapped[str] = mapped_column(String(8))
+    environment: Mapped[str] = mapped_column(String(12))
+    token: Mapped[str] = mapped_column(String(512))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    disabled_reason: Mapped[str | None] = mapped_column(String(60), nullable=True)

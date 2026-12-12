@@ -1,0 +1,978 @@
+"""API publique de l'application mobile Nexis (étape 1, PR 5).
+
+Plan : app-mobile/plan-etape1-connexion-api-2026-11-07.md, sections 5 et 6.
+
+Lancement : `uvicorn backend.app.public:app`, sur un port distinct de l'API
+du bot. Cette application n'a **aucune** route `/api/bot` ni `/api/admin` :
+elle n'accepte ni la clé partagée du bot (`X-API-Key`) ni les en-têtes
+`X-Actor-*`. Une personne est reconnue par sa session (jeton d'accès) et, pour
+les actions qui touchent à l'argent ou aux téléphones, par la signature de la
+clé de son téléphone (`app_sessions.verify_signed_request`).
+
+Règles communes :
+- `X-App-Version` obligatoire (sauf `/config`) ; version trop ancienne : 426.
+- Erreurs au format du bot : `{"detail": {"code": ...}}`.
+- Aucun identifiant Telegram, aucun identifiant interne de canal dans les
+  réponses (`_public`), numéro masqué.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import ipaddress
+import logging
+import os
+import re
+from contextlib import asynccontextmanager
+from datetime import datetime
+from typing import Any, Literal
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy.exc import IntegrityError
+
+from backend.app import app_auth, app_sessions, cloche, conditions, crud, destinations, idempotency, ledger, profils, push, specialties
+from backend.app.app_auth import AuthError
+from backend.app.database import SessionLocal
+from backend.app.models import BotMission, Device, NexisAccount, PayoutDestination, PlaceType
+import nexis_config
+import nexis_logs
+from messages import get_message
+
+logger = logging.getLogger(__name__)
+
+PREFIX = "/api/app/v1"
+MIN_VERSION_ENV = "NEXIS_APP_MIN_VERSION"
+BOT_USERNAME_ENV = "NEXIS_BOT_USERNAME"
+CLIENT_IP_HEADER_ENV = "CLIENT_IP_HEADER"
+DEFAULT_MIN_VERSION = "1.0.0"
+# Plus grand identifiant d'une ligne (entier sur 32 bits).
+MAX_ID = 2**31 - 1
+_VERSION = re.compile(r"[0-9]{1,4}(\.[0-9]{1,4}){0,2}")
+_MISSION_FIELDS = (
+    "mission_id",
+    "service",
+    "specialty_code",
+    "specialty_sheet",
+    "mode",
+    "place_type",
+    "commune",
+    "currency",
+    "description",
+    "urgent",
+    "status",
+    "payment_status",
+    "commission_amount",
+    "tola_fee",
+    "aggregator_fee",
+    "total_client",
+    "net_provider",
+    "dispute_reason",
+)
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    # Hors développement, une configuration incomplète empêche le démarrage.
+    nexis_config.verifier("public")
+    nexis_logs.configurer("public")
+    yield
+
+
+app = FastAPI(title="Nexis Hub application mobile", lifespan=_lifespan, **nexis_config.options_documentation())
+
+
+@app.exception_handler(AuthError)
+async def _auth_error(request: Request, error: AuthError) -> JSONResponse:
+    return JSONResponse(status_code=error.http_status, content={"detail": {"code": error.code}})
+
+
+# --- Version de l'application -------------------------------------------------
+
+
+def _version_key(value: str) -> tuple[int, int, int]:
+    parts = [int(part) for part in value.split(".")]
+    return tuple((parts + [0, 0, 0])[:3])  # type: ignore[return-value]
+
+
+def require_current_app(x_app_version: str | None = Header(default=None)) -> str:
+    """Refuse les versions absentes, mal écrites ou trop anciennes."""
+    if not x_app_version or not _VERSION.fullmatch(x_app_version) or len(x_app_version) > app_sessions.MAX_APP_VERSION:
+        raise HTTPException(status_code=400, detail={"code": "app_version_required"})
+    minimum = os.getenv(MIN_VERSION_ENV, "").strip() or DEFAULT_MIN_VERSION
+    if _version_key(x_app_version) < _version_key(minimum):
+        raise HTTPException(status_code=426, detail={"code": "app_update_required"})
+    return x_app_version
+
+
+# --- Helpers ------------------------------------------------------------------
+
+
+def _bearer(authorization: str | None) -> str | None:
+    if not authorization or not authorization.startswith("Bearer "):
+        return None
+    return authorization[len("Bearer "):].strip() or None
+
+
+def _session(db, authorization: str | None) -> app_sessions.AppPrincipal:
+    return app_sessions.authenticate(db, _bearer(authorization))
+
+
+def _client_ip(request: Request) -> str:
+    """Adresse de la personne, pour les limites de demandes de code.
+
+    Derrière Cloudflare et le répartiteur de Google, l'adresse de la connexion
+    est celle du répartiteur, la même pour tout le monde : 20 demandes par
+    heure suffiraient à bloquer la connexion de tous. `CLIENT_IP_HEADER`
+    (`CF-Connecting-IP` en ligne) nomme l'en-tête où le mandataire de
+    confiance écrit l'adresse réelle. Il n'est lu que si ce réglage existe :
+    sans mandataire devant le service, n'importe qui pourrait l'écrire. Un
+    en-tête absent ou mal formé retombe sur l'adresse de la connexion."""
+    header = os.getenv(CLIENT_IP_HEADER_ENV, "").strip()
+    if header:
+        value = (request.headers.get(header) or "").strip()
+        try:
+            return str(ipaddress.ip_address(value))
+        except ValueError:
+            pass
+    return request.client.host if request.client else ""
+
+
+def _ip_hash(request: Request) -> str:
+    return hashlib.sha256(_client_ip(request).encode()).hexdigest()
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def _tokens_view(tokens: app_sessions.SessionTokens) -> dict[str, Any]:
+    return {
+        "access_token": tokens.access_token,
+        "access_expires_at": _iso(tokens.access_expires_at),
+        "refresh_token": tokens.refresh_token,
+        "refresh_expires_at": _iso(tokens.refresh_expires_at),
+        "device_id": tokens.device_id,
+        "new_device": tokens.new_device,
+    }
+
+
+def _mask(phone: str | None) -> str | None:
+    """`+243810000012` -> `+243•••••12`."""
+    if not phone or len(phone) < 6:
+        return None
+    return f"{phone[:4]}•••••{phone[-2:]}"
+
+
+def _is_internal(key: str) -> bool:
+    lowered = key.lower()
+    return "telegram" in lowered or "external_id" in lowered
+
+
+def _public(value: Any) -> Any:
+    """Retire de toute réponse les champs d'identité de canal."""
+    if isinstance(value, dict):
+        return {key: _public(item) for key, item in value.items() if not _is_internal(key)}
+    if isinstance(value, list):
+        return [_public(item) for item in value]
+    return value
+
+
+def _mission(mission: BotMission) -> dict[str, Any]:
+    data = {field: getattr(mission, field) for field in _MISSION_FIELDS}
+    data["dispute_deadline"] = _iso(mission.dispute_deadline)
+    data["release_after"] = _iso(mission.release_after)
+    return data
+
+
+# --- Modèles ------------------------------------------------------------------
+
+
+class ChallengePayload(BaseModel):
+    phone: str = Field(max_length=32)
+    channel: str = Field(default="telegram", max_length=12)
+    public_key: str = Field(max_length=512)
+    # Langue de l'app : celle du message déjà écrit dans WhatsApp.
+    language: Literal["fr", "ln", "en"] = "fr"
+
+
+class VerifyPayload(BaseModel):
+    code: str = Field(max_length=12)
+    public_key: str = Field(max_length=512)
+    signature: str = Field(max_length=256)
+    platform: str = Field(max_length=10)
+    label: str | None = Field(default=None, max_length=100)
+
+
+class RefreshPayload(BaseModel):
+    refresh_token: str = Field(max_length=256)
+    signature: str = Field(max_length=256)
+
+
+# --- Routes sans session -------------------------------------------------------
+
+open_router = APIRouter(prefix=PREFIX)
+router = APIRouter(prefix=PREFIX, dependencies=[Depends(require_current_app)])
+
+
+@open_router.get("/config")
+def config() -> dict[str, Any]:
+    """Sans version exigée : l'app affiche « mise à jour requise » grâce à ça."""
+    return {
+        "min_version": os.getenv(MIN_VERSION_ENV, "").strip() or DEFAULT_MIN_VERSION,
+        "channels": list(app_auth.available_deliveries()),
+    }
+
+
+@router.get("/catalog")
+def catalog() -> dict[str, Any]:
+    """Services et communes, dans l'ordre du serveur : la même liste que les
+    bots (`GET /api/services`). Sans session : l'app la montre avant
+    l'inscription."""
+    with SessionLocal() as db:
+        return {
+            "services": [
+                {
+                    "key": service.key,
+                    "names": {language: profils.service_label(service, language) for language in profils.LANGUAGES},
+                    "category": service.category,
+                    "module": service.module,
+                    "requires_inspection": service.requires_inspection,
+                    # Chaîne, jamais un nombre à virgule : c'est de l'argent.
+                    "visit_fee_usd": str(service.visit_fee_usd),
+                }
+                for service in profils.active_services(db)
+            ],
+            "communes": profils.communes(db),
+            # Spécialités publiées par service, avec leurs modes : une demande
+            # d'un service qui en a nomme l'une d'elles (crud.checked_specialty).
+            "specialties": specialties.active_catalogue(db),
+            "place_types": [place.value for place in PlaceType],
+            "provider_max_services": profils.MAX_PROVIDER_SERVICES,
+            "provider_excluded_services": list(profils.PROVIDER_EXCLUDED_SERVICES),
+            "client_excluded_services": list(profils.CLIENT_EXCLUDED_SERVICES),
+        }
+
+
+@router.post("/auth/challenges")
+def create_challenge(payload: ChallengePayload, request: Request) -> dict[str, Any]:
+    """Demande un code. La réponse est la même, que le numéro soit connu ou
+    non : un lien qui ouvre le bot choisi, où la personne reçoit son code."""
+    if payload.channel not in ("telegram", "whatsapp"):
+        raise AuthError("invalid_delivery")
+    _, thumbprint = app_sessions.load_public_key(payload.public_key)
+    bot = os.getenv(BOT_USERNAME_ENV, "").strip().lstrip("@")
+    if payload.channel == "telegram" and not bot:
+        raise HTTPException(status_code=503, detail={"code": "auth_not_configured"})
+    with SessionLocal() as db:
+        created = app_auth.create_challenge(
+            db,
+            phone=payload.phone,
+            delivery=payload.channel,
+            device_key_thumbprint=thumbprint,
+            ip_hash=_ip_hash(request),
+        )
+    body: dict[str, Any] = {
+        "public_id": created.public_id,
+        "channel": created.delivery,
+        "expires_at": _iso(created.expires_at),
+    }
+    start = app_auth.telegram_start_payload(created.start_token)
+    if created.delivery == "telegram":
+        body["telegram_link"] = f"https://t.me/{bot}?start={start}"
+    else:
+        # Message déjà écrit dans WhatsApp : la personne n'a qu'à l'envoyer.
+        prefill = get_message("wa_app_login_prefill", payload.language, start=start)
+        body["whatsapp_link"] = f"https://wa.me/{app_auth.whatsapp_number()}?text={quote(prefill)}"
+    return body
+
+
+@router.post("/auth/challenges/{public_id}/verify")
+def verify_challenge(
+    public_id: str, payload: VerifyPayload, app_version: str = Depends(require_current_app)
+) -> dict[str, Any]:
+    """Code juste + signature du téléphone : session et téléphone créés."""
+    with SessionLocal() as db:
+        tokens = app_sessions.sign_in(
+            db,
+            challenge_public_id=public_id,
+            code=payload.code,
+            public_key=payload.public_key,
+            signature=payload.signature,
+            platform=payload.platform,
+            app_version=app_version,
+            label=payload.label,
+        )
+    # Nouveau téléphone sur un compte existant : l'alerte est dans la boîte
+    # d'envoi (table `notifications`), envoyée juste après la réponse.
+    return _tokens_view(tokens)
+
+
+@router.post("/auth/refresh")
+def refresh(payload: RefreshPayload) -> dict[str, Any]:
+    with SessionLocal() as db:
+        tokens = app_sessions.refresh(db, refresh_token=payload.refresh_token, signature=payload.signature)
+    return _tokens_view(tokens)
+
+
+# --- Routes avec session -------------------------------------------------------
+
+
+@router.post("/auth/logout")
+def logout(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    with SessionLocal() as db:
+        app_sessions.sign_out(db, _session(db, authorization))
+    return {"status": "ok"}
+
+
+@router.get("/me")
+def me(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        return _me_view(db, principal.account_id)
+
+
+def _me_view(db, account_id: int) -> dict[str, Any]:
+    """Le compte de la session. `profile` vaut `null` tant que la personne ne
+    s'est pas inscrite comme client : l'app ouvre alors l'inscription."""
+    account = db.get(NexisAccount, account_id)
+    verified = account is not None and account.phone_verified_at is not None
+    profile = profils.client_profile(db, account_id)
+    return {
+        "language": account.language if account is not None else "fr",
+        "phone_masked": _mask(account.phone_e164) if verified else None,
+        "roles": sorted(account.roles or []) if account is not None else [],
+        "profile": None
+        if profile is None
+        else {"first_name": profile.first_name, "last_name": profile.last_name, "commune": profile.commune},
+    }
+
+
+class ProfilePayload(BaseModel):
+    first_name: str = Field(max_length=200)
+    last_name: str = Field(max_length=200)
+    commune: str = Field(max_length=64)
+    # La case cochée à l'inscription : les versions montrées à la personne.
+    # Absente pour une simple modification, si rien n'est à recocher.
+    terms: list[TermsDocument] | None = Field(default=None, min_length=1, max_length=2)
+
+
+@router.put("/me/profile")
+def save_my_profile(payload: ProfilePayload, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """Inscription du client (prénom, nom, commune et CGU cochées) ou mise à
+    jour de son profil. Tout est écrit dans une seule transaction : pas de
+    profil sans case cochée. Rejouer la même demande rend la même réponse."""
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        try:
+            profils.save_app_client_profile(
+                db,
+                principal.account_id,
+                first_name=payload.first_name,
+                last_name=payload.last_name,
+                commune=payload.commune,
+            )
+            conditions.accept_for_signup(
+                db,
+                principal.account_id,
+                conditions.CLIENT,
+                None
+                if payload.terms is None
+                else {"surface": "app", "documents": [document.model_dump() for document in payload.terms]},
+                channel="app",
+                language=profils.language_of(db, principal.account_id),
+            )
+            db.commit()
+        except profils.ProfileRefused as refusal:
+            db.rollback()
+            raise HTTPException(status_code=refusal.http_status, detail={"code": refusal.code}) from refusal
+        except conditions.ConditionsError as error:
+            db.rollback()
+            raise _terms_error(error) from error
+        return _me_view(db, principal.account_id)
+
+
+@router.get("/me/devices")
+def my_devices(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        devices = app_sessions.list_devices(db, principal.account_id)
+        return {
+            "devices": [
+                {
+                    "id": device.id,
+                    "platform": device.platform,
+                    "label": device.label,
+                    "attestation": device.attestation,
+                    "created_at": _iso(device.created_at),
+                    "last_seen_at": _iso(device.last_seen_at),
+                    "money_unlocked_at": _iso(device.money_unlocked_at),
+                    "revoked_at": _iso(device.revoked_at),
+                    "current": device.id == principal.device_id,
+                }
+                for device in devices
+            ]
+        }
+
+
+@router.delete("/me/devices/{device_id}")
+def revoke_device(
+    device_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Couper un de ses téléphones : demande signée. Cette route n'a pas de
+    corps : la signature porte donc l'empreinte du corps vide."""
+    with SessionLocal() as db:
+        principal = app_sessions.verify_signed_request(
+            db,
+            access_token=_bearer(authorization),
+            method=request.method,
+            path=request.url.path,
+            body=b"",
+            timestamp=x_request_timestamp,
+            nonce=x_request_nonce,
+            signature=x_request_signature,
+        )
+        app_sessions.revoke_own_device(db, principal, device_id)
+    return {"status": "ok", "revoked": True}
+
+
+# --- Cloche (backend/app/cloche.py) ---------------------------------------------
+# Les notifications de la personne, rédigées dans la langue de son compte.
+# Demandes signées par la clé du téléphone : seul un appareil actif du compte
+# lit ou marque ses notifications. Sans corps : la signature porte
+# l'empreinte du corps vide, et le chemin signé contient la requête
+# (`?limit=...&before=...`).
+
+
+def _signed(request: Request, db, authorization, timestamp, nonce, signature) -> app_sessions.AppPrincipal:
+    path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    return app_sessions.verify_signed_request(
+        db,
+        access_token=_bearer(authorization),
+        method=request.method,
+        path=path,
+        body=b"",
+        timestamp=timestamp,
+        nonce=nonce,
+        signature=signature,
+    )
+
+
+@router.get("/me/notifications")
+def my_notifications(
+    request: Request,
+    limit: int = cloche.DEFAULT_PAGE,
+    before: int | None = None,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Les plus récentes d'abord. Page suivante : `before` = `next_before`.
+    Jamais d'alerte de l'équipe, jamais un montant ni un numéro."""
+    if before is not None and not 1 <= before <= MAX_ID:
+        raise HTTPException(status_code=400, detail={"code": "invalid_cursor"})
+    with SessionLocal() as db:
+        principal = _signed(request, db, authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+        return cloche.listing(db, principal.account_id, limit=limit, before=before)
+
+
+@router.post("/me/notifications/{notification_id}/read")
+def read_my_notification(
+    notification_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Marquer comme lue : sans effet si elle l'est déjà. La notification
+    d'une autre personne n'existe pas (même réponse qu'un numéro inconnu)."""
+    with SessionLocal() as db:
+        principal = _signed(request, db, authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+        notification = cloche.mark_read(db, principal.account_id, notification_id, datetime.utcnow())
+        if notification is None:
+            raise HTTPException(status_code=404, detail={"code": "notification_not_found"})
+        db.commit()
+        return {"notification": cloche.view(db, notification, cloche.language_of(db, principal.account_id))}
+
+
+# --- Jeton de push du téléphone (backend/app/push.py) ----------------------------
+# L'app envoie le jeton que lui donne Android (FCM) ou iOS (APNs), après
+# l'autorisation de la personne et chaque fois que le système le change.
+# Demandes signées : seul le téléphone lui-même pose ou retire son jeton.
+
+
+class PushTokenPayload(BaseModel):
+    service: Literal["fcm", "apns"]
+    environment: Literal["test", "production"]
+    token: str = Field(min_length=1, max_length=push.MAX_TOKEN)
+
+
+PUSH_TOKEN_BODY_LIMIT = 2048
+
+
+async def _small_body(request: Request, limit: int) -> bytes:
+    """Corps d'une petite demande, lu avant la vérification de la signature
+    (qui porte sur lui) : jamais plus de `limit` + 1 octets gardés."""
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > limit:
+        raise HTTPException(status_code=413, detail={"code": "request_too_large"})
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            raise HTTPException(status_code=413, detail={"code": "request_too_large"})
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@router.put("/me/push-token")
+async def save_my_push_token(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Pose ou remplace le jeton de ce téléphone. Corps lu tel quel : la
+    signature porte sur ces octets exacts. Le même jeton renvoyé ne change
+    rien."""
+    body = await _small_body(request, PUSH_TOKEN_BODY_LIMIT)
+    try:
+        payload = PushTokenPayload.model_validate_json(body or b"{}")
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail={"code": "invalid_request"}) from error
+
+    def save() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = app_sessions.verify_signed_request(
+                db,
+                access_token=_bearer(authorization),
+                method=request.method,
+                path=request.url.path,
+                body=body,
+                timestamp=x_request_timestamp,
+                nonce=x_request_nonce,
+                signature=x_request_signature,
+            )
+            device = db.query(Device).filter(Device.id == principal.device_id).with_for_update().one()
+            try:
+                push.save_token(
+                    db, device, session_id=principal.session_id, service=payload.service, environment=payload.environment, token=payload.token,
+                    now=datetime.utcnow(),
+                )
+                db.commit()
+            except push.PushRefused as refusal:
+                db.rollback()
+                raise HTTPException(status_code=refusal.http_status, detail={"code": refusal.code}) from refusal
+            except IntegrityError as error:
+                # Le même jeton posé au même instant par un autre téléphone :
+                # l'app réessaie.
+                db.rollback()
+                raise HTTPException(status_code=409, detail={"code": "push_token_conflict"}) from error
+            return {"status": "ok", "service": payload.service, "environment": payload.environment}
+
+    return await run_in_threadpool(save)
+
+
+@router.delete("/me/push-token")
+def forget_my_push_token(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Retire le jeton de ce téléphone (la personne coupe les notifications
+    dans l'app). Sans corps : la signature porte l'empreinte du corps vide."""
+    with SessionLocal() as db:
+        principal = _signed(request, db, authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+        removed = push.forget_token(db, principal.device_id)
+        db.commit()
+    return {"status": "ok", "removed": removed}
+
+
+@router.get("/me/wallet")
+def my_wallet(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """Mêmes chiffres que `/api/me/wallet` du bot, pour le compte de la session."""
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        balances = ledger.wallet_balances(db, principal.account_id)
+    return {
+        "wallet_balance_usd": float(balances["USD"]),
+        "wallet_balance_cdf": float(balances["CDF"]),
+    }
+
+
+# --- Numéros de retrait (backend/app/destinations.py) ----------------------------
+# Ajouter ou retirer un numéro de retrait est une action de sécurité : elle se
+# fait ici seulement, jamais dans un bot. Demande signée par la clé du
+# téléphone (que l'app ne libère qu'après son code, Face ID ou empreinte), et
+# téléphone autorisé à faire sortir de l'argent (`verify_money_request` :
+# vérifié par Google ou Apple, délai de 72 h d'un nouvel appareil écoulé).
+
+
+class DestinationPayload(BaseModel):
+    operator: str = Field(max_length=20)
+    phone: str = Field(max_length=32)
+
+
+def _destination(destination: PayoutDestination) -> dict[str, Any]:
+    return {
+        "id": destination.id,
+        "kind": destination.kind,
+        "operator": destination.operator,
+        "phone": destination.phone,
+        "usable_after": _iso(destination.usable_after),
+    }
+
+
+def _signed_destination_change(request: Request, body: bytes, headers: dict, change) -> dict[str, Any]:
+    """Vérifie la demande signée puis fait le changement, dans une session."""
+    with SessionLocal() as db:
+        principal = app_sessions.verify_money_request(
+            db,
+            access_token=_bearer(headers["authorization"]),
+            method=request.method,
+            path=request.url.path,
+            body=body,
+            timestamp=headers["timestamp"],
+            nonce=headers["nonce"],
+            signature=headers["signature"],
+        )
+        try:
+            return change(db, principal.account_id)
+        except ledger.MoneyError as error:
+            db.rollback()
+            raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+
+
+def _signature_headers(authorization, timestamp, nonce, signature) -> dict:
+    return {"authorization": authorization, "timestamp": timestamp, "nonce": nonce, "signature": signature}
+
+
+@router.get("/me/payout-destinations")
+def my_payout_destinations(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        found = destinations.active_destinations(db, principal.account_id)
+        return {
+            "destinations": [_destination(destination) for destination in found],
+            "max": destinations.MAX_ACTIVE_DESTINATIONS,
+        }
+
+
+@router.post("/me/payout-destinations")
+async def add_my_payout_destination(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Corps lu tel quel : la signature porte sur ces octets exacts."""
+    body = await request.body()
+    try:
+        payload = DestinationPayload.model_validate_json(body or b"{}")
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail={"code": "invalid_request"}) from error
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def add(db, account_id):
+        destination = destinations.add_destination(
+            db, account_id=account_id, operator=payload.operator, phone=payload.phone
+        )
+        return {"destination": _destination(destination)}
+
+    return await run_in_threadpool(_signed_destination_change, request, body, headers, add)
+
+
+@router.post("/me/payout-destinations/{destination_id}/remove")
+def remove_my_payout_destination(
+    destination_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Sans corps : la signature porte l'empreinte du corps vide."""
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def remove(db, account_id):
+        destinations.remove_destination(db, account_id=account_id, destination_id=destination_id)
+        return {"status": "ok", "removed": destination_id}
+
+    return _signed_destination_change(request, b"", headers, remove)
+
+
+@router.get("/me/missions")
+def my_missions(
+    role: str = "client", limit: int = 20, authorization: str | None = Header(default=None)
+) -> dict[str, Any]:
+    if role not in ("client", "provider"):
+        raise HTTPException(status_code=400, detail={"code": "invalid_role"})
+    limit = max(1, min(limit, 50))
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        listing = crud.client_missions if role == "client" else crud.provider_missions
+        missions = [_mission(mission) for mission in listing(db, principal.account_id, limit)]
+    return {"missions": missions}
+
+
+class DestinationPoint(BaseModel):
+    latitude: float
+    longitude: float
+    landmark: str = Field(max_length=crud.MAX_LANDMARK_LENGTH * 2)
+
+
+class MissionRequestPayload(BaseModel):
+    """Demande du client depuis l'app. Mêmes règles que les bots
+    (crud.add_mission) : spécialité publiée et mode qu'elle propose, lieu et
+    type de lieu sur place, ni l'un ni l'autre à distance. `creation_key` :
+    choisie par l'app, la même à chaque nouvel essai de la même demande."""
+
+    creation_key: str = Field(min_length=1, max_length=64)
+    service: str = Field(min_length=1, max_length=64)
+    commune: str = Field(min_length=1, max_length=64)
+    description: str = Field(default="", max_length=4000)
+    urgent: bool = False
+    specialty_code: str | None = Field(default=None, min_length=1, max_length=64)
+    mode: Literal["sur_place", "a_distance"] | None = None
+    place_type: PlaceType | None = None
+    destination: DestinationPoint | None = None
+    # Version de la fiche « i » de la spécialité que la personne a vue.
+    sheet_version: str | None = Field(default=None, min_length=1, max_length=30)
+
+
+def _require_client(db, account_id: int) -> None:
+    """Une demande vient d'un client inscrit qui a coché les conditions en
+    vigueur, comme dans les bots."""
+    if profils.client_profile(db, account_id) is None:
+        raise HTTPException(status_code=403, detail={"code": "client_profile_required"})
+    try:
+        conditions.require(db, account_id, conditions.CLIENT)
+    except conditions.ConditionsError as error:
+        raise _terms_error(error) from error
+
+
+@router.post("/missions")
+def create_mission(payload: MissionRequestPayload, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """Crée la demande et prévient les prestataires qui y correspondent, dans
+    une seule transaction. Rejouer la même `creation_key` avec la même
+    demande rend la même mission (`created: false`) ; avec une autre demande :
+    `creation_key_reused`."""
+    destination = payload.destination
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        _require_client(db, principal.account_id)
+        try:
+            mission, created = crud.add_mission(
+                db,
+                channel=ledger.APP,
+                client_external_id=principal.identity_id,
+                creation_key=payload.creation_key,
+                service=payload.service,
+                commune=payload.commune,
+                description=payload.description,
+                urgent=payload.urgent,
+                destination_latitude=destination.latitude if destination is not None else None,
+                destination_longitude=destination.longitude if destination is not None else None,
+                destination_landmark=destination.landmark if destination is not None else None,
+                place_type=payload.place_type.value if payload.place_type is not None else None,
+                specialty_code=payload.specialty_code,
+                mode=payload.mode,
+                sheet_version=payload.sheet_version,
+            )
+            db.commit()
+        except crud.MissionRefused as refusal:
+            db.rollback()
+            raise HTTPException(status_code=refusal.http_status, detail={"code": refusal.code}) from refusal
+        return _public({
+            "created": created,
+            "mission": _mission(mission),
+            "alerted_provider_count": len(crud.alerted_provider_account_ids(db, mission.mission_id)),
+        })
+
+
+class ServiceRequestPayload(BaseModel):
+    """Besoin hors catalogue : une spécialité absente de la liste d'un
+    service, ou un besoin sans service. Il part à l'équipe Nexis : aucune
+    mission, aucun prestataire prévenu, aucun argent."""
+
+    service_key: str | None = Field(default=None, max_length=64)
+    requested_specialty: str | None = Field(default=None, max_length=200)
+    description: str = Field(max_length=4000)
+
+
+@router.post("/me/service-requests")
+def send_service_request(
+    payload: ServiceRequestPayload,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+) -> dict[str, Any]:
+    """Clé d'idempotence obligatoire : un nouvel essai après une coupure ne
+    dépose jamais le même besoin deux fois (même réponse rejouée)."""
+    try:
+        key = idempotency.check_key(idempotency_key, required=True)
+    except idempotency.IdempotencyError as error:
+        raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        _require_client(db, principal.account_id)
+        request_fingerprint = idempotency.fingerprint(
+            route=f"{request.method} {request.scope['route'].path}",
+            channel=ledger.APP,
+            actor_id=principal.identity_id,
+            path_params={},
+            body=payload.model_dump(mode="json"),
+        )
+
+        def action() -> dict:
+            entry = crud.create_client_request(
+                db, principal.account_id, payload.description,
+                service_key=payload.service_key, requested_specialty=payload.requested_specialty,
+            )
+            return {
+                "service_request": {
+                    "id": entry.id,
+                    "service_key": entry.service_key,
+                    "requested_specialty": entry.requested_specialty,
+                    "description": entry.description,
+                    "status": entry.status,
+                }
+            }
+
+        try:
+            outcome = idempotency.run(
+                db, channel=ledger.APP, key=key, request_fingerprint=request_fingerprint, action=action,
+            )
+        except idempotency.IdempotencyError as error:
+            db.rollback()
+            raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+        except crud.MissionRefused as refusal:
+            db.rollback()
+            raise HTTPException(status_code=refusal.http_status, detail={"code": refusal.code}) from refusal
+        return outcome.body
+
+
+@router.get("/missions/{mission_id}")
+def get_mission(mission_id: int, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """Mêmes droits de lecture que le bot. Pour quelqu'un d'autre, la mission
+    n'existe pas (même réponse qu'un numéro inconnu)."""
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        mission = db.get(BotMission, mission_id)
+        role = crud.mission_viewer_role(db, mission, principal.account_id) if mission is not None else None
+        if role is None:
+            raise HTTPException(status_code=404, detail={"code": "mission_not_found"})
+        view = {
+            "mission": _mission(mission),
+            "money": ledger.mission_money_state(db, mission_id),
+            "viewer_role": role,
+        }
+    return _public(view)
+
+
+# --- Conditions d'utilisation (backend/app/conditions.py) -----------------------
+# Mêmes règles que les bots. L'inscription dans l'app porte la case cochée
+# (`PUT /me/profile`, conditions.accept_for_signup, surface `app`) ; ici :
+# lire les textes, voir ce qui manque, recocher.
+
+
+class TermsDocument(BaseModel):
+    document_key: str = Field(max_length=40)
+    version: str = Field(max_length=30)
+
+
+class TermsAcceptance(BaseModel):
+    role: str = Field(max_length=10)
+    documents: list[TermsDocument] = Field(min_length=1, max_length=2)
+
+
+def _terms_error(error: conditions.ConditionsError) -> HTTPException:
+    return HTTPException(status_code=error.http_status, detail=error.detail())
+
+
+def _terms_text(version) -> dict[str, Any]:
+    return {
+        **conditions.version_view(version),
+        "language": version.language,
+        "text": version.text,
+        "text_sha256": version.text_sha256,
+    }
+
+
+@router.get("/legal/documents/{document_key}")
+def current_terms(document_key: str) -> dict[str, Any]:
+    with SessionLocal() as db:
+        version = conditions.current_version(db, document_key) if document_key in conditions.LEGAL_DOCUMENTS else None
+        if version is None:
+            raise HTTPException(status_code=404, detail={"code": "terms_version_not_found"})
+        return _terms_text(version)
+
+
+@router.get("/legal/documents/{document_key}/{version}")
+def terms_version(document_key: str, version: str) -> dict[str, Any]:
+    with SessionLocal() as db:
+        row = conditions.find_version(db, document_key, version)
+        if row is None:
+            raise HTTPException(status_code=404, detail={"code": "terms_version_not_found"})
+        return _terms_text(row)
+
+
+@router.get("/me/terms")
+def my_terms(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """Ce que la personne doit cocher avant toute nouvelle action."""
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        try:
+            return conditions.status(db, principal.account_id)
+        except conditions.ConditionsError as error:
+            raise _terms_error(error) from error
+
+
+@router.get("/me/legal")
+def my_legal_documents(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """Les documents en vigueur qui concernent la personne, et quand elle les
+    a acceptés (écran « Conditions et confidentialité »)."""
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        return {"documents": conditions.documents_of(db, principal.account_id)}
+
+
+@router.post("/me/terms")
+def accept_my_terms(payload: TermsAcceptance, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """Recocher la case, pour un rôle que la personne a. Recocher une version
+    déjà acceptée ne crée rien."""
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        try:
+            if payload.role not in conditions.held_roles(db, principal.account_id):
+                raise conditions.ConditionsError("role_not_held", 409)
+            conditions.accept(
+                db,
+                principal.account_id,
+                payload.role,
+                [document.model_dump() for document in payload.documents],
+                surface="app",
+                language=profils.language_of(db, principal.account_id),
+            )
+            db.commit()
+            return conditions.status(db, principal.account_id)
+        except conditions.ConditionsError as error:
+            db.rollback()
+            raise _terms_error(error) from error
+
+
+app.include_router(open_router)
+app.include_router(router)
