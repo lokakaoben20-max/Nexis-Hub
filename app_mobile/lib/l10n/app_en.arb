@@ -808,6 +808,7 @@
   "reqOtherIntro": "Tell us what you need. The NexisHub team reads your message and gets back to you.",
   "reqMissingSend": "Send to the NexisHub team",
   "reqSpecialtyChanged": "This service was just updated. Read it again and choose again: the rest of your request is kept, nothing was sent.",
+  "reqChooseCommune": "Choose a commune",
   "reqResumeKept": "Resume my {service} request",
   "reqKeptTitle": "Your {service} request",
   "reqKeptHint": "Kept on this phone, not sent yet.",

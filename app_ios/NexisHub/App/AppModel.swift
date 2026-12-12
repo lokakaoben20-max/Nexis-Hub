@@ -175,6 +175,17 @@ final class AppModel {
         current.stage = .sending
         outgoing = current
         do {
+            // À distance, la commune n'est jamais demandée : celle du profil
+            // part avec la demande. Profil illisible : rien n'est envoyé.
+            if !repository.communes.contains(current.draft.commune) {
+                let commune = try await repository.profile().commune
+                guard repository.communes.contains(commune) else {
+                    outgoing?.stage = .failed("profile_commune_missing")
+                    return
+                }
+                current.draft.commune = commune
+                outgoing = current
+            }
             try await repository.requestService(current.draft)
             outgoing = nil
             deliveries += 1

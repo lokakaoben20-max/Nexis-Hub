@@ -216,7 +216,19 @@ class AppModel(
         if (current.stage !is OutgoingRequest.Stage.Waiting) return
         outgoing = current.copy(stage = OutgoingRequest.Stage.Sending)
         try {
-            repository.requestService(current.draft)
+            // À distance, la commune n'est jamais demandée : celle du profil
+            // part avec la demande. Profil illisible : rien n'est envoyé.
+            var draft = current.draft
+            if (draft.commune !in repository.communes) {
+                val commune = repository.profile().commune
+                if (commune !in repository.communes) {
+                    outgoing = current.copy(stage = OutgoingRequest.Stage.Failed("profile_commune_missing"))
+                    return
+                }
+                draft = draft.copy(commune = commune)
+                outgoing = current.copy(draft = draft, stage = OutgoingRequest.Stage.Sending)
+            }
+            repository.requestService(draft)
             outgoing = null
             deliveries++
             dataChanged()

@@ -886,6 +886,26 @@ final class OutgoingRequestTests: XCTestCase {
         XCTAssertEqual(app.resumption, .failed(draft, refusal: "network"))
     }
 
+    func testRemoteRequestLeavesWithTheProfileCommune() async throws {
+        let app = model()
+        let catalog = try await app.repository.serviceCatalog()
+        let item = try XCTUnwrap(catalog.first(where: { service in
+            service.specialties.contains(where: { $0.modes.contains(.remote) })
+        }))
+        // À distance, la commune n'est jamais demandée dans le parcours.
+        var draft = ServiceRequestDraft(service: item, commune: "")
+        draft.specialty = item.specialties.first(where: { $0.modes.contains(.remote) })
+        draft.mode = .remote
+        draft.description = "Mon ordinateur ne démarre plus Windows"
+        app.submit(draft)
+        await app.deliver()
+        XCTAssertNil(app.outgoing)
+        XCTAssertEqual(app.deliveries, 1)
+        let profile = try await app.repository.profile()
+        let sent = try await app.repository.missions().first(where: { $0.detail == draft.description })
+        XCTAssertEqual(sent?.commune, profile.commune)
+    }
+
     func testKeptRequestIsRebuiltOnTodaysCatalogWithoutTheExactPlace() async throws {
         let app = model()
         let draft = try await plumbing(app)
