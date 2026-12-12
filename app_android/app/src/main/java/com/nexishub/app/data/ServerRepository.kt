@@ -19,6 +19,8 @@ class ServerRepository(
     private val deviceLabel: String,
     /** Langue du message déjà écrit dans WhatsApp : celle de l'app. */
     private val language: () -> String,
+    /** Vérification de ce téléphone par Google (Play Integrity). */
+    private val verification: DeviceVerification? = null,
 ) : NexisRepository {
     override var codeChannels: List<CodeChannel> = emptyList()
         private set
@@ -85,6 +87,10 @@ class ServerRepository(
             // du serveur l'a déjà effacée.
             refusal.code == "offline" || api.session != null
         }
+    }
+
+    override suspend fun verifyDevice() {
+        verification?.ensureVerified()
     }
 
     override suspend fun sendCode(phone: String, channel: CodeChannel): String? {
@@ -192,6 +198,78 @@ class ServerRepository(
 
     override suspend fun signOutDevice(id: Int) {
         api.signed("DELETE", "/me/devices/$id")
+    }
+
+    // --- Espace équipe ---
+
+    override suspend fun isTeamMember(): Boolean =
+        api.get("/me", authorized = true).optBoolean("admin", false)
+
+    private fun loginBody(code: ConsoleCode) = JSONObject().put("login_id", code.loginId).put("code", code.code)
+
+    override suspend fun lookConsoleLogin(code: ConsoleCode): ConsoleLoginRequest {
+        val body = api.signed("POST", "/admin/console-logins/look", loginBody(code))
+        return parse {
+            val login = body.getJSONObject("login")
+            ConsoleLoginRequest(code, login.getString("browser"), login.getInt("session_hours"))
+        }
+    }
+
+    override suspend fun approveConsoleLogin(code: ConsoleCode) {
+        api.signed("POST", "/admin/console-logins/approve", loginBody(code))
+    }
+
+    override suspend fun refuseConsoleLogin(code: ConsoleCode) {
+        api.signed("POST", "/admin/console-logins/refuse", loginBody(code))
+    }
+
+    override suspend fun consoleComputers(): List<ConsoleComputer> {
+        val body = api.signed("GET", "/admin/console-sessions")
+        return parse {
+            val items = body.getJSONArray("sessions")
+            (0 until items.length()).map { items.getJSONObject(it) }.map { item ->
+                ConsoleComputer(
+                    id = item.getInt("id"),
+                    browser = item.getString("browser"),
+                    since = instant(item, "created_at"),
+                    closesAt = instant(item, "expires_at"),
+                    confirmsHere = item.optBoolean("confirms_here", false),
+                )
+            }
+        }
+    }
+
+    override suspend fun closeConsole(id: Int) {
+        api.signed("DELETE", "/admin/console-sessions/$id")
+    }
+
+    override suspend fun teamConfirmations(): List<TeamConfirmation> {
+        val body = api.signed("GET", "/admin/confirmations")
+        return parse {
+            val items = body.getJSONArray("confirmations")
+            (0 until items.length()).map { items.getJSONObject(it) }.map { item ->
+                val choices = item.getJSONArray("choices")
+                TeamConfirmation(
+                    id = item.getString("id"),
+                    decision = teamDecision(item.getString("action"), item.getJSONObject("details")),
+                    choices = (0 until choices.length()).map { choices.getInt(it) },
+                    browser = item.optStringOrNull("browser"),
+                    expiresAt = instant(item, "expires_at"),
+                )
+            }
+        }
+    }
+
+    override suspend fun confirmTeamDecision(id: String, number: Int): TeamOutcome {
+        val body = api.signed("POST", "/admin/confirmations/$id/confirm", JSONObject().put("number", number))
+        return parse {
+            if (body.getString("status") == "done") TeamOutcome.Done
+            else TeamOutcome.Failed(body.optStringOrNull("result_code") ?: "failed")
+        }
+    }
+
+    override suspend fun refuseTeamDecision(id: String) {
+        api.signed("POST", "/admin/confirmations/$id/refuse")
     }
 
     override suspend fun legalDocuments(): List<LegalDocument> {
@@ -365,6 +443,56 @@ class ServerRepository(
             (0 until array.length()).map { array.getString(it) }
         }
 
+        /** Détails d'une décision de la console, tels que le serveur les relit. */
+        fun teamDecision(action: String, details: JSONObject): TeamDecision {
+            if (details.has("unavailable")) return TeamDecision.Unavailable
+            return when (action) {
+                "payout_approve", "payout_reject" -> {
+                    val payout = details.getJSONObject("payout")
+                    TeamDecision.Payout(
+                        approve = action == "payout_approve",
+                        name = payout.optStringOrNull("requested_by_name") ?: "",
+                        net = serverMoney(payout.optStringOrNull("net"), payout.optStringOrNull("currency")),
+                        operator = payout.optStringOrNull("operator") ?: "",
+                        phone = payout.optStringOrNull("phone") ?: "",
+                        reason = details.optStringOrNull("reason"),
+                    )
+                }
+                "dispute_decide" -> {
+                    val dispute = details.getJSONObject("dispute")
+                    val currency = dispute.optStringOrNull("currency")
+                    TeamDecision.Dispute(
+                        missionId = dispute.getInt("mission_id"),
+                        decision = dispute.getString("decision"),
+                        client = dispute.optStringOrNull("client_name") ?: "",
+                        provider = dispute.optStringOrNull("provider_name") ?: "",
+                        paid = serverMoney(dispute.optStringOrNull("total_client"), currency),
+                        providerShare = serverMoney(dispute.optStringOrNull("net_provider"), currency),
+                        percentage = if (dispute.isNull("provider_percentage")) null else dispute.getDouble("provider_percentage").toInt(),
+                    )
+                }
+                "mismatch_resolve" -> {
+                    val intent = details.getJSONObject("intent")
+                    TeamDecision.Mismatch(
+                        toWallet = details.getString("decision") == "credit_wallet",
+                        client = intent.optStringOrNull("client_name") ?: "",
+                        missionId = if (intent.isNull("mission_id")) null else intent.getInt("mission_id"),
+                        asked = serverMoney(intent.optStringOrNull("amount"), intent.optStringOrNull("currency")),
+                        received = serverMoney(
+                            intent.optStringOrNull("received_amount"),
+                            intent.optStringOrNull("received_currency") ?: intent.optStringOrNull("currency"),
+                        ),
+                        from = listOfNotNull(intent.optStringOrNull("operator"), intent.optStringOrNull("phone")).joinToString(" "),
+                    )
+                }
+                "switch_open" -> TeamDecision.SwitchOpen(
+                    collections = details.getString("switch") == "collections",
+                    reason = details.optStringOrNull("reason") ?: "",
+                )
+                else -> TeamDecision.Unavailable
+            }
+        }
+
         fun instant(json: JSONObject, key: String): Instant =
             parse { ServerDate.parse(json.getString(key)) } ?: throw NexisRefusal("unreadable_response")
 
@@ -380,5 +508,5 @@ class ServerRepository(
     }
 }
 
-private fun JSONObject.optStringOrNull(key: String): String? =
+internal fun JSONObject.optStringOrNull(key: String): String? =
     if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }

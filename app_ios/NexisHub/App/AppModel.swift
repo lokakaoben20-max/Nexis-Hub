@@ -97,6 +97,7 @@ final class AppModel {
         if await repository.restoreSession() {
             if security.hasCode { locked = true }
             signedIn = true
+            verifyDevice()
         } else {
             security.erase()
         }
@@ -205,7 +206,17 @@ final class AppModel {
         pickService(resuming: .failed(outgoing.draft, refusal: refusal))
     }
 
-    func signIn() { signedIn = true }
+    func signIn() {
+        signedIn = true
+        verifyDevice()
+    }
+
+    /// Vérification de cet iPhone par Apple, en arrière-plan : elle ne
+    /// retarde jamais l'ouverture de l'app.
+    private func verifyDevice() {
+        let repository = repository
+        Task { await repository.verifyDevice() }
+    }
 
     /// Le compte est ouvert mais ce téléphone n'a pas encore de code.
     var needsProtection: Bool { signedIn && !security.hasCode }

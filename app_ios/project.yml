@@ -36,6 +36,13 @@ targets:
         NEXIS_API_BASE_URL: ""
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: NO
+    # App Attest (vérification de l'iPhone par Apple, exigée par le serveur
+    # pour toute sortie d'argent) : clés de production, même pour une app
+    # lancée depuis Xcode (backend/app/attestation.py).
+    entitlements:
+      path: NexisHub/NexisHub.entitlements
+      properties:
+        com.apple.developer.devicecheck.appattest-environment: production
     info:
       path: NexisHub/Info.plist
       properties:
@@ -53,7 +60,7 @@ targets:
           UIImageRespectsSafeAreaInsets: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        NSCameraUsageDescription: "NexisHub utilise l’appareil photo pour scanner votre pièce d’identité et filmer une courte vidéo de vérification, sans son."
+        NSCameraUsageDescription: "NexisHub utilise l’appareil photo pour scanner votre pièce d’identité, filmer une courte vidéo de vérification sans son et, pour l’équipe NexisHub, lire le code de la console."
         NSLocationWhenInUseUsageDescription: "NexisHub utilise votre position une seule fois, quand vous l’envoyez avec une demande sur place. Le prestataire ne la voit qu’après votre paiement."
         NSFaceIDUsageDescription: "NexisHub utilise Face ID pour ouvrir l’app et confirmer vos paiements. Votre visage reste dans votre iPhone."
         UIApplicationSceneManifest:

@@ -123,6 +123,8 @@ APP_TEXTS: dict[str, str | None] = {
     "wa_link_telegram_confirmed": "whatsapp_linked",
     "wa_link_review_restored": "whatsapp_restored",
     "wa_link_review_suspended": "whatsapp_suspended",
+    # Équipe : décision d'argent préparée sur l'ordinateur (backend/app/console.py)
+    "console_confirmation_waiting": "team_confirmation",
 }
 
 SHOWN_MESSAGE_KEYS = tuple(sorted(key for key, text in APP_TEXTS.items() if text is not None))

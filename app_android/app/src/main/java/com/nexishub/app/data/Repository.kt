@@ -38,6 +38,10 @@ interface NexisRepository {
     /** Reprend la session gardée sur ce téléphone. Vrai si elle est valable. */
     suspend fun restoreSession(): Boolean
 
+    /** Fait vérifier ce téléphone par Google ou Apple, si besoin (jamais en
+     * démonstration). Ne lève pas : sans réseau, on réessaiera plus tard. */
+    suspend fun verifyDevice() = Unit
+
     /** Demande au serveur d'envoyer le code de connexion par ce canal. Le
      * lien rendu ouvre Telegram ou WhatsApp, où la personne reçoit le code ;
      * `null` quand il n'y a rien à ouvrir. */
@@ -93,6 +97,33 @@ interface NexisRepository {
     /** Coupe un autre téléphone, pour toujours : il devra se reconnecter par
      * code. Ce téléphone-ci se déconnecte par « Se déconnecter ». */
     suspend fun signOutDevice(id: Int)
+
+    // --- Espace équipe (admins NexisHub) ---
+
+    /** Vrai pour un admin NexisHub : le profil montre l'Espace équipe. */
+    suspend fun isTeamMember(): Boolean = false
+
+    /** Code scanné : l'ordinateur qui demande la console. Rien n'est accordé. */
+    suspend fun lookConsoleLogin(code: ConsoleCode): ConsoleLoginRequest = throw NexisRefusal("not_available")
+
+    /** Après le code NexisHub ou l'empreinte : la console s'ouvre sur l'ordinateur. */
+    suspend fun approveConsoleLogin(code: ConsoleCode): Unit = throw NexisRefusal("not_available")
+
+    suspend fun refuseConsoleLogin(code: ConsoleCode): Unit = throw NexisRefusal("not_available")
+
+    suspend fun consoleComputers(): List<ConsoleComputer> = emptyList()
+
+    suspend fun closeConsole(id: Int): Unit = throw NexisRefusal("not_available")
+
+    /** Décisions préparées sur l'ordinateur qui attendent ce téléphone. */
+    suspend fun teamConfirmations(): List<TeamConfirmation> = emptyList()
+
+    /** Le nombre choisi, après le code NexisHub ou l'empreinte. Un mauvais
+     * nombre refuse la décision et déconnecte l'ordinateur (`wrong_number`). */
+    suspend fun confirmTeamDecision(id: String, number: Int): TeamOutcome = throw NexisRefusal("not_available")
+
+    /** « Refuser, ce n'est pas moi » : l'ordinateur est déconnecté. */
+    suspend fun refuseTeamDecision(id: String): Unit = throw NexisRefusal("not_available")
 
     /** Les documents en vigueur pour les rôles de la personne. */
     suspend fun legalDocuments(): List<LegalDocument>

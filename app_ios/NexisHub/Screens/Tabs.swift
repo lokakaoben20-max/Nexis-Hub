@@ -182,6 +182,7 @@ struct ProfileView: View {
     @State private var orgs: [Organization] = []
     @State private var invites: [OrgInvitation] = []
     @State private var switching = false
+    @State private var team = false
     @State private var flow = MissionFlow()
 
     var body: some View {
@@ -245,6 +246,12 @@ struct ProfileView: View {
                         row("questionmark.bubble", app.t("helpDisputes"), app.t("helpDisputesSub"), .help)
                     }
                 }
+                if team {
+                    // Admins NexisHub seulement : la console d'équipe et ses confirmations.
+                    Section {
+                        row("person.badge.shield.checkmark", app.t("teamSpace"), app.t("teamSpaceSub"), .team)
+                    }
+                }
                 if profile != nil && app.has(.organizations) {
                     orgSection
                 }
@@ -278,6 +285,7 @@ struct ProfileView: View {
             .task(id: app.revision) {
                 profile = try? await app.repository.profile()
                 devicesCount = (try? await app.repository.devices())?.count ?? 1
+                team = await app.repository.isTeamMember()
                 if app.has(.provider) {
                     worksAsked = ((try? await app.repository.portfolioRequest()) ?? nil) != nil
                 }

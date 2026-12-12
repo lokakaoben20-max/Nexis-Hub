@@ -95,7 +95,14 @@ def _locked_row(db: Session, name: str, now: datetime, reason: str) -> MoneySwit
 
 
 def switch(
-    db: Session, name: str, *, open: bool, reason: str, source: str, by_telegram_id: int | None = None
+    db: Session,
+    name: str,
+    *,
+    open: bool,
+    reason: str,
+    source: str,
+    by_telegram_id: int | None = None,
+    by_account_id: int | None = None,
 ) -> tuple[MoneySwitch, bool]:
     """Coupe (`open=False`) ou rouvre un flux. Renvoie l'interrupteur et
     `changed` : déjà dans cet état, rien n'est écrit (ni journal)."""
@@ -103,20 +110,26 @@ def switch(
     reason = (reason or "").strip()
     if not reason or len(reason) > MAX_REASON_LENGTH:
         raise MoneyError("reason_required", 400)
+    from backend.app import evenements, ledger
+
+    if by_account_id is None and by_telegram_id is not None:
+        by_account_id = ledger.account_id_for(db, ledger.TELEGRAM, by_telegram_id)
     now = _utcnow()
     row = _locked_row(db, name, now, reason)
     if row.is_open == open:
         db.commit()  # rien écrit : libère le verrou
         return row, False
-    row.is_open, row.changed_at, row.changed_by_telegram_id, row.reason = open, now, by_telegram_id, reason
+    row.is_open, row.changed_at, row.reason = open, now, reason
+    row.changed_by_telegram_id, row.changed_by_account_id = by_telegram_id, by_account_id
     db.add(
-        MoneySwitchEvent(name=name, is_open=open, at=now, by_telegram_id=by_telegram_id, source=source, reason=reason)
+        MoneySwitchEvent(
+            name=name, is_open=open, at=now, by_telegram_id=by_telegram_id, by_account_id=by_account_id,
+            source=source, reason=reason,
+        )
     )
     # Les autres admins sont prévenus dans la même transaction (tous, si le
     # changement vient du serveur).
-    from backend.app import evenements, ledger
-
-    admin_account_id = ledger.account_id_for(db, ledger.TELEGRAM, by_telegram_id) if by_telegram_id else None
+    admin_account_id = by_account_id
     evenements.money_switch_changed(
         db,
         label=LABELS[name].capitalize(),
@@ -130,7 +143,7 @@ def switch(
     db.commit()
     logger.warning(
         "Interrupteur %s %s par %s (%s) : %s",
-        LABELS[name], "rouvert" if open else "coupé", by_telegram_id or "le serveur", source, reason,
+        LABELS[name], "rouvert" if open else "coupé", by_telegram_id or by_account_id or "le serveur", source, reason,
     )
     return row, True
 

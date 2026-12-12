@@ -72,6 +72,8 @@ def db(backend_db_url):
     session = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)()
     profils_de_test.client(session, CLIENT_ID)
     profils_de_test.provider(session, PROVIDER_ID)
+    # L'admin a un compte (python -m backend.app.admins le crée avec son rôle).
+    ledger.account_id_for(session, ledger.TELEGRAM, ADMIN_ID, create=True)
     session.commit()
     yield session
     session.close()

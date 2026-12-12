@@ -1500,5 +1500,126 @@
         "type": "String"
       }
     }
-  }
+  },
+  "teamSpace": "Espace équipe",
+  "teamSpaceSub": "Console sur l'ordinateur, décisions à confirmer",
+  "teamWaiting": "À confirmer",
+  "teamNothingWaiting": "Aucune décision n'attend ce téléphone.",
+  "teamConnect": "Connecter un ordinateur",
+  "teamConnectHint": "Ouvrez la console sur l'ordinateur, puis scannez le code affiché.",
+  "teamComputers": "Ordinateurs connectés",
+  "teamNoComputer": "Aucun ordinateur connecté.",
+  "teamComputerUntil": "Se ferme à {time}",
+  "@teamComputerUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "teamConfirmsHere": "Ses décisions se confirment sur ce téléphone",
+  "teamConfirmsElsewhere": "Ses décisions se confirment sur un autre téléphone",
+  "teamDisconnect": "Déconnecter",
+  "teamDisconnected": "Ordinateur déconnecté.",
+  "teamLinkTitle": "Connecter cet ordinateur à la console ?",
+  "teamLinkBrowser": "Navigateur",
+  "teamLinkDuration": "Durée",
+  "teamLinkHours": "{hours} heures au plus",
+  "@teamLinkHours": {
+    "placeholders": {
+      "hours": {
+        "type": "String"
+      }
+    }
+  },
+  "teamLinkText": "L'ordinateur pourra lire et préparer les décisions. Chaque envoi d'argent vous sera encore demandé ici.",
+  "teamLinkConfirm": "Connecter",
+  "teamLinkGate": "Connecter l'ordinateur à la console",
+  "teamLinked": "Ordinateur connecté. Continuez sur l'ordinateur.",
+  "teamScanWrong": "Ce code n'est pas celui de la console NexisHub.",
+  "teamLinkExpired": "Ce code a expiré. Affichez-en un nouveau sur l'ordinateur.",
+  "teamFromConsole": "Demande de la console d'équipe",
+  "teamWhichNumber": "Quel nombre voyez-vous sur l'ordinateur ?",
+  "teamNotThere": "Si vous n'êtes pas devant l'ordinateur en ce moment, refusez : quelqu'un d'autre essaie peut-être.",
+  "teamConfirm": "Confirmer",
+  "teamPickNumber": "Choisissez d'abord le nombre.",
+  "teamRefuse": "Refuser, ce n'est pas moi",
+  "teamConfirmGate": "Confirmer la décision de la console",
+  "teamDone": "Confirmé. C'est fait.",
+  "teamFailed": "La décision n'a pas pu se faire. L'ordinateur en donne la raison.",
+  "teamRefused": "Refusé. L'ordinateur a été déconnecté.",
+  "teamWrongNumber": "Ce n'était pas le bon nombre. Par sécurité, l'ordinateur a été déconnecté.",
+  "teamExpired": "Le temps est écoulé. Recommencez depuis l'ordinateur.",
+  "teamNotVerified": "Ce téléphone attend encore sa vérification par Google ou Apple. Réessayez dans un moment.",
+  "teamNewDevice": "Ce téléphone vient d'être ajouté : il ne peut pas encore confirmer d'argent (72 heures).",
+  "teamUnavailable": "Cette décision n'est plus possible : l'élément a changé.",
+  "teamPayoutApprove": "Valider le retrait de {name} ?",
+  "@teamPayoutApprove": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "teamPayoutReject": "Refuser le retrait de {name} ?",
+  "@teamPayoutReject": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "teamDisputeRefund": "Rembourser {name} ?",
+  "@teamDisputeRefund": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "teamDisputeRelease": "Payer {name} ?",
+  "@teamDisputeRelease": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "teamDisputeSplit": "Partager la mission {mission} ?",
+  "@teamDisputeSplit": {
+    "placeholders": {
+      "mission": {
+        "type": "String"
+      }
+    }
+  },
+  "teamMismatchWallet": "Mettre l'argent sur le portefeuille de {name} ?",
+  "@teamMismatchWallet": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "teamMismatchPay": "Payer la mission {mission} avec cet argent ?",
+  "@teamMismatchPay": {
+    "placeholders": {
+      "mission": {
+        "type": "String"
+      }
+    }
+  },
+  "teamSwitchOpenCollections": "Rouvrir les encaissements ?",
+  "teamSwitchOpenPayouts": "Rouvrir les versements ?",
+  "teamRowSend": "Envoyer",
+  "teamRowTo": "Vers",
+  "teamRowFrom": "Depuis",
+  "teamRowReason": "Raison",
+  "teamRowClient": "Client",
+  "teamRowProvider": "Prestataire",
+  "teamRowPaid": "Payé par le client",
+  "teamRowShare": "Part du prestataire",
+  "teamRowAsked": "Demandé",
+  "teamRowReceived": "Reçu",
+  "teamRowMission": "Mission"
 }

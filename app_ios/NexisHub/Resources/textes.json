@@ -3470,6 +3470,296 @@
   "fr": "En cours",
   "ln": "Ezali kosalema"
  },
+ "teamComputerUntil": {
+  "en": "Closes at {time}",
+  "fr": "Se ferme à {time}",
+  "ln": "Ekokangama na ngonga {time}"
+ },
+ "teamComputers": {
+  "en": "Connected computers",
+  "fr": "Ordinateurs connectés",
+  "ln": "Ba ordinateur oyo ekangisami"
+ },
+ "teamConfirm": {
+  "en": "Confirm",
+  "fr": "Confirmer",
+  "ln": "Kondima"
+ },
+ "teamConfirmGate": {
+  "en": "Confirm the console's decision",
+  "fr": "Confirmer la décision de la console",
+  "ln": "Kondima mokano ya console"
+ },
+ "teamConfirmsElsewhere": {
+  "en": "Its decisions are confirmed on another phone",
+  "fr": "Ses décisions se confirment sur un autre téléphone",
+  "ln": "Mikano na yango endimisamaka na telefone mosusu"
+ },
+ "teamConfirmsHere": {
+  "en": "Its decisions are confirmed on this phone",
+  "fr": "Ses décisions se confirment sur ce téléphone",
+  "ln": "Mikano na yango endimisamaka na telefone oyo"
+ },
+ "teamConnect": {
+  "en": "Connect a computer",
+  "fr": "Connecter un ordinateur",
+  "ln": "Kokangisa ordinateur"
+ },
+ "teamConnectHint": {
+  "en": "Open the console on the computer, then scan the code shown.",
+  "fr": "Ouvrez la console sur l'ordinateur, puis scannez le code affiché.",
+  "ln": "Fungolá console na ordinateur, sima scanné code oyo emonani."
+ },
+ "teamDisconnect": {
+  "en": "Disconnect",
+  "fr": "Déconnecter",
+  "ln": "Kokata"
+ },
+ "teamDisconnected": {
+  "en": "Computer disconnected.",
+  "fr": "Ordinateur déconnecté.",
+  "ln": "Ordinateur ekatami."
+ },
+ "teamDisputeRefund": {
+  "en": "Refund {name}?",
+  "fr": "Rembourser {name} ?",
+  "ln": "Kozongisela {name} mbongo ?"
+ },
+ "teamDisputeRelease": {
+  "en": "Pay {name}?",
+  "fr": "Payer {name} ?",
+  "ln": "Kofuta {name} ?"
+ },
+ "teamDisputeSplit": {
+  "en": "Split mission {mission}?",
+  "fr": "Partager la mission {mission} ?",
+  "ln": "Kokabola mission {mission} ?"
+ },
+ "teamDone": {
+  "en": "Confirmed. It's done.",
+  "fr": "Confirmé. C'est fait.",
+  "ln": "Endimami. Esilisami."
+ },
+ "teamExpired": {
+  "en": "Time is up. Start again from the computer.",
+  "fr": "Le temps est écoulé. Recommencez depuis l'ordinateur.",
+  "ln": "Ntango esili. Banda lisusu na ordinateur."
+ },
+ "teamFailed": {
+  "en": "The decision could not be carried out. The computer shows why.",
+  "fr": "La décision n'a pas pu se faire. L'ordinateur en donne la raison.",
+  "ln": "Mokano esalemaki te. Ordinateur ezali kolakisa ntina."
+ },
+ "teamFromConsole": {
+  "en": "Request from the team console",
+  "fr": "Demande de la console d'équipe",
+  "ln": "Bosenga ya console ya ekipi"
+ },
+ "teamLinkBrowser": {
+  "en": "Browser",
+  "fr": "Navigateur",
+  "ln": "Navigateur"
+ },
+ "teamLinkConfirm": {
+  "en": "Connect",
+  "fr": "Connecter",
+  "ln": "Kokangisa"
+ },
+ "teamLinkDuration": {
+  "en": "Duration",
+  "fr": "Durée",
+  "ln": "Ntango"
+ },
+ "teamLinkExpired": {
+  "en": "This code has expired. Show a new one on the computer.",
+  "fr": "Ce code a expiré. Affichez-en un nouveau sur l'ordinateur.",
+  "ln": "Code oyo esili. Lakisá oyo ya sika na ordinateur."
+ },
+ "teamLinkGate": {
+  "en": "Connect the computer to the console",
+  "fr": "Connecter l'ordinateur à la console",
+  "ln": "Kokangisa ordinateur na console"
+ },
+ "teamLinkHours": {
+  "en": "{hours} hours at most",
+  "fr": "{hours} heures au plus",
+  "ln": "Ngonga {hours} koleka te"
+ },
+ "teamLinkText": {
+  "en": "The computer will be able to read and prepare decisions. Every money transfer will still be asked here.",
+  "fr": "L'ordinateur pourra lire et préparer les décisions. Chaque envoi d'argent vous sera encore demandé ici.",
+  "ln": "Ordinateur ekoki kotánga mpe kobongisa mikano. Ntango nyonso mbongo ekobima, bakosenga yo awa."
+ },
+ "teamLinkTitle": {
+  "en": "Connect this computer to the console?",
+  "fr": "Connecter cet ordinateur à la console ?",
+  "ln": "Kokangisa ordinateur oyo na console ?"
+ },
+ "teamLinked": {
+  "en": "Computer connected. Continue on the computer.",
+  "fr": "Ordinateur connecté. Continuez sur l'ordinateur.",
+  "ln": "Ordinateur ekangisami. Kobá na ordinateur."
+ },
+ "teamMismatchPay": {
+  "en": "Pay mission {mission} with this money?",
+  "fr": "Payer la mission {mission} avec cet argent ?",
+  "ln": "Kofuta mission {mission} na mbongo oyo ?"
+ },
+ "teamMismatchWallet": {
+  "en": "Put the money in {name}'s wallet?",
+  "fr": "Mettre l'argent sur le portefeuille de {name} ?",
+  "ln": "Kotya mbongo na portefeuille ya {name} ?"
+ },
+ "teamNewDevice": {
+  "en": "This phone was just added: it cannot confirm money yet (72 hours).",
+  "fr": "Ce téléphone vient d'être ajouté : il ne peut pas encore confirmer d'argent (72 heures).",
+  "ln": "Telefone oyo ebakisami sikoyo : ekoki naino kondimisa mbongo te (ngonga 72)."
+ },
+ "teamNoComputer": {
+  "en": "No computer connected.",
+  "fr": "Aucun ordinateur connecté.",
+  "ln": "Ordinateur moko te ekangisami."
+ },
+ "teamNotThere": {
+  "en": "If you are not at the computer right now, refuse: someone else may be trying.",
+  "fr": "Si vous n'êtes pas devant l'ordinateur en ce moment, refusez : quelqu'un d'autre essaie peut-être.",
+  "ln": "Soki ozali liboso ya ordinateur sikoyo te, boyá : mbele moto mosusu azali komeka."
+ },
+ "teamNotVerified": {
+  "en": "This phone is still waiting for its check by Google or Apple. Try again in a moment.",
+  "fr": "Ce téléphone attend encore sa vérification par Google ou Apple. Réessayez dans un moment.",
+  "ln": "Telefone oyo ezali naino kozela kotalelama na Google to Apple. Meká lisusu mwa moke sima."
+ },
+ "teamNothingWaiting": {
+  "en": "No decision is waiting for this phone.",
+  "fr": "Aucune décision n'attend ce téléphone.",
+  "ln": "Mokano moko te ezali kozela telefone oyo."
+ },
+ "teamPayoutApprove": {
+  "en": "Approve {name}'s withdrawal?",
+  "fr": "Valider le retrait de {name} ?",
+  "ln": "Kondima kobimisa mbongo ya {name} ?"
+ },
+ "teamPayoutReject": {
+  "en": "Reject {name}'s withdrawal?",
+  "fr": "Refuser le retrait de {name} ?",
+  "ln": "Koboya kobimisa mbongo ya {name} ?"
+ },
+ "teamPickNumber": {
+  "en": "Pick the number first.",
+  "fr": "Choisissez d'abord le nombre.",
+  "ln": "Pona liboso motango."
+ },
+ "teamRefuse": {
+  "en": "Refuse, it's not me",
+  "fr": "Refuser, ce n'est pas moi",
+  "ln": "Koboya, ezali ngai te"
+ },
+ "teamRefused": {
+  "en": "Refused. The computer was disconnected.",
+  "fr": "Refusé. L'ordinateur a été déconnecté.",
+  "ln": "Eboyami. Ordinateur ekatami."
+ },
+ "teamRowAsked": {
+  "en": "Requested",
+  "fr": "Demandé",
+  "ln": "Esengami"
+ },
+ "teamRowClient": {
+  "en": "Client",
+  "fr": "Client",
+  "ln": "Mofuti"
+ },
+ "teamRowFrom": {
+  "en": "From",
+  "fr": "Depuis",
+  "ln": "Uta"
+ },
+ "teamRowMission": {
+  "en": "Mission",
+  "fr": "Mission",
+  "ln": "Mission"
+ },
+ "teamRowPaid": {
+  "en": "Paid by the client",
+  "fr": "Payé par le client",
+  "ln": "Mofuti afutaki"
+ },
+ "teamRowProvider": {
+  "en": "Provider",
+  "fr": "Prestataire",
+  "ln": "Mosali"
+ },
+ "teamRowReason": {
+  "en": "Reason",
+  "fr": "Raison",
+  "ln": "Ntina"
+ },
+ "teamRowReceived": {
+  "en": "Received",
+  "fr": "Reçu",
+  "ln": "Ezwami"
+ },
+ "teamRowSend": {
+  "en": "Send",
+  "fr": "Envoyer",
+  "ln": "Kotinda"
+ },
+ "teamRowShare": {
+  "en": "Provider's share",
+  "fr": "Part du prestataire",
+  "ln": "Eteni ya mosali"
+ },
+ "teamRowTo": {
+  "en": "To",
+  "fr": "Vers",
+  "ln": "Epai ya"
+ },
+ "teamScanWrong": {
+  "en": "This is not a NexisHub console code.",
+  "fr": "Ce code n'est pas celui de la console NexisHub.",
+  "ln": "Code oyo ezali ya console NexisHub te."
+ },
+ "teamSpace": {
+  "en": "Team space",
+  "fr": "Espace équipe",
+  "ln": "Esika ya ekipi"
+ },
+ "teamSpaceSub": {
+  "en": "Computer console, decisions to confirm",
+  "fr": "Console sur l'ordinateur, décisions à confirmer",
+  "ln": "Console na ordinateur, mikano ya kondimisa"
+ },
+ "teamSwitchOpenCollections": {
+  "en": "Reopen collections?",
+  "fr": "Rouvrir les encaissements ?",
+  "ln": "Kofungola lisusu kozwa mbongo ?"
+ },
+ "teamSwitchOpenPayouts": {
+  "en": "Reopen payouts?",
+  "fr": "Rouvrir les versements ?",
+  "ln": "Kofungola lisusu kotinda mbongo ?"
+ },
+ "teamUnavailable": {
+  "en": "This decision is no longer possible: the item has changed.",
+  "fr": "Cette décision n'est plus possible : l'élément a changé.",
+  "ln": "Mokano oyo ekoki lisusu te : eloko ebongwani."
+ },
+ "teamWaiting": {
+  "en": "To confirm",
+  "fr": "À confirmer",
+  "ln": "Ya kondimisa"
+ },
+ "teamWhichNumber": {
+  "en": "Which number do you see on the computer?",
+  "fr": "Quel nombre voyez-vous sur l'ordinateur ?",
+  "ln": "Motango nini ozali komona na ordinateur ?"
+ },
+ "teamWrongNumber": {
+  "en": "That was not the right number. For safety, the computer was disconnected.",
+  "fr": "Ce n'était pas le bon nombre. Par sécurité, l'ordinateur a été déconnecté.",
+  "ln": "Ezalaki motango ya malamu te. Mpo na bokengi, ordinateur ekatami."
+ },
  "telegramSub": {
   "en": "With the NexisHub bot",
   "fr": "Avec le bot NexisHub",

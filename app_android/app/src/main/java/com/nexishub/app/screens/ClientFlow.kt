@@ -196,6 +196,7 @@ sealed interface MissionRoute {
     data object Security : MissionRoute
     data object Works : MissionRoute
     data object About : MissionRoute
+    data object Team : MissionRoute
 
     // Espace entreprise.
     data class OrgTeam(val orgId: Int) : MissionRoute
@@ -405,6 +406,7 @@ private fun MissionScreen(route: MissionRoute) {
         MissionRoute.Legal -> LegalScreen()
         MissionRoute.BecomeProvider -> BecomeProviderScreen()
         MissionRoute.Security -> SecurityScreen()
+        MissionRoute.Team -> TeamScreen()
         MissionRoute.Works -> PortfolioScreen()
         MissionRoute.About -> AboutScreen()
         is MissionRoute.OrgTeam -> OrgTeamScreen(route.orgId)

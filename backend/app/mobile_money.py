@@ -321,7 +321,14 @@ def list_mismatches(db: Session, limit: int = 20) -> list[PaymentIntent]:
     )
 
 
-def resolve_mismatch(db: Session, intent_id: int, admin_telegram_id: int, decision: str) -> tuple[PaymentIntent, bool]:
+def resolve_mismatch(
+    db: Session,
+    intent_id: int,
+    admin_telegram_id: int | None,
+    decision: str,
+    *,
+    admin_account_id: int | None = None,
+) -> tuple[PaymentIntent, bool]:
     """L'agrégateur a encaissé un montant différent de la demande : l'argent
     est chez lui, hors registre. L'admin décide, en une transaction :
 
@@ -338,14 +345,17 @@ def resolve_mismatch(db: Session, intent_id: int, admin_telegram_id: int, decisi
     Renvoie l'intention et si cet appel a réglé le paiement (False pour un
     rejeu : le client n'est prévenu qu'une fois)."""
     try:
-        return _resolve_mismatch(db, intent_id, admin_telegram_id, decision)
+        admin_account_id = _deciding_admin(db, admin_account_id, admin_telegram_id)
+        return _resolve_mismatch(db, intent_id, admin_account_id, admin_telegram_id, decision)
     except Exception:
         # Tout refus ou panne annule l'ensemble et libère le verrou.
         db.rollback()
         raise
 
 
-def _resolve_mismatch(db: Session, intent_id: int, admin_telegram_id: int, decision: str) -> tuple[PaymentIntent, bool]:
+def _resolve_mismatch(
+    db: Session, intent_id: int, admin_account_id: int, admin_telegram_id: int | None, decision: str
+) -> tuple[PaymentIntent, bool]:
     if decision not in MISMATCH_DECISIONS:
         raise MoneyError("invalid_decision", 400)
     intent = db.get(PaymentIntent, intent_id, with_for_update=True)
@@ -383,11 +393,12 @@ def _resolve_mismatch(db: Session, intent_id: int, admin_telegram_id: int, decis
         raise MoneyError("received_amount_too_low")
 
     intent.received_amount, intent.received_currency = received, currency
-    intent.resolved_by_telegram_id, intent.resolved_at, intent.updated_at = admin_telegram_id, now, now
+    intent.resolved_by_account_id, intent.resolved_by_telegram_id = admin_account_id, admin_telegram_id
+    intent.resolved_at, intent.updated_at = now, now
     intent.status = MISMATCH_DECISIONS[decision]
     ledger.record_mismatch_credit(
         db, account_id=intent.account_id, currency=currency, amount=received, reference=reference,
-        mission_id=intent.mission_id, admin_telegram_id=admin_telegram_id,
+        mission_id=intent.mission_id, admin_account_id=admin_account_id, admin_telegram_id=admin_telegram_id,
     )
     ledger.record_collection_fee(db, mission_id=intent.mission_id, currency=currency, fee=result.fee or ZERO, reference=reference)
     # Le client apprend la décision dans la même transaction (avec le
@@ -467,29 +478,52 @@ def request_payout(db: Session, *, account_id: int, amount, currency: str, desti
     return payout
 
 
-def approve_payout(db: Session, payout_id: int, admin_telegram_id: int) -> Payout:
+def _deciding_admin(db: Session, admin_account_id: int | None, admin_telegram_id: int | None) -> int:
+    """Compte de l'admin qui décide : donné par l'application, ou retrouvé
+    depuis son identifiant Telegram quand la décision vient du bot. Le rôle
+    admin est vérifié par l'API avant l'appel."""
+    if admin_account_id is None and admin_telegram_id is not None:
+        admin_account_id = ledger.account_id_for(db, ledger.TELEGRAM, admin_telegram_id)
+    if admin_account_id is None:
+        raise MoneyError("not_admin", 403)
+    return admin_account_id
+
+
+def approve_payout(
+    db: Session, payout_id: int, admin_telegram_id: int | None = None, *, admin_account_id: int | None = None
+) -> Payout:
+    admin_account_id = _deciding_admin(db, admin_account_id, admin_telegram_id)
     payout = db.get(Payout, payout_id, with_for_update=True)
     if payout is None:
         raise MoneyError("payout_not_found", 404)
     if payout.status != "awaiting_approval":
-        if payout.status in ("processing", "succeeded") and payout.decided_by_telegram_id == admin_telegram_id:
+        if payout.status in ("processing", "succeeded") and payout.decided_by_account_id == admin_account_id:
             return payout  # double clic
         raise MoneyError("invalid_state")
-    if payout.account_id == ledger.account_id_for(db, ledger.TELEGRAM, admin_telegram_id):
+    if payout.account_id == admin_account_id:
         # Personne ne valide son propre retrait : un autre admin le fait. Le
         # retrait reste en attente, l'argent bloqué (rien ne part).
         raise MoneyError("own_payout", 403)
     if not interrupteurs.is_open(db, interrupteurs.PAYOUTS):
         # Versements coupés : le retrait reste à valider, l'argent bloqué.
         raise MoneyError("payouts_paused", 503)
-    payout.status, payout.decided_by_telegram_id, payout.updated_at = "processing", admin_telegram_id, _utcnow()
+    payout.status, payout.updated_at = "processing", _utcnow()
+    payout.decided_by_account_id, payout.decided_by_telegram_id = admin_account_id, admin_telegram_id
     # La personne apprend que son retrait est validé et part.
     evenements.payout_changed(db, payout)
     db.commit()
     return _send_payout(db, payout_id)
 
 
-def reject_payout(db: Session, payout_id: int, admin_telegram_id: int, reason: str = "") -> Payout:
+def reject_payout(
+    db: Session,
+    payout_id: int,
+    admin_telegram_id: int | None = None,
+    reason: str = "",
+    *,
+    admin_account_id: int | None = None,
+) -> Payout:
+    admin_account_id = _deciding_admin(db, admin_account_id, admin_telegram_id)
     payout = db.get(Payout, payout_id, with_for_update=True)
     if payout is None:
         raise MoneyError("payout_not_found", 404)
@@ -498,7 +532,8 @@ def reject_payout(db: Session, payout_id: int, admin_telegram_id: int, reason: s
     if payout.status != "awaiting_approval":
         raise MoneyError("invalid_state")
     ledger.release_payout(db, payout, "payout_rejected")
-    payout.status, payout.decided_by_telegram_id = "rejected", admin_telegram_id
+    payout.status = "rejected"
+    payout.decided_by_account_id, payout.decided_by_telegram_id = admin_account_id, admin_telegram_id
     payout.failure_reason, payout.updated_at = (reason or "")[:255] or None, _utcnow()
     evenements.payout_changed(db, payout)
     db.commit()
