@@ -1,23 +1,13 @@
 package com.nexishub.app.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.StartOffset
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.offset
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
-import com.nexishub.app.ui.NexisPalette
-import com.nexishub.app.ui.Pictogrammes
 import com.nexishub.app.ui.rememberReduceMotion
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -120,7 +110,6 @@ import com.nexishub.app.data.DrcPhone
 import com.nexishub.app.ui.LocalPalette
 import com.nexishub.app.ui.Nexis
 import com.nexishub.app.ui.PrimaryButton
-import com.nexishub.app.ui.ServiceTile
 import com.nexishub.app.ui.body
 import com.nexishub.app.ui.nexisCard
 import com.nexishub.app.ui.title
@@ -132,6 +121,21 @@ import androidx.compose.ui.platform.UriHandler
 import com.nexishub.app.data.NexisRefusal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 
 /** Étapes du parcours d'entrée. */
 sealed interface EntryStep {
@@ -183,11 +187,8 @@ private fun WelcomeScreen(onStart: () -> Unit, onLogin: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 LanguageMenu(onBrand = true)
             }
-            Constellation(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp))
+            Galet(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp))
             Column(Modifier.padding(horizontal = 24.dp)) {
-                Text(app.t("slogan"), style = title(28, color = Color.White))
-                Text(app.t("welcomeIntro"), style = body(16, color = Color.White.copy(alpha = 0.9f)), modifier = Modifier.padding(top = 12.dp))
-                Spacer(Modifier.height(32.dp))
                 androidx.compose.material3.Button(
                     onClick = onStart,
                     modifier = Modifier.fillMaxWidth().height(56.dp),
@@ -209,68 +210,133 @@ private fun WelcomeScreen(onStart: () -> Unit, onLogin: () -> Unit) {
     }
 }
 
-/** Un carré de la Constellation, aux mesures de la maquette (écran de 390 de large). */
-private data class Spot(val service: String, val x: Float, val y: Float, val size: Float, val angle: Float, val periodMs: Int)
-
-private val SPOTS = listOf(
-    Spot("plomberie", 30f, 30f, 74f, -6f, 7_000),
-    Spot("climatisation", 150f, 6f, 58f, 4f, 6_200),
-    Spot("coiffure", 262f, 42f, 82f, 7f, 7_800),
-    Spot("electricite", 84f, 146f, 60f, 5f, 6_600),
-    Spot("nettoyage", 186f, 120f, 86f, -4f, 7_400),
-    Spot("demenagement", 296f, 172f, 58f, -7f, 6_000),
-    Spot("informatique", 24f, 240f, 56f, 3f, 7_200),
-    Spot("peinture", 122f, 248f, 66f, -3f, 6_800),
+/** Icônes de l'ouverture : variantes transparentes ouverture_2d_* produites par
+ * outils/pictogrammes_ouverture.py. Même liste, même ordre que l'app iOS. */
+internal val OUVERTURE_ICONES = listOf(
+    R.drawable.ouverture_2d_plomberie,
+    R.drawable.ouverture_2d_electricite,
+    R.drawable.ouverture_2d_nettoyage,
+    R.drawable.ouverture_2d_coiffure,
+    R.drawable.ouverture_2d_climatisation,
+    R.drawable.ouverture_2d_peinture,
+    R.drawable.ouverture_2d_informatique,
+    R.drawable.ouverture_2d_jardinage,
+    R.drawable.ouverture_2d_demenagement,
 )
-private const val DESIGN_WIDTH = 390f
-private const val DESIGN_HEIGHT = 320f
 
-/** Bienvenue « Constellation » (maquette A1 choisie par Ben le 2026-11-25) :
- * des carrés de services blancs, penchés, qui flottent lentement. À
- * l'ouverture de l'app, chacun fait une fois le tour de ses objets (même
- * rythme que « Quel service ? »), puis revient à son icône. Avec
- * « Supprimer les animations », rien ne bouge. */
+/** Formes du galet, comme un border-radius CSS : rayons horizontaux des coins
+ * (haut gauche, haut droit, bas droit, bas gauche) en part de la largeur, puis
+ * rayons verticaux en part de la hauteur. Mêmes valeurs que l'app iOS. */
+private val GALET_FORMES = listOf(
+    floatArrayOf(0.42f, 0.58f, 0.63f, 0.37f, 0.41f, 0.44f, 0.56f, 0.59f),
+    floatArrayOf(0.58f, 0.42f, 0.38f, 0.62f, 0.52f, 0.61f, 0.39f, 0.48f),
+    floatArrayOf(0.36f, 0.64f, 0.55f, 0.45f, 0.62f, 0.38f, 0.62f, 0.38f),
+    floatArrayOf(0.63f, 0.37f, 0.48f, 0.52f, 0.39f, 0.55f, 0.45f, 0.61f),
+    floatArrayOf(0.47f, 0.53f, 0.66f, 0.34f, 0.55f, 0.42f, 0.58f, 0.45f),
+    floatArrayOf(0.55f, 0.45f, 0.34f, 0.66f, 0.44f, 0.63f, 0.37f, 0.56f),
+)
+private val GALET_ANGLES = listOf(-4f, 5f, -2f, 6f, -6f, 3f)
+private const val GALET_PAS_MS = 2_600L
+/** Mesures de la maquette, pour une scène de 390 × 330 dp. */
+private const val SCENE_LARGEUR = 390f
+private const val SCENE_HAUTEUR = 330f
+private val DEFORMATION = CubicBezierEasing(0.45f, 0f, 0.2f, 1f)
+
+/** Galet : rectangle aux quatre coins elliptiques, comme un border-radius CSS
+ * à huit valeurs. Chaque coin est un quart d'ellipse en courbe de Bézier. */
+private class GaletShape(private val r: FloatArray) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val w = size.width
+        val h = size.height
+        val kappa = 0.5523f
+        val path = Path()
+        // Quart d'ellipse de (x0, y0) à (x1, y1) autour du coin (cx, cy).
+        fun coin(x0: Float, y0: Float, cx: Float, cy: Float, x1: Float, y1: Float) {
+            path.cubicTo(
+                x0 + (cx - x0) * kappa, y0 + (cy - y0) * kappa,
+                x1 + (cx - x1) * kappa, y1 + (cy - y1) * kappa,
+                x1, y1,
+            )
+        }
+        path.moveTo(r[0] * w, 0f)
+        path.lineTo(w - r[1] * w, 0f)
+        coin(w - r[1] * w, 0f, w, 0f, w, r[5] * h)
+        path.lineTo(w, h - r[6] * h)
+        coin(w, h - r[6] * h, w, h, w - r[2] * w, h)
+        path.lineTo(r[3] * w, h)
+        coin(r[3] * w, h, 0f, h, 0f, h - r[7] * h)
+        path.lineTo(0f, r[4] * h)
+        coin(0f, r[4] * h, 0f, 0f, r[0] * w, 0f)
+        path.close()
+        return Outline.Generic(path)
+    }
+}
+
+/** Les huit rayons d'une forme, animés vers la forme visée. */
 @Composable
-private fun Constellation(modifier: Modifier = Modifier) {
+private fun animerForme(cible: FloatArray, reduceMotion: Boolean): FloatArray {
+    val spec = if (reduceMotion) snap<Float>() else tween(1_400, easing = DEFORMATION)
+    val rayons = FloatArray(8)
+    for (i in 0 until 8) rayons[i] = animateFloatAsState(cible[i], spec, label = "galet $i").value
+    return rayons
+}
+
+/** Ouverture « Galet » (maquette A choisie par Ben le 2026-12-12) : une seule
+ * grande icône de service, sans carré, posée sur un galet blanc. Toutes les
+ * 2,6 secondes l'icône passe au service suivant et le galet se déforme, avec
+ * une ombre de galet plus claire qui bouge en décalé. Avec « Supprimer les
+ * animations », l'icône reste la plomberie et rien ne bouge. */
+@Composable
+private fun Galet(modifier: Modifier = Modifier) {
     val reduceMotion = rememberReduceMotion()
-    // Un seul tour par ouverture de l'app, pas à chaque retour en arrière.
-    var tour by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { if (tour == 0) tour = 1 }
-    val floating = rememberInfiniteTransition(label = "flottement")
-    // Carrés blancs et icônes bleues, même en mode sombre : ils sont posés sur le bleu.
-    CompositionLocalProvider(LocalPalette provides NexisPalette.Light) {
-        BoxWithConstraints(modifier.clearAndSetSemantics { }) {
-            val k = minOf(maxWidth.value / DESIGN_WIDTH, maxHeight.value / DESIGN_HEIGHT)
-            val left = (maxWidth.value - DESIGN_WIDTH * k) / 2
-            val top = (maxHeight.value - DESIGN_HEIGHT * k) / 2
-            SPOTS.forEachIndexed { i, spot ->
-                val lift by floating.animateFloat(
-                    initialValue = 0f,
-                    targetValue = if (reduceMotion) 0f else -9f,
-                    animationSpec = infiniteRepeatable(
-                        tween(spot.periodMs / 2, easing = FastOutSlowInEasing),
-                        RepeatMode.Reverse,
-                        initialStartOffset = StartOffset(i * 600),
-                    ),
-                    label = "flottement $i",
-                )
-                Box(
-                    Modifier
-                        .offset(x = (left + spot.x * k).dp, y = (top + spot.y * k).dp)
-                        .graphicsLayer {
-                            translationY = lift * k * density
-                            rotationZ = spot.angle
-                        }
-                        .shadow((14 * k).dp, RoundedCornerShape((spot.size * k * 0.32f).dp), ambientColor = Nexis.navy, spotColor = Nexis.navy),
-                ) {
-                    ServiceTile(
-                        Pictogrammes.byService[spot.service] ?: Pictogrammes.fallback,
-                        size = (spot.size * k).dp,
-                        tour = tour,
-                        delayMs = 1_000L + i * 400L,
-                    )
-                }
+    var etape by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reduceMotion) {
+        if (reduceMotion) {
+            etape = 0
+        } else {
+            while (true) {
+                delay(GALET_PAS_MS)
+                etape += 1
             }
+        }
+    }
+    val forme = etape % GALET_FORMES.size
+    val decale = etape % 2 == 1
+    val spec = if (reduceMotion) snap<Float>() else tween<Float>(1_400, easing = DEFORMATION)
+    val devant = animerForme(GALET_FORMES[forme], reduceMotion)
+    val derriere = animerForme(GALET_FORMES[(forme + 3) % GALET_FORMES.size], reduceMotion)
+    val angle by animateFloatAsState(GALET_ANGLES[forme], spec, label = "angle")
+    val decalageX by animateFloatAsState(if (decale) 14f else -12f, spec, label = "décalage x")
+    val decalageY by animateFloatAsState(if (decale) 10f else -8f, spec, label = "décalage y")
+    BoxWithConstraints(modifier.clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+        val k = minOf(1f, maxWidth.value / SCENE_LARGEUR, maxHeight.value / SCENE_HAUTEUR)
+        Box(
+            Modifier
+                .size((300 * k).dp, (290 * k).dp)
+                .graphicsLayer {
+                    translationX = decalageX * k * density
+                    translationY = decalageY * k * density
+                    rotationZ = -angle * 2
+                }
+                .background(Color.White.copy(alpha = 0.16f), GaletShape(derriere)),
+        )
+        val formeDevant = GaletShape(devant)
+        Box(
+            Modifier
+                .size((262 * k).dp, (252 * k).dp)
+                .graphicsLayer { rotationZ = angle }
+                .shadow((18 * k).dp, formeDevant, ambientColor = Nexis.navy, spotColor = Nexis.navy)
+                .background(Color.White, formeDevant),
+        )
+        AnimatedContent(
+            targetState = OUVERTURE_ICONES[etape % OUVERTURE_ICONES.size],
+            transitionSpec = {
+                (fadeIn(tween(700)) + scaleIn(tween(700), initialScale = 0.82f)) togetherWith
+                    (fadeOut(tween(700)) + scaleOut(tween(700), targetScale = 0.82f))
+            },
+            label = "icône",
+        ) { icone ->
+            Image(painterResource(icone), contentDescription = null, modifier = Modifier.size((250 * k).dp))
         }
     }
 }

@@ -30,20 +30,9 @@ struct WelcomeView: View {
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
-                    Constellation()
+                    Galet()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .padding(.vertical, 12)
-                    Text(app.t("slogan"))
-                        .font(.title(28, .semibold, relativeTo: .largeTitle))
-                        .foregroundStyle(.white)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 24)
-                    Text(app.t("welcomeIntro"))
-                        .font(.body(16, relativeTo: .body))
-                        .foregroundStyle(.white.opacity(0.9))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 12)
-                        .padding(.horizontal, 24)
                     VStack(spacing: 12) {
                         Button(app.t("start")) { path.append(.phone(login: false)) }
                             .buttonStyle(OnBlueButtonStyle(kind: .filled))
@@ -52,7 +41,6 @@ struct WelcomeView: View {
                             .buttonStyle(OnBlueButtonStyle(kind: .outlined))
                     }
                     .padding(.horizontal, 24)
-                    .padding(.top, 32)
                     .padding(.bottom, 12)
                 }
             }
@@ -103,61 +91,146 @@ private struct OnBlueButtonStyle: ButtonStyle {
     }
 }
 
-/// Bienvenue « Constellation » (maquette A1 choisie par Ben le 2026-11-25) :
-/// des carrés de services blancs, penchés, qui flottent lentement. À chaque
-/// ouverture de l'app, chacun fait une fois le tour de ses objets (même rythme que
-/// « Quel service ? »), puis revient à son icône. Avec « Réduire les
-/// animations », rien ne bouge.
-private struct Constellation: View {
-    private struct Spot {
-        let service: String
-        let x, y, size, angle: CGFloat
-        /// Durée d'un aller-retour du flottement, en secondes.
-        let period: Double
-    }
-
-    /// Positions de la maquette, pour un écran de 390 points de large.
-    private static let spots: [Spot] = [
-        Spot(service: "plomberie", x: 30, y: 30, size: 74, angle: -6, period: 7.0),
-        Spot(service: "climatisation", x: 150, y: 6, size: 58, angle: 4, period: 6.2),
-        Spot(service: "coiffure", x: 262, y: 42, size: 82, angle: 7, period: 7.8),
-        Spot(service: "electricite", x: 84, y: 146, size: 60, angle: 5, period: 6.6),
-        Spot(service: "nettoyage", x: 186, y: 120, size: 86, angle: -4, period: 7.4),
-        Spot(service: "demenagement", x: 296, y: 172, size: 58, angle: -7, period: 6.0),
-        Spot(service: "informatique", x: 24, y: 240, size: 56, angle: 3, period: 7.2),
-        Spot(service: "peinture", x: 122, y: 248, size: 66, angle: -3, period: 6.8),
+/// Icônes de l'ouverture : variantes transparentes ouverture_2d_* produites par
+/// outils/pictogrammes_ouverture.py. Même liste, même ordre que l'app Android.
+enum Ouverture {
+    static let services = [
+        "plomberie", "electricite", "nettoyage", "coiffure", "climatisation",
+        "peinture", "informatique", "jardinage", "demenagement",
     ]
-    private static let design = CGSize(width: 390, height: 320)
+    static let icones = services.map { "ouverture_2d_" + $0 }
+}
+
+/// Ouverture « Galet » (maquette A choisie par Ben le 2026-12-12) : une seule
+/// grande icône de service, sans carré, posée sur un galet blanc. Toutes les
+/// 2,6 secondes l'icône passe au service suivant et le galet se déforme, avec
+/// une ombre de galet plus claire qui bouge en décalé. Avec « Réduire les
+/// animations », l'icône reste la plomberie et rien ne bouge.
+///
+private struct Galet: View {
+    /// Formes du galet, comme un border-radius CSS : rayons horizontaux des
+    /// coins (haut gauche, haut droit, bas droit, bas gauche) en part de la
+    /// largeur, puis rayons verticaux en part de la hauteur.
+    static let formes: [GaletForme] = [
+        GaletForme(0.42, 0.58, 0.63, 0.37, 0.41, 0.44, 0.56, 0.59),
+        GaletForme(0.58, 0.42, 0.38, 0.62, 0.52, 0.61, 0.39, 0.48),
+        GaletForme(0.36, 0.64, 0.55, 0.45, 0.62, 0.38, 0.62, 0.38),
+        GaletForme(0.63, 0.37, 0.48, 0.52, 0.39, 0.55, 0.45, 0.61),
+        GaletForme(0.47, 0.53, 0.66, 0.34, 0.55, 0.42, 0.58, 0.45),
+        GaletForme(0.55, 0.45, 0.34, 0.66, 0.44, 0.63, 0.37, 0.56),
+    ]
+    static let angles: [Double] = [-4, 5, -2, 6, -6, 3]
+    static let pas: Duration = .milliseconds(2600)
+    /// Mesures de la maquette, pour une scène de 390 × 330 points.
+    private static let scene = CGSize(width: 390, height: 330)
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var tour = 0
-    @State private var floating = false
+    @State private var etape = 0
 
     var body: some View {
+        let forme = etape % Self.formes.count
+        let angle = Self.angles[forme]
+        let decale = etape % 2 == 1
+        let icone = Ouverture.icones[etape % Ouverture.icones.count]
+        let deformation = Animation.timingCurve(0.45, 0, 0.2, 1, duration: 1.4)
         GeometryReader { geo in
-            let k = min(geo.size.width / Self.design.width, geo.size.height / Self.design.height)
-            let left = (geo.size.width - Self.design.width * k) / 2
-            let top = (geo.size.height - Self.design.height * k) / 2
-            ForEach(Self.spots.indices, id: \.self) { i in
-                let spot = Self.spots[i]
-                ServiceTile(icons: Pictogrammes.byService[spot.service] ?? Pictogrammes.fallback,
-                            size: spot.size * k, tour: tour, delay: 1 + Double(i) * 0.4)
-                    .shadow(color: Nexis.navy.opacity(0.22), radius: 14 * k, y: 10 * k)
-                    .rotationEffect(.degrees(spot.angle))
-                    .offset(y: floating ? -9 * k : 0)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: spot.period / 2)
-                        .repeatForever(autoreverses: true).delay(Double(i) * 0.6), value: floating)
-                    .position(x: left + (spot.x + spot.size / 2) * k, y: top + (spot.y + spot.size / 2) * k)
+            let k = min(1, geo.size.width / Self.scene.width, geo.size.height / Self.scene.height)
+            ZStack {
+                GaletShape(forme: Self.formes[(forme + 3) % Self.formes.count])
+                    .fill(Color.white.opacity(0.16))
+                    .frame(width: 300 * k, height: 290 * k)
+                    .rotationEffect(.degrees(-angle * 2))
+                    .offset(x: (decale ? 14 : -12) * k, y: (decale ? 10 : -8) * k)
+                    .animation(reduceMotion ? nil : deformation, value: etape)
+                GaletShape(forme: Self.formes[forme])
+                    .fill(Color.white)
+                    .frame(width: 262 * k, height: 252 * k)
+                    .rotationEffect(.degrees(angle))
+                    .shadow(color: Nexis.navy.opacity(0.3), radius: 18 * k, y: 16 * k)
+                    .animation(reduceMotion ? nil : deformation, value: etape)
+                ZStack {
+                    Image(icone)
+                        .resizable()
+                        .renderingMode(.original)
+                        .scaledToFit()
+                        .frame(width: 250 * k, height: 250 * k)
+                        .id(icone)
+                        .transition(.blurReplace)
+                }
+                .animation(reduceMotion ? nil : .smooth(duration: 0.7), value: icone)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .accessibilityHidden(true)
+        .task(id: reduceMotion) {
+            guard !reduceMotion else {
+                etape = 0
+                return
+            }
+            while true {
+                do { try await Task.sleep(for: Self.pas) } catch { return }
+                etape += 1
             }
         }
-        // Carrés blancs et icônes bleues, même en mode sombre : ils sont posés sur le bleu.
-        .environment(\.colorScheme, .light)
-        .accessibilityHidden(true)
-        .onAppear {
-            // Un seul tour par ouverture de l'app, pas à chaque retour en arrière.
-            if tour == 0 { tour = 1 }
-            if !reduceMotion { floating = true }
+    }
+}
+
+/// Rayons des coins d'un galet (voir Galet.formes), animables d'une forme à l'autre.
+private struct GaletForme: VectorArithmetic {
+    var rayons: SIMD8<Double>
+
+    init(_ hautGauche: Double, _ hautDroit: Double, _ basDroit: Double, _ basGauche: Double,
+         _ hautGaucheV: Double, _ hautDroitV: Double, _ basDroitV: Double, _ basGaucheV: Double) {
+        rayons = [hautGauche, hautDroit, basDroit, basGauche, hautGaucheV, hautDroitV, basDroitV, basGaucheV]
+    }
+
+    private init(rayons: SIMD8<Double>) { self.rayons = rayons }
+
+    static var zero: GaletForme { GaletForme(rayons: .zero) }
+    static func + (a: GaletForme, b: GaletForme) -> GaletForme { GaletForme(rayons: a.rayons + b.rayons) }
+    static func - (a: GaletForme, b: GaletForme) -> GaletForme { GaletForme(rayons: a.rayons - b.rayons) }
+    mutating func scale(by facteur: Double) { rayons *= facteur }
+    var magnitudeSquared: Double { (rayons * rayons).sum() }
+}
+
+/// Galet : rectangle aux quatre coins elliptiques, comme un border-radius
+/// CSS à huit valeurs. Chaque coin est un quart d'ellipse en courbe de Bézier.
+private struct GaletShape: Shape {
+    var forme: GaletForme
+
+    var animatableData: GaletForme {
+        get { forme }
+        set { forme = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let r = forme.rayons
+        let w = rect.width, h = rect.height
+        let x = rect.minX, y = rect.minY
+        // Quart d'ellipse de p0 à p1 autour du coin c.
+        let kappa = 0.5523
+        func coin(_ path: inout Path, _ p0: CGPoint, _ c: CGPoint, _ p1: CGPoint) {
+            path.addCurve(
+                to: p1,
+                control1: CGPoint(x: p0.x + (c.x - p0.x) * kappa, y: p0.y + (c.y - p0.y) * kappa),
+                control2: CGPoint(x: p1.x + (c.x - p1.x) * kappa, y: p1.y + (c.y - p1.y) * kappa))
         }
+        let hautGauche0 = CGPoint(x: x, y: y + r[4] * h), hautGauche1 = CGPoint(x: x + r[0] * w, y: y)
+        let hautDroit0 = CGPoint(x: x + w - r[1] * w, y: y), hautDroit1 = CGPoint(x: x + w, y: y + r[5] * h)
+        let basDroit0 = CGPoint(x: x + w, y: y + h - r[6] * h), basDroit1 = CGPoint(x: x + w - r[2] * w, y: y + h)
+        let basGauche0 = CGPoint(x: x + r[3] * w, y: y + h), basGauche1 = CGPoint(x: x, y: y + h - r[7] * h)
+        var path = Path()
+        path.move(to: hautGauche1)
+        path.addLine(to: hautDroit0)
+        coin(&path, hautDroit0, CGPoint(x: x + w, y: y), hautDroit1)
+        path.addLine(to: basDroit0)
+        coin(&path, basDroit0, CGPoint(x: x + w, y: y + h), basDroit1)
+        path.addLine(to: basGauche0)
+        coin(&path, basGauche0, CGPoint(x: x, y: y + h), basGauche1)
+        path.addLine(to: hautGauche0)
+        coin(&path, hautGauche0, CGPoint(x: x, y: y), hautGauche1)
+        path.closeSubpath()
+        return path
     }
 }
 
