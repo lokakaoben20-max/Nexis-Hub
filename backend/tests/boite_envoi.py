@@ -6,6 +6,22 @@ il partira (langue du destinataire, HTML de Telegram), sans rien envoyer.
 """
 
 from dataclasses import dataclass
+from types import SimpleNamespace
+
+# État d'un envoi (table `notification_deliveries`), recopié par `envois`.
+DELIVERY_FIELDS = (
+    "channel",
+    "device_id",
+    "status",
+    "attempts",
+    "uncertain_count",
+    "next_attempt_at",
+    "claimed_at",
+    "sent_at",
+    "provider_message_id",
+    "last_error",
+    "template_required",
+)
 
 
 @dataclass
@@ -17,7 +33,7 @@ class Message:
     text: str
     buttons: list
     media: dict | None
-    status: str
+    status: str | None
 
     @property
     def actions(self) -> list[str]:
@@ -43,10 +59,68 @@ def messages(db, *, telegram_id: int | None = None, event_prefix: str | None = N
         if event_prefix is not None and not row.event_key.startswith(event_prefix):
             continue
         rendered = notifications.render(db, row)
+        delivery = _delivery(db, row.id)
+        status = delivery.status if delivery is not None else None
         found.append(
-            Message(row.id, row.event_key, recipient, row.message_key, rendered.text, rendered.buttons, rendered.media, row.status)
+            Message(row.id, row.event_key, recipient, row.message_key, rendered.text, rendered.buttons, rendered.media, status)
         )
     return found
+
+
+def _delivery(db, notification_id: int):
+    """L'envoi par bot de la notification (au plus un), sinon son premier
+    push, sinon None."""
+    from backend.app import models
+
+    deliveries = (
+        db.query(models.NotificationDelivery)
+        .filter_by(notification_id=notification_id)
+        .order_by(models.NotificationDelivery.id)
+        .all()
+    )
+    bots = [row for row in deliveries if row.device_id is None]
+    assert len(bots) <= 1, "un seul envoi par bot pour une notification"
+    return bots[0] if bots else (deliveries[0] if deliveries else None)
+
+
+def deliveries_of(db, notification_id: int) -> list:
+    """Tous les envois d'une notification (bot et push), dans l'ordre."""
+    from backend.app import models
+
+    return (
+        db.query(models.NotificationDelivery)
+        .filter_by(notification_id=notification_id)
+        .order_by(models.NotificationDelivery.id)
+        .all()
+    )
+
+
+def envoi(db, notification):
+    """Une notification et l'état de son envoi, en une ligne : `id` reste
+    celui de la notification, `delivery_id` celui de l'envoi ; sans envoi
+    (compte de l'app seule), les champs d'état valent None."""
+    delivery = _delivery(db, notification.id)
+    fields = {
+        name: getattr(notification, name)
+        for name in ("id", "event_key", "recipient_account_id", "audience", "message_key", "params", "buttons", "media", "created_at", "read_at")
+    }
+    fields["delivery_id"] = delivery.id if delivery is not None else None
+    fields.update({name: getattr(delivery, name) if delivery is not None else None for name in DELIVERY_FIELDS})
+    return SimpleNamespace(**fields)
+
+
+def envois(db, *filters) -> list:
+    """Toutes les notifications (filtres SQLAlchemy facultatifs), dans
+    l'ordre de création, avec l'état de leur envoi."""
+    from backend.app import models
+
+    rows = db.query(models.Notification).filter(*filters).order_by(models.Notification.id).all()
+    return [envoi(db, row) for row in rows]
+
+
+def delivery_of(db, notification_id: int):
+    """L'envoi (ligne modifiable) d'une notification."""
+    return _delivery(db, notification_id)
 
 
 def recipients(db, **filters) -> list[int | None]:

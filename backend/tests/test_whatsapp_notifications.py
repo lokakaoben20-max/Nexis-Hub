@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from backend.tests import profils_de_test  # noqa: E402
+from backend.tests import boite_envoi, profils_de_test  # noqa: E402
 from whatsapp_bot.fake_meta import FakeMeta  # noqa: E402
 
 ACCESS_TOKEN = "test-access-token-not-a-secret"
@@ -92,8 +92,14 @@ class Env:
         return self.notifications.send_due(now=datetime.utcnow() + timedelta(minutes=minutes_later))
 
     def row(self, notification_id):
+        """La notification et l'état de son envoi WhatsApp."""
         with self.database.SessionLocal() as db:
-            return db.get(self.models.Notification, notification_id)
+            return boite_envoi.envoi(db, db.get(self.models.Notification, notification_id))
+
+    def delivery_id(self, notification_id) -> int:
+        """L'envoi WhatsApp de la notification : c'est lui que signe le
+        statut de Meta."""
+        return self.row(notification_id).delivery_id
 
     def status(self, sent, status, *, error_code=None, attempt_callback=None):
         """Statut relayé par le service WhatsApp (comme /api/whatsapp/statuses)."""
@@ -110,11 +116,11 @@ class Env:
             return result
 
 
-def signed(notification_id, attempt):
-    """Callback tel que l'expéditeur le signe."""
+def signed(delivery_id, attempt):
+    """Callback tel que l'expéditeur le signe (identifiant de l'envoi)."""
     from backend.app import notify_whatsapp
 
-    return f"nexis:{notification_id}:{attempt}:{notify_whatsapp._callback_mac(CALLBACK_KEY.encode(), notification_id, attempt)}"
+    return f"nexis:{delivery_id}:{attempt}:{notify_whatsapp._callback_mac(CALLBACK_KEY.encode(), delivery_id, attempt)}"
 
 
 @pytest.fixture
@@ -155,7 +161,7 @@ def test_inside_the_window_the_full_text_leaves_with_its_buttons(env):
     assert all(len(label) <= 20 for _action, label in sent.choices)
     # Gras de Telegram converti, valeur écrite par une personne gardée telle quelle.
     assert "*NXH-0042*" in sent.text and "Jean <b>& fils</b>" in sent.text and "<b>Nouveau" not in sent.text
-    assert sent.callback == signed(notification_id, 1)
+    assert sent.callback == signed(env.delivery_id(notification_id), 1)
     row = env.row(notification_id)
     assert row.status == "sent" and row.provider_message_id == sent.wamid and not row.template_required
 
@@ -255,7 +261,7 @@ def test_a_free_message_refused_later_for_the_closed_window_leaves_again_as_a_te
 
     assert env.send().sent == 1
     template = env.fake.sent[-1]
-    assert template.template is not None and template.callback == signed(notification_id, 2)
+    assert template.template is not None and template.callback == signed(env.delivery_id(notification_id), 2)
     assert env.status(template, "delivered") == "ignored"  # déjà noté envoyé, même wamid
     row = env.row(notification_id)
     assert row.status == "sent" and row.provider_message_id == template.wamid
@@ -293,7 +299,7 @@ def test_a_lost_answer_is_settled_by_the_status_without_sending_again(env):
     # rejoue comme si le message était parti, avec le même essai).
     from whatsapp_bot.fake_meta import Sent
 
-    ghost = Sent(wamid="wamid.LOST0001", to=PHONE, recipient=None, body={"biz_opaque_callback_data": signed(notification_id, 1)})
+    ghost = Sent(wamid="wamid.LOST0001", to=PHONE, recipient=None, body={"biz_opaque_callback_data": signed(env.delivery_id(notification_id), 1)})
     assert env.status(ghost, "delivered") == "confirmed"
     row = env.row(notification_id)
     assert row.status == "sent" and row.provider_message_id == "wamid.LOST0001"
@@ -307,11 +313,11 @@ def test_a_late_status_from_an_older_attempt_is_ignored(env):
     env.send()
     assert env.send(minutes_later=16).sent == 1  # seul renvoi permis, essai 2
     second = env.fake.sent[-1]
-    assert second.callback == signed(notification_id, 2)
+    assert second.callback == signed(env.delivery_id(notification_id), 2)
 
     from whatsapp_bot.fake_meta import Sent
 
-    first = Sent(wamid="wamid.OLD00001", to=PHONE, recipient=None, body={"biz_opaque_callback_data": signed(notification_id, 1)})
+    first = Sent(wamid="wamid.OLD00001", to=PHONE, recipient=None, body={"biz_opaque_callback_data": signed(env.delivery_id(notification_id), 1)})
     assert env.status(first, "failed", error_code=131026) == "ignored"
     assert env.row(notification_id).status == "sent"
     assert env.status(second, "delivered") == "ignored"
@@ -323,7 +329,7 @@ def test_a_status_for_an_unknown_or_foreign_message_is_ignored(env):
     account_id = env.client()
     notification_id = env.notify(account_id)
     env.send()
-    other = Sent(wamid="wamid.OTHER001", to=PHONE, recipient=None, body={"biz_opaque_callback_data": signed(notification_id, 1)})
+    other = Sent(wamid="wamid.OTHER001", to=PHONE, recipient=None, body={"biz_opaque_callback_data": signed(env.delivery_id(notification_id), 1)})
     assert env.status(other, "failed", error_code=131026) == "ignored"
     nowhere = Sent(wamid="wamid.X", to=PHONE, recipient=None, body={"biz_opaque_callback_data": signed(999999, 1)})
     assert env.status(nowhere, "delivered") == "ignored"
@@ -374,8 +380,9 @@ def test_meta_answers_are_read_safely(env, monkeypatch, answer, kind):
     env.notify(account_id)
     with env.database.SessionLocal() as db:
         row = db.query(env.models.Notification).one()
-        row.attempts = 1
-        outcome = env.notify_whatsapp.WhatsAppTransport().send(db, row)
+        delivery = boite_envoi.delivery_of(db, row.id)
+        delivery.attempts = 1
+        outcome = env.notify_whatsapp.WhatsAppTransport().send(db, row, delivery)
     assert outcome.kind == kind
 
 
@@ -427,6 +434,36 @@ def test_a_later_identical_event_is_a_new_alert(env):
         assert db.query(env.models.Notification).filter(env.models.Notification.event_key.like("whatsapp_meta:%")).count() == 2
 
 
+def test_the_status_is_signed_for_the_delivery_not_for_the_notification(env):
+    """L'identifiant signé est celui de l'envoi. Ici il diffère de celui de
+    la notification (une notification sans envoi a été écrite avant) : un
+    statut qui porterait l'identifiant de la notification ne touche à rien."""
+    with env.database.SessionLocal() as db:
+        other = env.models.NexisAccount(created_at=datetime.utcnow())
+        db.add(other)
+        db.flush()
+        db.add(env.models.Notification(
+            event_key="quote_rejected:1", recipient_account_id=other.id,
+            message_key="quote_rejected_provider_notify", params={"mission_id": 1}, buttons=[], created_at=datetime.utcnow(),
+        ))
+        db.commit()
+    account_id = env.client()
+    notification_id = env.notify(account_id)
+    delivery_id = env.delivery_id(notification_id)
+    assert delivery_id != notification_id
+    env.fake.fail_next("timeout")
+    env.send()
+    from whatsapp_bot.fake_meta import Sent
+
+    wrong = Sent(wamid="wamid.WRONG001", to=PHONE, recipient=None, body={"biz_opaque_callback_data": signed(notification_id, 1)})
+
+    assert env.status(wrong, "delivered") == "ignored"
+    assert env.row(notification_id).status == "uncertain"
+    right = Sent(wamid="wamid.RIGHT001", to=PHONE, recipient=None, body={"biz_opaque_callback_data": signed(delivery_id, 1)})
+    assert env.status(right, "delivered") == "confirmed"
+    assert env.row(notification_id).status == "sent"
+
+
 def test_a_forged_or_unsigned_status_touches_nothing(env):
     from whatsapp_bot.fake_meta import Sent
 
@@ -434,7 +471,8 @@ def test_a_forged_or_unsigned_status_touches_nothing(env):
     notification_id = env.notify(account_id)
     env.fake.fail_next("timeout")
     env.send()
-    for callback in (f"nexis:{notification_id}:1", f"nexis:{notification_id}:1:{'0' * 32}", signed(notification_id, 1)[:-1] + "x"):
+    delivery_id = env.delivery_id(notification_id)
+    for callback in (f"nexis:{delivery_id}:1", f"nexis:{delivery_id}:1:{'0' * 32}", signed(env.delivery_id(notification_id), 1)[:-1] + "x"):
         forged = Sent(wamid="wamid.FORGED01", to=PHONE, recipient=None, body={"biz_opaque_callback_data": callback})
         assert env.status(forged, "delivered") == "ignored"
     assert env.row(notification_id).status == "uncertain"

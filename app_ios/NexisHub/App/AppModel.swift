@@ -58,12 +58,31 @@ final class AppModel {
     /// Change quand des données changent : les écrans relisent alors le dépôt.
     private(set) var revision = 0
 
+    /// Feuille « Demander un service » ouverte, et ce qu'elle doit reprendre.
+    var pickingService = false
+    var resumption: RequestResumption?
+    /// Demande commencée puis laissée, gardée sur ce téléphone.
+    private(set) var keptRequest: KeptRequest?
+    /// Demande qui attend son « Annuler » ou part au serveur.
+    private(set) var outgoing: OutgoingRequest?
+    /// Monte à chaque demande arrivée au serveur : la liste des missions la
+    /// met en avant, une vibration le confirme.
+    private(set) var deliveries = 0
+    private var outgoingTask: Task<Void, Never>?
+    private let keptStore: KeptRequestStore
+    /// Le temps laissé pour « Annuler » avant que la demande parte.
+    let undoSeconds: Double
+
     static let languages = ["fr", "ln", "en"]
 
-    init(repository: NexisRepository, security: AppSecurity? = nil, texts: Texts = .shared, language: String? = nil) {
+    init(repository: NexisRepository, security: AppSecurity? = nil, texts: Texts = .shared, language: String? = nil,
+         defaults: UserDefaults = .standard, undoSeconds: Double = 5) {
         self.repository = repository
         self.security = security ?? AppSecurity(vault: KeychainCodeVault())
         self.texts = texts
+        self.undoSeconds = undoSeconds
+        keptStore = KeptRequestStore(defaults: defaults)
+        keptRequest = keptStore.load()
         let device = Locale.preferredLanguages.first.map { String($0.prefix(2)) }
         self.language = language ?? (device.flatMap { Self.languages.contains($0) ? $0 : nil } ?? "fr")
         // Le code part avec la session : sans session gardée sur ce
@@ -99,6 +118,92 @@ final class AppModel {
     func money(_ value: Money) -> String { value.formatted(language) }
 
     func dataChanged() { revision += 1 }
+
+    // MARK: Demande de service
+
+    /// Ouvre la feuille des services, sur une demande à reprendre s'il y en a une.
+    func pickService(resuming: RequestResumption? = nil) {
+        resumption = resuming
+        pickingService = true
+    }
+
+    /// Garde la demande en cours sur ce téléphone, ou l'oublie avec `nil`.
+    /// Une demande où rien n'est encore choisi ne remplace pas celle gardée.
+    func keep(_ draft: ServiceRequestDraft?) {
+        let request = draft.map { KeptRequest($0) }
+        if let draft, !KeptRequest.worthKeeping(draft) { return }
+        guard request != keptRequest else { return }
+        keptRequest = request
+        keptStore.save(request)
+    }
+
+    /// « Envoyer la demande » : la feuille se ferme tout de suite et la
+    /// demande attend `undoSeconds` sur le téléphone avant de partir.
+    func submit(_ draft: ServiceRequestDraft) {
+        outgoingTask?.cancel()
+        keep(nil)
+        outgoing = OutgoingRequest(draft: draft, stage: .waiting(until: .now.addingTimeInterval(undoSeconds)))
+        let delay = undoSeconds
+        outgoingTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            await self?.deliver()
+        }
+    }
+
+    #if DEBUG
+    /// Captures de la CI : la demande reste figée sur son « Annuler ».
+    func holdOutgoingForCapture(_ draft: ServiceRequestDraft) {
+        outgoing = OutgoingRequest(draft: draft, stage: .waiting(until: .distantFuture))
+    }
+    #endif
+
+    /// « Annuler » : rien n'est parti, la demande redevient un brouillon.
+    func cancelOutgoing() {
+        guard let outgoing, case .waiting = outgoing.stage else { return }
+        outgoingTask?.cancel()
+        outgoingTask = nil
+        self.outgoing = nil
+        keep(outgoing.draft)
+    }
+
+    /// Envoie la demande qui attend. Toujours la même clé de création : un
+    /// nouvel essai après une coupure rend la même mission, jamais deux.
+    func deliver() async {
+        guard var current = outgoing, case .waiting = current.stage else { return }
+        outgoingTask = nil
+        current.stage = .sending
+        outgoing = current
+        do {
+            // À distance, la commune n'est jamais demandée : celle du profil
+            // part avec la demande. Profil illisible : rien n'est envoyé.
+            if !repository.communes.contains(current.draft.commune) {
+                let commune = try await repository.profile().commune
+                guard repository.communes.contains(commune) else {
+                    outgoing?.stage = .failed("profile_commune_missing")
+                    return
+                }
+                current.draft.commune = commune
+                outgoing = current
+            }
+            try await repository.requestService(current.draft)
+            outgoing = nil
+            deliveries += 1
+            dataChanged()
+        } catch let refusal as NexisRefusal {
+            outgoing?.stage = .failed(refusal.code)
+        } catch {
+            outgoing?.stage = .failed("network")
+        }
+    }
+
+    /// « Reprendre » une demande qui n'est pas partie : elle revient au
+    /// récapitulatif, avec le refus expliqué.
+    func resumeFailed() {
+        guard let outgoing, case .failed(let refusal) = outgoing.stage else { return }
+        self.outgoing = nil
+        pickService(resuming: .failed(outgoing.draft, refusal: refusal))
+    }
 
     func signIn() { signedIn = true }
 
@@ -156,6 +261,12 @@ final class AppModel {
         photos = [:]
         requestedTab = nil
         openFlowTabs = []
+        outgoingTask?.cancel()
+        outgoingTask = nil
+        outgoing = nil
+        pickingService = false
+        resumption = nil
+        keep(nil)
     }
 }
 

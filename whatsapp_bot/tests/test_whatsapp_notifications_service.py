@@ -36,10 +36,12 @@ def _sender(bench, monkeypatch):
 
 
 def _rows(main, prefix):
+    """Notifications de l'événement, avec l'état de leur envoi."""
     from backend.app.models import Notification
+    from backend.tests import boite_envoi
 
     with main.database.SessionLocal() as db:
-        return db.query(Notification).filter(Notification.event_key.like(f"{prefix}%")).order_by(Notification.id).all()
+        return boite_envoi.envois(db, Notification.event_key.like(f"{prefix}%"))
 
 
 def _last_inbound(main):

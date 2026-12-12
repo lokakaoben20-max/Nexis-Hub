@@ -309,3 +309,13 @@ def test_individual_cannot_quote_an_industrial_request_even_with_an_alert(api, b
     refused = api.post("/api/bot/quotes", headers=as_telegram(PROVIDER), json=quote)
     assert refused.status_code == 403
     assert refused.json()["detail"]["code"] == "provider_place_not_eligible"
+
+
+def test_whatsapp_mission_on_site_still_requires_a_commune(api, backend):
+    assert register(api).status_code == 200
+    request = request_body()
+    del request["commune"]
+    refused = create_on_whatsapp(api, request)
+    assert refused.status_code == 400, refused.text
+    assert refused.json()["detail"]["code"] == "invalid_mission"
+    assert stored_missions(backend) == []

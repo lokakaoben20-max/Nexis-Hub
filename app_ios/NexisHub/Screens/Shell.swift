@@ -11,9 +11,9 @@ enum AppTab: Hashable {
 struct ShellView: View {
     @Environment(AppModel.self) private var app
     @State private var tab: AppTab = .home
-    @State private var picking = false
 
     var body: some View {
+        @Bindable var app = app
         TabView(selection: $tab) {
             Tab(app.t("navHome"), systemImage: "house", value: AppTab.home) {
                 if let orgId = app.orgSpaceId {
@@ -21,7 +21,7 @@ struct ShellView: View {
                 } else if app.providerSpace {
                     ProviderHomeView(onTab: { tab = $0 })
                 } else {
-                    HomeView(onPickService: { picking = true }, onTab: { tab = $0 })
+                    HomeView(onPickService: { app.pickService() }, onTab: { tab = $0 })
                 }
             }
             // Onglets dont la partie n'est pas encore branchée au serveur :
@@ -49,7 +49,7 @@ struct ShellView: View {
         // L'espace entreprise a sa teinte, sa carte marine et son profil :
         // on sent qu'on n'est plus dans son compte personnel.
         .tint(spaceTint)
-        .modifier(RequestServiceAccessory(open: $picking, tab: tab))
+        .modifier(RequestServiceAccessory(tab: tab))
         .onAppear {
             switch app.capture {
             case "missions": tab = .missions
@@ -61,7 +61,19 @@ struct ShellView: View {
             case "org-switch", "org-profile": tab = .profile
             // Écrans de l'espace entreprise : l'accueil de l'espace les ouvre.
             case let capture? where OrgDemo.spaceCaptures.contains(capture): break
-            case "services": picking = true
+            case "services", "services-search": app.pickService()
+            #if DEBUG
+            case "outgoing":
+                tab = .missions
+                Task { if let draft = await CaptureRequest.draft(app) { app.holdOutgoingForCapture(draft) } }
+            case "kept":
+                Task { if let draft = await CaptureRequest.draft(app) { app.keep(draft) } }
+            case "services-kept":
+                Task {
+                    if let draft = await CaptureRequest.draft(app) { app.keep(draft) }
+                    app.pickService()
+                }
+            #endif
             case let capture? where MissionRoute.profileCaptures.contains(capture): tab = .profile
             case let capture? where MissionRoute.providerCaptures.contains(capture):
                 app.providerSpace = true
@@ -81,12 +93,15 @@ struct ShellView: View {
             tab = requested
             app.requestedTab = nil
         }
-        .sheet(isPresented: $picking) {
+        .sheet(isPresented: $app.pickingService) {
             ServicePickerView(onRequested: {
-                picking = false
+                app.pickingService = false
                 if app.has(.requests) { tab = .missions }
             })
         }
+        // La demande qui part, puis celle qui arrive au serveur, se sentent.
+        .sensoryFeedback(.impact(weight: .light), trigger: app.outgoing?.draft.creationKey) { _, key in key != nil }
+        .sensoryFeedback(.success, trigger: app.deliveries)
     }
 
     /// Marine dans l'espace entreprise ; sinon la teinte de l'app.
@@ -101,7 +116,6 @@ struct ShellView: View {
 
 private struct RequestServiceAccessory: ViewModifier {
     @Environment(AppModel.self) private var app
-    @Binding var open: Bool
     let tab: AppTab
 
     /// Côté prestataire, rien à demander ; dans un écran de mission (paiement,
@@ -129,13 +143,54 @@ private struct RequestServiceAccessory: ViewModifier {
     }
 
     private var button: some View {
-        Button { open = true } label: {
-            // Sans demandes branchées, l'accessoire ouvre seulement le catalogue.
-            Label(app.t(app.has(.requests) ? "requestService" : "actionServices"),
-                  systemImage: app.has(.requests) ? "plus" : "square.grid.2x2")
+        Button {
+            if let kept = app.keptRequest, app.has(.requests) {
+                app.pickService(resuming: .kept(kept))
+            } else {
+                app.pickService()
+            }
+        } label: {
+            // Sans demandes branchées, l'accessoire ouvre seulement le catalogue ;
+            // une demande laissée en route se reprend d'ici.
+            Label(title, systemImage: symbol)
                 .font(.body(15, .semibold, relativeTo: .subheadline))
                 .foregroundStyle(Nexis.accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
+                .contentTransition(.opacity)
         }
+        .animation(.snappy, value: app.keptRequest?.serviceId)
+    }
+
+    private var title: String {
+        guard app.has(.requests) else { return app.t("actionServices") }
+        if let kept = app.keptRequest {
+            return app.t("reqResumeKept", ["service": kept.serviceName(app.language)])
+        }
+        return app.t("requestService")
+    }
+
+    private var symbol: String {
+        guard app.has(.requests) else { return "square.grid.2x2" }
+        return app.keptRequest == nil ? "plus" : "arrow.uturn.forward"
     }
 }
+
+#if DEBUG
+/// Captures de la CI : une demande de plomberie prête à partir.
+@MainActor
+enum CaptureRequest {
+    static func draft(_ app: AppModel) async -> ServiceRequestDraft? {
+        guard let item = try? await app.repository.serviceCatalog().first(where: { !$0.specialties.isEmpty }),
+              let specialty = item.specialties.first else { return nil }
+        var draft = ServiceRequestDraft(service: item, commune: "Limete")
+        draft.specialty = specialty
+        draft.mode = specialty.modes.first
+        draft.place = .house
+        draft.location = RequestLocation(latitude: -4.33, longitude: 15.32, landmark: "Près du marché")
+        draft.description = "Fuite sous l’évier de la cuisine depuis ce matin."
+        return draft
+    }
+}
+#endif

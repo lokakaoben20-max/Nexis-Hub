@@ -3,6 +3,13 @@ import SwiftUI
 private enum PickerStep: Hashable {
     case request(String)
     case describe
+    /// Demande laissée en route ou qui n'est pas partie.
+    case resume
+}
+
+private struct Resumed {
+    let draft: ServiceRequestDraft
+    let refusal: String?
 }
 
 /// « Quel service ? » : le catalogue publié par le serveur, en grille,
@@ -15,6 +22,7 @@ struct ServicePickerView: View {
     @State private var catalog: [CatalogService] = []
     @State private var query = ""
     @State private var path: [PickerStep] = []
+    @State private var resumed: Resumed?
 
     /// Le premier tour des pictogrammes ne se joue qu'une fois par appareil.
     @AppStorage("nexis.tourPictogrammesVu") private var tourSeen = false
@@ -33,20 +41,23 @@ struct ServicePickerView: View {
                     // seulement, sans rien qui fasse semblant d'envoyer.
                     Text(app.t(canRequest ? "pickServiceHint" : "servicesComingSoon"))
                         .font(.body(15)).foregroundStyle(Nexis.muted)
+                    if canRequest, query.isEmpty, let kept = app.keptRequest { keptCard(kept) }
                     if filtered.isEmpty {
                         Text(app.t("noServiceMatches"))
                             .font(.body(15)).foregroundStyle(Nexis.muted)
                     }
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(filtered) { item in
+                            let match = specialtyMatch(item)
                             if canRequest {
                                 NavigationLink(value: PickerStep.request(item.id)) {
-                                    ServiceCell(item: item, tour: tours[item.id] ?? 0,
+                                    ServiceCell(item: item, match: match, tour: tours[item.id] ?? 0,
                                                 delay: delays[item.id] ?? 0)
                                 }
                                 .buttonStyle(.plain)
                             } else {
-                                ServiceCell(item: item, tour: tours[item.id] ?? 0, delay: delays[item.id] ?? 0)
+                                ServiceCell(item: item, match: match, tour: tours[item.id] ?? 0,
+                                            delay: delays[item.id] ?? 0)
                             }
                         }
                     }
@@ -75,10 +86,17 @@ struct ServicePickerView: View {
                     }
                 case .describe:
                     DescribeNeedView(onDone: { dismiss() })
+                case .resume:
+                    if let resumed {
+                        RequestFlowView(resuming: resumed.draft, communes: app.repository.communes,
+                                        refusal: resumed.refusal, onDone: onRequested)
+                    }
                 }
             }
             .task {
                 catalog = (try? await app.repository.serviceCatalog()) ?? []
+                if app.capture == "services-search" { query = "fuite" }
+                openResumption()
                 await playTours()
             }
         }
@@ -111,14 +129,78 @@ struct ServicePickerView: View {
 
     private var canRequest: Bool { app.has(.requests) }
 
-    /// La recherche accepte le nom affiché et le nom d'origine du catalogue.
+    /// La recherche accepte le nom affiché, le nom d'origine du catalogue et
+    /// le nom des spécialités : « fuite » trouve la plomberie.
     private var filtered: [CatalogService] {
         let needle = query.trimmingCharacters(in: .whitespaces)
         guard !needle.isEmpty else { return catalog }
         return catalog.filter {
             $0.name(app.language).localizedStandardContains(needle)
                 || $0.baseName.localizedStandardContains(needle)
+                || specialtyMatch($0) != nil
         }
+    }
+
+    /// La spécialité qui a fait trouver ce service, quand ce n'est pas son nom.
+    private func specialtyMatch(_ item: CatalogService) -> String? {
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        guard !needle.isEmpty, !item.name(app.language).localizedStandardContains(needle),
+              !item.baseName.localizedStandardContains(needle) else { return nil }
+        return item.specialties.lazy.map { $0.name(app.language) }
+            .first { $0.localizedStandardContains(needle) }
+    }
+
+    /// Ouvre ce que l'accessoire ou la liste des missions demande de reprendre.
+    private func openResumption() {
+        guard let resumption = app.resumption else { return }
+        app.resumption = nil
+        switch resumption {
+        case .kept(let kept): resume(kept)
+        case .failed(let draft, let refusal):
+            resumed = Resumed(draft: draft, refusal: refusal)
+            path = [.resume]
+        }
+    }
+
+    private func resume(_ kept: KeptRequest) {
+        // Catalogue illisible (coupure) : la demande reste gardée.
+        guard !catalog.isEmpty else { return }
+        guard let draft = kept.draft(in: catalog) else {
+            app.keep(nil)
+            return
+        }
+        resumed = Resumed(draft: draft, refusal: nil)
+        path = [.resume]
+    }
+
+    /// La demande laissée en route, à reprendre ou à effacer.
+    private func keptCard(_ kept: KeptRequest) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "square.and.pencil")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Nexis.accent)
+                .frame(width: 40, height: 40)
+                .background(Nexis.accent.opacity(0.12), in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(app.t("reqKeptTitle", ["service": kept.serviceName(app.language)]))
+                    .font(.body(15, .semibold)).foregroundStyle(Nexis.ink)
+                Text(app.t("reqKeptHint")).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+            }
+            Spacer(minLength: 4)
+            Button { withAnimation(.snappy) { app.keep(nil) } } label: {
+                Image(systemName: "trash").foregroundStyle(Nexis.muted).frame(width: 36, height: 36)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(app.t("reqKeptDelete"))
+            Button(app.t("reqKeptResume")) { resume(kept) }
+                .font(.body(14, .semibold))
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .tint(Nexis.accent)
+        }
+        .nxCard(padding: 14)
+        .transition(.opacity.combined(with: .move(edge: .top)))
     }
 
     private var notInList: some View {
@@ -144,6 +226,8 @@ struct ServicePickerView: View {
 private struct ServiceCell: View {
     @Environment(AppModel.self) private var app
     let item: CatalogService
+    /// Spécialité qui correspond à la recherche, montrée sous le nom.
+    var match: String? = nil
     var tour: Int = 0
     var delay: Double = 0
 
@@ -159,6 +243,14 @@ private struct ServiceCell: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.85)
+            if let match {
+                Text(app.t("searchMatchSpecialty", ["name": match]))
+                    .font(.body(11.5, relativeTo: .caption2))
+                    .foregroundStyle(Nexis.accent)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .padding(.horizontal, 6)
+            }
         }
         .frame(maxWidth: .infinity, minHeight: 112)
         .padding(.vertical, 12)

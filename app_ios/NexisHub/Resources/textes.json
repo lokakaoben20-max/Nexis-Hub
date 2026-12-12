@@ -1024,6 +1024,11 @@
   "fr": "{count} min",
   "ln": "{count} min"
  },
+ "missionOpen": {
+  "en": "Open",
+  "fr": "Ouvrir",
+  "ln": "Kofungola"
+ },
  "movements": {
   "en": "Activity",
   "fr": "Mouvements",
@@ -2585,6 +2590,11 @@
   "fr": "Actions rapides",
   "ln": "Misala ya noki"
  },
+ "quoteArrived": {
+  "en": "New quote from {name}",
+  "fr": "Nouveau devis de {name}",
+  "ln": "Devis ya sika ya {name}"
+ },
  "quoteFailed": {
   "en": "The quote wasn't sent. Try again in a moment.",
   "fr": "Le devis n'est pas parti. Réessayez dans un instant.",
@@ -2599,6 +2609,11 @@
   "en": "Quote sent. You'll be told if the client picks it.",
   "fr": "Devis envoyé. Vous serez prévenu si le client le choisit.",
   "ln": "Devis etindami. Tokoyebisa yo soki mosombi aponi yango."
+ },
+ "quotesArrived": {
+  "en": "{count} new quotes",
+  "fr": "{count} nouveaux devis",
+  "ln": "Devis {count} ya sika"
  },
  "quotesPill": {
   "en": "{count} quotes",
@@ -2699,6 +2714,26 @@
   "en": "Edit",
   "fr": "Modifier",
   "ln": "Kobongisa"
+ },
+ "reqKeptDelete": {
+  "en": "Delete this request",
+  "fr": "Effacer cette demande",
+  "ln": "Kolongola bosengi oyo"
+ },
+ "reqKeptHint": {
+  "en": "Kept on this phone, not sent yet.",
+  "fr": "Gardée sur ce téléphone, pas encore envoyée.",
+  "ln": "Ebombami na telefone oyo, etindami naino te."
+ },
+ "reqKeptResume": {
+  "en": "Resume",
+  "fr": "Reprendre",
+  "ln": "Kozongela"
+ },
+ "reqKeptTitle": {
+  "en": "Your {service} request",
+  "fr": "Votre demande de {service}",
+  "ln": "Bosengi na yo ya {service}"
  },
  "reqLandmark": {
   "en": "Landmark",
@@ -2824,6 +2859,21 @@
   "en": "The building type helps find a provider who works in that setting. It also helps them plan access and decide what equipment to bring.",
   "fr": "Le type de bâtiment aide à trouver un prestataire qui intervient dans ce cadre. Il lui permet aussi de mieux anticiper l’accès et le matériel à prévoir.",
   "ln": "Lolenge ya ndako esalisaka biso tózwa mosali oyo asalaka na esika ya ndenge wana. Esalisaka mpe mosali ayeba liboso ndenge ya kokɔta mpe bisaleli oyo asengeli komema."
+ },
+ "reqResumeKept": {
+  "en": "Resume my {service} request",
+  "fr": "Reprendre ma demande de {service}",
+  "ln": "Kozongela bosengi na ngai ya {service}"
+ },
+ "reqSending": {
+  "en": "Sending…",
+  "fr": "Envoi en cours…",
+  "ln": "Ezali kotindama…"
+ },
+ "reqSendingIn": {
+  "en": "Sending in {seconds} s",
+  "fr": "Part dans {seconds} s",
+  "ln": "Ekokende na sekondi {seconds}"
  },
  "reqSentText": {
   "en": "Providers of this specialty have been alerted. Their quotes will arrive in your requests.",
@@ -2994,6 +3044,11 @@
   "en": "That's the back. Show the front first, the side with your photo.",
   "fr": "C'est le verso. Montrez d'abord le recto, le côté avec votre photo.",
   "ln": "Oyo ezali nsima. Lakisá liboso, epai ya foto na yo."
+ },
+ "searchMatchSpecialty": {
+  "en": "“{name}”",
+  "fr": "« {name} »",
+  "ln": "« {name} »"
  },
  "searchService": {
   "en": "Search for a service",
@@ -3434,6 +3489,11 @@
   "en": "Today",
   "fr": "Aujourd'hui",
   "ln": "Lelo"
+ },
+ "trackOnSiteNow": {
+  "en": "{name} is on site",
+  "fr": "{name} est sur place",
+  "ln": "{name} akomi na esika"
  },
  "trackTitle": {
   "en": "Tracking",

@@ -808,5 +808,17 @@
   "reqOtherIntro": "Yebisa biso oyo osengeli na yango. Ekipe ya NexisHub ekotanga nsango na yo mpe ekozongisela yo eyano.",
   "reqMissingSend": "Tinda epai ya ekipe ya NexisHub",
   "reqSpecialtyChanged": "Mosala oyo ebongwani sika. Tanga yango lisusu mpe pona lisusu : oyo etikali na bosengi na yo ebombami, eloko moko etindami te.",
-  "reqChooseCommune": "Pona commune"
+  "reqChooseCommune": "Pona commune",
+  "reqResumeKept": "Kozongela bosengi na ngai ya {service}",
+  "reqKeptTitle": "Bosengi na yo ya {service}",
+  "reqKeptHint": "Ebombami na telefone oyo, etindami naino te.",
+  "reqKeptResume": "Kozongela",
+  "reqKeptDelete": "Kolongola bosengi oyo",
+  "reqSendingIn": "Ekokende na sekondi {seconds}",
+  "reqSending": "Ezali kotindama…",
+  "searchMatchSpecialty": "« {name} »",
+  "missionOpen": "Kofungola",
+  "quoteArrived": "Devis ya sika ya {name}",
+  "quotesArrived": "Devis {count} ya sika",
+  "trackOnSiteNow": "{name} akomi na esika"
 }

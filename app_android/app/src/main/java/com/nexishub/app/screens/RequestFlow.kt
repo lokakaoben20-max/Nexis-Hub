@@ -1,5 +1,8 @@
 package com.nexishub.app.screens
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
+import androidx.activity.compose.BackHandler
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -77,7 +80,6 @@ import com.nexishub.app.data.CatalogService
 import com.nexishub.app.data.CatalogSpecialty
 import com.nexishub.app.data.DemoRepository
 import com.nexishub.app.data.InterventionMode
-import com.nexishub.app.data.NexisRefusal
 import com.nexishub.app.data.OneShotLocation
 import com.nexishub.app.data.PlaceKind
 import com.nexishub.app.data.RequestLocation
@@ -121,21 +123,40 @@ private fun firstMissing(draft: ServiceRequestDraft, communes: List<String>): Re
  * demande pas le mode ; à distance, ni bâtiment ni adresse). Rien n'est payé ici.
  */
 @Composable
-fun RequestFlow(item: CatalogService, onBack: () -> Unit, onDone: () -> Unit) {
+fun RequestFlow(
+    item: CatalogService,
+    onBack: () -> Unit,
+    onDone: () -> Unit,
+    /** Demande laissée en route ou qui n'est pas partie : elle s'ouvre à la
+     * première étape encore à remplir (ou au récapitulatif), avec les étapes
+     * d'avant derrière le retour. */
+    resuming: ServiceRequestDraft? = null,
+    /** Refus à expliquer en rouvrant une demande qui n'est pas partie. */
+    refusal: String? = null,
+) {
     val app = LocalApp.current
-    val scope = rememberCoroutineScope()
-    var draft by remember { mutableStateOf(ServiceRequestDraft(service = item, commune = "")) }
-    var step by remember {
-        mutableStateOf(if (item.specialties.isEmpty()) RequestStep.PLACE else RequestStep.SPECIALTY)
+    val start = remember {
+        resuming?.let { resumed ->
+            val communes = app.repository.communes
+            val first = firstMissing(resumed, communes) ?: RequestStep.REVIEW
+            first to requestRoute(resumed, communes).takeWhile { it != first }
+        }
     }
-    val history = remember { mutableStateListOf<RequestStep>() }
+    var draft by remember { mutableStateOf(resuming ?: ServiceRequestDraft(service = item, commune = "")) }
+    var step by remember {
+        mutableStateOf(start?.first ?: if (item.specialties.isEmpty()) RequestStep.PLACE else RequestStep.SPECIALTY)
+    }
+    val history = remember { mutableStateListOf<RequestStep>().apply { start?.let { addAll(it.second) } } }
     // Profondeur de l'historique au premier récapitulatif : un « Modifier »
     // y revient directement, sans repasser par les étapes déjà remplies.
-    var reviewDepth by remember { mutableStateOf<Int?>(null) }
+    var reviewDepth by remember {
+        mutableStateOf(start?.takeIf { it.first == RequestStep.REVIEW }?.second?.size)
+    }
     var sending by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
-    var saved by remember { mutableStateOf(false) }
+    // Envoyée (ou transmise comme spécialité manquante) : rien à garder.
+    var finished by remember { mutableStateOf(false) }
     val demo = app.repository is DemoRepository
 
     LaunchedEffect(Unit) {
@@ -144,6 +165,12 @@ fun RequestFlow(item: CatalogService, onBack: () -> Unit, onDone: () -> Unit) {
             attempt { app.repository.profile() }?.let { draft = draft.copy(commune = it.commune) }
         }
     }
+    // Une feuille baissée en cours de route garde la demande : le bouton
+    // « Demander un service » propose ensuite de la reprendre.
+    LaunchedEffect(draft) { if (!finished) app.keep(draft) }
+    val latest by rememberUpdatedState(draft)
+    val done by rememberUpdatedState(finished)
+    DisposableEffect(Unit) { onDispose { if (!done) app.keep(latest) } }
 
     fun go(next: RequestStep) {
         failure = null
@@ -217,38 +244,32 @@ fun RequestFlow(item: CatalogService, onBack: () -> Unit, onDone: () -> Unit) {
         go(RequestStep.SPECIALTY)
     }
 
+    /** La feuille se ferme tout de suite : la demande attend quelques
+     * secondes sur le téléphone (« Annuler »), puis part au serveur. */
     fun send() {
         if (!draft.isComplete || sending) return
-        sending = true
-        failure = null
-        scope.launch {
-            try {
-                // À distance, la commune est celle du profil, jamais demandée ici.
-                if (draft.commune !in app.repository.communes) {
-                    val commune = attempt { app.repository.profile() }?.commune
-                    if (commune == null || commune !in app.repository.communes) {
-                        failure = "requestNotSent"
-                        sending = false
-                        return@launch
-                    }
-                    draft = draft.copy(commune = commune)
-                }
-                // Même clé de création à chaque essai : jamais deux demandes.
-                app.repository.requestService(draft)
-                app.dataChanged()
-                saved = true
-            } catch (refusal: NexisRefusal) {
-                when (refusal.code) {
-                    in SPECIALTY_REFUSALS -> specialtyChanged()
-                    "destination_outside_service_area" -> failure = "reqOutsideArea"
-                    else -> failure = "requestNotSent"
-                }
-            } catch (error: Exception) {
-                failure = "requestNotSent"
+        finished = true
+        app.submit(draft)
+        onDone()
+    }
+
+    // Demande rouverte après un refus : on dit pourquoi elle n'est pas partie,
+    // ou on fait choisir de nouveau la spécialité si le catalogue a changé.
+    // Même clé de création au prochain envoi : jamais deux demandes.
+    LaunchedEffect(refusal) {
+        val code = refusal ?: return@LaunchedEffect
+        when (code) {
+            in SPECIALTY_REFUSALS -> {
+                sending = true
+                specialtyChanged()
+                sending = false
             }
-            sending = false
+            "destination_outside_service_area" -> failure = "reqOutsideArea"
+            else -> failure = "requestNotSent"
         }
     }
+    // Le retour du téléphone revient à l'étape d'avant, comme la flèche.
+    BackHandler(enabled = history.isNotEmpty() && !sending) { back() }
 
     Column(Modifier.fillMaxHeight(0.92f).imePadding()) {
         FlowHeader(app.t("requestService"), onBack = if (sending) null else ::back)
@@ -257,7 +278,11 @@ fun RequestFlow(item: CatalogService, onBack: () -> Unit, onDone: () -> Unit) {
                 RequestStep.SPECIALTY -> SpecialtyStep(draft.service, draft.specialty, notice, ::chooseSpecialty) {
                     go(RequestStep.MISSING_SPECIALTY)
                 }
-                RequestStep.MISSING_SPECIALTY -> MissingSpecialtyStep(draft.service, onDone)
+                RequestStep.MISSING_SPECIALTY -> MissingSpecialtyStep(draft.service) {
+                    finished = true
+                    app.keep(null)
+                    onDone()
+                }
                 RequestStep.MODE -> ModeStep(draft.mode, ::chooseMode)
                 RequestStep.PLACE -> PlaceStep(draft) { place, commune ->
                     draft = draft.copy(place = place, commune = commune)
@@ -271,14 +296,20 @@ fun RequestFlow(item: CatalogService, onBack: () -> Unit, onDone: () -> Unit) {
             }
         }
     }
-    if (saved) {
-        AlertDialog(
-            onDismissRequest = onDone,
-            title = { Text(app.t(if (demo) "serviceRequestSaved" else "requestSent")) },
-            text = { Text(app.t(if (demo) "serviceRequestSavedText" else "reqSentText"), style = body(15)) },
-            confirmButton = { TextButton(onClick = onDone) { Text(app.t("ok")) } },
-        )
+}
+
+/** Les étapes que cette demande traverse, dans l'ordre du parcours. */
+private fun requestRoute(draft: ServiceRequestDraft, communes: List<String>): List<RequestStep> = buildList {
+    if (draft.service.specialties.isNotEmpty()) {
+        add(RequestStep.SPECIALTY)
+        if ((draft.specialty?.modes?.size ?: 2) > 1) add(RequestStep.MODE)
     }
+    val onSite = draft.effectiveMode == InterventionMode.ON_SITE
+    // À distance, aucune commune n'est demandée : celle du profil part avec la demande.
+    if (onSite) add(RequestStep.PLACE)
+    add(RequestStep.DESCRIBE)
+    if (onSite) add(RequestStep.ADDRESS)
+    add(RequestStep.REVIEW)
 }
 
 /** Refus du serveur qui veulent dire « le catalogue a changé » : la même

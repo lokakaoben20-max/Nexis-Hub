@@ -14,6 +14,7 @@ from sqlalchemy import select
 
 from messages import get_message
 from whatsapp_bot import demande
+from whatsapp_bot.fake_meta import DEFAULT_BSUID
 from whatsapp_bot.tests.conftest import TELEGRAM_KEY, run, verified_provider
 
 pytestmark = pytest.mark.conditions_reelles
@@ -77,7 +78,7 @@ def _alerted(main):
     from backend.app.models import Notification
 
     with main.database.SessionLocal() as db:
-        rows = db.execute(select(Notification).where(Notification.message_key == "new_mission_alert_specialty")).scalars()
+        rows = db.execute(select(Notification).where(Notification.message_key.in_(("new_mission_alert_specialty", "new_mission_alert_specialty_remote")))).scalars()
         return sorted(row.recipient_account_id for row in rows)
 
 
@@ -98,20 +99,33 @@ def test_a_remote_request_never_asks_for_the_place(plumbing):
             # « Retour » depuis l'urgence revient au choix du mode.
             assert _choices(await plumbing.tap(demande.BACK)) == _choices(modes)
             await plumbing.tap("m:mode:a_distance")
+            currency = await plumbing.tap(demande.URGENT_NO)
+            assert _choices(currency) == ["m:cur:USD", "m:cur:CDF", demande.BACK], "ni commune ni position"
+            assert _choices(await plumbing.tap(demande.BACK)) == [demande.URGENT_YES, demande.URGENT_NO, demande.BACK]
             await plumbing.tap(demande.URGENT_NO)
-            currency = await plumbing.tap("com:Gombe")
-            assert _choices(currency) == ["m:cur:USD", "m:cur:CDF", demande.BACK], "aucune position demandée"
             await plumbing.tap("m:cur:USD")
             recap = (await plumbing.say(DESCRIPTION))[-1]
             assert "Spécialité : *Fuites d'eau*" in recap.text and "Intervention : *À distance*" in recap.text
-            assert "Repère" not in recap.text
+            assert "Repère" not in recap.text and "Commune" not in recap.text
             saved = await plumbing.tap(demande.CONFIRM)
             assert "NXH-0001" in saved[0].text
 
     run(scenario)
     (mission,) = _missions(plumbing.main)
     assert (mission.specialty_code, mission.mode, mission.place_type, mission.destination_landmark) == ("fuites", "a_distance", None, None)
+    assert mission.commune is None
     assert _alerted(plumbing.main) == [remote]
+    from backend.app.models import Notification
+    from backend.app import evenements
+
+    with plumbing.main.database.SessionLocal() as db:
+        evenements.mission_reminder(db, mission, [remote], "10min")
+        notifications = db.scalars(select(Notification).where(Notification.recipient_account_id == remote))
+        remote_notices = [n for n in notifications if n.message_key.endswith("_remote")]
+        assert {n.message_key for n in remote_notices} == {
+            "new_mission_alert_specialty_remote", "mission_reminder_10min_provider_remote",
+        }
+        assert all("commune" not in n.params for n in remote_notices)
 
 
 def test_an_on_site_request_asks_for_the_place_type_then_the_place(plumbing):
@@ -130,7 +144,8 @@ def test_an_on_site_request_asks_for_the_place_type_then_the_place(plumbing):
             await plumbing.tap("plc:apartment")
             assert _choices(await plumbing.tap(demande.BACK)) == _choices(places), "« Retour » : le type de lieu"
             await plumbing.tap("plc:apartment")
-            await plumbing.tap(demande.URGENT_YES)
+            communes = await plumbing.tap(demande.URGENT_YES)
+            assert "com:Gombe" in _choices(communes)
             await plumbing.tap("com:Gombe")
             await plumbing.locate(*GOMBE)
             await plumbing.say(LANDMARK)
@@ -143,6 +158,7 @@ def test_an_on_site_request_asks_for_the_place_type_then_the_place(plumbing):
     (mission,) = _missions(plumbing.main)
     assert (mission.specialty_code, mission.mode, mission.place_type) == ("debouchage", "sur_place", "apartment")
     assert mission.destination_landmark == LANDMARK
+    assert mission.commune == "Gombe"
     assert _alerted(plumbing.main) == [matching]
 
 
@@ -233,7 +249,6 @@ def test_the_client_reads_a_sheet_chooses_it_and_the_request_keeps_its_copy(plum
             await plumbing.tap("spc:fuites")
             await plumbing.tap("m:mode:a_distance")
             await plumbing.tap(demande.URGENT_NO)
-            await plumbing.tap("com:Gombe")
             await plumbing.tap("m:cur:USD")
             recap = (await plumbing.say(DESCRIPTION))[-1]
             assert "Aucun paiement maintenant" in recap.text
@@ -242,3 +257,34 @@ def test_the_client_reads_a_sheet_chooses_it_and_the_request_keeps_its_copy(plum
     run(scenario)
     (mission,) = _missions(plumbing.main)
     assert mission.specialty_sheet == {"version": "v1", "content": sheet}
+
+
+def test_resume_a_remote_whatsapp_draft_waiting_for_commune(plumbing):
+    async def scenario():
+        async with plumbing:
+            await plumbing.register()
+            await plumbing.tap("menu:new_request")
+            await plumbing.tap("svc:service_plomberie")
+            await plumbing.tap("spc:fuites")
+            await plumbing.tap("m:mode:a_distance")
+            await plumbing.store.save_conversation(DEFAULT_BSUID, {
+                "step": demande.COMMUNE,
+                "draft": {
+                    "service": "service_plomberie", "service_name": "Plomberie",
+                    "specialty_code": "fuites", "specialty_name": "Fuites d'eau",
+                    "specialty_modes": ["sur_place", "a_distance"], "mode": "a_distance",
+                    "urgent": False, "commune": "Limete", "place_type": "house",
+                    "latitude": GOMBE[0], "longitude": GOMBE[1], "landmark": LANDMARK,
+                },
+            })
+            assert _choices(await plumbing.tap("com:Gombe")) == ["m:cur:USD", "m:cur:CDF", demande.BACK]
+            await plumbing.tap("m:cur:USD")
+            recap = (await plumbing.say(DESCRIPTION))[-1]
+            assert "Commune" not in recap.text and LANDMARK not in recap.text
+            assert "NXH-0001" in (await plumbing.tap(demande.CONFIRM))[0].text
+
+    run(scenario)
+    (mission,) = _missions(plumbing.main)
+    assert (mission.commune, mission.place_type, mission.destination_latitude, mission.destination_landmark) == (
+        None, None, None, None,
+    )

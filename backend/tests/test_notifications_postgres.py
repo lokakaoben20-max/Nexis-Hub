@@ -47,7 +47,7 @@ def env(monkeypatch):
         admin.dispose()
 
 
-def test_two_senders_never_take_the_same_notification(env):
+def test_two_senders_never_take_the_same_delivery(env):
     database, models, notifications = env
     account_id = _person(database)
     for number in range(4):
@@ -55,8 +55,8 @@ def test_two_senders_never_take_the_same_notification(env):
 
     with database.SessionLocal() as first:
         locked = (
-            first.query(models.Notification)
-            .order_by(models.Notification.id)
+            first.query(models.NotificationDelivery)
+            .order_by(models.NotificationDelivery.id)
             .limit(2)
             .with_for_update()
             .all()
@@ -66,5 +66,5 @@ def test_two_senders_never_take_the_same_notification(env):
             claimed = notifications._claim(second, NOW, ["telegram"], 10)
         first.rollback()
 
-    assert {notification_id for notification_id, _ in claimed}.isdisjoint(locked_ids)
+    assert {delivery_id for delivery_id, _ in claimed}.isdisjoint(locked_ids)
     assert len(claimed) == 2

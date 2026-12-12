@@ -10,6 +10,8 @@ de l'API Telegram contient le jeton du bot. Sont masqués :
 
 - les jetons de bot Telegram (`123456:AA...`), y compris dans les adresses ;
 - les numéros de téléphone (internationaux, 243…, et locaux 0XXXXXXXXX) ;
+- les jetons de push des iPhone, que l'adresse d'APNs contient
+  (`/3/device/<jeton>`, backend/app/notify_push.py) ;
 - les valeurs des en-têtes et paramètres de secret (`X-API-Key`,
   `secret_token`, `Authorization`, `password`).
 
@@ -30,6 +32,8 @@ MASQUE = "***"
 _MOTIFS = (
     # Jeton de bot Telegram : identifiant numérique, deux-points, 35 caractères.
     (re.compile(r"\d{6,12}:[A-Za-z0-9_-]{30,}"), "<jeton-bot>"),
+    # Jeton de push d'un iPhone dans l'adresse d'APNs.
+    (re.compile(r"(/3/device/)[0-9A-Fa-f]{32,}"), r"\1<jeton-push>"),
     # En-têtes, paramètres et champs de secret.
     (
         re.compile(

@@ -1439,5 +1439,66 @@
   "reqOtherIntro": "Dites-nous ce qu'il vous faut. L'équipe NexisHub lit votre message et revient vers vous.",
   "reqMissingSend": "Envoyer à l'équipe NexisHub",
   "reqSpecialtyChanged": "Cette prestation vient d'être mise à jour. Relisez-la et choisissez de nouveau : le reste de votre demande est gardé, rien n'a été envoyé.",
-  "reqChooseCommune": "Choisir une commune"
+  "reqChooseCommune": "Choisir une commune",
+  "reqResumeKept": "Reprendre ma demande de {service}",
+  "@reqResumeKept": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "reqKeptTitle": "Votre demande de {service}",
+  "@reqKeptTitle": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "reqKeptHint": "Gardée sur ce téléphone, pas encore envoyée.",
+  "reqKeptResume": "Reprendre",
+  "reqKeptDelete": "Effacer cette demande",
+  "reqSendingIn": "Part dans {seconds} s",
+  "@reqSendingIn": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "reqSending": "Envoi en cours…",
+  "searchMatchSpecialty": "« {name} »",
+  "@searchMatchSpecialty": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "missionOpen": "Ouvrir",
+  "quoteArrived": "Nouveau devis de {name}",
+  "@quoteArrived": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "quotesArrived": "{count} nouveaux devis",
+  "@quotesArrived": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "trackOnSiteNow": "{name} est sur place",
+  "@trackOnSiteNow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

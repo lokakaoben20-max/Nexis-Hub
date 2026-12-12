@@ -1,5 +1,9 @@
 package com.nexishub.app
 
+import com.nexishub.app.data.MemoryKeptRequestStore
+import com.nexishub.app.data.KeptRequestStore
+import androidx.core.content.edit
+import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -87,7 +91,9 @@ class MainActivity : FragmentActivity() {
         val repository = api?.let {
             ServerRepository(it, deviceLabel = "${Build.MANUFACTURER} ${Build.MODEL}".trim(), language = { app.language })
         } ?: demo!!
-        app = AppModel(repository, texts, security, language)
+        // Une demande laissée en route reste sur ce téléphone ; pas pour les captures.
+        val keptStore = if (capture != null) MemoryKeptRequestStore() else PrefsKeptRequestStore(applicationContext)
+        app = AppModel(repository, texts, security, language, keptStore = keptStore)
         api?.onSessionLost = { runOnUiThread { if (app.signedIn) app.signOut() } }
         app.capture = capture?.code
         if (capture?.signedIn == true) app.signIn()
@@ -203,6 +209,12 @@ enum class Capture(
     PROFILE(true, tab = 3),
     SERVICES(true, tab = 0, picker = true),
 
+    // Demande qui part (« Annuler »), demande gardée et recherche par spécialité.
+    OUTGOING(true, tab = 1),
+    KEPT(true, tab = 0),
+    SERVICES_KEPT(true, tab = 0, picker = true),
+    SERVICES_SEARCH(true, tab = 0, picker = true),
+
     // Écrans de mission (voir MissionRoute.forCapture).
     TRACKING(true, tab = 1),
     QUOTES(true, tab = 1),
@@ -275,5 +287,20 @@ enum class Capture(
 
     companion object {
         fun from(value: String?): Capture? = entries.firstOrNull { it.code == value?.lowercase() }
+    }
+}
+
+/** La demande laissée en route, dans les réglages privés de l'app. */
+private class PrefsKeptRequestStore(context: Context) : KeptRequestStore {
+    private val prefs = context.getSharedPreferences("nexis", Context.MODE_PRIVATE)
+
+    override fun load(): String? = prefs.getString(KEY, null)
+
+    override fun save(value: String?) {
+        prefs.edit { if (value == null) remove(KEY) else putString(KEY, value) }
+    }
+
+    private companion object {
+        const val KEY = "demandeGardee"
     }
 }

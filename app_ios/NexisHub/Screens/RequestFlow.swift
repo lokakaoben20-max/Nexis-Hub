@@ -25,16 +25,38 @@ struct RequestFlowView: View {
     /// Profondeur de l'historique au premier récapitulatif : un « Modifier »
     /// y revient directement, sans repasser par les étapes déjà remplies.
     @State private var reviewDepth: Int?
+    /// Relecture du catalogue après un refus : le récapitulatif attend.
     @State private var sending = false
     @State private var failure: String?
     @State private var notice: String?
-    @State private var saved = false
+    /// Envoyée (ou transmise comme spécialité manquante) : rien à garder.
+    @State private var finished = false
+    /// Refus à expliquer en rouvrant une demande qui n'est pas partie.
+    private let refusal: String?
 
     init(item: CatalogService, onDone: @escaping () -> Void) {
         self.item = item
         self.onDone = onDone
+        refusal = nil
         _draft = State(initialValue: ServiceRequestDraft(service: item, commune: ""))
         _step = State(initialValue: item.specialties.isEmpty ? .place : .specialty)
+    }
+
+    /// Reprend une demande laissée en route ou qui n'est pas partie : elle
+    /// s'ouvre à la première étape encore à remplir (ou au récapitulatif),
+    /// avec les étapes d'avant derrière le bouton retour.
+    init(resuming draft: ServiceRequestDraft, communes: [String], refusal: String? = nil,
+         onDone: @escaping () -> Void) {
+        item = draft.service
+        self.onDone = onDone
+        self.refusal = refusal
+        _draft = State(initialValue: draft)
+        let route = Self.route(draft, communes: communes)
+        let start = Self.firstMissing(draft, communes: communes) ?? .review
+        let before = Array(route.prefix(while: { $0 != start }))
+        _step = State(initialValue: start)
+        _history = State(initialValue: before)
+        _reviewDepth = State(initialValue: start == .review ? before.count : nil)
     }
 
     var body: some View {
@@ -43,7 +65,11 @@ struct RequestFlowView: View {
             case .specialty:
                 SpecialtyStep(item: draft.service, selected: draft.specialty, notice: notice,
                               choose: chooseSpecialty, other: { go(.missingSpecialty) })
-            case .missingSpecialty: MissingSpecialtyStep(item: draft.service, onDone: onDone)
+            case .missingSpecialty: MissingSpecialtyStep(item: draft.service, onDone: {
+                finished = true
+                app.keep(nil)
+                onDone()
+            })
             case .mode: ModeStep(selected: draft.mode, choose: chooseMode)
             case .place: PlaceStep(draft: draft, done: choosePlace)
             case .describe: DescribeStep(text: $draft.description, next: {
@@ -63,7 +89,6 @@ struct RequestFlowView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { back() } label: { Image(systemName: "chevron.backward") }
                         .accessibilityLabel(app.t("back"))
-                        .disabled(sending)
                 }
             }
         }
@@ -72,13 +97,12 @@ struct RequestFlowView: View {
             if draft.commune.isEmpty, let profile = try? await app.repository.profile() {
                 draft.commune = profile.commune
             }
+            await explainRefusal()
         }
-        .alert(app.t(isDemo ? "serviceRequestSaved" : "requestSent"), isPresented: $saved) {
-            Button(app.t("ok")) { onDone() }
-        } message: {
-            Text(app.t(isDemo ? "serviceRequestSavedText" : "reqSentText"))
-        }
-        .sensoryFeedback(.success, trigger: saved)
+        // Une feuille baissée en cours de route garde la demande : l'accessoire
+        // propose ensuite de la reprendre.
+        .onChange(of: draft) { _, changed in if !finished { app.keep(changed) } }
+        .onDisappear { if !finished { app.keep(draft) } }
     }
 
     private var isDemo: Bool { app.repository is DemoRepository }
@@ -87,19 +111,37 @@ struct RequestFlowView: View {
 
     /// Première étape encore à remplir, dans l'ordre du parcours ; `nil`
     /// quand la demande peut être relue.
-    private var firstMissing: Step? {
+    private var firstMissing: Step? { Self.firstMissing(draft, communes: app.repository.communes) }
+
+    private static func firstMissing(_ draft: ServiceRequestDraft, communes: [String]) -> Step? {
         if !draft.service.specialties.isEmpty, draft.specialty == nil { return .specialty }
         if let specialty = draft.specialty {
             guard let mode = draft.mode, specialty.modes.contains(mode) else { return .mode }
         }
         let onSite = draft.effectiveMode == .onSite
         // À distance, aucune commune n'est demandée : celle du profil part avec la demande.
-        if onSite, !app.repository.communes.contains(draft.commune) || draft.place == nil { return .place }
+        if onSite, !communes.contains(draft.commune) || draft.place == nil { return .place }
         if !(10...500).contains(draft.description.trimmingCharacters(in: .whitespacesAndNewlines).count) {
             return .describe
         }
         if onSite, draft.location == nil { return .address }
         return nil
+    }
+
+    /// Les étapes que cette demande traverse, dans l'ordre du parcours.
+    private static func route(_ draft: ServiceRequestDraft, communes: [String]) -> [Step] {
+        var steps: [Step] = []
+        if !draft.service.specialties.isEmpty {
+            steps.append(.specialty)
+            if (draft.specialty?.modes.count ?? 2) > 1 { steps.append(.mode) }
+        }
+        let onSite = draft.effectiveMode == .onSite
+        // À distance, aucune commune n'est demandée : celle du profil part avec la demande.
+        if onSite { steps.append(.place) }
+        steps.append(.describe)
+        if onSite { steps.append(.address) }
+        steps.append(.review)
+        return steps
     }
 
     private func go(_ next: Step) {
@@ -233,34 +275,28 @@ struct RequestFlowView: View {
         }
     }
 
+    /// La feuille se ferme tout de suite : la demande attend quelques
+    /// secondes sur le téléphone (« Annuler »), puis part au serveur.
     private func send() {
         guard draft.isComplete, !sending else { return }
-        sending = true
-        failure = nil
-        Task {
-            do {
-                // À distance, la commune est celle du profil, jamais demandée ici.
-                if !app.repository.communes.contains(draft.commune) {
-                    guard let commune = try? await app.repository.profile().commune,
-                          app.repository.communes.contains(commune) else {
-                        failure = "requestNotSent"
-                        sending = false
-                        return
-                    }
-                    draft.commune = commune
-                }
-                // Même clé de création à chaque essai : jamais deux demandes.
-                try await app.repository.requestService(draft)
-                app.dataChanged()
-                saved = true
-            } catch let refusal as NexisRefusal where Self.specialtyRefusals.contains(refusal.code) {
-                await specialtyChanged()
-            } catch let refusal as NexisRefusal where refusal.code == "destination_outside_service_area" {
-                failure = "reqOutsideArea"
-            } catch {
-                failure = "requestNotSent"
-            }
+        finished = true
+        app.submit(draft)
+        onDone()
+    }
+
+    /// Demande rouverte après un refus : on dit pourquoi elle n'est pas
+    /// partie, ou on fait choisir de nouveau la spécialité si le catalogue a
+    /// changé. Même clé de création au prochain envoi : jamais deux demandes.
+    private func explainRefusal() async {
+        guard let refusal, failure == nil, notice == nil else { return }
+        if Self.specialtyRefusals.contains(refusal) {
+            sending = true
+            await specialtyChanged()
             sending = false
+        } else if refusal == "destination_outside_service_area" {
+            failure = "reqOutsideArea"
+        } else {
+            failure = "requestNotSent"
         }
     }
 

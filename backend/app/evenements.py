@@ -146,6 +146,9 @@ def mission_created(db: Session, mission: BotMission, provider_account_ids: list
         # Le prestataire voit ce qu'il a choisi de recevoir : la spécialité,
         # et s'il se déplace (type de lieu) ou travaille à distance.
         message_key = "new_mission_alert_specialty"
+        if mission.mode == REMOTE_MODE and mission.commune is None:
+            message_key += "_remote"
+            params.pop("commune")
         params["specialty"] = {"$specialty": [mission.service, mission.specialty_code]}
         params["intervention"] = {"$message": _intervention_key(mission)}
     for account_id in provider_account_ids:
@@ -201,13 +204,19 @@ def specialties_published(db: Session, service_key: str, change_id: int) -> None
 def mission_reminder(db: Session, mission: BotMission, provider_account_ids: list[int], tier: str) -> None:
     """Relance à 10 puis 20 minutes d'une mission restée sans devis, aux
     prestataires prévenus seulement (eux seuls peuvent y répondre)."""
+    message_key = f"mission_reminder_{tier}_provider"
+    params = {"mission_id": mission.mission_id, "service": {"$service": mission.service}}
+    if mission.mode == REMOTE_MODE and mission.commune is None:
+        message_key += "_remote"
+    else:
+        params["commune"] = mission.commune
     for account_id in provider_account_ids:
         enqueue(
             db,
             event_key=f"mission_reminder_{tier}:{mission.mission_id}",
             account_id=account_id,
-            message_key=f"mission_reminder_{tier}_provider",
-            params={"mission_id": mission.mission_id, "service": {"$service": mission.service}, "commune": mission.commune},
+            message_key=message_key,
+            params=params,
         )
 
 
@@ -747,8 +756,8 @@ def new_device(db: Session, device, account_language: str | None = None) -> None
 
 
 def device_revoked(db: Session, device_id: int) -> None:
-    """Téléphone coupé : son alerte « Nouvel appareil » ne part plus si elle
-    attend encore."""
+    """Téléphone coupé : son alerte « Nouvel appareil » ne part plus par le
+    bot si elle attend encore. Elle reste dans la cloche de l'app."""
     withdraw(db, f"new_device:{device_id}")
 
 
