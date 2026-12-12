@@ -6,6 +6,9 @@ set -euo pipefail
 mkdir -p captures
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell settings put system time_12_24 24 || true
+# Évite que la fenêtre « Pixel Launcher ne répond pas » de l'émulateur masque les captures
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null || true
 
 shoot() { # nom, apparence (yes = sombre), langue
   adb shell cmd uimode night "$2"
