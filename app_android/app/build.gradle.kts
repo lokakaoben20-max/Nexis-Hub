@@ -107,6 +107,9 @@ dependencies {
     // Vérification du téléphone et de l'app par Google, exigée par le serveur
     // pour toute sortie d'argent (backend/app/attestation.py).
     implementation("com.google.android.play:integrity:1.4.0")
+    // Espace équipe : lecture du code de la console d'équipe, par l'écran de
+    // Google Play (aucune autorisation caméra demandée par l'app).
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")

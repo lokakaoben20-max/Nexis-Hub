@@ -816,11 +816,13 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
     var worksAsked by remember { mutableStateOf(false) }
     var orgs by remember { mutableStateOf(emptyList<Organization>()) }
     var switching by remember { mutableStateOf(false) }
+    var team by remember { mutableStateOf(false) }
     val hasOrgs = orgs.any { it.isOpen }
     LaunchedEffect(app.revision) {
         profile = attempt { app.repository.profile() } ?: profile
         if (app.has(AppFeature.ORGANIZATIONS)) orgs = attempt { app.repository.organizations() }.orEmpty()
         devicesCount = attempt { app.repository.devices() }?.size ?: 1
+        team = attempt { app.repository.isTeamMember() } ?: team
         if (app.has(AppFeature.PROVIDER)) worksAsked = attempt { app.repository.portfolioRequest() } != null
     }
     TabScaffold(app.t("navProfile"), actions = { LanguageMenu() }) { padding ->
@@ -872,6 +874,14 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
                         add(SettingsRow(app.t("helpDisputes"), app.t("helpDisputesSub")) { flow.push(MissionRoute.Help) })
                     }
                 })
+            }
+            if (team) {
+                // Admins NexisHub seulement : la console d'équipe et ses confirmations.
+                item {
+                    SettingsGroup(p, listOf(
+                        SettingsRow(app.t("teamSpace"), app.t("teamSpaceSub")) { flow.push(MissionRoute.Team) },
+                    ))
+                }
             }
             if (!app.has(AppFeature.PROVIDER)) {
                 // Devenir prestataire : pas encore branché au serveur.
