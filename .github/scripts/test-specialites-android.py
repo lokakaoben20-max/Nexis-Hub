@@ -11,8 +11,17 @@ def adb(*args):
 
 
 def nodes():
-    adb("shell", "uiautomator", "dump", "/sdcard/specialites-test.xml")
-    return list(ET.fromstring(adb("shell", "cat", "/sdcard/specialites-test.xml")).iter("node"))
+    # Le catalogue s'ouvre maintenant dans une feuille qui monte : pendant son
+    # animation, uiautomator peut ne trouver aucune fenêtre (« null root
+    # node ») et n'écrit pas de fichier. On relit alors un peu plus tard.
+    for essai in range(10):
+        adb("shell", "rm", "-f", "/sdcard/specialites-test.xml")
+        subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/specialites-test.xml"], check=False)
+        dump = subprocess.run(["adb", "shell", "cat", "/sdcard/specialites-test.xml"], capture_output=True)
+        if dump.returncode == 0 and dump.stdout.strip():
+            return list(ET.fromstring(dump.stdout).iter("node"))
+        time.sleep(0.5)
+    raise RuntimeError("uiautomator n'a rendu aucun écran après 10 essais")
 
 
 def matching(tree, label):
