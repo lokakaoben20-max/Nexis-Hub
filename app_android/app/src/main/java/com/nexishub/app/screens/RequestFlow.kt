@@ -67,8 +67,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.scale
 import com.nexishub.app.ui.rememberReduceMotion
 import androidx.compose.runtime.LaunchedEffect
