@@ -19,9 +19,11 @@ Règles communes :
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import logging
 import os
 import re
+from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Any, Literal
 from urllib.parse import quote
@@ -36,6 +38,8 @@ from backend.app import app_auth, app_sessions, cloche, conditions, crud, destin
 from backend.app.app_auth import AuthError
 from backend.app.database import SessionLocal
 from backend.app.models import BotMission, Device, NexisAccount, PayoutDestination, PlaceType
+import nexis_config
+import nexis_logs
 from messages import get_message
 
 logger = logging.getLogger(__name__)
@@ -43,6 +47,7 @@ logger = logging.getLogger(__name__)
 PREFIX = "/api/app/v1"
 MIN_VERSION_ENV = "NEXIS_APP_MIN_VERSION"
 BOT_USERNAME_ENV = "NEXIS_BOT_USERNAME"
+CLIENT_IP_HEADER_ENV = "CLIENT_IP_HEADER"
 DEFAULT_MIN_VERSION = "1.0.0"
 # Plus grand identifiant d'une ligne (entier sur 32 bits).
 MAX_ID = 2**31 - 1
@@ -68,7 +73,15 @@ _MISSION_FIELDS = (
     "dispute_reason",
 )
 
-app = FastAPI(title="Nexis Hub application mobile")
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    # Hors développement, une configuration incomplète empêche le démarrage.
+    nexis_config.verifier("public")
+    nexis_logs.configurer("public")
+    yield
+
+
+app = FastAPI(title="Nexis Hub application mobile", lifespan=_lifespan, **nexis_config.options_documentation())
 
 
 @app.exception_handler(AuthError)
@@ -107,9 +120,28 @@ def _session(db, authorization: str | None) -> app_sessions.AppPrincipal:
     return app_sessions.authenticate(db, _bearer(authorization))
 
 
+def _client_ip(request: Request) -> str:
+    """Adresse de la personne, pour les limites de demandes de code.
+
+    Derrière Cloudflare et le répartiteur de Google, l'adresse de la connexion
+    est celle du répartiteur, la même pour tout le monde : 20 demandes par
+    heure suffiraient à bloquer la connexion de tous. `CLIENT_IP_HEADER`
+    (`CF-Connecting-IP` en ligne) nomme l'en-tête où le mandataire de
+    confiance écrit l'adresse réelle. Il n'est lu que si ce réglage existe :
+    sans mandataire devant le service, n'importe qui pourrait l'écrire. Un
+    en-tête absent ou mal formé retombe sur l'adresse de la connexion."""
+    header = os.getenv(CLIENT_IP_HEADER_ENV, "").strip()
+    if header:
+        value = (request.headers.get(header) or "").strip()
+        try:
+            return str(ipaddress.ip_address(value))
+        except ValueError:
+            pass
+    return request.client.host if request.client else ""
+
+
 def _ip_hash(request: Request) -> str:
-    host = request.client.host if request.client else ""
-    return hashlib.sha256(host.encode()).hexdigest()
+    return hashlib.sha256(_client_ip(request).encode()).hexdigest()
 
 
 def _iso(value: datetime | None) -> str | None:

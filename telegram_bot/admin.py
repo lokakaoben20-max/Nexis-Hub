@@ -669,6 +669,8 @@ async def admin_decider_retrait(callback: CallbackQuery):
     except (MoneyRefused, BackendUnavailable) as error:
         if isinstance(error, MoneyRefused) and error.code == "payouts_paused":
             text = "Versements coupés (/interrupteurs) : le retrait reste à valider, rien n'est parti."
+        elif isinstance(error, MoneyRefused) and error.code == "own_payout":
+            text = "C'est ton propre retrait : un autre admin doit le valider. Rien n'est parti."
         else:
             text = money_failure_text(0, error, "fr")
         await callback.answer(text, show_alert=True)

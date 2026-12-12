@@ -31,6 +31,7 @@ import os
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
+import nexis_config
 from backend.app.ledger import CENT, to_money
 
 PENDING, SUCCEEDED, FAILED = "pending", "succeeded", "failed"
@@ -98,7 +99,7 @@ GATEWAYS = {"simulation": SimulationGateway}
 
 def get_gateway():
     name = os.getenv("PAYMENT_GATEWAY", "simulation")
-    if name == "simulation" and os.getenv("APP_ENV") == "production":
+    if name == "simulation" and nexis_config.environnement() == "production":
         raise RuntimeError("Paiement simulé refusé en production (PAYMENT_GATEWAY)")
     if name not in GATEWAYS:
         raise RuntimeError(f"Agrégateur inconnu : {name}")

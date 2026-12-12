@@ -322,6 +322,26 @@ def test_approved_payout_is_sent_and_the_provider_pays_the_fee(db, gateway, monk
     assert_books_balanced(db)
 
 
+def test_an_admin_never_approves_their_own_payout(db, gateway):
+    """Un admin qui est aussi prestataire ne valide pas son propre retrait :
+    refus `own_payout`, rien ne part, l'argent reste bloqué pour un autre
+    admin."""
+    earn(db, gateway)
+    payout = withdraw(db)
+
+    with pytest.raises(ledger.MoneyError) as refused:
+        mobile_money.approve_payout(db, payout.id, PROVIDER_ID)
+    assert refused.value.code == "own_payout" and refused.value.http_status == 403
+    db.rollback()
+    db.refresh(payout)
+    assert payout.status == "awaiting_approval" and payout.decided_by_telegram_id is None
+    assert gateway.payout_requests == 0
+    assert balance(db, ledger.PAYOUT_PENDING, payout.id) == money(50)
+
+    assert mobile_money.approve_payout(db, payout.id, ADMIN_ID).status == "succeeded"
+    assert_books_balanced(db)
+
+
 def test_rejected_or_failed_payouts_give_the_money_back(db, gateway):
     earn(db, gateway)
     mobile_money.reject_payout(db, withdraw(db, 30).id, ADMIN_ID, "doute")

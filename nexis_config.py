@@ -43,6 +43,8 @@ ROLES = {
     "migration": ("DATABASE_URL",),
     "bot": ("BOT_TOKEN", "BACKEND_BASE_URL", "BACKEND_API_KEY_TELEGRAM", "REDIS_URL", "MINI_APP_URL", "BOT_RUN_MODE"),
     "miniapp": ("BOT_TOKEN", "BACKEND_BASE_URL", "BACKEND_API_KEY_TELEGRAM"),
+    # API publique de l'application mobile (backend/app/public.py).
+    "public": ("DATABASE_URL", "APP_CODE_HMAC_KEY", "NEXIS_BOT_USERNAME"),
 }
 SECRETS = ("BACKEND_API_KEY_TELEGRAM", "APP_CODE_HMAC_KEY", "WEBHOOK_SECRET_TOKEN")
 ROLES_ARGENT = ("backend", "taches")
@@ -52,11 +54,31 @@ class ConfigurationInvalide(RuntimeError):
     pass
 
 
+# Variables que Cloud Run pose lui-même dans chaque service et chaque Job :
+# leur présence prouve qu'on ne tourne pas sur un PC de développement.
+VARIABLES_HEBERGEMENT = ("K_SERVICE", "CLOUD_RUN_JOB")
+
+
 def environnement() -> str:
-    valeur = os.getenv("APP_ENV", "developpement").strip() or "developpement"
+    """Environnement courant. `APP_ENV` absent vaut `developpement`, sauf sur
+    un hébergement : là, l'oubli ferait tourner le service sans contrôle de
+    configuration et avec le paiement simulé ; il refuse donc de démarrer."""
+    brut = os.getenv("APP_ENV", "").strip()
+    if not brut and any(os.getenv(nom, "").strip() for nom in VARIABLES_HEBERGEMENT):
+        raise ConfigurationInvalide("APP_ENV manquant sur un hébergement : écrire test ou production")
+    valeur = brut or "developpement"
     if valeur not in ENVIRONNEMENTS:
         raise ConfigurationInvalide(f"APP_ENV inconnu : attendu l'un de {', '.join(ENVIRONNEMENTS)}")
     return valeur
+
+
+def options_documentation() -> dict:
+    """Réglages FastAPI de la documentation des routes (`/docs`,
+    `/openapi.json`) : servie sur le PC seulement, jamais sur un service en
+    ligne, où elle donnerait la carte complète de l'API à qui la cherche."""
+    if environnement() == "developpement":
+        return {}
+    return {"docs_url": None, "redoc_url": None, "openapi_url": None}
 
 
 def _decimal(nom: str, erreurs: list[str], minimum: Decimal, maximum: Decimal | None = None) -> None:

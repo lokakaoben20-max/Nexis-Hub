@@ -3,6 +3,7 @@ import itertools
 import sys
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -1095,6 +1096,36 @@ def test_backend_refuses_a_quote_from_the_mission_client(tmp_path, monkeypatch, 
         assert response.json()["detail"] == {"code": "provider_is_client"}
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"amount": 0},
+        {"amount": -50.0},
+        {"amount": "NaN"},
+        {"amount": "Infinity"},
+        {"currency": "EUR"},
+        {"delay_hours": 0},
+        {"delay_hours": -3},
+        {"message": "x" * 4097},
+    ],
+)
+def test_a_quote_with_an_impossible_amount_currency_delay_or_message_is_refused(
+    tmp_path, monkeypatch, backend_db_url, change
+):
+    """Le backend ne compte pas sur le bot pour filtrer : un devis vide, négatif,
+    infini, dans une autre devise ou sans délai n'est jamais enregistré."""
+    backend_main, database_module = _reload_backend_with_db(monkeypatch, backend_db_url)
+
+    with _authed_client(backend_main) as test_client:
+        mission_id, _ = _setup_mission_with_quote(test_client)
+        body = {"mission_id": mission_id, "amount": 80.0, "currency": "USD", "delay_hours": 1, "message": "ok", **change}
+        response = test_client.post("/api/bot/quotes", json=body, headers=_as(8))
+
+        assert response.status_code == 422
+    with database_module.SessionLocal() as db:
+        assert db.query(backend_main.BotQuote).count() == 1  # seul le devis du départ
+
+
 def test_mobile_money_cannot_be_declared_paid_by_the_bot(tmp_path, monkeypatch, backend_db_url):
     """Seul l'agrégateur confirme un paiement Mobile Money : /fund le refuse."""
     backend_main, _ = _reload_backend_with_db(monkeypatch, backend_db_url)
@@ -1157,6 +1188,32 @@ def test_webhook_without_a_valid_signature_is_refused(tmp_path, monkeypatch, bac
         response = test_client.post("/api/payments/webhook/simulation", content=b'{"reference": "SIM-PAY-000001"}')
         assert response.status_code == 401
         assert test_client.post("/api/payments/webhook/flexpay", content=b"{}").status_code == 404
+
+
+def test_an_oversized_payment_webhook_is_refused_before_its_signature(tmp_path, monkeypatch, backend_db_url):
+    """Un corps énorme n'est jamais lu en entier : 413 avant la signature."""
+    from backend.app import payment_gateway
+    from backend.app.payment_gateway import SimulationGateway
+
+    read = []
+
+    class CountingGateway(SimulationGateway):
+        name = "signed"
+
+        def verify_webhook(self, headers, body):
+            read.append(len(body))
+            return super().verify_webhook(headers, body)
+
+    monkeypatch.setitem(payment_gateway.GATEWAYS, "signed", CountingGateway)
+    monkeypatch.setenv("PAYMENT_GATEWAY", "signed")
+    backend_main, _ = _reload_backend_with_db(monkeypatch, backend_db_url)
+
+    with _authed_client(backend_main) as test_client:
+        limit = backend_main.MAX_PAYMENT_WEBHOOK_BYTES
+        assert test_client.post("/api/payments/webhook/signed", content=b"x" * (limit + 1)).status_code == 413
+        assert read == []
+        assert test_client.post("/api/payments/webhook/signed", content=b"x" * limit).status_code == 401
+        assert read == [limit]
 
 
 def test_a_signed_webhook_finds_the_intent_by_our_reference(tmp_path, monkeypatch, backend_db_url):
