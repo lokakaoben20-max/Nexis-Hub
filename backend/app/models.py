@@ -1569,3 +1569,113 @@ class DevicePushToken(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime)
     disabled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     disabled_reason: Mapped[str | None] = mapped_column(String(60), nullable=True)
+
+
+# ---------------------------------------------------------------------------
+# Console d'équipe (backend/app/console.py, décision de Ben du 12/12/2026) :
+# l'équipe travaille sur l'ordinateur ; elle s'y connecte en scannant un code
+# avec l'app NexisHub d'un admin, et chaque décision qui fait bouger de
+# l'argent est confirmée sur ce téléphone. Aucun secret en clair : seules les
+# empreintes des codes et des jetons sont gardées.
+# ---------------------------------------------------------------------------
+
+CONSOLE_ACTIONS = ("payout_approve", "payout_reject", "dispute_decide", "mismatch_resolve", "switch_open")
+CONSOLE_CONFIRMATION_STATUSES = ("pending", "executing", "done", "failed", "refused", "expired", "cancelled")
+
+
+class ConsoleLogin(Base):
+    """Connexion d'un ordinateur à la console, en attente du téléphone.
+
+    Deux secrets : celui du navigateur (il seul relève la session), et celui
+    du code scanné (le téléphone prouve qu'il l'a lu à l'écran). Valable
+    2 minutes, une seule fois."""
+
+    __tablename__ = "console_logins"
+    __table_args__ = (
+        UniqueConstraint("public_id", name="uq_console_logins_public_id"),
+        CheckConstraint("expires_at > created_at", name="ck_console_logins_expiry"),
+        CheckConstraint(
+            "(approved_at IS NULL AND approved_by_account_id IS NULL AND approved_device_id IS NULL)"
+            " OR (approved_at IS NOT NULL AND approved_by_account_id IS NOT NULL AND approved_device_id IS NOT NULL)",
+            name="ck_console_logins_approval",
+        ),
+        CheckConstraint("approved_at IS NULL OR refused_at IS NULL", name="ck_console_logins_one_answer"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    public_id: Mapped[str] = mapped_column(String(32))
+    browser_secret_hash: Mapped[str] = mapped_column(String(64))
+    phone_code_hash: Mapped[str] = mapped_column(String(64))
+    user_agent: Mapped[str] = mapped_column(String(200))
+    ip_hash: Mapped[str] = mapped_column(String(64), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    scanned_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    approved_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    approved_device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id"), nullable=True)
+    refused_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ConsoleSession(Base):
+    """Session de la console sur un ordinateur : 8 heures au plus, coupée
+    après une heure sans activité, ou depuis le téléphone qui l'a ouverte.
+    Ce téléphone reçoit les confirmations ; s'il est coupé, ou si la
+    personne n'est plus admin, la session ne vaut plus rien."""
+
+    __tablename__ = "console_sessions"
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_console_sessions_token_hash"),
+        CheckConstraint("expires_at > created_at", name="ck_console_sessions_expiry"),
+        CheckConstraint(
+            "(revoked_at IS NULL AND revoked_reason IS NULL) OR (revoked_at IS NOT NULL AND revoked_reason IS NOT NULL)",
+            name="ck_console_sessions_revocation_reason",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    token_hash: Mapped[str] = mapped_column(String(64))
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"), index=True)
+    login_id: Mapped[int] = mapped_column(ForeignKey("console_logins.id"))
+    user_agent: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_reason: Mapped[str | None] = mapped_column(String(30), nullable=True)
+
+
+class ConsoleConfirmation(Base):
+    """Décision d'argent préparée dans la console, en attente du téléphone.
+
+    Le téléphone relit la décision en base (jamais ce que dit l'ordinateur),
+    l'admin choisit le nombre affiché sur l'ordinateur parmi trois, puis
+    confirme avec Face ID ou l'empreinte. `executing` : prise par le
+    téléphone, avant l'exécution ; une décision n'est exécutée qu'une fois."""
+
+    __tablename__ = "console_confirmations"
+    __table_args__ = (
+        UniqueConstraint("public_id", name="uq_console_confirmations_public_id"),
+        CheckConstraint(_in("action", CONSOLE_ACTIONS), name="ck_console_confirmations_action"),
+        CheckConstraint(_in("status", CONSOLE_CONFIRMATION_STATUSES), name="ck_console_confirmations_status"),
+        CheckConstraint("number BETWEEN 10 AND 99", name="ck_console_confirmations_number"),
+        CheckConstraint("expires_at > created_at", name="ck_console_confirmations_expiry"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    public_id: Mapped[str] = mapped_column(String(32))
+    session_id: Mapped[int] = mapped_column(ForeignKey("console_sessions.id"), index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"), index=True)
+    action: Mapped[str] = mapped_column(String(24))
+    target: Mapped[str] = mapped_column(String(32))
+    params: Mapped[dict] = mapped_column(JSON)
+    number: Mapped[int] = mapped_column(Integer)
+    choices: Mapped[list] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(12))
+    result_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
