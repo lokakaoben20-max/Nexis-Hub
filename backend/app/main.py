@@ -62,7 +62,7 @@ async def _lifespan(_app: FastAPI):
 # Le schéma est géré uniquement par Alembic (`alembic upgrade head` avant tout
 # démarrage). Plus de `create_all` au démarrage : il créait des tables hors
 # migrations, et la migration suivante échouait sur une table déjà là.
-app = FastAPI(title="Nexis Hub V5 Backend", lifespan=_lifespan)
+app = FastAPI(title="Nexis Hub V5 Backend", lifespan=_lifespan, **nexis_config.options_documentation())
 
 
 @app.exception_handler(ledger.ChannelIdentitySuspended)
@@ -452,11 +452,15 @@ class NamePayload(BaseModel):
 
 
 class QuoteCreatePayload(BaseModel):
+    """Mêmes règles que le bot qui pose les questions (telegram_bot/mission.py) :
+    montant positif, USD ou CDF, délai d'au moins une heure, message d'un seul
+    envoi Telegram au plus."""
+
     mission_id: int
-    amount: float
-    currency: str = "USD"
-    delay_hours: int
-    message: str = ""
+    amount: float = Field(gt=0, allow_inf_nan=False)
+    currency: Literal[tuple(ledger.CURRENCIES)] = "USD"
+    delay_hours: int = Field(gt=0)
+    message: str = Field(default="", max_length=4096)
 
 
 class FundPayload(BaseModel):
@@ -2028,6 +2032,11 @@ def _webhook_target(db, gateway_name: str, notice) -> tuple[PaymentIntent | None
     return None, None
 
 
+# Une confirmation d'agrégateur tient en quelques Ko. Au-delà : 413, avant
+# même la vérification de signature.
+MAX_PAYMENT_WEBHOOK_BYTES = 64 * 1024
+
+
 @app.post("/api/payments/webhook/{gateway_name}")
 async def payment_webhook(gateway_name: str, request: Request):
     """Confirmation de l'agrégateur. Hors clé API (c'est l'agrégateur qui
@@ -2037,7 +2046,7 @@ async def payment_webhook(gateway_name: str, request: Request):
     if gateway_name != gateway.name:
         raise HTTPException(status_code=404, detail={"code": "unknown_gateway"})
     try:
-        notice = gateway.verify_webhook(request.headers, await request.body())
+        notice = gateway.verify_webhook(request.headers, await _bounded_body(request, MAX_PAYMENT_WEBHOOK_BYTES))
     except payment_gateway.InvalidWebhook as error:
         raise HTTPException(status_code=401, detail={"code": "invalid_signature"}) from error
     with SessionLocal() as db:

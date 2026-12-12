@@ -37,7 +37,7 @@ async def _lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Nexis Hub Mini App", lifespan=_lifespan)
+app = FastAPI(title="Nexis Hub Mini App", lifespan=_lifespan, **nexis_config.options_documentation())
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
 class ServicesUpdate(BaseModel):

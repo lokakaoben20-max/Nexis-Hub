@@ -22,7 +22,7 @@ ARGENT = {
 @pytest.fixture
 def env(monkeypatch):
     for nom in list(ARGENT) + [v for role in nexis_config.ROLES.values() for v in role] + [
-        "APP_ENV", "WEBHOOK_URL", "WEBHOOK_SECRET_TOKEN",
+        "APP_ENV", "WEBHOOK_URL", "WEBHOOK_SECRET_TOKEN", *nexis_config.VARIABLES_HEBERGEMENT,
     ]:
         monkeypatch.delenv(nom, raising=False)
 
@@ -50,6 +50,39 @@ def _backend_complet(env, app_env="production", passerelle="flexpay"):
 def test_rien_n_est_impose_en_developpement(env):
     assert nexis_config.problemes("backend") == []
     assert nexis_config.verifier("bot") == "developpement"
+
+
+@pytest.mark.parametrize("variable", nexis_config.VARIABLES_HEBERGEMENT)
+def test_app_env_oublie_sur_un_hebergement_empeche_le_demarrage(env, variable):
+    """Sur Cloud Run, APP_ENV absent ne vaut pas « développement » : le
+    service tournerait sans contrôle et avec le paiement simulé."""
+    env(**{variable: "nexis-backend"})
+    with pytest.raises(nexis_config.ConfigurationInvalide, match="APP_ENV manquant"):
+        nexis_config.verifier("backend")
+
+    env(APP_ENV="test")
+    assert nexis_config.environnement() == "test"
+
+
+def test_le_paiement_simule_n_existe_pas_quand_app_env_est_oublie_en_ligne(env, monkeypatch):
+    from backend.app import payment_gateway
+
+    env(K_SERVICE="nexis-backend", PAYMENT_GATEWAY="simulation")
+    with pytest.raises(nexis_config.ConfigurationInvalide):
+        payment_gateway.get_gateway()
+
+
+def test_la_documentation_des_routes_n_est_servie_que_sur_le_pc(env):
+    assert nexis_config.options_documentation() == {}
+    env(APP_ENV="test")
+    assert nexis_config.options_documentation() == {"docs_url": None, "redoc_url": None, "openapi_url": None}
+
+
+def test_l_api_de_l_application_verifie_sa_configuration(env):
+    env(APP_ENV="production", DATABASE_URL="postgresql+psycopg://u@h/nexis", APP_CODE_HMAC_KEY="court")
+    erreurs = nexis_config.problemes("public")
+    assert "NEXIS_BOT_USERNAME manquant" in erreurs
+    assert any(erreur.startswith("APP_CODE_HMAC_KEY trop court") for erreur in erreurs)
 
 
 def test_un_environnement_inconnu_est_refuse(env):

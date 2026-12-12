@@ -475,6 +475,10 @@ def approve_payout(db: Session, payout_id: int, admin_telegram_id: int) -> Payou
         if payout.status in ("processing", "succeeded") and payout.decided_by_telegram_id == admin_telegram_id:
             return payout  # double clic
         raise MoneyError("invalid_state")
+    if payout.account_id == ledger.account_id_for(db, ledger.TELEGRAM, admin_telegram_id):
+        # Personne ne valide son propre retrait : un autre admin le fait. Le
+        # retrait reste en attente, l'argent bloqué (rien ne part).
+        raise MoneyError("own_payout", 403)
     if not interrupteurs.is_open(db, interrupteurs.PAYOUTS):
         # Versements coupés : le retrait reste à valider, l'argent bloqué.
         raise MoneyError("payouts_paused", 503)
