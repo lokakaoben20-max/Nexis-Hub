@@ -36,6 +36,13 @@ targets:
         NEXIS_API_BASE_URL: ""
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: NO
+    # App Attest (vérification de l'iPhone par Apple, exigée par le serveur
+    # pour toute sortie d'argent) : clés de production, même pour une app
+    # lancée depuis Xcode (backend/app/attestation.py).
+    entitlements:
+      path: NexisHub/NexisHub.entitlements
+      properties:
+        com.apple.developer.devicecheck.appattest-environment: production
     info:
       path: NexisHub/Info.plist
       properties:

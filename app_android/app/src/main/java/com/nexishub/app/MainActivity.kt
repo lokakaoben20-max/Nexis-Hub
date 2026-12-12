@@ -38,6 +38,8 @@ import com.nexishub.app.data.AndroidBiometrics
 import com.nexishub.app.data.ApiClient
 import com.nexishub.app.data.AppSecurity
 import com.nexishub.app.data.DemoRepository
+import com.nexishub.app.data.DeviceVerification
+import com.nexishub.app.data.PlayIntegrityTokens
 import com.nexishub.app.data.KeystoreCodeVault
 import com.nexishub.app.data.KeystoreDeviceSigner
 import com.nexishub.app.data.KeystoreSessionVault
@@ -89,7 +91,12 @@ class MainActivity : FragmentActivity() {
         val language = intent.getStringExtra("language") ?: AppModel.defaultLanguage()
         lateinit var app: AppModel
         val repository = api?.let {
-            ServerRepository(it, deviceLabel = "${Build.MANUFACTURER} ${Build.MODEL}".trim(), language = { app.language })
+            ServerRepository(
+                it, deviceLabel = "${Build.MANUFACTURER} ${Build.MODEL}".trim(), language = { app.language },
+                verification = DeviceVerification(
+                    it, PlayIntegrityTokens(applicationContext, BuildConfig.NEXIS_CLOUD_PROJECT_NUMBER),
+                ),
+            )
         } ?: demo!!
         // Une demande laissée en route reste sur ce téléphone ; pas pour les captures.
         val keptStore = if (capture != null) MemoryKeptRequestStore() else PrefsKeptRequestStore(applicationContext)

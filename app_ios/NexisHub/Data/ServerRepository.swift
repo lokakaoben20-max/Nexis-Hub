@@ -20,8 +20,16 @@ final class ServerRepository: NexisRepository {
     /// Demande de code en cours (une seule à la fois).
     private var challengeId: String?
 
-    init(api: ApiClient) {
+    /// Vérification de cet iPhone par Apple (App Attest).
+    private let verification: DeviceVerification
+
+    init(api: ApiClient, verification: DeviceVerification? = nil) {
         self.api = api
+        self.verification = verification ?? DeviceVerification(api: api)
+    }
+
+    func verifyDevice() async {
+        await verification.ensureVerified()
     }
 
     let features: Set<AppFeature> = []

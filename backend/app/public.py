@@ -38,6 +38,7 @@ from backend.app import (
     admins,
     app_auth,
     app_sessions,
+    attestation,
     cloche,
     conditions,
     crud,
@@ -359,6 +360,9 @@ def _me_view(db, account_id: int) -> dict[str, Any]:
         "language": account.language if account is not None else "fr",
         "phone_masked": _mask(account.phone_e164) if verified else None,
         "roles": sorted(account.roles or []) if account is not None else [],
+        # Admin actif (table admin_roles) : l'app montre l'espace équipe.
+        # Chaque route admin relit ce rôle elle-même.
+        "admin": admins.is_admin_account(db, account_id),
         "profile": None
         if profile is None
         else {"first_name": profile.first_name, "last_name": profile.last_name, "commune": profile.commune},
@@ -414,13 +418,17 @@ def my_devices(authorization: str | None = Header(default=None)) -> dict[str, An
     with SessionLocal() as db:
         principal = _session(db, authorization)
         devices = app_sessions.list_devices(db, principal.account_id)
+        now = datetime.utcnow()
         return {
             "devices": [
                 {
                     "id": device.id,
                     "platform": device.platform,
                     "label": device.label,
-                    "attestation": device.attestation,
+                    # « verified » seulement tant que la vérification vaut
+                    # (30 jours) : passé ce délai, l'app la refait.
+                    "attestation": "verified" if attestation.is_attested(device, now) else "unverified",
+                    "attestation_expires_at": _iso(attestation.attestation_expires_at(device)),
                     "created_at": _iso(device.created_at),
                     "last_seen_at": _iso(device.last_seen_at),
                     "money_unlocked_at": _iso(device.money_unlocked_at),
@@ -456,6 +464,93 @@ def revoke_device(
         )
         app_sessions.revoke_own_device(db, principal, device_id)
     return {"status": "ok", "revoked": True}
+
+
+# --- Vérification du téléphone par Apple ou Google (backend/app/attestation.py) ---
+# Deux demandes signées : un défi, puis la réponse d'Apple ou de Google sur ce
+# défi. Sans elles, aucune action d'argent sortante depuis ce téléphone.
+
+ATTESTATION_BODY_LIMIT = 24 * 1024
+
+
+class AppleEvidence(BaseModel):
+    key_id: str = Field(min_length=1, max_length=128)
+    attestation: str = Field(min_length=1, max_length=attestation.MAX_EVIDENCE_BYTES * 2)
+
+
+class GoogleEvidence(BaseModel):
+    token: str = Field(min_length=1, max_length=attestation.MAX_EVIDENCE_BYTES)
+
+
+class AttestationPayload(BaseModel):
+    challenge: str = Field(min_length=1, max_length=128)
+    apple: AppleEvidence | None = None
+    google: GoogleEvidence | None = None
+
+
+@router.post("/me/device/attestation/challenge")
+def device_attestation_challenge(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Un défi pour la vérification de ce téléphone (5 minutes, une fois)."""
+    with SessionLocal() as db:
+        principal = _signed(request, db, authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+        challenge = attestation.new_challenge(db, principal.device_id)
+        return {
+            "challenge": challenge.value,
+            "expires_at": _iso(challenge.expires_at),
+            "platform": challenge.platform,
+            "client_data_prefix": attestation.CLIENT_DATA_CONTEXT,
+        }
+
+
+@router.post("/me/device/attestation")
+async def device_attestation(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """La réponse d'Apple (App Attest) ou de Google (Play Integrity) sur le
+    défi. Réussie : le téléphone est vérifié pour 30 jours."""
+    body = await _small_body(request, ATTESTATION_BODY_LIMIT)
+    try:
+        payload = AttestationPayload.model_validate_json(body or b"{}")
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail={"code": "invalid_request"}) from error
+
+    def verify() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = app_sessions.verify_signed_request(
+                db,
+                access_token=_bearer(authorization),
+                method=request.method,
+                path=request.url.path,
+                body=body,
+                timestamp=x_request_timestamp,
+                nonce=x_request_nonce,
+                signature=x_request_signature,
+            )
+            device = attestation.attest(
+                db,
+                principal.device_id,
+                challenge=payload.challenge,
+                apple_key_id=payload.apple.key_id if payload.apple else None,
+                apple_attestation=payload.apple.attestation if payload.apple else None,
+                google_token=payload.google.token if payload.google else None,
+            )
+            return {
+                "attestation": device.attestation,
+                "attested_at": _iso(device.attested_at),
+                "attestation_expires_at": _iso(attestation.attestation_expires_at(device)),
+            }
+
+    return await run_in_threadpool(verify)
 
 
 # --- Cloche (backend/app/cloche.py) ---------------------------------------------

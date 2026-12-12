@@ -40,6 +40,9 @@ protocol NexisRepository: AnyObject {
                         commune: String, acceptedTermsVersion: Date?) async throws
     /// Ferme la session de ce téléphone (serveur compris).
     func signOut() async
+    /// Fait vérifier ce téléphone par Apple, si besoin (jamais en
+    /// démonstration). Ne lève pas : sans réseau, on réessaiera plus tard.
+    func verifyDevice() async
 
     func profile() async throws -> Profile
     func wallet() async throws -> Wallet
@@ -197,6 +200,10 @@ enum AppFeature: CaseIterable, Hashable {
     case organizations
     /// Notifications et leurs réglages, aide et litiges.
     case notifications
+}
+
+extension NexisRepository {
+    func verifyDevice() async {}
 }
 
 /// Données FICTIVES de l'aperçu, reprises de l'app Flutter

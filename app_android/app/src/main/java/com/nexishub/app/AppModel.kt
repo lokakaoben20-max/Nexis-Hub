@@ -121,6 +121,7 @@ class AppModel(
         if (repository.restoreSession()) {
             if (security.hasCode) locked = true
             signedIn = true
+            verifyDevice()
         } else {
             security.erase()
         }
@@ -257,6 +258,14 @@ class AppModel(
 
     fun signIn() {
         signedIn = true
+        verifyDevice()
+    }
+
+    /** Vérification de ce téléphone par Google, en arrière-plan : elle ne
+     * retarde jamais l'ouverture de l'app. */
+    private fun verifyDevice() {
+        val repository = repository
+        background.launch { runCatching { repository.verifyDevice() } }
     }
 
     /** Le compte est ouvert mais ce téléphone n'a pas encore de code. */

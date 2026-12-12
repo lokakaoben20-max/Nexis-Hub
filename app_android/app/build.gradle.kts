@@ -25,6 +25,12 @@ android {
         require(apiBaseUrl.isEmpty() || apiBaseUrl.startsWith("https://")) { "NEXIS_API_BASE_URL doit commencer par https://" }
         require(!apiBaseUrl.contains('"') && !apiBaseUrl.contains('\\')) { "NEXIS_API_BASE_URL invalide" }
         buildConfigField("String", "NEXIS_API_BASE_URL", "\"$apiBaseUrl\"")
+        // Numéro du projet Google Cloud relié à l'app dans la Play Console,
+        // pour Play Integrity (vérification du téléphone par Google). 0 :
+        // celui que Google Play connaît déjà pour l'app.
+        val cloudProject = (System.getenv("NEXIS_CLOUD_PROJECT_NUMBER") ?: "").trim().ifEmpty { "0" }
+        require(cloudProject.all(Char::isDigit)) { "NEXIS_CLOUD_PROJECT_NUMBER : des chiffres seulement" }
+        buildConfigField("long", "NEXIS_CLOUD_PROJECT_NUMBER", "${cloudProject}L")
     }
 
     // Clé de signature fixe de Nexis Hub, fournie par la CI (secrets GitHub).
@@ -98,6 +104,9 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$cameraX")
     implementation("androidx.camera:camera-video:$cameraX")
     implementation("androidx.camera:camera-view:$cameraX")
+    // Vérification du téléphone et de l'app par Google, exigée par le serveur
+    // pour toute sortie d'argent (backend/app/attestation.py).
+    implementation("com.google.android.play:integrity:1.4.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")

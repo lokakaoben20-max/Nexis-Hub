@@ -38,6 +38,10 @@ interface NexisRepository {
     /** Reprend la session gardée sur ce téléphone. Vrai si elle est valable. */
     suspend fun restoreSession(): Boolean
 
+    /** Fait vérifier ce téléphone par Google ou Apple, si besoin (jamais en
+     * démonstration). Ne lève pas : sans réseau, on réessaiera plus tard. */
+    suspend fun verifyDevice() = Unit
+
     /** Demande au serveur d'envoyer le code de connexion par ce canal. Le
      * lien rendu ouvre Telegram ou WhatsApp, où la personne reçoit le code ;
      * `null` quand il n'y a rien à ouvrir. */

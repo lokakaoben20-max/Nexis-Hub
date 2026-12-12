@@ -776,6 +776,7 @@ DEVICE_PLATFORMS = ("android", "ios")
 # Attest) a confirmé l'app et le téléphone. `unverified` : lecture permise,
 # aucune action d'argent sortante (décision de Ben, 2026-11-07).
 DEVICE_ATTESTATIONS = ("verified", "unverified")
+DEVICE_ATTESTATION_SOURCES = ("apple_app_attest", "google_play_integrity")
 LOGIN_PURPOSES = ("signup", "login")
 LOGIN_DELIVERIES = ("whatsapp", "telegram")
 MAX_CODE_ATTEMPTS = 5
@@ -798,6 +799,12 @@ class Device(Base):
             name="ck_devices_revocation_reason",
         ),
         CheckConstraint("money_unlocked_at >= created_at", name="ck_devices_money_unlock_after_creation"),
+        CheckConstraint(
+            "(attestation = 'verified' AND attested_at IS NOT NULL AND attestation_source IS NOT NULL)"
+            " OR (attestation = 'unverified' AND attested_at IS NULL AND attestation_source IS NULL)",
+            name="ck_devices_attestation_proof",
+        ),
+        CheckConstraint(_in("attestation_source", DEVICE_ATTESTATION_SOURCES), name="ck_devices_attestation_source"),
         UniqueConstraint("key_thumbprint", name="uq_devices_key_thumbprint"),
     )
 
@@ -816,6 +823,10 @@ class Device(Base):
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     revoked_reason: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    # Dernière vérification réussie par Apple ou Google (backend/app/attestation.py) :
+    # elle vaut 30 jours, puis l'app la refait.
+    attested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    attestation_source: Mapped[str | None] = mapped_column(String(24), nullable=True)
     # L'alerte « Nouvel appareil » est une notification (table `notifications`,
     # événement `new_device:<id>`), écrite avec le téléphone.
 
@@ -908,6 +919,25 @@ class LoginFailure(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     phone_e164: Mapped[str] = mapped_column(String(32))
     failed_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class DeviceAttestationChallenge(Base):
+    """Défi à usage unique pour la vérification d'un téléphone par Apple ou
+    Google : seule son empreinte est gardée. Consommé (`used_at`) avant toute
+    vérification, réussie ou non ; un nouveau défi fait tomber l'ancien."""
+
+    __tablename__ = "device_attestation_challenges"
+    __table_args__ = (
+        UniqueConstraint("challenge_hash", name="uq_device_attestation_challenges_hash"),
+        CheckConstraint("expires_at > created_at", name="ck_device_attestation_challenges_expiry"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"), index=True)
+    challenge_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class RequestNonce(Base):

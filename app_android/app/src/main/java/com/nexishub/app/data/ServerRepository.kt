@@ -19,6 +19,8 @@ class ServerRepository(
     private val deviceLabel: String,
     /** Langue du message déjà écrit dans WhatsApp : celle de l'app. */
     private val language: () -> String,
+    /** Vérification de ce téléphone par Google (Play Integrity). */
+    private val verification: DeviceVerification? = null,
 ) : NexisRepository {
     override var codeChannels: List<CodeChannel> = emptyList()
         private set
@@ -85,6 +87,10 @@ class ServerRepository(
             // du serveur l'a déjà effacée.
             refusal.code == "offline" || api.session != null
         }
+    }
+
+    override suspend fun verifyDevice() {
+        verification?.ensureVerified()
     }
 
     override suspend fun sendCode(phone: String, channel: CodeChannel): String? {
@@ -380,5 +386,5 @@ class ServerRepository(
     }
 }
 
-private fun JSONObject.optStringOrNull(key: String): String? =
+internal fun JSONObject.optStringOrNull(key: String): String? =
     if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
