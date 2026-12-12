@@ -807,5 +807,17 @@
   "reqOtherTitle": "Your need is not in the list?",
   "reqOtherIntro": "Tell us what you need. The NexisHub team reads your message and gets back to you.",
   "reqMissingSend": "Send to the NexisHub team",
-  "reqSpecialtyChanged": "This service was just updated. Read it again and choose again: the rest of your request is kept, nothing was sent."
+  "reqSpecialtyChanged": "This service was just updated. Read it again and choose again: the rest of your request is kept, nothing was sent.",
+  "reqResumeKept": "Resume my {service} request",
+  "reqKeptTitle": "Your {service} request",
+  "reqKeptHint": "Kept on this phone, not sent yet.",
+  "reqKeptResume": "Resume",
+  "reqKeptDelete": "Delete this request",
+  "reqSendingIn": "Sending in {seconds} s",
+  "reqSending": "Sending…",
+  "searchMatchSpecialty": "“{name}”",
+  "missionOpen": "Open",
+  "quoteArrived": "New quote from {name}",
+  "quotesArrived": "{count} new quotes",
+  "trackOnSiteNow": "{name} is on site"
 }

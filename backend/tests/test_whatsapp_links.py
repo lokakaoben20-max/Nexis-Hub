@@ -4,6 +4,7 @@ from datetime import timedelta
 import uuid
 
 from backend.app import ledger, notifications, notify, whatsapp_links
+from backend.tests import boite_envoi
 from backend.tests import test_whatsapp_channel as fixtures
 from backend.tests.test_whatsapp_channel import OTHER_BSUID, as_telegram, as_whatsapp
 
@@ -46,7 +47,9 @@ def _read_code(backend, monkeypatch):
         link = db.query(WhatsAppLink).order_by(WhatsAppLink.id.desc()).first()
         notice = db.query(Notification).filter_by(event_key=f"wa_link_code:{link.id}").one()
         assert notice.params == {"link_id": link.id}
-        assert notify.TelegramTransport().send(db, notice).kind == "sent"
+        delivery = boite_envoi.delivery_of(db, notice.id)
+        assert delivery.channel == "telegram"
+        assert notify.TelegramTransport().send(db, notice, delivery).kind == "sent"
         assert captured[0]["chat_id"] == "42"
         code = next(word.rstrip(".") for word in captured[0]["text"].split() if word.rstrip(".").isdigit())
         return link.id, code
@@ -273,7 +276,8 @@ def test_admin_can_confirm_contest_once_and_client_can_prove_replacement(client,
 
     with backend.database.SessionLocal() as db:
         assert db.query(AuthEvent).filter_by(type="wa_link_reviewed", account_id=account_id).count() == 1
-        assert db.query(Notification).filter_by(event_key=f"wa_link_reviewed:{link_id}").one().channel == "telegram"
+        notice = db.query(Notification).filter_by(event_key=f"wa_link_reviewed:{link_id}").one()
+        assert boite_envoi.delivery_of(db, notice.id).channel == "telegram"
     assert client.get("/api/me/wallet", headers=as_whatsapp()).status_code == 403
 
     assert _post(client, "start", bsuid=OTHER_BSUID, phone=new_phone, previous_phone=PHONE) == "sent"

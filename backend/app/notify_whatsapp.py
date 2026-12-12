@@ -2,7 +2,8 @@
 
 Comme l'expéditeur Telegram (backend/app/notify.py), ce module ne fait
 qu'envoyer une notification déjà enregistrée dans la table `notifications`
-et dire ce que Meta a répondu. Il appelle directement l'API WhatsApp Cloud de
+(son envoi WhatsApp, table `notification_deliveries`) et dire ce que Meta a
+répondu. Il appelle directement l'API WhatsApp Cloud de
 Meta (même jeton que le service WhatsApp).
 
 Fenêtre de 24 h
@@ -19,16 +20,19 @@ service WhatsApp à chaque message reçu). Avec une marge (`WINDOW`) :
 
 Si Meta refuse quand même le message libre (erreur 131047, souvent annoncée
 plus tard par un statut), rien n'est arrivé : la notification repart en
-modèle (`notifications.require_template`).
+modèle (`notifications.require_template`, sur l'envoi).
 
 Statuts de Meta
 ---------------
-Chaque envoi porte `biz_opaque_callback_data` = `nexis:<notification>:<essai>`.
-Meta le renvoie dans ses webhooks de statut, que le service WhatsApp relaie
-(`apply_status`) : un statut `sent` ou `delivered` règle un envoi incertain
-sans renvoi ; un statut `failed` arrivé après coup passe la notification en
-échec (alerte admin), ou la renvoie en modèle si la fenêtre était fermée.
-Le numéro d'essai écarte le statut tardif d'un ancien envoi.
+Chaque envoi porte `biz_opaque_callback_data` = `nexis:<envoi>:<essai>:<signature>`
+(identifiant de la ligne de `notification_deliveries` ; la migration qui a
+créé cette table a gardé l'identifiant de la notification pour les envois
+déjà partis, leurs statuts restent donc reconnus). Meta le renvoie dans ses
+webhooks de statut, que le service WhatsApp relaie (`apply_status`) : un
+statut `sent` ou `delivered` règle un envoi incertain sans renvoi ; un
+statut `failed` arrivé après coup passe l'envoi en échec (alerte admin), ou
+le renvoie en modèle si la fenêtre était fermée. Le numéro d'essai écarte le
+statut tardif d'un ancien essai.
 
 Réponses de l'API, sans jamais décider seul d'un renvoi :
 
@@ -58,7 +62,7 @@ from dotenv import load_dotenv
 from sqlalchemy.orm import Session
 
 from backend.app import modeles_whatsapp, notifications
-from backend.app.models import ChannelIdentity, NexisAccount, Notification
+from backend.app.models import ChannelIdentity, NexisAccount, Notification, NotificationDelivery
 from messages import get_message
 
 load_dotenv()
@@ -202,16 +206,16 @@ def _callback_key() -> bytes | None:
     return key.encode() if len(key) >= MIN_CALLBACK_KEY else None
 
 
-def _callback_mac(key: bytes, notification_id: int, attempt: int) -> str:
-    return hmac.new(key, f"{notification_id}:{attempt}".encode(), hashlib.sha256).hexdigest()[:32]
+def _callback_mac(key: bytes, delivery_id: int, attempt: int) -> str:
+    return hmac.new(key, f"{delivery_id}:{attempt}".encode(), hashlib.sha256).hexdigest()[:32]
 
 
-def callback_data(notification: Notification) -> str:
-    """`nexis:<notification>:<essai>:<signature>`. Sans clé, l'expéditeur
-    n'est pas configuré : aucun envoi ne part sans signature."""
+def callback_data(delivery: NotificationDelivery) -> str:
+    """`nexis:<envoi>:<essai>:<signature>`. Sans clé, l'expéditeur n'est pas
+    configuré : aucun envoi ne part sans signature."""
     key = _callback_key()
-    mac = _callback_mac(key, notification.id, notification.attempts) if key else ""
-    return f"{CALLBACK_PREFIX}:{notification.id}:{notification.attempts}:{mac}"
+    mac = _callback_mac(key, delivery.id, delivery.attempts) if key else ""
+    return f"{CALLBACK_PREFIX}:{delivery.id}:{delivery.attempts}:{mac}"
 
 
 def window_open(last_inbound_at: datetime | None, now: datetime) -> bool:
@@ -227,7 +231,7 @@ class WhatsAppTransport:
     def configured(self) -> bool:
         return bool(_setting("WHATSAPP_ACCESS_TOKEN") and _setting("WHATSAPP_PHONE_NUMBER_ID") and _callback_key())
 
-    def send(self, db: Session, notification: Notification) -> notifications.Outcome:
+    def send(self, db: Session, notification: Notification, delivery: NotificationDelivery) -> notifications.Outcome:
         identity = (
             db.query(ChannelIdentity)
             .filter(
@@ -242,7 +246,7 @@ class WhatsAppTransport:
         account = db.get(NexisAccount, notification.recipient_account_id)
         lang = notifications.language_of(db, notification.recipient_account_id)
         now = notifications._utcnow()
-        use_template = notification.template_required or not window_open(identity.last_inbound_at, now)
+        use_template = delivery.template_required or not window_open(identity.last_inbound_at, now)
         if use_template:
             content = template_message(notification, lang)
         else:
@@ -259,7 +263,7 @@ class WhatsAppTransport:
             "recipient_type": "individual",
             **address,
             **content,
-            "biz_opaque_callback_data": callback_data(notification),
+            "biz_opaque_callback_data": callback_data(delivery),
         }
         return self._post(body, template=use_template)
 
@@ -332,44 +336,44 @@ def send_login_code(bsuid: str, code: str, lang: str) -> notifications.Outcome:
 
 
 def parse_callback(value: str | None) -> tuple[int, int] | None:
-    """(notification, essai) d'un statut, seulement si la signature est
-    celle du backend : un statut forgé ne touche à rien."""
+    """(envoi, essai) d'un statut, seulement si la signature est celle du
+    backend : un statut forgé ne touche à rien."""
     match = _CALLBACK.fullmatch(value or "")
     key = _callback_key()
     if match is None or key is None:
         return None
-    notification_id, attempt = int(match.group(1)), int(match.group(2))
-    if not hmac.compare_digest(match.group(3), _callback_mac(key, notification_id, attempt)):
+    delivery_id, attempt = int(match.group(1)), int(match.group(2))
+    if not hmac.compare_digest(match.group(3), _callback_mac(key, delivery_id, attempt)):
         return None
-    return notification_id, attempt
+    return delivery_id, attempt
 
 
 def apply_status(db: Session, *, callback: str, message_id: str, status: str, error_code: int | None, now: datetime) -> str:
     """Statut d'un message envoyé par ce module. Rend ce qui a été fait :
     `confirmed`, `template`, `failed` ou `ignored` (statut d'un ancien essai,
-    déjà connu, ou d'une notification inconnue). Ne valide pas."""
+    déjà connu, ou d'un envoi inconnu). Ne valide pas."""
     parsed = parse_callback(callback)
     if parsed is None:
         return "ignored"
-    notification_id, attempt = parsed
-    notification = (
-        db.query(Notification)
-        .filter(Notification.id == notification_id, Notification.channel == notifications.WHATSAPP)
+    delivery_id, attempt = parsed
+    delivery = (
+        db.query(NotificationDelivery)
+        .filter(NotificationDelivery.id == delivery_id, NotificationDelivery.channel == notifications.WHATSAPP)
         .with_for_update()
         .one_or_none()
     )
-    if notification is None or notification.attempts != attempt:
+    if delivery is None or delivery.attempts != attempt:
         return "ignored"
-    if notification.provider_message_id and notification.provider_message_id != message_id:
+    if delivery.provider_message_id and delivery.provider_message_id != message_id:
         return "ignored"
     if status in ("sent", "delivered", "read"):
-        return "confirmed" if notifications.confirm_delivery(db, notification, message_id, now) else "ignored"
+        return "confirmed" if notifications.confirm_delivery(db, delivery, message_id, now) else "ignored"
     if status == "failed":
         window_closed = error_code in WINDOW_CLOSED_CODES
         error = f"whatsapp_status:{error_code}"
-        if not notifications.delivery_failed(db, notification, error, now, window_closed=window_closed):
+        if not notifications.delivery_failed(db, delivery, error, now, window_closed=window_closed):
             return "ignored"
-        return "template" if notification.status == notifications.PENDING else "failed"
+        return "template" if delivery.status == notifications.PENDING else "failed"
     return "ignored"
 
 

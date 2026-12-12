@@ -192,7 +192,7 @@ def add_mission(
     client_external_id: str,
     creation_key: str,
     service: str,
-    commune: str,
+    commune: str | None,
     currency: str = "USD",
     description: str = "",
     urgent: bool = False,
@@ -239,7 +239,12 @@ def add_mission(
     media = list(media or [])
     if not creation_key or len(creation_key) > 64:
         raise MissionRefused("invalid_creation_key", 400)
-    if not service or not commune:
+    # L'ancien bot WhatsApp envoyait une commune même pour une mission à distance.
+    # On accepte encore ce payload, sans utiliser ni enregistrer cette localisation.
+    without_commune = channel == ledger.WHATSAPP and mode == REMOTE_MODE
+    if without_commune:
+        commune = None
+    if not service or (not without_commune and not commune):
         raise MissionRefused("invalid_mission", 400)
     if currency not in ledger.CURRENCIES:
         raise MissionRefused("invalid_currency", 400)
@@ -247,7 +252,9 @@ def add_mission(
         raise MissionRefused("too_many_media", 400)
     if any(kind not in MEDIA_KINDS or not external_id for kind, external_id in media):
         raise MissionRefused("invalid_media", 400)
-    if service not in {item.key for item in profils.active_services(db)} or commune not in profils.communes(db):
+    if service not in {item.key for item in profils.active_services(db)} or (
+        not without_commune and commune not in profils.communes(db)
+    ):
         raise MissionRefused("invalid_mission", 400)
     if service in profils.CLIENT_EXCLUDED_SERVICES:
         # Besoin hors catalogue : il part à l'équipe (create_client_request).
@@ -296,7 +303,7 @@ def add_mission(
             "mode": existing.mode,
             "sheet_version": (existing.specialty_sheet or {}).get("version"),
             "place_type": existing.place_type,
-            "commune": existing.commune,
+            "commune": None if without_commune else existing.commune,
             "currency": existing.currency,
             "description": existing.description,
             "urgent": bool(existing.urgent),

@@ -2,8 +2,9 @@
 
 Le backend n'écrit plus jamais directement à Telegram : chaque message passe
 par la table `notifications`, écrite avec l'événement qui le cause. Ce module
-ne fait qu'envoyer une notification déjà enregistrée et dire ce que Telegram
-a répondu, sans jamais décider seul d'un renvoi :
+ne fait qu'envoyer une notification déjà enregistrée (son envoi Telegram,
+table `notification_deliveries`) et dire ce que Telegram a répondu, sans
+jamais décider seul d'un renvoi :
 
 - réponse `ok` : envoyée (identifiant du message gardé) ;
 - connexion impossible avant l'envoi, trop de demandes (429), erreur de
@@ -30,7 +31,7 @@ from dotenv import load_dotenv
 from sqlalchemy.orm import Session
 
 from backend.app import app_auth, notifications, whatsapp_links
-from backend.app.models import ChannelIdentity, Notification
+from backend.app.models import ChannelIdentity, Notification, NotificationDelivery
 from messages import get_message
 
 load_dotenv()
@@ -68,7 +69,7 @@ class TelegramTransport:
         )
         return row[0] if row else None
 
-    def send(self, db: Session, notification: Notification) -> notifications.Outcome:
+    def send(self, db: Session, notification: Notification, delivery: NotificationDelivery) -> notifications.Outcome:
         chat_id = self._chat_id(db, notification.recipient_account_id)
         if chat_id is None:
             return notifications.Outcome("refused", error="telegram_identity_missing")

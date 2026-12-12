@@ -135,6 +135,10 @@ def test_le_bot_heberge_est_en_webhook_https_avec_secret(env):
         ("headers={'X-API-Key': 'cle-tres-secrete'}", "cle-tres-secrete"),
         ("Authorization: Bearer abc.def.ghi", "abc.def.ghi"),
         ("set_webhook secret_token=deadbeefcafe", "deadbeefcafe"),
+        (
+            "HTTP Request: POST https://api.push.apple.com/3/device/" + "ab12" * 16 + ' "HTTP/2 200 OK"',
+            "ab12" * 16,
+        ),
     ],
 )
 def test_les_donnees_sensibles_sont_masquees(texte, interdit):

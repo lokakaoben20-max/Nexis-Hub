@@ -4,6 +4,9 @@ Ce que la table garantit : une notification par événement et par
 destinataire, écrite avec l'événement (ou pas du tout), envoyée une fois
 quand le fournisseur répond, renvoyée une seule fois quand on ne sait pas si
 elle est partie, et signalée à l'admin quand elle ne part pas.
+
+L'état d'envoi est celui de la ligne de `notification_deliveries` (une par
+canal) ; `boite_envoi.envois` montre chaque notification avec son envoi.
 """
 
 import importlib
@@ -20,7 +23,7 @@ if str(ROOT) not in sys.path:
 
 from backend.app import database as _database_module  # noqa: F401,E402
 from backend.app import models as _models_module  # noqa: F401,E402
-from backend.tests import profils_de_test  # noqa: E402
+from backend.tests import boite_envoi, profils_de_test  # noqa: E402
 
 NOW = datetime(2026, 11, 22, 10, 0, 0)
 
@@ -55,7 +58,8 @@ class FakeTransport:
     def configured(self):
         return self.ready
 
-    def send(self, db, notification):
+    def send(self, db, notification, delivery):
+        assert delivery.notification_id == notification.id
         self.sent.append(notification.id)
         outcome = self.outcomes.pop(0) if self.outcomes else ("sent", "m1")
         from backend.app import notifications
@@ -76,6 +80,8 @@ def _person(database, telegram_id=101, language="fr"):
 
 
 def _enqueue(database, notifications, account_id, event_key="test_event:1", **content):
+    """Par défaut un texte d'alerte simple (`admin_alert`), donc pour
+    l'équipe : il n'a pas de texte de cloche."""
     with database.SessionLocal() as db:
         created = notifications.enqueue(
             db,
@@ -83,6 +89,7 @@ def _enqueue(database, notifications, account_id, event_key="test_event:1", **co
             account_id=account_id,
             message_key=content.pop("message_key", "admin_alert"),
             params=content.pop("params", {"text": "Bonjour"}),
+            audience=content.pop("audience", notifications.ADMIN),
             now=NOW,
             **content,
         )
@@ -92,7 +99,7 @@ def _enqueue(database, notifications, account_id, event_key="test_event:1", **co
 
 def _rows(database, models):
     with database.SessionLocal() as db:
-        return db.query(models.Notification).order_by(models.Notification.id).all()
+        return boite_envoi.envois(db)
 
 
 def test_a_notification_is_written_with_its_event_and_only_once(env):
@@ -106,15 +113,22 @@ def test_a_notification_is_written_with_its_event_and_only_once(env):
     rows = _rows(database, models)
     assert len(rows) == 1
     assert rows[0].status == "pending" and rows[0].channel == "telegram" and rows[0].attempts == 0
+    with database.SessionLocal() as db:
+        assert db.query(models.NotificationDelivery).count() == 1
 
 
 def test_a_cancelled_event_leaves_no_notification(env):
     database, models, notifications, _fake = env
     account_id = _person(database)
     with database.SessionLocal() as db:
-        notifications.enqueue(db, event_key="test_event:2", account_id=account_id, message_key="admin_alert", params={"text": "x"})
+        notifications.enqueue(
+            db, event_key="test_event:2", account_id=account_id, message_key="admin_alert", params={"text": "x"},
+            audience=notifications.ADMIN,
+        )
         db.rollback()
     assert _rows(database, models) == []
+    with database.SessionLocal() as db:
+        assert db.query(models.NotificationDelivery).count() == 0
 
 
 def test_a_replayed_event_inside_a_transaction_keeps_the_transaction_usable(env):
@@ -125,10 +139,17 @@ def test_a_replayed_event_inside_a_transaction_keeps_the_transaction_usable(env)
     other_id = _person(database, 102)
     _enqueue(database, notifications, account_id, "test_event:3")
     with database.SessionLocal() as db:
-        assert notifications.enqueue(db, event_key="test_event:3", account_id=account_id, message_key="admin_alert", params={"text": "x"}) is False
-        assert notifications.enqueue(db, event_key="test_event:3", account_id=other_id, message_key="admin_alert", params={"text": "x"}) is True
+        assert notifications.enqueue(
+            db, event_key="test_event:3", account_id=account_id, message_key="admin_alert", params={"text": "x"}, audience="admin"
+        ) is False
+        assert notifications.enqueue(
+            db, event_key="test_event:3", account_id=other_id, message_key="admin_alert", params={"text": "x"}, audience="admin"
+        ) is True
         db.commit()
     assert len(_rows(database, models)) == 2
+    with database.SessionLocal() as db:
+        # Un envoi par notification, pas de doublon pour l'événement rejoué.
+        assert db.query(models.NotificationDelivery).count() == 2
 
 
 def test_malformed_content_is_refused_when_written(env):
@@ -141,6 +162,8 @@ def test_malformed_content_is_refused_when_written(env):
             notifications.enqueue(db, event_key="test_event:4", account_id=account_id, message_key="cle_qui_n_existe_pas")
         with pytest.raises(ValueError):
             notifications.enqueue(db, event_key="test_event:5", account_id=account_id, message_key="admin_alert", params={"text": ["liste"]})
+        with pytest.raises(ValueError):
+            notifications.enqueue(db, event_key="test_event:6", account_id=account_id, message_key="admin_alert", audience="tous")
 
 
 def test_a_sent_notification_keeps_the_provider_message_id(env):
@@ -182,7 +205,7 @@ def test_a_safe_failure_is_retried_then_failed_after_three_attempts(env):
     rows = _rows(database, models)
     row = next(r for r in rows if r.recipient_account_id == account_id)
     assert (row.status, row.attempts, row.last_error) == ("failed", 3, "telegram_502")
-    alerts = [r for r in rows if r.event_key == f"notification_failed:{row.id}"]
+    alerts = [r for r in rows if r.event_key == f"notification_failed:delivery:{row.delivery_id}"]
     assert len(alerts) == 1 and alerts[0].message_key == "admin_notification_failed"
 
 
@@ -256,7 +279,7 @@ def test_an_interrupted_send_becomes_uncertain(env):
     account_id = _person(database)
     _enqueue(database, notifications, account_id)
     with database.SessionLocal() as db:
-        row = db.query(models.Notification).one()
+        row = db.query(models.NotificationDelivery).one()
         row.status, row.claimed_at, row.attempts = "sending", NOW, 1
         db.commit()
 
@@ -288,21 +311,99 @@ def test_an_unconfigured_sender_leaves_notifications_waiting(env):
     assert (row.status, row.attempts, row.last_error) == ("pending", 0, "telegram_401")
 
 
-def test_a_person_without_reachable_channel_is_reported_at_once(env):
-    database, models, notifications, _fake = env
+def _app_only_account(database, models, *, device=False, revoked=False):
+    """Compte sans bot ; `device` : avec un téléphone dans l'app."""
     with database.SessionLocal() as db:
         profils_de_test.admin(db, 900)
         account = models.NexisAccount(created_at=NOW)
         db.add(account)
+        db.flush()
+        if device:
+            db.add(
+                models.Device(
+                    account_id=account.id, platform="android", public_key="cle", key_thumbprint="a" * 64,
+                    attestation="unverified", app_version="1.0", money_unlocked_at=NOW, created_at=NOW,
+                    revoked_at=NOW if revoked else None, revoked_reason="logout" if revoked else None,
+                )
+            )
         db.commit()
-        account_id = account.id
+        return account.id
 
-    _enqueue(database, notifications, account_id)
+
+def _quote_for(database, notifications, account_id):
+    """Notification d'une personne (devis reçu) : elle a un texte de cloche."""
+    return _enqueue(
+        database, notifications, account_id, "quote_rejected:7",
+        message_key="quote_rejected_provider_notify", params={"mission_id": 7}, audience=notifications.PERSON,
+    )
+
+
+def test_a_person_without_reachable_channel_is_reported_at_once(env):
+    """Ni bot ni téléphone : personne ne peut la voir, l'admin est prévenu."""
+    database, models, notifications, _fake = env
+    account_id = _app_only_account(database, models)
+
+    _quote_for(database, notifications, account_id)
 
     rows = _rows(database, models)
     row = next(r for r in rows if r.recipient_account_id == account_id)
-    assert (row.status, row.channel, row.last_error) == ("failed", None, "no_channel")
+    assert (row.delivery_id, row.status, row.channel) == (None, None, None)
+    [alert] = [r for r in rows if r.event_key == f"notification_failed:{row.id}"]
+    assert alert.audience == "admin" and alert.params["error"] == "no_channel"
+
+
+def test_an_app_only_account_gets_its_notification_in_the_bell_and_no_admin_alert(env):
+    """Compte de l'app seule (téléphone actif, pas de bot) : la notification
+    est dans la cloche, aucun envoi n'est tenté et l'admin n'est pas dérangé
+    (avant : `failed` « no_channel » et une alerte à chaque événement)."""
+    database, models, notifications, fake = env
+    account_id = _app_only_account(database, models, device=True)
+
+    assert _quote_for(database, notifications, account_id) is True
+    notifications.send_due(now=NOW)
+
+    rows = _rows(database, models)
+    assert [(r.recipient_account_id, r.delivery_id) for r in rows] == [(account_id, None)]
+    assert fake.sent == []
+    with database.SessionLocal() as db:
+        from backend.app import cloche
+
+        assert [item["kind"] for item in cloche.listing(db, account_id)["notifications"]] == ["quote_rejected"]
+
+
+def test_a_cut_phone_does_not_count_as_a_way_to_reach_the_person(env):
+    database, models, notifications, _fake = env
+    account_id = _app_only_account(database, models, device=True, revoked=True)
+
+    _quote_for(database, notifications, account_id)
+
+    rows = _rows(database, models)
+    assert any(r.event_key.startswith("notification_failed:") for r in rows)
+
+
+def test_an_admin_alert_never_counts_on_the_bell(env):
+    """Une alerte de l'équipe n'est jamais dans la cloche : un admin sans bot
+    ne la verrait pas, même avec l'app. Les autres admins sont prévenus."""
+    database, models, notifications, _fake = env
+    account_id = _app_only_account(database, models, device=True)
+
+    _enqueue(database, notifications, account_id, "admin_test:1")
+
+    rows = _rows(database, models)
+    row = next(r for r in rows if r.event_key == "admin_test:1")
     assert any(r.event_key == f"notification_failed:{row.id}" for r in rows)
+
+
+def test_a_person_notification_needs_its_bell_text(env):
+    database, _models, notifications, _fake = env
+    account_id = _person(database)
+    with database.SessionLocal() as db:
+        with pytest.raises(ValueError):
+            # Texte de bot sans texte de cloche.
+            notifications.enqueue(db, event_key="test_event:7", account_id=account_id, message_key="admin_alert", params={"text": "x"})
+        with pytest.raises(ValueError):
+            # Le texte de la cloche cite la mission : son numéro est exigé.
+            notifications.enqueue(db, event_key="test_event:8", account_id=account_id, message_key="quote_rejected_provider_notify")
 
 
 def test_the_failure_of_a_failure_alert_raises_no_new_alert(env):
@@ -320,6 +421,7 @@ def test_the_failure_of_a_failure_alert_raises_no_new_alert(env):
     rows = _rows(database, models)
     assert [row.status for row in rows] == ["failed", "failed"]
     assert len(rows) == 2
+    assert rows[1].event_key == f"notification_failed:delivery:{rows[0].delivery_id}"
 
 
 def test_render_uses_the_recipient_language_and_escapes_text(env):
@@ -328,10 +430,10 @@ def test_render_uses_the_recipient_language_and_escapes_text(env):
     with database.SessionLocal() as db:
         notifications.enqueue(
             db,
-            event_key="quote_rejected:1",
+            event_key="dispute_settled:1",
             account_id=account_id,
-            message_key="quote_rejected_client",
-            params={"mission_id": 7, "prestataire": "<b>Jean & fils</b>"},
+            message_key="dispute_resolved_split_client",
+            params={"mission_id": 7, "refund": "12.50", "currency": "<b>USD & co</b>"},
             buttons=[[{"label": "yes", "action": "do_it_7"}]],
         )
         db.commit()
@@ -342,7 +444,9 @@ def test_render_uses_the_recipient_language_and_escapes_text(env):
 
     # Nombres passés tels quels (format « {mission_id:04d} » du texte),
     # chaînes échappées pour le HTML de Telegram.
-    assert rendered.text == get_message("quote_rejected_client", "en", mission_id=7, prestataire="&lt;b&gt;Jean &amp; fils&lt;/b&gt;")
+    assert rendered.text == get_message(
+        "dispute_resolved_split_client", "en", mission_id=7, refund="12.50", currency="&lt;b&gt;USD &amp; co&lt;/b&gt;"
+    )
     assert rendered.buttons == [[(get_message("yes", "en"), "do_it_7")]]
 
 
@@ -367,7 +471,7 @@ def _telegram(monkeypatch, env, answer):
     _enqueue(database, notifications, account_id)
     with database.SessionLocal() as db:
         row = db.query(models.Notification).one()
-        return notify.TelegramTransport().send(db, row), calls
+        return notify.TelegramTransport().send(db, row, boite_envoi.delivery_of(db, row.id)), calls
 
 
 @pytest.mark.parametrize(

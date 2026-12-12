@@ -36,6 +36,10 @@ class BotMission(Base):
             _in("place_type", tuple(place.value for place in PlaceType)),
             name="ck_bot_missions_place_type",
         ),
+        CheckConstraint(
+            "commune IS NOT NULL OR (mode IS NOT NULL AND mode = 'a_distance')",
+            name="ck_bot_missions_commune_required_on_site",
+        ),
         # Une demande de création rejouée (réseau coupé, double clic) retrouve
         # la mission déjà créée au lieu d'en créer une seconde.
         UniqueConstraint("client_account_id", "creation_key", name="uq_bot_missions_client_creation_key"),
@@ -88,7 +92,7 @@ class BotMission(Base):
     # spécialités publiées et pour les demandes d'avant les spécialités.
     specialty_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     mode: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    commune: Mapped[str] = mapped_column(String(255))
+    commune: Mapped[str | None] = mapped_column(String(255), nullable=True)
     currency: Mapped[str] = mapped_column(String(3), default="USD")
     description: Mapped[str] = mapped_column(Text, default="")
     # Lieu exact où le service est rendu, et repère écrit par le client. Jamais
@@ -1380,55 +1384,96 @@ class LegalAcceptance(Base):
 
 # --- Notifications (backend/app/notifications.py) ----------------------------
 
-NOTIFICATION_CHANNELS = ("telegram", "whatsapp")
+# Bots, puis push des téléphones (Android : FCM de Google ; iPhone : APNs d'Apple).
+BOT_CHANNELS = ("telegram", "whatsapp")
+PUSH_SERVICES = ("fcm", "apns")
+NOTIFICATION_CHANNELS = BOT_CHANNELS + PUSH_SERVICES
+PUSH_ENVIRONMENTS = ("test", "production")
 NOTIFICATION_STATUSES = ("pending", "sending", "sent", "uncertain", "failed")
+# Pour qui est la notification : la personne concernée par l'événement
+# (montrée dans la cloche de l'app) ou l'équipe (alertes admin, jamais dans
+# la cloche).
+NOTIFICATION_AUDIENCES = ("person", "admin")
 
 
 class Notification(Base):
-    """Un message à envoyer à une personne, écrit **dans la transaction de
+    """Un message pour une personne, écrit **dans la transaction de
     l'événement** qui le cause (devis reçu, paiement confirmé, litige...) :
     si l'événement est annulé, la notification l'est aussi ; s'il est
-    validé, elle ne peut plus se perdre. Un expéditeur l'envoie ensuite et
-    note ce qu'il sait (backend/app/notifications.py).
+    validé, elle ne peut plus se perdre (backend/app/notifications.py).
 
     Une seule notification par événement et par destinataire (`event_key`,
     `recipient_account_id`) : un événement rejoué n'en crée pas une seconde.
 
     Le contenu est gardé sous forme de clé de traduction et de paramètres,
-    jamais de texte figé : il est rédigé à l'envoi, dans la langue du
-    destinataire et au format de son canal. Aucune notification ne porte
-    d'action d'argent : l'argent a été décidé avant elle.
+    jamais de texte figé : il est rédigé à l'envoi ou à la lecture, dans la
+    langue du destinataire et au format de son canal. Aucune notification ne
+    porte d'action d'argent : l'argent a été décidé avant elle.
 
-    `channel` NULL : la personne n'a aucun canal joignable (notification
-    notée `failed`, l'admin est prévenu)."""
+    L'envoi est suivi à part, une ligne par canal visé
+    (`NotificationDelivery`). Une notification sans envoi existe quand même :
+    une notification d'une personne est toujours lue dans la cloche de l'app
+    (`read_at` : lue dans l'app)."""
 
     __tablename__ = "notifications"
     __table_args__ = (
         UniqueConstraint("event_key", "recipient_account_id", name="uq_notifications_event_recipient"),
-        CheckConstraint(_in("status", NOTIFICATION_STATUSES), name="ck_notifications_status"),
-        CheckConstraint(
-            f"channel IS NULL OR {_in('channel', NOTIFICATION_CHANNELS)}", name="ck_notifications_channel"
-        ),
-        CheckConstraint("attempts >= 0 AND uncertain_count >= 0", name="ck_notifications_counters"),
-        CheckConstraint(
-            "(status = 'sent') = (sent_at IS NOT NULL)", name="ck_notifications_sent_at"
-        ),
-        Index("ix_notifications_due", "status", "next_attempt_at"),
+        CheckConstraint(_in("audience", NOTIFICATION_AUDIENCES), name="ck_notifications_audience"),
+        Index("ix_notifications_bell", "recipient_account_id", "audience", "id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     # Événement métier qui cause le message, par exemple `quote_received:42`.
     event_key: Mapped[str] = mapped_column(String(120))
     recipient_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
-    # Canal choisi à la création : celui du destinataire, jamais celui de
-    # l'événement.
-    channel: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    audience: Mapped[str] = mapped_column(String(8), default="person", server_default=text("'person'"))
     message_key: Mapped[str] = mapped_column(String(80))
     params: Mapped[dict] = mapped_column(JSON, default=dict)
     # Boutons : lignes de {"label": clé de traduction, "action": identifiant}.
     buttons: Mapped[list] = mapped_column(JSON, default=list)
     # Pièce jointe : {"kind": "photo"|"voice"|"video_note", "channel": ..., "id": ...}.
     media: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    # Marquée comme lue par la personne dans l'app (jamais remise à vide).
+    read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class NotificationDelivery(Base):
+    """L'envoi d'une notification par un canal, avec son état : pending,
+    sending, sent, uncertain, failed (backend/app/notifications.py). Un envoi
+    par bot (`device_id` vide) ou un push vers un téléphone (`device_id`).
+    Une notification a au plus un envoi par bot et un par téléphone : un
+    événement rejoué ou un second passage de l'expéditeur n'envoie jamais
+    deux fois au même endroit."""
+
+    __tablename__ = "notification_deliveries"
+    __table_args__ = (
+        Index(
+            "uq_notification_deliveries_bot", "notification_id", "channel", unique=True,
+            postgresql_where=text("device_id IS NULL"), sqlite_where=text("device_id IS NULL"),
+        ),
+        Index(
+            "uq_notification_deliveries_device", "notification_id", "device_id", unique=True,
+            postgresql_where=text("device_id IS NOT NULL"), sqlite_where=text("device_id IS NOT NULL"),
+        ),
+        CheckConstraint(_in("status", NOTIFICATION_STATUSES), name="ck_notification_deliveries_status"),
+        CheckConstraint(_in("channel", NOTIFICATION_CHANNELS), name="ck_notification_deliveries_channel"),
+        CheckConstraint(
+            f"({_in('channel', PUSH_SERVICES)}) = (device_id IS NOT NULL)", name="ck_notification_deliveries_push_device"
+        ),
+        CheckConstraint("attempts >= 0 AND uncertain_count >= 0", name="ck_notification_deliveries_counters"),
+        CheckConstraint("(status = 'sent') = (sent_at IS NOT NULL)", name="ck_notification_deliveries_sent_at"),
+        Index("ix_notification_deliveries_due", "status", "next_attempt_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    notification_id: Mapped[int] = mapped_column(ForeignKey("notifications.id", ondelete="CASCADE"))
+    # Canal choisi à la création : celui du destinataire, jamais celui de
+    # l'événement.
+    channel: Mapped[str] = mapped_column(String(16))
+    # Push : le téléphone visé. Son jeton est lu au moment de l'envoi (le
+    # système peut l'avoir changé entre-temps).
+    device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id"), nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(12), default="pending")
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     uncertain_count: Mapped[int] = mapped_column(Integer, default=0)
@@ -1444,3 +1489,38 @@ class Notification(Base):
     # erreur 131047, connue par le webhook de statut) : le prochain envoi est
     # un modèle validé.
     template_required: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+
+
+class DevicePushToken(Base):
+    """Jeton de push d'un téléphone de l'app : FCM (Android) ou APNs (iPhone).
+
+    Un seul jeton par téléphone : le système le change parfois, l'app envoie
+    alors le nouveau, qui remplace l'ancien. Effacé à la déconnexion et quand
+    le téléphone est coupé. Un même jeton n'appartient qu'à un téléphone (il
+    quitte l'ancien s'il réapparaît ailleurs, après une réinstallation).
+    `environment` : jetons de test (APNs sandbox, projet Firebase de test) et
+    de production séparés ; un serveur n'accepte que ceux de son
+    environnement. `disabled_at` : Google ou Apple ont dit que le jeton ne
+    vaut plus ; il n'est plus jamais essayé."""
+
+    __tablename__ = "device_push_tokens"
+    __table_args__ = (
+        UniqueConstraint("device_id", name="uq_device_push_tokens_device"),
+        UniqueConstraint("service", "token", name="uq_device_push_tokens_token"),
+        CheckConstraint(_in("service", PUSH_SERVICES), name="ck_device_push_tokens_service"),
+        CheckConstraint(_in("environment", PUSH_ENVIRONMENTS), name="ck_device_push_tokens_environment"),
+        CheckConstraint(
+            "(disabled_at IS NULL AND disabled_reason IS NULL) OR (disabled_at IS NOT NULL AND disabled_reason IS NOT NULL)",
+            name="ck_device_push_tokens_disabled_reason",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"))
+    service: Mapped[str] = mapped_column(String(8))
+    environment: Mapped[str] = mapped_column(String(12))
+    token: Mapped[str] = mapped_column(String(512))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    disabled_reason: Mapped[str | None] = mapped_column(String(60), nullable=True)

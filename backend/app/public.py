@@ -30,11 +30,12 @@ from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy.exc import IntegrityError
 
-from backend.app import app_auth, app_sessions, conditions, crud, destinations, idempotency, ledger, profils, specialties
+from backend.app import app_auth, app_sessions, cloche, conditions, crud, destinations, idempotency, ledger, profils, push, specialties
 from backend.app.app_auth import AuthError
 from backend.app.database import SessionLocal
-from backend.app.models import BotMission, NexisAccount, PayoutDestination, PlaceType
+from backend.app.models import BotMission, Device, NexisAccount, PayoutDestination, PlaceType
 from messages import get_message
 
 logger = logging.getLogger(__name__)
@@ -43,6 +44,8 @@ PREFIX = "/api/app/v1"
 MIN_VERSION_ENV = "NEXIS_APP_MIN_VERSION"
 BOT_USERNAME_ENV = "NEXIS_BOT_USERNAME"
 DEFAULT_MIN_VERSION = "1.0.0"
+# Plus grand identifiant d'une ligne (entier sur 32 bits).
+MAX_ID = 2**31 - 1
 _VERSION = re.compile(r"[0-9]{1,4}(\.[0-9]{1,4}){0,2}")
 _MISSION_FIELDS = (
     "mission_id",
@@ -406,6 +409,163 @@ def revoke_device(
         )
         app_sessions.revoke_own_device(db, principal, device_id)
     return {"status": "ok", "revoked": True}
+
+
+# --- Cloche (backend/app/cloche.py) ---------------------------------------------
+# Les notifications de la personne, rédigées dans la langue de son compte.
+# Demandes signées par la clé du téléphone : seul un appareil actif du compte
+# lit ou marque ses notifications. Sans corps : la signature porte
+# l'empreinte du corps vide, et le chemin signé contient la requête
+# (`?limit=...&before=...`).
+
+
+def _signed(request: Request, db, authorization, timestamp, nonce, signature) -> app_sessions.AppPrincipal:
+    path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    return app_sessions.verify_signed_request(
+        db,
+        access_token=_bearer(authorization),
+        method=request.method,
+        path=path,
+        body=b"",
+        timestamp=timestamp,
+        nonce=nonce,
+        signature=signature,
+    )
+
+
+@router.get("/me/notifications")
+def my_notifications(
+    request: Request,
+    limit: int = cloche.DEFAULT_PAGE,
+    before: int | None = None,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Les plus récentes d'abord. Page suivante : `before` = `next_before`.
+    Jamais d'alerte de l'équipe, jamais un montant ni un numéro."""
+    if before is not None and not 1 <= before <= MAX_ID:
+        raise HTTPException(status_code=400, detail={"code": "invalid_cursor"})
+    with SessionLocal() as db:
+        principal = _signed(request, db, authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+        return cloche.listing(db, principal.account_id, limit=limit, before=before)
+
+
+@router.post("/me/notifications/{notification_id}/read")
+def read_my_notification(
+    notification_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Marquer comme lue : sans effet si elle l'est déjà. La notification
+    d'une autre personne n'existe pas (même réponse qu'un numéro inconnu)."""
+    with SessionLocal() as db:
+        principal = _signed(request, db, authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+        notification = cloche.mark_read(db, principal.account_id, notification_id, datetime.utcnow())
+        if notification is None:
+            raise HTTPException(status_code=404, detail={"code": "notification_not_found"})
+        db.commit()
+        return {"notification": cloche.view(db, notification, cloche.language_of(db, principal.account_id))}
+
+
+# --- Jeton de push du téléphone (backend/app/push.py) ----------------------------
+# L'app envoie le jeton que lui donne Android (FCM) ou iOS (APNs), après
+# l'autorisation de la personne et chaque fois que le système le change.
+# Demandes signées : seul le téléphone lui-même pose ou retire son jeton.
+
+
+class PushTokenPayload(BaseModel):
+    service: Literal["fcm", "apns"]
+    environment: Literal["test", "production"]
+    token: str = Field(min_length=1, max_length=push.MAX_TOKEN)
+
+
+PUSH_TOKEN_BODY_LIMIT = 2048
+
+
+async def _small_body(request: Request, limit: int) -> bytes:
+    """Corps d'une petite demande, lu avant la vérification de la signature
+    (qui porte sur lui) : jamais plus de `limit` + 1 octets gardés."""
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > limit:
+        raise HTTPException(status_code=413, detail={"code": "request_too_large"})
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            raise HTTPException(status_code=413, detail={"code": "request_too_large"})
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@router.put("/me/push-token")
+async def save_my_push_token(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Pose ou remplace le jeton de ce téléphone. Corps lu tel quel : la
+    signature porte sur ces octets exacts. Le même jeton renvoyé ne change
+    rien."""
+    body = await _small_body(request, PUSH_TOKEN_BODY_LIMIT)
+    try:
+        payload = PushTokenPayload.model_validate_json(body or b"{}")
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail={"code": "invalid_request"}) from error
+
+    def save() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = app_sessions.verify_signed_request(
+                db,
+                access_token=_bearer(authorization),
+                method=request.method,
+                path=request.url.path,
+                body=body,
+                timestamp=x_request_timestamp,
+                nonce=x_request_nonce,
+                signature=x_request_signature,
+            )
+            device = db.query(Device).filter(Device.id == principal.device_id).with_for_update().one()
+            try:
+                push.save_token(
+                    db, device, session_id=principal.session_id, service=payload.service, environment=payload.environment, token=payload.token,
+                    now=datetime.utcnow(),
+                )
+                db.commit()
+            except push.PushRefused as refusal:
+                db.rollback()
+                raise HTTPException(status_code=refusal.http_status, detail={"code": refusal.code}) from refusal
+            except IntegrityError as error:
+                # Le même jeton posé au même instant par un autre téléphone :
+                # l'app réessaie.
+                db.rollback()
+                raise HTTPException(status_code=409, detail={"code": "push_token_conflict"}) from error
+            return {"status": "ok", "service": payload.service, "environment": payload.environment}
+
+    return await run_in_threadpool(save)
+
+
+@router.delete("/me/push-token")
+def forget_my_push_token(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Retire le jeton de ce téléphone (la personne coupe les notifications
+    dans l'app). Sans corps : la signature porte l'empreinte du corps vide."""
+    with SessionLocal() as db:
+        principal = _signed(request, db, authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+        removed = push.forget_token(db, principal.device_id)
+        db.commit()
+    return {"status": "ok", "removed": removed}
 
 
 @router.get("/me/wallet")

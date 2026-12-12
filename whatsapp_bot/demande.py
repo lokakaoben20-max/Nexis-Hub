@@ -9,7 +9,7 @@ mission en base :
    dans la liste », qui envoie le besoin à l'équipe, sans mission ni
    paiement), puis sur place ou à distance, puis le type de lieu ;
 2. urgence (Oui / Non) ;
-3. commune (liste) ;
+3. commune (liste), sur place seulement ;
 4. lieu exact : bouton « Envoyer la position » de WhatsApp (ou 📎 →
    Position), puis repère écrit (pas de lieu pour une demande à distance) ;
 5. devise (USD / CDF) ;
@@ -151,6 +151,9 @@ class MissionFlow:
 
         if choice == CANCEL or (typed is not None and typed.lower() in STOP_WORDS):
             return [meta.Text(text("wa_request_cancelled", lang)), self.conversation._menu(lang, name)], {}
+        # Reprise des conversations Redis ouvertes avant le correctif.
+        if step in (COMMUNE, LOCATION, LANDMARK) and (state.get("draft") or {}).get("mode") == REMOTE:
+            return await self._ask(CURRENCY, message.bsuid, lang, _without_location(state))
         if choice == BACK:
             target = _previous(step, state)
             if target is not None:
@@ -257,8 +260,7 @@ class MissionFlow:
         if mode == ON_SITE:
             return await self._ask(PLACE, message.bsuid, lang, state)
         # À distance : personne ne se déplace, aucun lieu n'est demandé ni gardé.
-        state = _with(state, place_type=None, latitude=None, longitude=None, landmark=None)
-        return await self._after_intervention(message, state, lang)
+        return await self._after_intervention(message, _without_location(state), lang)
 
     async def _on_place(self, message, state, lang, name, choice, typed):
         draft = state.get("draft") or {}
@@ -274,8 +276,9 @@ class MissionFlow:
             return await self._ask(URGENT, message.bsuid, lang, state)
         state = {**state, "specialty_back_to_recap": False}
         draft = state.get("draft") or {}
+        if draft.get("mode") != REMOTE and not draft.get("commune"):
+            return await self._ask(COMMUNE, message.bsuid, lang, {**state, "back_to_recap": True})
         if draft.get("mode") != REMOTE and not draft.get("landmark"):
-            # Devenue sur place : le lieu exact manque encore.
             return await self._ask(LOCATION, message.bsuid, lang, {**state, "back_to_recap": True})
         return await self._ask(RECAP, message.bsuid, lang, state)
 
@@ -309,6 +312,8 @@ class MissionFlow:
         if choice not in (URGENT_YES, URGENT_NO):
             return None
         state = _with(state, urgent=choice == URGENT_YES)
+        if state["draft"].get("mode") == REMOTE:
+            return await self._ask(CURRENCY, message.bsuid, lang, _without_location(state))
         return await self._ask(COMMUNE, message.bsuid, lang, state)
 
     async def _on_commune(self, message, state, lang, name, choice, typed):
@@ -321,9 +326,6 @@ class MissionFlow:
         if commune not in (catalogue.get("communes") or []):
             return await self._catalogue_changed(message, lang)
         state = _with(state, commune=commune)
-        if (state.get("draft") or {}).get("mode") == REMOTE:
-            # À distance : pas de lieu exact, on passe à la devise.
-            return await self._ask(CURRENCY, message.bsuid, lang, state)
         return await self._ask(LOCATION, message.bsuid, lang, state)
 
     async def _on_location(self, message, state, lang, name, choice, typed):
@@ -393,7 +395,6 @@ class MissionFlow:
             request = {
                 "creation_key": draft["creation_key"],
                 "service": draft["service"],
-                "commune": draft["commune"],
                 "currency": draft["currency"],
                 "description": draft["description"],
                 "urgent": bool(draft["urgent"]),
@@ -402,10 +403,12 @@ class MissionFlow:
                 request.update(specialty_code=draft["specialty_code"], mode=draft["mode"])
                 if draft.get("sheet_version"):
                     request["sheet_version"] = draft["sheet_version"]
-            if draft.get("place_type"):
-                request["place_type"] = draft["place_type"]
-            # À distance, personne ne se déplace : aucun lieu n'est envoyé.
+            # À distance, ne jamais envoyer de localisation, même si un ancien
+            # brouillon contient encore une commune, un bâtiment ou un repère.
             if draft.get("mode") != REMOTE:
+                request["commune"] = draft["commune"]
+                if draft.get("place_type"):
+                    request["place_type"] = draft["place_type"]
                 request["destination"] = {"latitude": draft["latitude"], "longitude": draft["longitude"], "landmark": draft["landmark"]}
         except KeyError:
             # Brouillon incomplet (ancienne version du service) : on recommence.
@@ -413,7 +416,7 @@ class MissionFlow:
         try:
             answer = await self.backend.create_mission(message.bsuid, message.message_id, request)
         except Refused as refusal:
-            if refusal.code in DESTINATION_REFUSALS:
+            if refusal.code in DESTINATION_REFUSALS and draft.get("mode") != REMOTE:
                 # Rien n'est créé : le client renvoie le lieu, le reste est gardé.
                 messages, state = await self._ask(LOCATION, message.bsuid, lang, {**state, "back_to_recap": True})
                 return [meta.Text(text("wa_destination_refused", lang)), *messages], state
@@ -578,8 +581,10 @@ def _previous(step: str, state: dict) -> str | None:
     à distance, un ou deux modes)."""
     draft = state.get("draft") or {}
     several_modes = len(draft.get("specialty_modes") or ()) > 1
+    if step == COMMUNE and state.get("back_to_recap") and draft.get("specialty_code"):
+        return PLACE
     if step == LOCATION and state.get("back_to_recap"):
-        return RECAP
+        return RECAP if draft.get("landmark") else COMMUNE
     if step == URGENT:
         if not draft.get("specialty_code"):
             return SERVICE
@@ -589,7 +594,7 @@ def _previous(step: str, state: dict) -> str | None:
     if step == PLACE:
         return MODE if several_modes else SPECIALTY
     if step == CURRENCY:
-        return COMMUNE if draft.get("mode") == REMOTE else LANDMARK
+        return URGENT if draft.get("mode") == REMOTE else LANDMARK
     return PREVIOUS.get(step)
 
 
@@ -638,6 +643,10 @@ def _name(item: dict, lang: str) -> str:
 
 def _with(state: dict, **values) -> dict:
     return {**state, "draft": {**(state.get("draft") or {}), **values}}
+
+
+def _without_location(state: dict) -> dict:
+    return _with(state, commune=None, place_type=None, latitude=None, longitude=None, landmark=None)
 
 
 def _page(choice: str) -> int:
@@ -697,7 +706,7 @@ def _summary(draft: dict, lang: str) -> str:
                 specialty=draft.get("specialty_name") or "",
                 intervention=text("mission_intervention_remote" if remote else f"mission_intervention_{draft.get('place_type')}", lang),
                 urgent=yes_no,
-                commune=draft.get("commune") or "",
+                commune_line="" if remote else text("wa_summary_commune_line", lang, commune=draft.get("commune") or ""),
                 landmark_line="" if remote else text("wa_summary_landmark_line", lang, landmark=draft.get("landmark") or ""),
                 currency=draft.get("currency") or "",
                 description=description,

@@ -17,7 +17,7 @@ shoot() { # nom, apparence (yes = sombre), langue
 
 python3 ../.github/scripts/test-specialites-android.py
 
-for screen in welcome phone code signup home missions wallet profile services; do
+for screen in welcome phone code signup home missions wallet profile services outgoing kept services-kept services-search; do
   shoot "$screen" no fr
 done
 for screen in tracking quotes showcase pay pending confirm report dispute decision provider request job info devices alerts help legal become become-identity become-wrong-side become-verso become-selfie become-review become-passport become-wrong-page become-portfolio portfolio portfolio-locked; do

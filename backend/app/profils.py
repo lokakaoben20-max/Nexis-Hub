@@ -927,7 +927,7 @@ def can_quote_at_place(
 
 
 def eligible_providers(
-    db: Session, service: str, commune: str, *, exclude_account_id: int | None = None,
+    db: Session, service: str, commune: str | None, *, exclude_account_id: int | None = None,
     place_type: PlaceType | None = None, specialty_code: str | None = None, mode: str | None = None,
 ) -> list[ProviderProfile]:
     """Prestataires à qui proposer une mission, du mieux classé au moins bien

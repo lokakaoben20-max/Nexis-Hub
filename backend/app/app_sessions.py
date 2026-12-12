@@ -51,7 +51,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.app import app_auth, evenements, ledger
+from backend.app import app_auth, evenements, ledger, push
 from backend.app.app_auth import AuthError
 from backend.app.models import DEVICE_PLATFORMS, AppSession, AuthEvent, ChannelIdentity, Device, RequestNonce
 
@@ -350,11 +350,16 @@ def refresh(db: Session, *, refresh_token: str, signature: str, now: datetime | 
 
 def sign_out(db: Session, principal: AppPrincipal, *, now: datetime | None = None) -> None:
     """Déconnexion de ce téléphone : sa session (et ses renouvellements)
-    est coupée. L'appareil reste connu : une reconnexion par code repart
-    de lui, sans nouveau délai de 72 h."""
+    est coupée, et son jeton de push effacé (un téléphone déconnecté ne
+    reçoit plus rien). L'appareil reste connu : une reconnexion par code
+    repart de lui, sans nouveau délai de 72 h."""
     now = now or _utcnow()
+    # Téléphone verrouillé, comme pour poser son jeton : une pose en cours
+    # ne peut pas valider un jeton après cette déconnexion.
+    db.query(Device).filter(Device.id == principal.device_id).with_for_update().one()
     session = db.get(AppSession, principal.session_id)
     _revoke_family(db, session.family_id, "logout", now)
+    push.forget_token(db, principal.device_id)
     _event(db, "signed_out", "accepted", account_id=principal.account_id, device_id=principal.device_id, now=now)
     db.commit()
 
@@ -363,6 +368,7 @@ def _revoke_device(db: Session, device: Device, reason: str, now: datetime) -> N
     if device.revoked_at is None:
         device.revoked_at, device.revoked_reason = now, reason
         evenements.device_revoked(db, device.id)
+    push.forget_token(db, device.id)
     for session in db.query(AppSession).filter(AppSession.device_id == device.id, AppSession.revoked_at.is_(None)):
         session.revoked_at, session.revoked_reason = now, reason
 
