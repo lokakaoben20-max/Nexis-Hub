@@ -1,5 +1,15 @@
 package com.nexishub.app.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.Image
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.res.painterResource
+import com.nexishub.app.ui.PictogrammesSpecialites
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.DisposableEffect
 import androidx.activity.compose.BackHandler
@@ -57,6 +67,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.scale
+import com.nexishub.app.ui.rememberReduceMotion
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -69,6 +81,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -435,6 +448,7 @@ private fun ChoiceRow(
     /** Choix unique sur la même page : un rond qui se coche, pas de flèche. */
     radio: Boolean = false,
     info: Pair<String, () -> Unit>? = null,
+    infoExpansion: Float = 0f,
     onClick: () -> Unit,
     icon: @Composable () -> Unit,
 ) {
@@ -451,8 +465,17 @@ private fun ChoiceRow(
             if (subtitle != null) Text(subtitle, style = body(13, color = p.muted))
         }
         if (info != null) {
-            IconButton(onClick = info.second) {
-                Icon(Icons.Outlined.Info, contentDescription = info.first, tint = p.accent)
+            IconButton(onClick = info.second, modifier = Modifier.size(width = 54.dp, height = 48.dp)) {
+                Box(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = info.first }) {
+                    Box(Modifier.width((24 + 28 * infoExpansion).dp).height(24.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(p.accent.copy(alpha = 0.12f))) {
+                        Text("i", Modifier.width(24.dp).align(Alignment.CenterStart),
+                            style = body(14, FontWeight.Bold, p.accent), textAlign = TextAlign.Center)
+                        if (infoExpansion > 0f) Text("nfo", Modifier.align(Alignment.CenterStart)
+                            .padding(start = 24.dp).alpha(infoExpansion), softWrap = false, maxLines = 1,
+                            style = body(14, FontWeight.Bold, p.accent))
+                    }
+                }
             }
         } else {
             Icon(
@@ -478,6 +501,15 @@ private fun SpecialtyStep(
 ) {
     val app = LocalApp.current
     var reading by remember { mutableStateOf<CatalogSpecialty?>(null) }
+    val reduced = rememberReduceMotion()
+    val expansion = remember(item.id) { Animatable(if (reduced) 0f else 1f) }
+    LaunchedEffect(expansion, reduced) {
+        if (reduced) expansion.snapTo(0f)
+        else if (expansion.value > 0f) {
+            kotlinx.coroutines.delay(850)
+            expansion.animateTo(0f, tween(450))
+        }
+    }
     StepColumn(app.t("reqSpecialtyTitle"), app.t("reqSpecialtyHint")) {
         if (notice != null) InfoLine(Icons.Rounded.Info, app.t(notice))
         item.specialties.forEach { specialty ->
@@ -485,6 +517,7 @@ private fun SpecialtyStep(
             ChoiceRow(
                 label,
                 isSelected = specialty.code == selected?.code,
+                infoExpansion = if (reduced) 0f else expansion.value,
                 info = specialty.sheet?.let { app.t("sheetOpen", "name" to label) to { reading = specialty } },
                 onClick = { choose(specialty) },
             ) {
@@ -520,25 +553,36 @@ private fun SpecialtySheetView(item: CatalogService, specialty: CatalogSpecialty
                 .padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            SheetHero { SpecialiteTile(item.serverKey ?: item.id, specialty.code, 84.dp) }
-            Text(specialty.label(app.language), style = title(20, color = p.ink), textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth())
+            // Le pictogramme seul, sans le carré du catalogue (choix de Ben, 04/12),
+            // qui apparaît en rebondissant puis flotte (PR 82).
+            SheetHero {
+                val service = item.serverKey ?: item.id
+                Image(painterResource(PictogrammesSpecialites.ressourceFiche(service, specialty.code)
+                    ?: PictogrammesSpecialites.ressource(service, specialty.code)),
+                    contentDescription = null, modifier = Modifier.size(84.dp).testTag("specialty-sheet-picto"))
+            }
+            Text(specialty.label(app.language), style = body(19, FontWeight.SemiBold, p.ink),
+                modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             Text(text.description, style = body(15, color = p.ink))
-            SheetList(app.t("sheetIncluded"), text.included, Icons.Rounded.Check, Nexis.ok)
-            if (text.excluded.isNotEmpty()) SheetList(app.t("sheetExcluded"), text.excluded, Icons.Rounded.Close, Nexis.danger)
+            HorizontalDivider()
+            SheetList(app.t("sheetIncluded"), text.included)
+            if (text.excluded.isNotEmpty()) {
+                HorizontalDivider()
+                SheetList(app.t("sheetExcluded"), text.excluded)
+            }
             PrimaryButton(app.t("sheetChoose"), onClick = choose)
         }
     }
 }
 
 @Composable
-private fun SheetList(heading: String, lines: List<String>, icon: ImageVector, tint: Color) {
+private fun SheetList(heading: String, lines: List<String>) {
     val p = LocalPalette.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(heading, style = body(14, FontWeight.SemiBold, p.muted))
         lines.forEach { line ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+                Text("•", style = body(15, color = p.muted), modifier = Modifier.clearAndSetSemantics {})
                 Text(line, style = body(15, color = p.ink), modifier = Modifier.weight(1f))
             }
         }

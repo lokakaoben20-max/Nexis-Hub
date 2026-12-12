@@ -90,6 +90,20 @@ class TextsTest {
 
 class DemoRepositoryTest {
     @Test
+    fun climateSheetsAndHybridModesComeFromDemoCatalog() = runBlocking {
+        val services = DemoRepository().serviceCatalog()
+        val all = services.flatMap { it.specialties }
+        assertEquals(50, all.size)
+        all.forEach { assertEquals(setOf("fr", "ln", "en"), it.sheet?.texts?.keys) }
+        val climate = services.single { it.id == "climatisation" }.specialties
+        assertEquals(listOf("installation", "entretien", "diagnostic_reparation", "deplacement_reinstallation"),
+            climate.map { it.code })
+        assertTrue(climate.all { it.modes.map { mode -> mode.wire } == listOf("sur_place") })
+        val software = services.single { it.id == "informatique" }.specialties.single { it.code == "depannage_logiciel" }
+        assertEquals(setOf("sur_place", "a_distance"), software.modes.map { it.wire }.toSet())
+    }
+
+    @Test
     fun signupRequiresCurrentTerms() = runBlocking {
         val repo = DemoRepository()
         val refused = runCatching { repo.registerClient("+243991112222", "Ana", "K", "Gombe", null) }

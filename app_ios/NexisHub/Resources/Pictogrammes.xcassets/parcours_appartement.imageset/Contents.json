@@ -3,6 +3,16 @@
     {
       "filename": "parcours_appartement.png",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "parcours_appartement-sombre.png",
+      "idiom": "universal"
     }
   ],
   "info": {

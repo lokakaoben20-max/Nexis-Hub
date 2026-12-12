@@ -3,6 +3,16 @@
     {
       "filename": "parcours_commerce.png",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "parcours_commerce-sombre.png",
+      "idiom": "universal"
     }
   ],
   "info": {

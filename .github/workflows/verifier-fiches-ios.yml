@@ -1,0 +1,77 @@
+name: Vérification ponctuelle des fiches iPhone
+on:
+  push:
+    branches: [feature/codex-specialites-fiches-info]
+    paths: ['.github/workflows/verifier-fiches-ios.yml', 'app_ios/**']
+permissions:
+  contents: read
+jobs:
+  verifier:
+    runs-on: macos-26
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: app_ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Préparer le simulateur
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          brew install xcodegen
+          xcodegen generate
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; ds=json.load(sys.stdin)["devices"]; print(next(d["udid"] for r in sorted(ds, reverse=True) for d in ds[r] if "iPhone" in d["name"]))')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+      - name: Compiler et tester sur iPhone (apparence claire)
+        run: |
+          set -o pipefail
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl ui "$UDID" appearance light
+          xcodebuild test -project NexisHub.xcodeproj -scheme NexisHub -destination "id=$UDID" -parallel-testing-enabled NO \
+            -skip-testing:NexisHubUITests/SpecialtyFlowTests/testClimateSheetDark \
+            -skip-testing:NexisHubUITests/SpecialtyFlowTests/testLeaksDarkAndHybridMode \
+            -resultBundlePath "$RUNNER_TEMP/fiches.xcresult" CODE_SIGNING_ALLOWED=NO | tail -120
+      - name: Tests en apparence sombre
+        run: |
+          set -o pipefail
+          # L'app suit l'apparence du système : on la passe en sombre pour ces tests.
+          xcrun simctl ui "$UDID" appearance dark
+          xcodebuild test -project NexisHub.xcodeproj -scheme NexisHub -destination "id=$UDID" -parallel-testing-enabled NO \
+            -only-testing:NexisHubUITests/SpecialtyFlowTests/testClimateSheetDark \
+            -only-testing:NexisHubUITests/SpecialtyFlowTests/testLeaksDarkAndHybridMode \
+            -resultBundlePath "$RUNNER_TEMP/fiches-sombre.xcresult" CODE_SIGNING_ALLOWED=NO | tail -60
+      - name: Extraire les captures des tests
+        if: always()
+        run: |
+          for bundle in fiches fiches-sombre; do
+            [ -d "$RUNNER_TEMP/$bundle.xcresult" ] || continue
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$bundle.xcresult" --output-path "$RUNNER_TEMP/captures-ios/$bundle"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fiches-iphone
+          path: ${{ runner.temp }}/captures-ios
+      - name: Captures dans le journal
+        if: always()
+        working-directory: ${{ runner.temp }}/captures-ios
+        run: |
+          # Copie lisible depuis le journal quand les artefacts ne sont pas accessibles.
+          python3 - <<'PY'
+          import base64, json, pathlib, subprocess
+          for chemin in sorted(pathlib.Path(".").glob("*/manifest.json")):
+            for test in json.loads(chemin.read_text()):
+              for piece in test.get("attachments", []):
+                  fichier = chemin.parent / piece["exportedFileName"]
+                  if fichier.suffix.lower() != ".png":
+                      continue
+                  nom = piece.get("suggestedHumanReadableName", fichier.stem).split("_")[0]
+                  jpg = fichier.with_suffix(".jpg")
+                  subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "70",
+                                  "-Z", "1100", str(fichier), "--out", str(jpg)],
+                                 check=True, capture_output=True)
+                  print(f"@@CAPTURE ios-{nom}.jpg")
+                  print(base64.b64encode(jpg.read_bytes()).decode())
+                  print("@@FIN")
+          PY

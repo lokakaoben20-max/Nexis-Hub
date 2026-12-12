@@ -15,6 +15,8 @@ shoot() { # nom, apparence (yes = sombre), langue
   adb exec-out screencap -p > "captures/android-$1-$([ "$2" = yes ] && echo dark || echo light)-$3.png"
 }
 
+python3 ../.github/scripts/test-specialites-android.py
+
 for screen in welcome phone code signup home missions wallet profile services outgoing kept services-kept services-search; do
   shoot "$screen" no fr
 done

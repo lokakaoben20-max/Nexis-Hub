@@ -3,6 +3,16 @@
     {
       "filename": "parcours_sur_place.png",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "parcours_sur_place-sombre.png",
+      "idiom": "universal"
     }
   ],
   "info": {

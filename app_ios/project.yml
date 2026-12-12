@@ -23,6 +23,8 @@ targets:
     type: application
     platform: iOS
     sources:
+      - path: ../app_android/app/src/main/resources/catalogue_demo.json
+        buildPhase: resources
       - path: NexisHub
         excludes:
           - "Resources/Fonts/*.txt"
@@ -72,11 +74,24 @@ targets:
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/NexisHub.app/NexisHub"
         BUNDLE_LOADER: "$(TEST_HOST)"
 
+  NexisHubUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [NexisHubUITests]
+    dependencies:
+      - target: NexisHub
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nexishub.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: NexisHub
+
 schemes:
   NexisHub:
     build:
       targets:
         NexisHub: all
         NexisHubTests: [test]
+        NexisHubUITests: [test]
     test:
-      targets: [NexisHubTests]
+      targets: [NexisHubTests, NexisHubUITests]
