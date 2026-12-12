@@ -606,6 +606,10 @@ class PaymentIntent(Base):
     received_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     received_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     resolved_by_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # Compte de l'admin qui a décidé (bot ou application).
+    resolved_by_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", name="fk_payment_intents_resolved_by_account"), nullable=True
+    )
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
@@ -693,6 +697,10 @@ class Payout(Base):
     status: Mapped[str] = mapped_column(String(20), default="awaiting_approval", index=True)
     needs_review_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
     decided_by_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # Compte de l'admin qui a validé ou refusé (bot ou application).
+    decided_by_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", name="fk_payouts_decided_by_account"), nullable=True
+    )
     failure_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Dernier envoi de l'ordre à l'agrégateur (réponse reçue ou non). Un
     # versement inconnu de l'agrégateur n'est renvoyé qu'après un délai depuis
@@ -706,7 +714,7 @@ class Payout(Base):
 
 
 MONEY_SWITCHES = ("collections", "payouts")
-MONEY_SWITCH_SOURCES = ("bot", "cli")
+MONEY_SWITCH_SOURCES = ("bot", "cli", "app")
 
 
 class MoneySwitch(Base):
@@ -725,6 +733,10 @@ class MoneySwitch(Base):
     # Admin qui a changé l'interrupteur depuis le bot ; vide depuis la
     # commande serveur (la personne a alors accès à la machine).
     changed_by_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # Compte de l'admin (bot ou application) ; vide depuis la commande serveur.
+    changed_by_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", name="fk_money_switches_changed_by_account"), nullable=True
+    )
     reason: Mapped[str] = mapped_column(Text)
 
 
@@ -742,6 +754,9 @@ class MoneySwitchEvent(Base):
     is_open: Mapped[bool] = mapped_column(Boolean)
     at: Mapped[datetime] = mapped_column(DateTime)
     by_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    by_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", name="fk_money_switch_events_by_account"), nullable=True
+    )
     source: Mapped[str] = mapped_column(String(10))
     reason: Mapped[str] = mapped_column(Text)
 

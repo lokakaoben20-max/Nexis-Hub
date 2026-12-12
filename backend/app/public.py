@@ -34,10 +34,25 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.exc import IntegrityError
 
-from backend.app import app_auth, app_sessions, cloche, conditions, crud, destinations, idempotency, ledger, profils, push, specialties
+from backend.app import (
+    admins,
+    app_auth,
+    app_sessions,
+    cloche,
+    conditions,
+    crud,
+    destinations,
+    idempotency,
+    interrupteurs,
+    ledger,
+    mobile_money,
+    profils,
+    push,
+    specialties,
+)
 from backend.app.app_auth import AuthError
 from backend.app.database import SessionLocal
-from backend.app.models import BotMission, Device, NexisAccount, PayoutDestination, PlaceType
+from backend.app.models import BotMission, Device, NexisAccount, PaymentIntent, Payout, PayoutDestination, PlaceType
 import nexis_config
 import nexis_logs
 from messages import get_message
@@ -972,6 +987,352 @@ def accept_my_terms(payload: TermsAcceptance, authorization: str | None = Header
         except conditions.ConditionsError as error:
             db.rollback()
             raise _terms_error(error) from error
+
+
+# --- Admin : décisions d'argent (décision de Ben du 12/12/2026) -----------------
+# Les décisions qui déplacent de l'argent (retraits, litiges, montants reçus
+# différents, interrupteurs) se prennent dans l'application : chaque demande
+# est signée par la clé du téléphone de l'admin, et toute décision exige un
+# téléphone vérifié dont le délai de 72 heures est écoulé
+# (`app_sessions.verify_money_request`). Le rôle admin est relu en base à
+# chaque demande. Couper un flux reste possible depuis un téléphone récent :
+# c'est un geste de protection, qui n'envoie aucun argent.
+
+ADMIN_BODY_LIMIT = 2048
+PAYOUT_LIST_STATUSES = ("awaiting_approval", "processing", "succeeded", "failed", "rejected")
+
+
+def _admin(request: Request, db, body: bytes, headers: dict, *, money: bool) -> app_sessions.AppPrincipal:
+    """Demande signée d'un admin. `money` : décision qui fait bouger de
+    l'argent, réservée à un téléphone vérifié et sorti de son délai."""
+    path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    verify = app_sessions.verify_money_request if money else app_sessions.verify_signed_request
+    principal = verify(
+        db,
+        access_token=_bearer(headers["authorization"]),
+        method=request.method,
+        path=path,
+        body=body,
+        timestamp=headers["timestamp"],
+        nonce=headers["nonce"],
+        signature=headers["signature"],
+    )
+    if not admins.is_admin_account(db, principal.account_id):
+        raise HTTPException(status_code=403, detail={"code": "not_admin"})
+    return principal
+
+
+def _admin_payload(model, body: bytes):
+    try:
+        return model.model_validate_json(body or b"{}")
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail={"code": "invalid_request"}) from error
+
+
+def _money_refusal(db, error: ledger.MoneyError) -> HTTPException:
+    db.rollback()
+    return HTTPException(status_code=error.http_status, detail={"code": error.code})
+
+
+def _person_name(db, account_id: int | None) -> str | None:
+    if account_id is None:
+        return None
+    provider = profils.provider_profile(db, account_id)
+    if provider is not None:
+        return provider.full_name
+    client = profils.client_profile(db, account_id)
+    return client.first_name if client is not None else None
+
+
+def _admin_payout(db, payout: Payout, viewer_account_id: int) -> dict[str, Any]:
+    """Retrait vu par l'admin : numéro complet (il le vérifie avant de
+    valider), et si c'est le sien (il ne peut pas le valider)."""
+    return {
+        "id": payout.id,
+        "reference": payout.reference,
+        "status": payout.status,
+        "requested_by_name": _person_name(db, payout.account_id),
+        "own": payout.account_id == viewer_account_id,
+        "amount": str(payout.amount),
+        "fee": str(payout.fee),
+        "net": str(payout.amount - payout.fee),
+        "currency": payout.currency,
+        "operator": payout.operator,
+        "phone": payout.phone,
+        "needs_review_reason": payout.needs_review_reason,
+        "failure_reason": payout.failure_reason,
+        "created_at": _iso(payout.created_at),
+    }
+
+
+def _admin_dispute(db, mission: BotMission, viewer_account_id: int) -> dict[str, Any]:
+    """Litige vu par l'admin, avec ses décisions : qui les a prises n'est dit
+    que par `decided_by_me` (une révision vient d'une autre personne)."""
+    return {
+        **_mission(mission),
+        "client_name": _person_name(db, mission.client_account_id),
+        "provider_name": _person_name(db, mission.provider_account_id),
+        "money": ledger.mission_money_state(db, mission.mission_id),
+        "decisions": [
+            {
+                **ledger.dispute_decision_view(decision),
+                "decided_by_me": decision.decided_by_account_id == viewer_account_id,
+                "contest_reason": decision.contest_reason,
+            }
+            for decision in ledger.dispute_decisions(db, mission.mission_id)
+        ],
+    }
+
+
+def _admin_mismatch(db, intent: PaymentIntent) -> dict[str, Any]:
+    return {
+        "id": intent.id,
+        "reference": intent.reference,
+        "mission_id": intent.mission_id,
+        "status": intent.status,
+        "client_name": _person_name(db, intent.account_id),
+        "operator": intent.operator,
+        "phone": intent.phone,
+        "amount": str(intent.amount),
+        "currency": intent.currency,
+        "received_amount": str(intent.received_amount) if intent.received_amount is not None else None,
+        "received_currency": intent.received_currency,
+        "failure_reason": intent.failure_reason,
+    }
+
+
+def _admin_switches(db) -> list[dict[str, Any]]:
+    return [
+        {key: value for key, value in switch.items() if key != "changed_by_telegram_id"}
+        for switch in interrupteurs.state(db)
+    ]
+
+
+@router.get("/admin/payouts")
+def admin_payouts(
+    request: Request,
+    status: str = "awaiting_approval",
+    limit: int = 20,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    if status not in PAYOUT_LIST_STATUSES:
+        raise HTTPException(status_code=400, detail={"code": "invalid_status"})
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    with SessionLocal() as db:
+        principal = _admin(request, db, b"", headers, money=False)
+        payouts = (
+            db.query(Payout).filter(Payout.status == status).order_by(Payout.id).limit(max(1, min(limit, 50))).all()
+        )
+        return {"payouts": [_admin_payout(db, payout, principal.account_id) for payout in payouts]}
+
+
+@router.post("/admin/payouts/{payout_id}/approve")
+def admin_approve_payout(
+    payout_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Sans corps. Jamais son propre retrait (`own_payout`)."""
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    with SessionLocal() as db:
+        principal = _admin(request, db, b"", headers, money=True)
+        try:
+            payout = mobile_money.approve_payout(db, payout_id, admin_account_id=principal.account_id)
+        except ledger.MoneyError as error:
+            raise _money_refusal(db, error) from error
+        return {"payout": _admin_payout(db, payout, principal.account_id)}
+
+
+class AdminReasonPayload(BaseModel):
+    reason: str = Field(default="", max_length=255)
+
+
+def _reject_payout(request: Request, payout_id: int, body: bytes, headers: dict) -> dict[str, Any]:
+    with SessionLocal() as db:
+        principal = _admin(request, db, body, headers, money=True)
+        payload = _admin_payload(AdminReasonPayload, body)
+        try:
+            payout = mobile_money.reject_payout(
+                db, payout_id, reason=payload.reason, admin_account_id=principal.account_id
+            )
+        except ledger.MoneyError as error:
+            raise _money_refusal(db, error) from error
+        return {"payout": _admin_payout(db, payout, principal.account_id)}
+
+
+@router.post("/admin/payouts/{payout_id}/reject")
+async def admin_reject_payout(
+    payout_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """L'argent retourne au wallet de la personne."""
+    body = await _small_body(request, ADMIN_BODY_LIMIT)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    return await run_in_threadpool(_reject_payout, request, payout_id, body, headers)
+
+
+@router.get("/admin/disputes")
+def admin_disputes(
+    request: Request,
+    limit: int = 20,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    with SessionLocal() as db:
+        principal = _admin(request, db, b"", headers, money=False)
+        missions = crud.admin_missions(db, status="disputed", limit=max(1, min(limit, 50)))
+        return _public({"disputes": [_admin_dispute(db, mission, principal.account_id) for mission in missions]})
+
+
+class AdminDisputeDecision(BaseModel):
+    decision: Literal[tuple(sorted(ledger.DISPUTE_DECISIONS))]
+    provider_percentage: float | None = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+
+
+def _decide_dispute(request: Request, mission_id: int, body: bytes, headers: dict) -> dict[str, Any]:
+    with SessionLocal() as db:
+        principal = _admin(request, db, body, headers, money=True)
+        payload = _admin_payload(AdminDisputeDecision, body)
+        try:
+            mission = ledger.decide_dispute(
+                db,
+                mission_id,
+                decision=payload.decision,
+                admin_account_id=principal.account_id,
+                admin_telegram_id=None,
+                provider_percentage=payload.provider_percentage,
+            )
+        except ledger.MoneyError as error:
+            raise _money_refusal(db, error) from error
+        return _public({"dispute": _admin_dispute(db, mission, principal.account_id)})
+
+
+@router.post("/admin/missions/{mission_id}/dispute/decide")
+async def admin_decide_dispute(
+    mission_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Mêmes règles que le bot (`ledger.decide_dispute`) : la première décision
+    attend 3 jours une contestation ; la révision d'une décision contestée
+    vient d'une autre personne et s'exécute tout de suite."""
+    body = await _small_body(request, ADMIN_BODY_LIMIT)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    return await run_in_threadpool(_decide_dispute, request, mission_id, body, headers)
+
+
+@router.get("/admin/payment-mismatches")
+def admin_payment_mismatches(
+    request: Request,
+    limit: int = 20,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    with SessionLocal() as db:
+        _admin(request, db, b"", headers, money=False)
+        intents = mobile_money.list_mismatches(db, max(1, min(limit, 50)))
+        return {"intents": [_admin_mismatch(db, intent) for intent in intents]}
+
+
+class AdminMismatchDecision(BaseModel):
+    decision: Literal[tuple(sorted(mobile_money.MISMATCH_DECISIONS))]
+
+
+def _resolve_mismatch(request: Request, intent_id: int, body: bytes, headers: dict) -> dict[str, Any]:
+    with SessionLocal() as db:
+        principal = _admin(request, db, body, headers, money=True)
+        payload = _admin_payload(AdminMismatchDecision, body)
+        try:
+            intent, _ = mobile_money.resolve_mismatch(
+                db, intent_id, None, payload.decision, admin_account_id=principal.account_id
+            )
+        except ledger.MoneyError as error:
+            raise _money_refusal(db, error) from error
+        return {"intent": _admin_mismatch(db, intent)}
+
+
+@router.post("/admin/payment-intents/{intent_id}/resolve-mismatch")
+async def admin_resolve_mismatch(
+    intent_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Le montant reçu est relu chez l'agrégateur au moment de décider."""
+    body = await _small_body(request, ADMIN_BODY_LIMIT)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    return await run_in_threadpool(_resolve_mismatch, request, intent_id, body, headers)
+
+
+@router.get("/admin/money-switches")
+def admin_money_switches(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    with SessionLocal() as db:
+        _admin(request, db, b"", headers, money=False)
+        return {"switches": _admin_switches(db)}
+
+
+class AdminSwitchPayload(BaseModel):
+    open: bool
+    reason: str = Field(max_length=interrupteurs.MAX_REASON_LENGTH)
+
+
+def _set_switch(request: Request, name: str, body: bytes, headers: dict) -> dict[str, Any]:
+    with SessionLocal() as db:
+        principal = _admin(request, db, body, headers, money=False)
+        payload = _admin_payload(AdminSwitchPayload, body)
+        if payload.open:
+            # Rouvrir laisse repartir l'argent : téléphone vérifié et sorti de
+            # son délai. Couper ne fait que l'arrêter.
+            app_sessions.require_money_device(db, principal)
+        try:
+            _, changed = interrupteurs.switch(
+                db, name, open=payload.open, reason=payload.reason, source="app", by_account_id=principal.account_id
+            )
+        except ledger.MoneyError as error:
+            raise _money_refusal(db, error) from error
+        return {"changed": changed, "switches": _admin_switches(db)}
+
+
+@router.post("/admin/money-switches/{name}")
+async def admin_set_money_switch(
+    name: str,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    body = await _small_body(request, ADMIN_BODY_LIMIT)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    return await run_in_threadpool(_set_switch, request, name, body, headers)
 
 
 app.include_router(open_router)

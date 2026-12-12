@@ -119,6 +119,8 @@ def db(backend_db_url):
     session = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)()
     profils_de_test.client(session, CLIENT_ID)
     profils_de_test.provider(session, PROVIDER_ID)
+    # L'admin a un compte (python -m backend.app.admins le crée avec son rôle).
+    ledger.account_id_for(session, ledger.TELEGRAM, ADMIN_ID, create=True)
     session.commit()
     yield session
     session.close()
@@ -338,7 +340,9 @@ def test_an_admin_never_approves_their_own_payout(db, gateway):
     assert gateway.payout_requests == 0
     assert balance(db, ledger.PAYOUT_PENDING, payout.id) == money(50)
 
-    assert mobile_money.approve_payout(db, payout.id, ADMIN_ID).status == "succeeded"
+    approved = mobile_money.approve_payout(db, payout.id, ADMIN_ID)
+    assert approved.status == "succeeded"
+    assert (approved.decided_by_account_id, approved.decided_by_telegram_id) == (acc(db, ADMIN_ID), ADMIN_ID)
     assert_books_balanced(db)
 
 

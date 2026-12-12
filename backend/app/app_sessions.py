@@ -494,13 +494,21 @@ def verify_money_request(db: Session, *, now: datetime | None = None, **request)
     72 heures écoulé."""
     now = now or _utcnow()
     principal = verify_signed_request(db, now=now, **request)
+    require_money_device(db, principal, now=now)
+    return principal
+
+
+def require_money_device(db: Session, principal: AppPrincipal, *, now: datetime | None = None) -> None:
+    """Refus si le téléphone de cette demande signée ne peut pas faire bouger
+    d'argent (voir `money_allowed`). Pour une demande déjà vérifiée dont le
+    corps dit seulement ensuite si elle touche à l'argent."""
+    now = now or _utcnow()
     device = db.get(Device, principal.device_id)
     refusal = money_allowed(device, now)
     if refusal is not None:
         _event(db, "money_request", refusal, account_id=principal.account_id, device_id=principal.device_id, now=now)
         db.commit()
         raise AuthError(refusal, 401 if refusal == "unauthorized" else 403)
-    return principal
 
 
 def purge_request_nonces(db: Session, *, now: datetime | None = None) -> int:
