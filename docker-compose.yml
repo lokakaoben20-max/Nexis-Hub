@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: nexis_password
       POSTGRES_DB: nexis_hub
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - nexis_postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -22,7 +22,7 @@ services:
     container_name: nexis_hub_redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - nexis_redis_data:/data
     healthcheck:

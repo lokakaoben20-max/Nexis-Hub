@@ -72,6 +72,24 @@ def test_a_webhook_without_a_valid_signature_is_refused_before_anything(bench, c
     assert _accounts(bench.main) == {}
 
 
+def test_an_oversized_webhook_is_refused_before_its_signature(bench, monkeypatch):
+    from whatsapp_bot import app as whatsapp_app
+
+    monkeypatch.setattr(whatsapp_app, "MAX_WEBHOOK_BYTES", 2000)
+
+    async def scenario():
+        async with bench:
+            payload = bench.fake.text_message("x" * 3000)
+            body, headers = bench.fake.signed(payload)
+            response = await bench.post(payload, body=body, headers=headers)
+            assert response.status_code == 413
+            assert bench.fake.sent == []
+            assert [key async for key in bench.redis.scan_iter(f"{bench.prefix}:*")] == []
+
+    run(scenario)
+    assert _accounts(bench.main) == {}
+
+
 def test_meta_validates_the_webhook_address_with_the_verify_token(bench):
     async def scenario():
         import httpx

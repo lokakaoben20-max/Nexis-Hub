@@ -558,3 +558,48 @@ def test_the_bot_api_cannot_remove_a_withdrawal_number(monkeypatch, backend_db_u
     main = importlib.reload(importlib.import_module("backend.app.main"))
     paths = {(method, route.path) for route in main.router.routes for method in getattr(route, "methods", ())}
     assert {path for _, path in paths if "payout-destinations" in path} == {"/api/bot/payout-destinations"}
+
+
+def _challenge_ip_hash(client, database, number, headers):
+    from backend.app.models import LoginChallenge
+
+    response = client.post(
+        f"{API}/auth/challenges",
+        json={"phone": number, "channel": "telegram", "public_key": _public_key(Phone())},
+        headers={**VERSION, **headers},
+    )
+    assert response.status_code == 200, response.text
+    with database.SessionLocal() as session:
+        return session.scalar(select(LoginChallenge.ip_hash).filter_by(public_id=response.json()["public_id"]))
+
+
+def _sha(value):
+    import hashlib
+
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def test_the_login_limit_counts_each_real_address_behind_the_proxy(env, client, monkeypatch):
+    """Derrière Cloudflare, chaque personne compte pour son adresse réelle
+    (`CF-Connecting-IP`), pas pour celle du répartiteur, commune à tous."""
+    database, _ = env
+    monkeypatch.setenv("CLIENT_IP_HEADER", "CF-Connecting-IP")
+
+    first = _challenge_ip_hash(client, database, "+243810000301", {"CF-Connecting-IP": "41.243.1.10"})
+    second = _challenge_ip_hash(client, database, "+243810000302", {"CF-Connecting-IP": "2c0f:f0f8::1"})
+    garbled = _challenge_ip_hash(client, database, "+243810000303", {"CF-Connecting-IP": "pas une adresse"})
+
+    assert first == _sha("41.243.1.10")
+    assert second == _sha("2c0f:f0f8::1")
+    assert garbled == _sha("testclient")  # en-tête mal formé : adresse de la connexion
+
+
+def test_the_client_address_header_is_ignored_unless_configured(env, client, monkeypatch):
+    """Sans mandataire de confiance déclaré, l'en-tête s'écrit à la main :
+    il ne sert jamais à contourner la limite par adresse."""
+    database, _ = env
+    monkeypatch.delenv("CLIENT_IP_HEADER", raising=False)
+
+    hashed = _challenge_ip_hash(client, database, "+243810000304", {"CF-Connecting-IP": "41.243.1.10"})
+
+    assert hashed == _sha("testclient")

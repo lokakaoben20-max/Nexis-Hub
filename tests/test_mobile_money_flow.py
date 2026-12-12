@@ -337,6 +337,18 @@ def test_an_admin_cannot_approve_a_withdrawal_while_payouts_are_cut(monkeypatch,
     assert live_backend.balance(PROVIDER_ID) == 40.0  # toujours bloqués, rien n'est parti
 
 
+def test_an_admin_is_told_their_own_withdrawal_needs_another_admin(monkeypatch, live_backend):
+    _earned(live_backend)
+    _withdraw("50")
+    live_backend.grant_admin(PROVIDER_ID)
+
+    callback = DummyCallback(PROVIDER_ID, data="admin_payout_ok_1", bot=DummyBot())
+    asyncio.run(admin.admin_decider_retrait(callback))
+
+    assert "un autre admin doit le valider" in callback.answered
+    assert live_backend.balance(PROVIDER_ID) == 40.0  # toujours bloqués, rien n'est parti
+
+
 def test_a_client_is_told_payments_are_paused_and_nothing_is_charged(monkeypatch, live_backend):
     _, quote_id = _accepted_quote(live_backend)
     asyncio.run(admin.cmd_couper_rouvrir(DummyMessage(ADMIN_ID, text="/couper encaissements agrégateur en panne")))

@@ -144,6 +144,26 @@ async def relay(service: Service, batch: meta.Batch) -> bool:
     return True
 
 
+# Taille maximale d'un webhook de Meta (3 Mo selon sa documentation). Au-delà,
+# refus avant même la signature : un envoi énorme n'épuise pas la mémoire.
+MAX_WEBHOOK_BYTES = 3 * 1024 * 1024
+
+
+async def _bounded_body(request: Request, limit: int) -> bytes | None:
+    """Corps de la requête, ou None s'il dépasse `limit` octets (jamais plus
+    de `limit` + un morceau gardés en mémoire)."""
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > limit:
+        return None
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            return None
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def build_app(service: Service) -> FastAPI:
     app = FastAPI(title="Nexis Hub — service WhatsApp", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -157,7 +177,10 @@ def build_app(service: Service) -> FastAPI:
 
     @app.post(WEBHOOK_PATH)
     async def receive(request: Request):
-        body = await request.body()
+        body = await _bounded_body(request, MAX_WEBHOOK_BYTES)
+        if body is None:
+            logger.warning("Webhook refusé : corps trop gros")
+            return PlainTextResponse("Payload Too Large", status_code=413)
         if not signature.is_valid(service.app_secret, body, request.headers.get(signature.HEADER)):
             logger.warning("Webhook refusé : signature absente ou fausse")
             return PlainTextResponse("Unauthorized", status_code=401)

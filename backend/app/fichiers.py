@@ -84,7 +84,9 @@ def _repo_root() -> Path:
 
 
 def _development() -> bool:
-    return (os.getenv("APP_ENV", "developpement").strip() or "developpement") == "developpement"
+    import nexis_config
+
+    return nexis_config.environnement() == "developpement"
 
 
 def storage_dir() -> Path:
