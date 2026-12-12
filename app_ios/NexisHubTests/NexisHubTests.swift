@@ -153,6 +153,14 @@ final class PictogrammesTests: XCTestCase {
         }
     }
 
+    func testOpeningIconsAreInTheAppBundle() {
+        let bundle = Bundle(for: NexisHub.AppModel.self)
+        XCTAssertEqual(Ouverture.icones.count, 9)
+        for name in Ouverture.icones {
+            XCTAssertNotNil(UIImage(named: name, in: bundle, with: nil), "\(name) absent du catalogue")
+        }
+    }
+
     func testLoaderAndLogoAreInTheAppBundle() {
         let bundle = Bundle(for: NexisHub.AppModel.self)
         for name in PictoLoader.icons {
