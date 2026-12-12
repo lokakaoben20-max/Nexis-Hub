@@ -101,6 +101,26 @@ class OutgoingRequestTest {
     }
 
     @Test
+    fun remoteRequestLeavesWithTheProfileCommune() = runBlocking {
+        val app = app()
+        val item = app.repository.serviceCatalog().first { service ->
+            service.specialties.any { InterventionMode.REMOTE in it.modes }
+        }
+        val specialty = item.specialties.first { InterventionMode.REMOTE in it.modes }
+        // À distance, la commune n'est jamais demandée dans le parcours.
+        val draft = ServiceRequestDraft(
+            service = item, commune = "", specialty = specialty, mode = InterventionMode.REMOTE,
+            description = "Mon ordinateur ne démarre plus Windows",
+        )
+        app.submit(draft)
+        app.deliver()
+        assertNull(app.outgoing)
+        assertEquals(1, app.deliveries)
+        val sent = app.repository.missions().first { it.detail == draft.description }
+        assertEquals(app.repository.profile().commune, sent.commune)
+    }
+
+    @Test
     fun keptRequestComesBackOnTodaysCatalogWithoutTheExactPlace() = runBlocking {
         val app = app()
         val draft = plumbing(app)

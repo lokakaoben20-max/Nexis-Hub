@@ -1439,6 +1439,7 @@
   "reqOtherIntro": "Dites-nous ce qu'il vous faut. L'équipe NexisHub lit votre message et revient vers vous.",
   "reqMissingSend": "Envoyer à l'équipe NexisHub",
   "reqSpecialtyChanged": "Cette prestation vient d'être mise à jour. Relisez-la et choisissez de nouveau : le reste de votre demande est gardé, rien n'a été envoyé.",
+  "reqChooseCommune": "Choisir une commune",
   "reqResumeKept": "Reprendre ma demande de {service}",
   "@reqResumeKept": {
     "placeholders": {
