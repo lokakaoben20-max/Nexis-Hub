@@ -34,8 +34,13 @@ struct MissionsView: View {
                     if !loaded {
                         MissionRowsPlaceholder()
                     } else if list.isEmpty, showDone || app.outgoing == nil {
-                        Text(app.t("noMissions"))
-                            .font(.body(15)).foregroundStyle(Nexis.muted)
+                        VStack(spacing: 6) {
+                            Illustration.aucuneMission.image(height: 190)
+                            Text(app.t("noMissions"))
+                                .font(.body(15)).foregroundStyle(Nexis.muted)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .listRowBackground(Color.clear)
                     }
                     ForEach(list) { mission in
                         Button { flow.open(mission, app: app) } label: {

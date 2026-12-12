@@ -24,6 +24,11 @@ done
 for screen in protect protect-bio lock security about org-home org-team org-invite org-roles org-numbers org-number-add org-withdraw org-member org-photo org-space-profile org-assign org-accountant org-worker org-intro org-step1 org-rep-verified org-rep-unverified org-docs org-terms org-pending org-correction org-approved; do
   shoot "$screen" no fr
 done
+# Écrans vides avec leurs illustrations, clair et sombre.
+for screen in missions-empty notifications-empty quotes-empty; do
+  shoot "$screen" no fr
+  shoot "$screen" yes fr
+done
 shoot org-photo yes en
 shoot org-photo no ln
 shoot tracking yes fr

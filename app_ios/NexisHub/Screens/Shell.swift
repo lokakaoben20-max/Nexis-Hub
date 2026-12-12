@@ -52,7 +52,7 @@ struct ShellView: View {
         .modifier(RequestServiceAccessory(tab: tab))
         .onAppear {
             switch app.capture {
-            case "missions": tab = .missions
+            case "missions", "missions-empty": tab = .missions
             case "wallet": tab = .wallet
             case "profile": tab = .profile
             case "org-accountant": tab = .wallet

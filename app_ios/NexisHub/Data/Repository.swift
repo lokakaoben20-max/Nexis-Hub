@@ -378,8 +378,13 @@ final class DemoRepository: NexisRepository {
         ],
     ]
 
+    /// Captures de la CI : compte sans mission, ou demande sans devis encore.
+    private var demoNoMissions = false
+    private var demoNoQuotes = false
+
     func missions() async throws -> [Mission] {
-        (requested[activePhone] ?? []) + (isSample ? sampleMissions : [])
+        if demoNoMissions { return [] }
+        return (requested[activePhone] ?? []) + (isSample ? sampleMissions : [])
     }
 
     /// Démonstration : aucune notification. La liste se remplira quand
@@ -623,7 +628,8 @@ final class DemoRepository: NexisRepository {
     }
 
     func quotes(missionId: Int) async throws -> [Quote] {
-        (quotesByMission[missionId] ?? []).sorted { $0.rating > $1.rating }
+        if demoNoQuotes { return [] }
+        return (quotesByMission[missionId] ?? []).sorted { $0.rating > $1.rating }
     }
 
     func providerShowcase(quoteId: Int) async throws -> ProviderShowcase? {
@@ -1080,6 +1086,8 @@ final class DemoRepository: NexisRepository {
                                     providerStatus: nil, termsVersion: sampleProfile.termsVersion)
         }
         switch capture {
+        case "missions-empty": demoNoMissions = true
+        case "quotes-empty": demoNoQuotes = true
         case "org-pending": orgs = [demoOrg(role: .representative, status: .reviewing)]
         case "org-correction": orgs = [demoOrg(role: .representative, status: .correction)]
         case "org-approved": orgs = [demoOrg(role: .representative, status: .open, numbers: false)]

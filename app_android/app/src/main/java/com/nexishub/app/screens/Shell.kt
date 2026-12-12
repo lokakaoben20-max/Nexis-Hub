@@ -95,6 +95,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nexishub.app.AppModel
+import com.nexishub.app.ui.Illustration
+import com.nexishub.app.ui.IllustrationImage
 import com.nexishub.app.ui.rememberReduceMotion
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -383,7 +385,7 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
     var loaded by remember { mutableStateOf(false) }
     var showDone by rememberSaveable { mutableStateOf(false) }
     var notifications by remember { mutableStateOf(emptyList<AppNotification>()) }
-    var showNotifications by remember { mutableStateOf(false) }
+    var showNotifications by remember { mutableStateOf(app.capture == "notifications-empty") }
     LiveRefresh {
         profile = attempt { app.repository.profile() } ?: profile
         if (app.has(AppFeature.MONEY)) wallet = attempt { app.repository.wallet() } ?: wallet
@@ -474,7 +476,7 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
                         Text(app.t("lastServices"), style = title(18, color = p.ink))
                         OngoingDoneSwitch(showDone) { showDone = it }
                         if (list.isEmpty() && outgoing == null) {
-                            Text(app.t("noMissions"), style = body(15, color = p.muted), modifier = Modifier.padding(vertical = 12.dp))
+                            EmptyMissions(190.dp)
                         } else {
                             MissionList(list.take(shown), p, outgoing)
                             if (list.size > shown) {
@@ -656,9 +658,8 @@ private fun NotificationsSheet(items: List<AppNotification>, onDismiss: () -> Un
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Box(Modifier.size(72.dp).clip(CircleShape).background(p.soft), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Notifications, contentDescription = null, tint = p.accent, modifier = Modifier.size(34.dp))
-                    }
+                    IllustrationImage(Illustration.AUCUNE_NOTIFICATION, 200.dp)
+                    Text(app.t("notifications"), style = title(20, color = p.ink), textAlign = TextAlign.Center)
                     Text(app.t("noMissions"), style = body(16, color = p.muted), textAlign = TextAlign.Center)
                 }
             } else {
@@ -729,11 +730,22 @@ private fun MissionsTab(onMissions: (Boolean) -> Unit) {
             item {
                 when {
                     !loaded -> MissionRowsPlaceholder(modifier = Modifier.nexisCard(p))
-                    list.isEmpty() && outgoing == null -> Text(app.t("noMissions"), style = body(15, color = p.muted))
+                    list.isEmpty() && outgoing == null -> EmptyMissions(200.dp)
                     else -> MissionList(list, p, outgoing, highlighted)
                 }
             }
         }
+    }
+}
+
+/** Liste de missions vide : l'illustration, puis la phrase. */
+@Composable
+private fun EmptyMissions(height: androidx.compose.ui.unit.Dp) {
+    val app = LocalApp.current
+    val p = LocalPalette.current
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        IllustrationImage(Illustration.AUCUNE_MISSION, height)
+        Text(app.t("noMissions"), style = body(15, color = p.muted), textAlign = TextAlign.Center)
     }
 }
 

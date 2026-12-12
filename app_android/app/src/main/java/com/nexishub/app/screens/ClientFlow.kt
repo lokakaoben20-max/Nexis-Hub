@@ -132,6 +132,8 @@ import com.nexishub.app.ui.ChoiceRow
 import com.nexishub.app.ui.ComingSoonContent
 import com.nexishub.app.ui.FlowLoading
 import com.nexishub.app.ui.FlowScaffold
+import com.nexishub.app.ui.Illustration
+import com.nexishub.app.ui.IllustrationImage
 import com.nexishub.app.ui.InfoNote
 import com.nexishub.app.ui.LocalPalette
 import com.nexishub.app.ui.Nexis
@@ -213,7 +215,7 @@ sealed interface MissionRoute {
         /** Écrans ouverts d'emblée pour les captures de la CI. */
         fun forCapture(capture: String?): List<MissionRoute>? = when (capture) {
             "tracking" -> listOf(Tracking(51))
-            "quotes", SHOWCASE_CAPTURE -> listOf(Quotes(52))
+            "quotes", "quotes-empty", SHOWCASE_CAPTURE -> listOf(Quotes(52))
             "pay" -> listOf(Quotes(52), Pay(52, 521))
             "pending" -> listOf(Pending(52, 521, MobileOperator.MPESA))
             "confirm" -> listOf(Tracking(49), Confirm(49))
@@ -555,6 +557,7 @@ const val SHOWCASE_CAPTURE = "showcase"
 private fun QuotesScreen(missionId: Int) {
     val app = LocalApp.current
     val flow = LocalFlow.current
+    val p = LocalPalette.current
     var mission by remember { mutableStateOf<Mission?>(null) }
     var quotes by remember { mutableStateOf(emptyList<Quote>()) }
     var showcases by remember { mutableStateOf(emptyMap<Int, ProviderShowcase>()) }
@@ -604,6 +607,17 @@ private fun QuotesScreen(missionId: Int) {
                         onShowcase = if (quote.id in showcases) ({ opened = quote }) else null,
                     ) { flow.push(MissionRoute.Pay(shown.id, quote.id)) }
                 }
+            }
+        }
+        if (quotes.isEmpty()) {
+            Column(
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                IllustrationImage(Illustration.DEMANDE_ENVOYEE, 200.dp)
+                Text(app.t("statusPending"), style = title(20, color = p.ink), textAlign = TextAlign.Center)
+                Text(app.t("reqSentText"), style = body(15, color = p.muted), textAlign = TextAlign.Center)
             }
         }
         InfoNote(app.t("securedUntilDone"), icon = Icons.Rounded.VerifiedUser)

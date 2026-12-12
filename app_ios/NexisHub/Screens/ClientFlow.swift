@@ -49,7 +49,7 @@ enum MissionRoute: Hashable {
     static func forCapture(_ capture: String?) -> [MissionRoute]? {
         switch capture {
         case "tracking": return [.tracking(51)]
-        case "quotes", ShowcaseDemo.capture: return [.quotes(52)]
+        case "quotes", "quotes-empty", ShowcaseDemo.capture: return [.quotes(52)]
         case "pay": return [.quotes(52), .pay(mission: 52, quote: 521)]
         case "pending": return [.pending(mission: 52, quote: 521, via: .mpesa)]
         case "confirm": return [.tracking(49), .confirm(49)]
@@ -448,6 +448,17 @@ struct QuotesView: View {
                                 flow.push(.pay(mission: mission.id, quote: quote.id))
                             }
                             .transition(.move(edge: .top).combined(with: .opacity))
+                        }
+                        if quotes.isEmpty {
+                            VStack(spacing: 8) {
+                                Illustration.demandeEnvoyee.image(height: 200)
+                                Text(app.t("statusPending")).font(.title(20)).foregroundStyle(Nexis.ink)
+                                Text(app.t("reqSentText")).font(.body(15)).foregroundStyle(Nexis.muted)
+                                    .lineSpacing(3)
+                            }
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
                         }
                         InfoNote(text: app.t("securedUntilDone"), systemImage: "lock.shield.fill")
                     }

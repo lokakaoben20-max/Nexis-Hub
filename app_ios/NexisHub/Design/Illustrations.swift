@@ -1,0 +1,21 @@
+import SwiftUI
+
+/// Illustrations plates de NexisHub (personnages de Kinshasa, fond transparent)
+/// dans Resources/Illustrations.xcassets. Elles accompagnent un écran vide ou
+/// un état d'attente ; jamais un écran d'argent. Décoratives : le texte de
+/// l'écran porte le sens pour VoiceOver.
+enum Illustration: String {
+    case aucuneMission = "illus_aucune_mission"
+    case aucuneNotification = "illus_aucune_notification"
+    case demandeEnvoyee = "illus_demande_envoyee"
+    case verificationCompte = "illus_verification_compte"
+    case equipe = "illus_equipe"
+
+    func image(height: CGFloat = 200) -> some View {
+        Image(decorative: rawValue)
+            .resizable()
+            .scaledToFit()
+            .frame(height: height)
+            .accessibilityHidden(true)
+    }
+}

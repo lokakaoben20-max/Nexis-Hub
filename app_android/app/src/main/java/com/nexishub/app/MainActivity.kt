@@ -98,7 +98,7 @@ class MainActivity : FragmentActivity() {
         app.capture = capture?.code
         if (capture?.signedIn == true) app.signIn()
         capture?.code?.let { code ->
-            if (code in OrgDemo.profileCaptures || code in OrgDemo.spaceCaptures) demo?.demoPreset(code)
+            if (code in OrgDemo.profileCaptures || code in OrgDemo.spaceCaptures || code in EMPTY_CAPTURES) demo?.demoPreset(code)
             if (code in OrgDemo.spaceCaptures) app.openOrgSpace(1)
         }
         // L'émulateur n'a pas d'empreinte : les captures font comme si.
@@ -229,6 +229,11 @@ enum class Capture(
     REQUEST(true, tab = 0, provider = true),
     JOB(true, tab = 0, provider = true),
 
+    // Écrans vides (illustrations) : aucune mission, aucune notification, demande sans devis.
+    MISSIONS_EMPTY(true, tab = 1),
+    NOTIFICATIONS_EMPTY(true, tab = 0),
+    QUOTES_EMPTY(true, tab = 1),
+
     // Écrans du profil.
     INFO(true, tab = 3),
     DEVICES(true, tab = 3),
@@ -289,6 +294,9 @@ enum class Capture(
         fun from(value: String?): Capture? = entries.firstOrNull { it.code == value?.lowercase() }
     }
 }
+
+/** Captures dont l'état de départ est réglé par le dépôt de démonstration. */
+private val EMPTY_CAPTURES = setOf("missions-empty", "quotes-empty")
 
 /** La demande laissée en route, dans les réglages privés de l'app. */
 private class PrefsKeptRequestStore(context: Context) : KeptRequestStore {

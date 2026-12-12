@@ -81,6 +81,8 @@ import com.nexishub.app.data.Organization
 import com.nexishub.app.data.Profile
 import com.nexishub.app.ui.ChoiceRow
 import com.nexishub.app.ui.FlowScaffold
+import com.nexishub.app.ui.Illustration
+import com.nexishub.app.ui.IllustrationImage
 import com.nexishub.app.ui.InfoNote
 import com.nexishub.app.ui.InitialsAvatar
 import com.nexishub.app.ui.LocalPalette
@@ -569,7 +571,9 @@ private fun OrgReviewing(org: Organization) {
         app.t("orgTitle"), onBack = { flow.restart(null) },
         bottom = { PrimaryButton(app.t("orgBackProfile"), { flow.restart(null) }) },
     ) {
-        OrgBadge(Icons.Rounded.HourglassTop, p.accent, p.soft)
+        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+            IllustrationImage(Illustration.VERIFICATION_COMPTE, 190.dp)
+        }
         Text(app.t("orgSentTitle"), style = title(21, color = p.ink), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         Text(
             app.t("orgSentText", "name" to org.shortName), style = body(15, color = p.muted),
@@ -647,7 +651,9 @@ private fun OrgApproved(org: Organization) {
             })
         },
     ) {
-        OrgBadge(Icons.Rounded.VerifiedUser, Nexis.ok, pick(0xFFE3F5EA, 0xFF12301F))
+        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+            IllustrationImage(Illustration.EQUIPE, 190.dp)
+        }
         Text(
             app.t("orgApprovedTitle", "name" to org.shortName), style = title(21, color = p.ink),
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),

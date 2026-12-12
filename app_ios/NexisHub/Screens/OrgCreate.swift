@@ -638,7 +638,7 @@ struct OrgStatusBody: View {
     private var reviewing: some View {
         ScrollView {
             VStack(spacing: 10) {
-                badge("hourglass", Nexis.accent, Nexis.soft)
+                Illustration.verificationCompte.image(height: 190).padding(.vertical, 8)
                 Text(app.t("orgSentTitle")).font(.title(21)).foregroundStyle(Nexis.ink)
                 Text(app.t("orgSentText", ["name": org.shortName])).font(.body(15)).foregroundStyle(Nexis.muted)
                     .multilineTextAlignment(.center).lineSpacing(3)
@@ -720,7 +720,7 @@ struct OrgStatusBody: View {
     private var approved: some View {
         ScrollView {
             VStack(spacing: 10) {
-                badge("checkmark.seal.fill", Nexis.ok, Color(light: 0xE3F5EA, dark: 0x12301F))
+                Illustration.equipe.image(height: 190).padding(.vertical, 8)
                 Text(app.t("orgApprovedTitle", ["name": org.shortName])).font(.title(21)).foregroundStyle(Nexis.ink)
                     .multilineTextAlignment(.center)
                 Text(app.t("orgApprovedText")).font(.body(15)).foregroundStyle(Nexis.muted)
