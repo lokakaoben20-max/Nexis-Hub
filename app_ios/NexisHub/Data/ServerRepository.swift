@@ -153,6 +153,62 @@ final class ServerRepository: NexisRepository {
         let _: StatusBody = try await api.signed("DELETE", "/me/devices/\(id)")
     }
 
+    // MARK: Espace équipe
+
+    func isTeamMember() async -> Bool {
+        let me: MeBody? = try? await api.get("/me", authorized: true)
+        return me?.admin ?? false
+    }
+
+    private func loginBody(_ code: ConsoleCode) throws -> Data {
+        try JSONEncoder.nexis.encode(ConsoleLoginBody(loginId: code.loginId, code: code.code))
+    }
+
+    func lookConsoleLogin(_ code: ConsoleCode) async throws -> ConsoleLoginRequest {
+        let body: ConsoleLookBody = try await api.signed("POST", "/admin/console-logins/look", body: try loginBody(code))
+        guard let login = body.login else { throw NexisRefusal(code: "unreadable_response") }
+        return ConsoleLoginRequest(code: code, browser: login.browser, sessionHours: login.sessionHours)
+    }
+
+    func approveConsoleLogin(_ code: ConsoleCode) async throws {
+        let _: ConsoleLookBody = try await api.signed("POST", "/admin/console-logins/approve", body: try loginBody(code))
+    }
+
+    func refuseConsoleLogin(_ code: ConsoleCode) async throws {
+        let _: ConsoleLookBody = try await api.signed("POST", "/admin/console-logins/refuse", body: try loginBody(code))
+    }
+
+    func consoleComputers() async throws -> [ConsoleComputer] {
+        let body: ConsoleSessionsBody = try await api.signed("GET", "/admin/console-sessions")
+        return body.sessions.map {
+            ConsoleComputer(id: $0.id, browser: $0.browser, since: $0.createdAt, closesAt: $0.expiresAt,
+                            confirmsHere: $0.confirmsHere)
+        }
+    }
+
+    func closeConsole(id: Int) async throws {
+        let _: StatusBody = try await api.signed("DELETE", "/admin/console-sessions/\(id)")
+    }
+
+    func teamConfirmations() async throws -> [TeamConfirmation] {
+        let body: ConfirmationsBody = try await api.signed("GET", "/admin/confirmations")
+        return body.confirmations.map {
+            TeamConfirmation(id: $0.id, decision: $0.decision, choices: $0.choices, browser: $0.browser,
+                             expiresAt: $0.expiresAt)
+        }
+    }
+
+    func confirmTeamDecision(id: String, number: Int) async throws -> TeamOutcome {
+        let body: ConfirmedBody = try await api.signed(
+            "POST", "/admin/confirmations/\(id)/confirm",
+            body: try JSONEncoder.nexis.encode(["number": number]))
+        return body.status == "done" ? .done : .failed(body.resultCode ?? "failed")
+    }
+
+    func refuseTeamDecision(id: String) async throws {
+        let _: StatusBody = try await api.signed("POST", "/admin/confirmations/\(id)/refuse")
+    }
+
     func legalDocuments() async throws -> [LegalDocument] {
         let body: MyLegalBody = try await api.get("/me/legal", authorized: true)
         return body.documents.compactMap { item in
@@ -443,6 +499,190 @@ private struct MeBody: Decodable {
     }
 
     let profile: ProfileBody?
+    /// Admin NexisHub : le profil montre l'Espace équipe.
+    let admin: Bool?
+}
+
+private struct ConsoleLoginBody: Encodable {
+    let loginId: String
+    let code: String
+
+    enum CodingKeys: String, CodingKey {
+        case code
+        case loginId = "login_id"
+    }
+}
+
+private struct ConsoleLookBody: Decodable {
+    struct Login: Decodable {
+        let browser: String
+        let sessionHours: Int
+
+        enum CodingKeys: String, CodingKey {
+            case browser
+            case sessionHours = "session_hours"
+        }
+    }
+
+    let login: Login?
+}
+
+private struct ConsoleSessionsBody: Decodable {
+    struct Item: Decodable {
+        let id: Int
+        let browser: String
+        let createdAt: Date
+        let expiresAt: Date
+        let confirmsHere: Bool
+
+        enum CodingKeys: String, CodingKey {
+            case id, browser
+            case createdAt = "created_at"
+            case expiresAt = "expires_at"
+            case confirmsHere = "confirms_here"
+        }
+    }
+
+    let sessions: [Item]
+}
+
+private struct ConfirmedBody: Decodable {
+    let status: String
+    let resultCode: String?
+
+    enum CodingKeys: String, CodingKey {
+        case status
+        case resultCode = "result_code"
+    }
+}
+
+/// Décisions de la console, telles que le serveur les relit.
+private struct ConfirmationsBody: Decodable {
+    struct Item: Decodable {
+        let id: String
+        let choices: [Int]
+        let browser: String?
+        let expiresAt: Date
+        let decision: TeamDecision
+
+        enum CodingKeys: String, CodingKey {
+            case id, choices, browser, action, details
+            case expiresAt = "expires_at"
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            choices = try container.decode([Int].self, forKey: .choices)
+            browser = try container.decodeIfPresent(String.self, forKey: .browser)
+            expiresAt = try container.decode(Date.self, forKey: .expiresAt)
+            let action = try container.decode(String.self, forKey: .action)
+            let details = try container.decode(Details.self, forKey: .details)
+            decision = details.teamDecision(action)
+        }
+    }
+
+    struct Details: Decodable {
+        struct Payout: Decodable {
+            let requestedByName: String?
+            let net: String?
+            let currency: String?
+            let `operator`: String?
+            let phone: String?
+
+            enum CodingKeys: String, CodingKey {
+                case net, currency, phone
+                case `operator`
+                case requestedByName = "requested_by_name"
+            }
+        }
+
+        struct Dispute: Decodable {
+            let missionId: Int
+            let decision: String
+            let clientName: String?
+            let providerName: String?
+            let totalClient: String?
+            let netProvider: String?
+            let currency: String?
+            let providerPercentage: Double?
+
+            enum CodingKeys: String, CodingKey {
+                case decision, currency
+                case missionId = "mission_id"
+                case clientName = "client_name"
+                case providerName = "provider_name"
+                case totalClient = "total_client"
+                case netProvider = "net_provider"
+                case providerPercentage = "provider_percentage"
+            }
+        }
+
+        struct Intent: Decodable {
+            let clientName: String?
+            let missionId: Int?
+            let amount: String?
+            let currency: String?
+            let receivedAmount: String?
+            let receivedCurrency: String?
+            let `operator`: String?
+            let phone: String?
+
+            enum CodingKeys: String, CodingKey {
+                case amount, currency, phone
+                case `operator`
+                case clientName = "client_name"
+                case missionId = "mission_id"
+                case receivedAmount = "received_amount"
+                case receivedCurrency = "received_currency"
+            }
+        }
+
+        let unavailable: String?
+        let payout: Payout?
+        let dispute: Dispute?
+        let intent: Intent?
+        let reason: String?
+        let decision: String?
+        let `switch`: String?
+
+        enum CodingKeys: String, CodingKey {
+            case unavailable, payout, dispute, intent, reason, decision
+            case `switch`
+        }
+
+        func teamDecision(_ action: String) -> TeamDecision {
+            if unavailable != nil { return .unavailable }
+            switch action {
+            case "payout_approve", "payout_reject":
+                guard let payout else { return .unavailable }
+                return .payout(approve: action == "payout_approve", name: payout.requestedByName ?? "",
+                               net: serverMoney(payout.net, payout.currency), mobile: payout.operator ?? "",
+                               phone: payout.phone ?? "", reason: reason)
+            case "dispute_decide":
+                guard let dispute else { return .unavailable }
+                return .dispute(missionId: dispute.missionId, decision: dispute.decision,
+                                client: dispute.clientName ?? "", provider: dispute.providerName ?? "",
+                                paid: serverMoney(dispute.totalClient, dispute.currency),
+                                providerShare: serverMoney(dispute.netProvider, dispute.currency),
+                                percentage: dispute.providerPercentage.map { Int($0) })
+            case "mismatch_resolve":
+                guard let intent else { return .unavailable }
+                return .mismatch(toWallet: decision == "credit_wallet", client: intent.clientName ?? "",
+                                 missionId: intent.missionId,
+                                 asked: serverMoney(intent.amount, intent.currency),
+                                 received: serverMoney(intent.receivedAmount, intent.receivedCurrency ?? intent.currency),
+                                 from: [intent.operator, intent.phone].compactMap { $0 }.joined(separator: " "))
+            case "switch_open":
+                guard let name = self.switch else { return .unavailable }
+                return .switchOpen(collections: name == "collections", reason: reason ?? "")
+            default:
+                return .unavailable
+            }
+        }
+    }
+
+    let confirmations: [Item]
 }
 
 private struct DevicesBody: Decodable {

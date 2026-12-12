@@ -73,6 +73,26 @@ protocol NexisRepository: AnyObject {
     /// Coupe un autre téléphone, pour toujours : il devra se reconnecter par
     /// code. Ce téléphone-ci se déconnecte par « Se déconnecter ».
     func signOutDevice(id: Int) async throws
+
+    // --- Espace équipe (admins NexisHub) ---
+
+    /// Vrai pour un admin NexisHub : le profil montre l'Espace équipe.
+    func isTeamMember() async -> Bool
+    /// Code scanné : l'ordinateur qui demande la console. Rien n'est accordé.
+    func lookConsoleLogin(_ code: ConsoleCode) async throws -> ConsoleLoginRequest
+    /// Après le code NexisHub ou Face ID : la console s'ouvre sur l'ordinateur.
+    func approveConsoleLogin(_ code: ConsoleCode) async throws
+    func refuseConsoleLogin(_ code: ConsoleCode) async throws
+    func consoleComputers() async throws -> [ConsoleComputer]
+    func closeConsole(id: Int) async throws
+    /// Décisions préparées sur l'ordinateur qui attendent ce téléphone.
+    func teamConfirmations() async throws -> [TeamConfirmation]
+    /// Le nombre choisi, après le code NexisHub ou Face ID. Un mauvais nombre
+    /// refuse la décision et déconnecte l'ordinateur (`wrong_number`).
+    func confirmTeamDecision(id: String, number: Int) async throws -> TeamOutcome
+    /// « Refuser, ce n'est pas moi » : l'ordinateur est déconnecté.
+    func refuseTeamDecision(id: String) async throws
+
     /// Les documents en vigueur pour les rôles de la personne.
     func legalDocuments() async throws -> [LegalDocument]
     func legalText(_ key: LegalDocumentKey) async throws -> LegalText
@@ -204,6 +224,17 @@ enum AppFeature: CaseIterable, Hashable {
 
 extension NexisRepository {
     func verifyDevice() async {}
+
+    // Espace équipe : seulement sur le vrai serveur, jamais en démonstration.
+    func isTeamMember() async -> Bool { false }
+    func lookConsoleLogin(_ code: ConsoleCode) async throws -> ConsoleLoginRequest { throw NexisRefusal(code: "not_available") }
+    func approveConsoleLogin(_ code: ConsoleCode) async throws { throw NexisRefusal(code: "not_available") }
+    func refuseConsoleLogin(_ code: ConsoleCode) async throws { throw NexisRefusal(code: "not_available") }
+    func consoleComputers() async throws -> [ConsoleComputer] { [] }
+    func closeConsole(id: Int) async throws { throw NexisRefusal(code: "not_available") }
+    func teamConfirmations() async throws -> [TeamConfirmation] { [] }
+    func confirmTeamDecision(id: String, number: Int) async throws -> TeamOutcome { throw NexisRefusal(code: "not_available") }
+    func refuseTeamDecision(id: String) async throws { throw NexisRefusal(code: "not_available") }
 }
 
 /// Données FICTIVES de l'aperçu, reprises de l'app Flutter
