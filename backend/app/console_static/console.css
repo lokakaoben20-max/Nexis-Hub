@@ -202,6 +202,16 @@ td.actions button + button { margin-left: 6px; }
 .split { display: flex; align-items: center; gap: 10px; }
 .split input { width: 90px; }
 
+.docs { display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0; }
+.doc { display: flex; flex-direction: column; gap: 6px; width: 180px; text-decoration: none; color: inherit; }
+.doc img { width: 180px; height: 130px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); }
+.check { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--brand); }
+.small-gap { gap: 8px; }
+h2.section { margin: 26px 0 12px; }
+h3.section { margin: 18px 0 10px; }
+.stack + h2.section, .card + h2.section { margin-top: 30px; }
+
 .empty { text-align: center; padding: 48px 20px; color: var(--muted); }
 .notice { padding: 12px 14px; border-radius: 12px; background: var(--amber-soft); color: var(--amber); font-size: 14px; }
 .notice.red { background: var(--red-soft); color: var(--red); }

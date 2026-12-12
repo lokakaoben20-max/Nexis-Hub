@@ -105,6 +105,12 @@
     not_admin: "Ce compte n'est pas admin.",
     expired: "La session a expiré. Reconnectez la console.",
     idle: "Session fermée après une heure sans activité.",
+    checks_required: "Cochez les 3 contrôles avant d'activer.",
+    provider_not_pending: "Ce prestataire n'est plus en attente de vérification.",
+    provider_not_found: "Ce prestataire n'existe plus.",
+    already_reviewed: "Une réponse a déjà été donnée.",
+    too_many_services: "Ce prestataire a déjà le nombre maximum de services.",
+    unknown_service: "Ce service n'est plus au catalogue.",
   };
 
   function message(code) {
@@ -269,11 +275,18 @@
     retraits: { title: "Retraits", render: renderPayouts, badge: "payouts" },
     litiges: { title: "Litiges", render: renderDisputes, badge: "disputes" },
     montants: { title: "Montants différents", render: renderMismatches, badge: "mismatches" },
+    prestataires: { title: "Prestataires à vérifier", render: renderProviders, badge: "providers" },
+    ajouts: { title: "Ajouts de services", render: renderAdditions, badge: "service_additions" },
+    demandes: { title: "Demandes", render: renderRequests, badge: "requests" },
+    missions: { title: "Missions", render: renderMissions },
+    clients: { title: "Clients", render: renderClients },
     interrupteurs: { title: "Interrupteurs", render: renderSwitches },
   };
   const NAV = [
     { title: null, items: ["accueil"] },
     { title: "Argent", items: ["retraits", "litiges", "montants"] },
+    { title: "Équipe", items: ["prestataires", "ajouts", "demandes"] },
+    { title: "Suivi", items: ["missions", "clients"] },
     { title: "Sécurité", items: ["interrupteurs"] },
   ];
 
@@ -295,7 +308,10 @@
 
   async function refreshSummary() {
     try {
-      state.summary = await api("GET", "/summary");
+      const [money, team] = await Promise.all([api("GET", "/summary"), api("GET", "/team-summary")]);
+      const waiting = Object.assign({}, money.waiting, team.waiting);
+      waiting.requests = (team.waiting.client_requests || 0) + (team.waiting.service_requests || 0);
+      state.summary = { waiting, switches: money.switches };
     } catch (error) {
       state.summary = state.summary || null;
     }
@@ -401,7 +417,7 @@
   // --- Accueil ---------------------------------------------------------------------
 
   function renderHome(main) {
-    const waiting = state.summary ? state.summary.waiting : { payouts: 0, disputes: 0, mismatches: 0 };
+    const waiting = state.summary ? state.summary.waiting : {};
     const switches = state.summary ? state.summary.switches : [];
     const stat = (name, label, hint) =>
       el(
@@ -427,7 +443,10 @@
         { class: "grid-3" },
         stat("retraits", "Retraits à valider", "Argent demandé par les prestataires"),
         stat("litiges", "Litiges ouverts", "Missions contestées à trancher"),
-        stat("montants", "Montants différents", "Paiements reçus d'un autre montant")
+        stat("montants", "Montants différents", "Paiements reçus d'un autre montant"),
+        stat("prestataires", "Prestataires à vérifier", "Pièce d'identité à contrôler"),
+        stat("ajouts", "Ajouts de services", "Prestataires qui proposent un service de plus"),
+        stat("demandes", "Demandes", "Besoins de clients et services proposés")
       )
     );
   }
@@ -803,6 +822,391 @@
       );
     }
     main.append(list);
+  }
+
+  // --- Équipe, sans argent ------------------------------------------------------------
+  // Ces décisions ne font bouger aucun argent : pas de confirmation au téléphone.
+  // La personne concernée est prévenue sur son canal, comme depuis le bot.
+
+  function confirmDialog(title, text, buttonText, danger, onOk) {
+    const go = el("button", { class: danger ? "danger" : "primary", text: buttonText });
+    go.addEventListener("click", () => {
+      closeDialog();
+      onOk();
+    });
+    dialog(
+      el("h2", { text: title }),
+      el("p", { class: "muted", text }),
+      el("div", { class: "buttons" }, el("button", { text: "Annuler", onclick: closeDialog }), go)
+    );
+  }
+
+  async function decide(path, body, doneText) {
+    try {
+      await api("POST", path, body);
+      toast(doneText);
+      reload();
+    } catch (error) {
+      if (error.status !== 401) toast(message(error.code), "red");
+    }
+  }
+
+  function tabs(items, current, onPick) {
+    return el(
+      "div",
+      { class: "tabs", role: "tablist" },
+      items.map(([value, label]) =>
+        el("button", {
+          class: value === current ? "active" : "",
+          role: "tab",
+          "aria-selected": value === current ? "true" : "false",
+          text: label,
+          onclick: () => onPick(value),
+        })
+      )
+    );
+  }
+
+  function fileView(ref, label) {
+    if (!ref) return el("div", { class: "doc" }, el("div", { class: "small muted", text: label + " : pas envoyée." }));
+    if (ref.telegram) {
+      return el("div", { class: "doc" }, el("div", { class: "small muted", text: label + " : reçue par Telegram, visible dans le bot." }));
+    }
+    const src = API + "/files/" + encodeURIComponent(ref.id);
+    return el(
+      "a",
+      { class: "doc", href: src, target: "_blank", rel: "noopener" },
+      el("img", { src, alt: label, loading: "lazy" }),
+      el("div", { class: "small muted", text: label })
+    );
+  }
+
+  const PROVIDER_TABS = [
+    ["pending_verification", "À vérifier"],
+    ["available", "Disponibles"],
+    ["offline", "Hors ligne"],
+    ["paused", "En pause"],
+    ["rejected", "Refusés"],
+    ["all", "Tous"],
+  ];
+  const PROVIDER_STATUS = {
+    pending_verification: ["À vérifier", "amber"],
+    available: ["Disponible", "green"],
+    offline: ["Hors ligne", ""],
+    paused: ["En pause", "amber"],
+    rejected: ["Refusé", "red"],
+  };
+  const CHECKS = [
+    ["name_matches", "Le nom de la pièce est celui du profil"],
+    ["face_matches", "Le visage du selfie est celui de la pièce"],
+    ["document_valid", "La pièce est lisible et pas expirée"],
+  ];
+
+  async function renderProviders(main) {
+    state.providerTab = state.providerTab || "pending_verification";
+    main.replaceChildren(
+      head("Prestataires à vérifier", "Vérifier n'envoie pas d'argent : pas de confirmation au téléphone."),
+      tabs(PROVIDER_TABS, state.providerTab, (value) => {
+        state.providerTab = value;
+        renderShell();
+      })
+    );
+    loading(main);
+    let data;
+    try {
+      data = await api("GET", "/providers?status=" + encodeURIComponent(state.providerTab));
+    } catch (error) {
+      return failure(main, error);
+    }
+    main.lastChild.remove();
+    if (!data.providers.length) {
+      main.append(el("div", { class: "card empty", text: "Aucun prestataire ici." }));
+      return;
+    }
+    const list = el("div", { class: "stack" });
+    for (const provider of data.providers) list.append(providerCard(provider));
+    main.append(list);
+  }
+
+  function providerCard(provider) {
+    const [label, tone] = PROVIDER_STATUS[provider.status] || [provider.status, ""];
+    const path = "/providers/" + provider.account_id + "/decision";
+    const card = el(
+      "div",
+      { class: "card" },
+      el(
+        "div",
+        { class: "spread" },
+        el("h3", { text: provider.full_name }),
+        el("div", { class: "row" },
+          provider.suspended ? el("span", { class: "pill red", text: "Suspendu" }) : null,
+          el("span", { class: "pill " + tone, text: label }))
+      ),
+      el(
+        "div",
+        { class: "facts" },
+        fact("Téléphone", provider.phone || "-"),
+        fact("Services", provider.services.join(", ") || "-"),
+        fact("Communes", provider.communes.join(", ") || "-"),
+        fact("Inscrit le", when(provider.created_at)),
+        provider.verified ? fact("Missions", String(provider.total_missions)) : null
+      ),
+      provider.pending_services.length
+        ? el("p", { class: "small muted", text: "Services en attente : " + provider.pending_services.join(", ") })
+        : null
+    );
+    if (provider.status === "pending_verification") {
+      card.append(
+        el("div", { class: "docs" }, fileView(provider.files.id_document, "Pièce d'identité"), fileView(provider.files.selfie, "Selfie")),
+        provider.files.portfolio.length
+          ? el("div", {}, el("p", { class: "small muted", text: "Réalisations, montrées aux clients seulement après votre accord" }),
+              el("div", { class: "docs" }, provider.files.portfolio.map((ref, index) => fileView(ref, "Réalisation " + (index + 1)))))
+          : null
+      );
+      const boxes = CHECKS.map(([name, text]) => {
+        const box = el("input", { type: "checkbox", id: "chk-" + provider.account_id + "-" + name });
+        return { name, box, row: el("label", { class: "check", for: box.id }, box, el("span", { text })) };
+      });
+      const verify = el("button", { class: "primary", text: "Vérifier et activer", disabled: true });
+      const hint = el("span", { class: "small muted", text: "Cochez les 3 contrôles pour activer." });
+      const sync = () => {
+        const all = boxes.every((item) => item.box.checked);
+        verify.disabled = !all;
+        hint.hidden = all;
+      };
+      for (const item of boxes) item.box.addEventListener("change", sync);
+      verify.addEventListener("click", () => {
+        const checks = {};
+        for (const item of boxes) checks[item.name] = item.box.checked;
+        decide(path, { action: "verify", checks }, provider.full_name + " est vérifié et peut recevoir des missions.");
+      });
+      card.append(
+        el("h3", { class: "section", text: "À contrôler avant d'activer" }),
+        el("div", { class: "stack small-gap" }, boxes.map((item) => item.row)),
+        el(
+          "div",
+          { class: "choice" },
+          verify,
+          el("button", {
+            class: "danger",
+            text: "Refuser",
+            onclick: () =>
+              confirmDialog("Refuser " + provider.full_name + " ?", "Il est prévenu et devra se réinscrire pour une nouvelle vérification.", "Refuser", true, () =>
+                decide(path, { action: "reject" }, "Inscription refusée.")),
+          }),
+          hint
+        )
+      );
+    } else if (provider.verified) {
+      card.append(
+        el(
+          "div",
+          { class: "choice" },
+          provider.suspended
+            ? el("button", { text: "Rétablir", onclick: () => decide(path, { action: "unsuspend" }, provider.full_name + " est rétabli.") })
+            : el("button", {
+                class: "danger",
+                text: "Suspendre",
+                onclick: () =>
+                  confirmDialog("Suspendre " + provider.full_name + " ?", "Il ne reçoit plus de missions jusqu'à ce que vous le rétablissiez. Il est prévenu.", "Suspendre", true, () =>
+                    decide(path, { action: "suspend" }, provider.full_name + " est suspendu.")),
+              })
+        )
+      );
+    }
+    return card;
+  }
+
+  function reviewButtons(path, accepted, rejected, rejectTitle) {
+    return el(
+      "div",
+      { class: "choice" },
+      el("button", {
+        class: "danger",
+        text: "Refuser",
+        onclick: () =>
+          reasonDialog(rejectTitle, "La personne reçoit ce message avec la réponse. Il peut rester vide.", "Refuser", (note) =>
+            decide(path, { accept: false, note }, rejected), false),
+      }),
+      el("button", { class: "primary", text: "Accepter", onclick: () => decide(path, { accept: true }, accepted) })
+    );
+  }
+
+  async function renderAdditions(main) {
+    main.replaceChildren(head("Ajouts de services", "Un prestataire vérifié propose un service de plus."));
+    loading(main);
+    let data;
+    try {
+      data = await api("GET", "/service-additions");
+    } catch (error) {
+      return failure(main, error);
+    }
+    main.lastChild.remove();
+    if (!data.service_additions.length) {
+      main.append(el("div", { class: "card empty", text: "Aucun ajout en attente." }));
+      return;
+    }
+    const list = el("div", { class: "stack" });
+    for (const item of data.service_additions) {
+      list.append(
+        el(
+          "div",
+          { class: "card" },
+          el("div", { class: "spread" }, el("h3", { text: item.service + " pour " + (item.provider_name || "un prestataire") }), el("span", { class: "muted small", text: when(item.created_at) })),
+          el("div", { class: "facts" }, fact("Services actuels", item.provider_services.join(", ") || "-")),
+          item.description ? el("p", { text: item.description }) : null,
+          item.previous_rejection_note ? el("p", { class: "notice", text: "Déjà refusé une fois : " + item.previous_rejection_note }) : null,
+          item.photo_ids.length
+            ? el("div", { class: "docs" }, item.photo_ids.map((id, index) => fileView({ id }, "Photo " + (index + 1))))
+            : null,
+          reviewButtons("/service-additions/" + item.id + "/decision", "Service ajouté au profil.", "Ajout refusé.", "Refuser l'ajout de " + item.service)
+        )
+      );
+    }
+    main.append(list);
+  }
+
+  async function renderRequests(main) {
+    main.replaceChildren(head("Demandes", "Besoins de clients hors catalogue et services proposés par des prestataires."));
+    loading(main);
+    let needs;
+    let proposals;
+    try {
+      [needs, proposals] = await Promise.all([api("GET", "/client-requests"), api("GET", "/service-requests")]);
+    } catch (error) {
+      return failure(main, error);
+    }
+    main.lastChild.remove();
+    const needList = el("div", { class: "stack" });
+    for (const item of needs.client_requests) {
+      needList.append(
+        el(
+          "div",
+          { class: "card" },
+          el("div", { class: "spread" }, el("h3", { text: item.reference + " · " + (item.client_name || "Client") }), el("span", { class: "muted small", text: when(item.created_at) })),
+          item.service || item.requested_specialty
+            ? el("p", { class: "small muted", text: [item.service, item.requested_specialty].filter(Boolean).join(" · ") })
+            : null,
+          el("p", { text: item.description }),
+          reviewButtons("/client-requests/" + item.id + "/decision", "Le client est prévenu : besoin accepté.", "Le client est prévenu.", "Refuser le besoin " + item.reference)
+        )
+      );
+    }
+    const proposalList = el("div", { class: "stack" });
+    for (const item of proposals.service_requests) {
+      proposalList.append(
+        el(
+          "div",
+          { class: "card" },
+          el("div", { class: "spread" }, el("h3", { text: item.service_name + " · " + (item.provider_name || "Prestataire") }), el("span", { class: "muted small", text: when(item.created_at) })),
+          item.description ? el("p", { text: item.description }) : null,
+          reviewButtons("/service-requests/" + item.id + "/decision", "Le prestataire est prévenu : service accepté.", "Le prestataire est prévenu.", "Refuser le service " + item.service_name)
+        )
+      );
+    }
+    main.append(
+      el("h2", { class: "section", text: "Besoins des clients" }),
+      needs.client_requests.length ? needList : el("div", { class: "card empty", text: "Aucun besoin en attente." }),
+      el("h2", { class: "section", text: "Services proposés par des prestataires" }),
+      proposals.service_requests.length ? proposalList : el("div", { class: "card empty", text: "Aucune proposition en attente." })
+    );
+  }
+
+  const MISSION_TABS = [
+    ["all", "Toutes"],
+    ["pending", "En attente de devis"],
+    ["quoted", "Devis reçus"],
+    ["in_progress", "En cours"],
+    ["awaiting_confirmation", "À confirmer"],
+    ["completed", "Terminées"],
+    ["disputed", "En litige"],
+  ];
+  const MISSION_STATUS = Object.fromEntries(MISSION_TABS.slice(1));
+
+  async function renderMissions(main) {
+    state.missionTab = state.missionTab || "all";
+    main.replaceChildren(
+      head("Missions", "Les 50 plus récentes."),
+      tabs(MISSION_TABS, state.missionTab, (value) => {
+        state.missionTab = value;
+        renderShell();
+      })
+    );
+    loading(main);
+    let data;
+    try {
+      data = await api("GET", "/missions?status=" + encodeURIComponent(state.missionTab));
+    } catch (error) {
+      return failure(main, error);
+    }
+    main.lastChild.remove();
+    if (!data.missions.length) {
+      main.append(el("div", { class: "card empty", text: "Aucune mission ici." }));
+      return;
+    }
+    const rows = data.missions.map((mission) =>
+      el(
+        "tr",
+        {},
+        el("td", { class: "mono" }, el("strong", { text: "NXH-" + String(mission.mission_id).padStart(4, "0") })),
+        el("td", {}, mission.service_name || mission.service || "-", el("div", { class: "small muted", text: mission.commune || "" })),
+        el("td", { text: mission.client_name || "-" }),
+        el("td", { text: mission.provider_name || "-" }),
+        el("td", {}, el("span", { class: "pill" + (mission.status === "disputed" ? " red" : ""), text: MISSION_STATUS[mission.status] || mission.status })),
+        el("td", { class: "mono", text: mission.total_client ? money(mission.total_client, mission.currency) : "-" })
+      )
+    );
+    main.append(
+      el(
+        "div",
+        { class: "card" },
+        el(
+          "table",
+          {},
+          el("thead", {}, el("tr", {}, ["Mission", "Service", "Client", "Prestataire", "État", "Payé par le client"].map((text) => el("th", { text })))),
+          el("tbody", {}, rows)
+        )
+      )
+    );
+  }
+
+  async function renderClients(main) {
+    main.replaceChildren(head("Clients", "Les 50 plus récents."));
+    loading(main);
+    let data;
+    try {
+      data = await api("GET", "/clients");
+    } catch (error) {
+      return failure(main, error);
+    }
+    main.lastChild.remove();
+    if (!data.clients.length) {
+      main.append(el("div", { class: "card empty", text: "Aucun client." }));
+      return;
+    }
+    const rows = data.clients.map((item) =>
+      el(
+        "tr",
+        {},
+        el("td", {}, el("strong", { text: item.name || "-" }), el("div", { class: "small muted", text: when(item.created_at) })),
+        el("td", { class: "mono", text: item.phone || "-" }),
+        el("td", { text: item.commune || "-" }),
+        el("td", { class: "mono", text: String(item.total_missions) }),
+        el("td", { class: "mono", text: Object.entries(item.wallet).map(([currency, amount]) => money(amount, currency === "CDF" ? "FC" : currency)).join(" · ") })
+      )
+    );
+    main.append(
+      el(
+        "div",
+        { class: "card" },
+        el(
+          "table",
+          {},
+          el("thead", {}, el("tr", {}, ["Client", "Téléphone", "Commune", "Missions", "Portefeuille"].map((text) => el("th", { text })))),
+          el("tbody", {}, rows)
+        )
+      )
+    );
   }
 
   // --- Interrupteurs -------------------------------------------------------------------

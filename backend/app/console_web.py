@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import logging
 import os
 from pathlib import Path
 from typing import Any
@@ -27,10 +28,10 @@ from fastapi import APIRouter, Cookie, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ValidationError
 
-from backend.app import console, equipe, interrupteurs, ledger
+from backend.app import console, crud, equipe, fichiers, interrupteurs, ledger, profils
 from backend.app.app_auth import AuthError
 from backend.app import database
-from backend.app.models import Device, NexisAccount
+from backend.app.models import Device, NexisAccount, StoredFile
 
 PREFIX = "/api/console/v1"
 COOKIE = "__Host-nexis_console"
@@ -45,7 +46,7 @@ STATIC_FILES = {
 }
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
-        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; "
         "font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     ),
     "X-Frame-Options": "DENY",
@@ -55,6 +56,10 @@ SECURITY_HEADERS = {
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Cross-Origin-Opener-Policy": "same-origin",
 }
+
+# Fichiers montrés dans la console : images et vidéos seulement.
+FILE_TYPES = {"image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"}
+logger = logging.getLogger("nexis.console")
 
 router = APIRouter(prefix=PREFIX)
 pages = APIRouter()
@@ -235,6 +240,171 @@ def switches(nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> 
     with database.SessionLocal() as db:
         _session(db, nexis_console)
         return {"switches": equipe.switches_view(db)}
+
+
+# --- Équipe (sans argent) -----------------------------------------------------------------
+# Lire et décider ici ne fait bouger aucun argent : pas de confirmation au
+# téléphone. Chaque décision est notée dans le journal avec son admin.
+
+
+@router.get("/team-summary")
+def team_summary(nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, Any]:
+    with database.SessionLocal() as db:
+        _session(db, nexis_console)
+        return {"waiting": equipe.team_summary(db)}
+
+
+@router.get("/providers")
+def providers(
+    status: str = "pending_verification", limit: int = 50, nexis_console: str | None = Cookie(default=None, alias=COOKIE)
+) -> dict[str, Any]:
+    with database.SessionLocal() as db:
+        _session(db, nexis_console)
+        try:
+            items = equipe.providers(db, status if status != "all" else None, limit)
+        except profils.ProfileRefused as refusal:
+            raise _refusal(refusal) from refusal
+        return {"providers": [equipe.provider_view(db, provider) for provider in items]}
+
+
+class ProviderDecisionPayload(BaseModel):
+    action: str = Field(max_length=16)
+    checks: dict[str, bool] = Field(default_factory=dict)
+
+
+@router.post("/providers/{account_id}/decision")
+async def provider_decision(
+    account_id: int, request: Request, nexis_console: str | None = Cookie(default=None, alias=COOKIE)
+) -> dict[str, Any]:
+    _check_write(request)
+    payload = _payload(ProviderDecisionPayload, await request.body())
+    with database.SessionLocal() as db:
+        session = _session(db, nexis_console)
+        try:
+            provider = equipe.decide_provider(db, account_id, payload.action, payload.checks)
+        except equipe.DecisionRefused as error:
+            raise _refusal(error) from error
+        logger.info("Console : admin %s, prestataire %s, %s", session.account_id, account_id, payload.action)
+        return {"provider": equipe.provider_view(db, provider)}
+
+
+class ReviewPayload(BaseModel):
+    accept: bool
+    note: str = Field(default="", max_length=500)
+
+
+@router.get("/service-additions")
+def service_additions(limit: int = 50, nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, Any]:
+    with database.SessionLocal() as db:
+        _session(db, nexis_console)
+        items = profils.pending_service_additions(db, limit=max(1, min(limit, 50)))
+        return {"service_additions": [equipe.service_addition_view(db, item) for item in items]}
+
+
+@router.post("/service-additions/{addition_id}/decision")
+async def service_addition_decision(
+    addition_id: int, request: Request, nexis_console: str | None = Cookie(default=None, alias=COOKIE)
+) -> dict[str, Any]:
+    _check_write(request)
+    payload = _payload(ReviewPayload, await request.body())
+    with database.SessionLocal() as db:
+        session = _session(db, nexis_console)
+        try:
+            addition = equipe.decide_service_addition(db, addition_id, payload.accept, payload.note, session.account_id)
+        except equipe.DecisionRefused as error:
+            raise _refusal(error) from error
+        logger.info("Console : admin %s, ajout de service %s, %s", session.account_id, addition_id, payload.accept)
+        return {"service_addition": equipe.service_addition_view(db, addition)}
+
+
+@router.get("/client-requests")
+def client_requests(limit: int = 50, nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, Any]:
+    with database.SessionLocal() as db:
+        _session(db, nexis_console)
+        items = crud.pending_client_requests(db, limit=limit)
+        return {"client_requests": [equipe.client_request_view(db, item) for item in items]}
+
+
+@router.post("/client-requests/{request_id}/decision")
+async def client_request_decision(
+    request_id: int, request: Request, nexis_console: str | None = Cookie(default=None, alias=COOKIE)
+) -> dict[str, Any]:
+    _check_write(request)
+    payload = _payload(ReviewPayload, await request.body())
+    with database.SessionLocal() as db:
+        session = _session(db, nexis_console)
+        try:
+            item = equipe.decide_client_request(db, request_id, payload.accept, payload.note)
+        except equipe.DecisionRefused as error:
+            raise _refusal(error) from error
+        logger.info("Console : admin %s, besoin de client %s, %s", session.account_id, request_id, payload.accept)
+        return {"client_request": equipe.client_request_view(db, item)}
+
+
+@router.get("/service-requests")
+def service_requests(limit: int = 50, nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, Any]:
+    with database.SessionLocal() as db:
+        _session(db, nexis_console)
+        items = crud.get_pending_service_requests(db, limit=max(1, min(limit, 50)))
+        return {"service_requests": [equipe.service_request_view(db, item) for item, _ in items]}
+
+
+@router.post("/service-requests/{request_id}/decision")
+async def service_request_decision(
+    request_id: int, request: Request, nexis_console: str | None = Cookie(default=None, alias=COOKIE)
+) -> dict[str, Any]:
+    _check_write(request)
+    payload = _payload(ReviewPayload, await request.body())
+    with database.SessionLocal() as db:
+        session = _session(db, nexis_console)
+        try:
+            item = equipe.decide_service_request(db, request_id, payload.accept, payload.note)
+        except equipe.DecisionRefused as error:
+            raise _refusal(error) from error
+        logger.info("Console : admin %s, service proposé %s, %s", session.account_id, request_id, payload.accept)
+        return {"service_request": equipe.service_request_view(db, item)}
+
+
+@router.get("/missions")
+def missions(
+    status: str = "all", limit: int = 50, nexis_console: str | None = Cookie(default=None, alias=COOKIE)
+) -> dict[str, Any]:
+    if status != "all" and status not in equipe.MISSION_LIST_STATUSES:
+        raise HTTPException(status_code=400, detail={"code": "invalid_status"})
+    with database.SessionLocal() as db:
+        _session(db, nexis_console)
+        items = crud.admin_missions(db, status=None if status == "all" else status, limit=max(1, min(limit, 50)))
+        return {"missions": [equipe.mission_list_view(db, mission) for mission in items]}
+
+
+@router.get("/clients")
+def clients(limit: int = 50, nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, Any]:
+    with database.SessionLocal() as db:
+        _session(db, nexis_console)
+        return {"clients": [equipe.client_view(db, client) for client in profils.admin_clients(db, limit=limit)]}
+
+
+@router.get("/files/{file_id}")
+def read_file(file_id: str, nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> Response:
+    """Pièce d'identité, selfie ou photo gardée chiffrée par NexisHub, pour
+    l'équipe seulement. Jamais en cache, jamais interprétée par le navigateur."""
+    with database.SessionLocal() as db:
+        _session(db, nexis_console)
+        stored = db.get(StoredFile, file_id) if len(file_id) == 32 else None
+        if stored is None:
+            raise HTTPException(status_code=404, detail={"code": "file_not_found"})
+        try:
+            data = fichiers.read(stored)
+        except fichiers.FileRefused as refusal:
+            raise HTTPException(status_code=refusal.http_status, detail={"code": refusal.code}) from refusal
+        except fichiers.StorageNotConfigured as error:
+            raise HTTPException(status_code=503, detail={"code": "file_storage_unavailable"}) from error
+        media_type = stored.content_type if stored.content_type in FILE_TYPES else "application/octet-stream"
+        return Response(
+            content=data,
+            media_type=media_type,
+            headers={**SECURITY_HEADERS, "Content-Security-Policy": "default-src 'none'; sandbox"},
+        )
 
 
 # --- Actions --------------------------------------------------------------------------------

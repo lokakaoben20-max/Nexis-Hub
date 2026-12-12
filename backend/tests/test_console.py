@@ -427,3 +427,132 @@ def test_a_session_cannot_be_read_without_its_cookie(env):
     database, _ = env
     with database.SessionLocal() as session, pytest.raises(AuthError):
         console.authenticate(session, "jeton-inconnu")
+
+
+# --- Équipe, sans argent : prestataires, services, demandes ----------------------
+
+JPEG = b"\xff\xd8\xff\xe0" + b"piece" * 40
+
+
+def pending_provider(database, telegram_id=7771, id_document=None):
+    from backend.app import ledger, profils
+    from backend.tests import profils_de_test
+
+    with database.SessionLocal() as session:
+        profils_de_test.ensure_catalogue(session)
+        account_id = ledger.account_id_for(session, ledger.TELEGRAM, telegram_id, create=True)
+        profils.register_provider(
+            session, account_id, full_name="Joël Mukendi", phone_number="+243997654321",
+            services=["service_plomberie"], communes=["Lemba"], id_document_file_id=id_document,
+            selfie_file_id="telegram-selfie",
+        )
+        session.commit()
+        return account_id
+
+
+def test_a_provider_is_activated_only_with_the_three_checks(client, browser, env, admin, qr):
+    database, _ = env
+    account_id = pending_provider(database)
+    connect(client, browser, env, admin, qr)
+
+    [shown] = browser.get(f"{CONSOLE}/providers").json()["providers"]
+    assert shown["account_id"] == account_id and shown["full_name"] == "Joël Mukendi"
+    assert "telegram_id" not in json.dumps(shown)
+    # Photo reçue par Telegram : elle reste dans le bot.
+    assert shown["files"]["selfie"] == {"telegram": True}
+    assert browser.get(f"{CONSOLE}/team-summary").json()["waiting"]["providers"] == 1
+
+    path = f"{CONSOLE}/providers/{account_id}/decision"
+    half = {"name_matches": True, "face_matches": True, "document_valid": False}
+    refused = browser.post(path, json={"action": "verify", "checks": half}, headers=WRITE)
+    assert refused.status_code == 422 and refused.json()["detail"]["code"] == "checks_required"
+    assert browser.post(path, json={"action": "verify"}, headers={}).status_code == 403
+
+    checks = dict(half, document_valid=True)
+    done = browser.post(path, json={"action": "verify", "checks": checks}, headers=WRITE)
+    assert done.status_code == 200, done.text
+    assert done.json()["provider"]["verified"] is True
+    with database.SessionLocal() as session:
+        # Le prestataire est prévenu, comme depuis le bot.
+        assert session.query(models.Notification).filter_by(
+            recipient_account_id=account_id, message_key="provider_verified_and_active"
+        ).count() == 1
+    suspended = browser.post(path, json={"action": "suspend"}, headers=WRITE)
+    assert suspended.json()["provider"]["suspended"] is True
+
+
+def test_team_reviews_answer_once(client, browser, env, admin, qr):
+    from backend.app import crud, ledger, profils
+    from backend.tests import profils_de_test
+
+    database, _ = env
+    with database.SessionLocal() as session:
+        profils_de_test.ensure_catalogue(session)
+        client_id = profils_de_test.client(session, 7781, first_name="Ana")
+        need = crud.create_client_request(session, client_id, "Je cherche un vitrier à Gombe.")
+        provider = profils_de_test.provider(session, 7782, full_name="Paul")
+        proposal = crud.create_service_request(session, provider.account_id, "Vitrerie", "Je pose des vitres.")
+        addition = profils.request_service_addition(session, provider.account_id, "service_electricite", "Six ans de métier.")
+        session.commit()
+        need_id, proposal_id, addition_id = need.id, proposal.id, addition.id
+    connect(client, browser, env, admin, qr)
+
+    waiting = browser.get(f"{CONSOLE}/team-summary").json()["waiting"]
+    assert waiting == {"providers": 0, "service_additions": 1, "client_requests": 1, "service_requests": 1}
+    [listed] = browser.get(f"{CONSOLE}/client-requests").json()["client_requests"]
+    assert listed["client_name"] == "Ana" and listed["reference"] == f"BES-{need_id:04d}"
+
+    answered = browser.post(f"{CONSOLE}/client-requests/{need_id}/decision", json={"accept": False, "note": "Pas encore."}, headers=WRITE)
+    assert answered.json()["client_request"]["status"] == "rejected"
+    again = browser.post(f"{CONSOLE}/client-requests/{need_id}/decision", json={"accept": True}, headers=WRITE)
+    assert again.status_code == 409
+
+    accepted = browser.post(f"{CONSOLE}/service-requests/{proposal_id}/decision", json={"accept": True}, headers=WRITE)
+    assert accepted.json()["service_request"]["status"] == "accepted"
+    approved = browser.post(f"{CONSOLE}/service-additions/{addition_id}/decision", json={"accept": True}, headers=WRITE)
+    assert approved.json()["service_addition"]["status"] == "approved"
+    with database.SessionLocal() as session:
+        admin_account = session.get(models.Device, admin[0]["device_id"]).account_id
+        assert session.get(models.ProviderServiceAddition, addition_id).decided_by_account_id == admin_account
+        assert "service_electricite" in profils.provider_services(session, ledger.account_id_for(session, ledger.TELEGRAM, 7782))
+    assert browser.get(f"{CONSOLE}/team-summary").json()["waiting"]["client_requests"] == 0
+
+
+def test_missions_and_clients_are_listed_without_channel_ids(client, browser, env, admin, qr):
+    from backend.tests import profils_de_test
+
+    database, _ = env
+    with database.SessionLocal() as session:
+        profils_de_test.client(session, 7791, first_name="Ana")
+    connect(client, browser, env, admin, qr)
+    clients = browser.get(f"{CONSOLE}/clients").json()["clients"]
+    assert any(item["name"] == "Ana" for item in clients)
+    assert "telegram" not in json.dumps(clients)
+    assert browser.get(f"{CONSOLE}/missions").status_code == 200
+    assert browser.get(f"{CONSOLE}/missions?status=nimporte").status_code == 400
+    assert browser.get(f"{CONSOLE}/missions?status=disputed").status_code == 200
+
+
+def test_a_stored_document_is_read_only_by_the_console(client, browser, env, admin, qr, tmp_path, monkeypatch):
+    from backend.app import fichiers, ledger
+
+    monkeypatch.setenv("FILES_DIR", str(tmp_path / "fichiers"))
+    monkeypatch.delenv("FILES_ENCRYPTION_KEY", raising=False)
+    monkeypatch.setenv("FILES_ENCRYPTION_KEY", fichiers.new_key())
+    database, _ = env
+    with database.SessionLocal() as session:
+        owner = ledger.account_id_for(session, ledger.TELEGRAM, 7801, create=True)
+        stored = fichiers.store_photo(session, owner, JPEG)
+        session.commit()
+        file_id = stored.id
+    pending_provider(database, telegram_id=7802, id_document=file_id)
+
+    assert browser.get(f"{CONSOLE}/files/{file_id}").status_code == 401
+    connect(client, browser, env, admin, qr)
+    [shown] = browser.get(f"{CONSOLE}/providers").json()["providers"]
+    assert shown["files"]["id_document"] == {"id": file_id}
+    read = browser.get(f"{CONSOLE}/files/{file_id}")
+    assert read.status_code == 200 and read.content == JPEG
+    assert read.headers["content-type"] == "image/jpeg"
+    assert "sandbox" in read.headers["content-security-policy"] and read.headers["cache-control"] == "no-store"
+    assert browser.get(f"{CONSOLE}/files/{'0' * 32}").status_code == 404

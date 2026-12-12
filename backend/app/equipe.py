@@ -17,8 +17,20 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from backend.app import crud, interrupteurs, ledger, mobile_money, profils
-from backend.app.models import MONEY_SWITCHES, BotMission, PaymentIntent, Payout
+from backend.app import crud, fichiers, interrupteurs, ledger, mobile_money, profils
+from backend.app.models import (
+    MONEY_SWITCHES,
+    BotMission,
+    ClientProfile,
+    ClientServiceRequest,
+    PaymentIntent,
+    Payout,
+    ProviderProfile,
+    ProviderServiceAddition,
+    ProviderServiceRequest,
+    Service,
+    StoredFile,
+)
 
 PAYOUT_LIST_STATUSES = ("awaiting_approval", "processing", "succeeded", "failed", "rejected")
 
@@ -304,3 +316,192 @@ def _int(target: str) -> int:
     if not 0 < value < 2**31:
         raise DecisionRefused("invalid_request", 422)
     return value
+
+
+# --- Équipe : prestataires, services, demandes, missions, clients ---------------
+# Ces décisions ne font pas bouger d'argent : prises depuis la console sans
+# confirmation au téléphone, avec les mêmes règles que le bot (profils.py,
+# crud.py), qui préviennent la personne concernée.
+
+PROVIDER_ACTIONS = ("verify", "reject", "suspend", "unsuspend")
+# Contrôles de la pièce d'identité, tous cochés avant d'activer.
+PROVIDER_CHECKS = ("name_matches", "face_matches", "document_valid")
+MISSION_LIST_STATUSES = ("pending", "quoted", "accepted", "in_progress", "awaiting_confirmation", "completed", "disputed")
+
+
+def _file_ref(db: Session, file_id: str | None) -> dict | None:
+    """Un fichier gardé par NexisHub se lit dans la console ; une photo
+    reçue par Telegram reste dans le bot."""
+    if not file_id:
+        return None
+    if len(file_id) == 32 and db.get(StoredFile, file_id) is not None:
+        return {"id": file_id}
+    return {"telegram": True}
+
+
+def _service_name(db: Session, key: str | None) -> str | None:
+    if key is None:
+        return None
+    service = db.get(Service, key)
+    return profils.service_label(service, "fr") if service is not None else key
+
+
+def provider_view(db: Session, provider: ProviderProfile) -> dict[str, Any]:
+    account_id = provider.account_id
+    return {
+        "account_id": account_id,
+        "full_name": provider.full_name,
+        "phone": provider.phone_number,
+        "status": provider.status,
+        "verified": profils.is_verified(provider),
+        "suspended": provider.is_suspended,
+        "badge": provider.badge,
+        "services": [_service_name(db, key) for key in profils.provider_services(db, account_id)],
+        "pending_services": [_service_name(db, key) for key in profils.pending_addition_keys(db, account_id)],
+        "communes": profils.provider_communes(db, account_id),
+        "total_missions": provider.total_missions,
+        "average_rating": provider.average_rating,
+        "total_reviews": provider.total_reviews,
+        "created_at": iso(provider.created_at),
+        "files": {
+            "id_document": _file_ref(db, provider.id_document_file_id),
+            "selfie": _file_ref(db, provider.selfie_file_id),
+            "portfolio": [ref for ref in (_file_ref(db, file_id) for file_id in provider.portfolio_file_ids or []) if ref],
+        },
+    }
+
+
+def providers(db: Session, status: str | None, limit: int) -> list[ProviderProfile]:
+    return profils.admin_providers(db, status=status, limit=limit)
+
+
+def service_addition_view(db: Session, addition: ProviderServiceAddition) -> dict[str, Any]:
+    provider = profils.provider_profile(db, addition.account_id)
+    previous = profils.previous_rejection(db, addition)
+    return {
+        "id": addition.id,
+        "service": _service_name(db, addition.service_key),
+        "description": addition.description,
+        "status": addition.status,
+        "photo_ids": [photo.id for photo in fichiers.photos_of_addition(db, addition.id)],
+        "provider_name": provider.full_name if provider is not None else None,
+        "provider_services": [_service_name(db, key) for key in profils.provider_services(db, addition.account_id)],
+        "previous_rejection_note": previous.admin_note if previous is not None else None,
+        "created_at": iso(addition.created_at),
+    }
+
+
+def client_request_view(db: Session, request: ClientServiceRequest) -> dict[str, Any]:
+    return {
+        "id": request.id,
+        "reference": f"BES-{request.id:04d}",
+        "description": request.description,
+        "service": _service_name(db, request.service_key),
+        "requested_specialty": request.requested_specialty,
+        "status": request.status,
+        "client_name": person_name(db, request.account_id),
+        "created_at": iso(request.created_at),
+    }
+
+
+def service_request_view(db: Session, request: ProviderServiceRequest) -> dict[str, Any]:
+    return {
+        "id": request.id,
+        "service_name": request.service_name,
+        "description": request.description,
+        "status": request.status,
+        "provider_name": person_name(db, request.provider_account_id),
+        "created_at": iso(request.created_at),
+    }
+
+
+def mission_list_view(db: Session, mission: BotMission) -> dict[str, Any]:
+    return {
+        **mission_view(mission),
+        "service_name": _service_name(db, mission.service),
+        "client_name": person_name(db, mission.client_account_id),
+        "provider_name": person_name(db, mission.provider_account_id),
+    }
+
+
+def client_view(db: Session, client: ClientProfile) -> dict[str, Any]:
+    balances = ledger.wallet_balances(db, client.account_id)
+    return {
+        "account_id": client.account_id,
+        "name": " ".join(part for part in (client.first_name, client.last_name) if part),
+        "phone": client.phone_number,
+        "commune": client.commune,
+        "created_at": iso(client.created_at),
+        "total_missions": db.query(BotMission).filter(BotMission.client_account_id == client.account_id).count(),
+        "wallet": {currency: str(amount) for currency, amount in balances.items()},
+    }
+
+
+def team_summary(db: Session) -> dict[str, int]:
+    """Ce qui attend l'équipe, hors argent."""
+    return {
+        "providers": db.query(ProviderProfile).filter(ProviderProfile.status == "pending_verification").count(),
+        "service_additions": profils.pending_service_addition_count(db),
+        "client_requests": crud.pending_client_request_count(db),
+        "service_requests": crud.pending_service_request_count(db),
+    }
+
+
+def decide_provider(db: Session, account_id: int, action: str, checks: dict | None) -> ProviderProfile:
+    """Décision sur un prestataire. Activer exige les trois contrôles de la
+    pièce cochés par l'admin."""
+    if action not in PROVIDER_ACTIONS:
+        raise DecisionRefused("invalid_request", 422)
+    if profils.provider_profile(db, account_id) is None:
+        raise DecisionRefused("provider_not_found", 404)
+    if action == "verify" and not all((checks or {}).get(name) is True for name in PROVIDER_CHECKS):
+        raise DecisionRefused("checks_required", 422)
+    try:
+        if action == "verify":
+            provider = profils.verify_provider(db, account_id)
+        elif action == "reject":
+            provider = profils.reject_provider(db, account_id)
+        else:
+            provider = profils.set_suspended(db, account_id, action == "suspend")
+        db.commit()
+    except profils.ProfileRefused as refusal:
+        db.rollback()
+        raise DecisionRefused(refusal.code, getattr(refusal, "http_status", 409)) from refusal
+    return provider
+
+
+def _note(note) -> str:
+    if note is None:
+        return ""
+    if not isinstance(note, str):
+        raise DecisionRefused("invalid_request", 422)
+    return note.strip()[:500]
+
+
+def decide_service_addition(db: Session, addition_id: int, approve: bool, note, admin_account_id: int) -> ProviderServiceAddition:
+    try:
+        addition, _ = profils.decide_service_addition(db, addition_id, approve, admin_account_id, _note(note) or None)
+        db.commit()
+    except profils.ProfileRefused as refusal:
+        db.rollback()
+        raise DecisionRefused(refusal.code, getattr(refusal, "http_status", 409)) from refusal
+    return addition
+
+
+def decide_client_request(db: Session, request_id: int, accept: bool, note) -> ClientServiceRequest:
+    try:
+        return crud.decide_client_request(db, request_id, "accepted" if accept else "rejected", _note(note))
+    except crud.MissionRefused as refusal:
+        db.rollback()
+        raise DecisionRefused(refusal.code, refusal.http_status) from refusal
+
+
+def decide_service_request(db: Session, request_id: int, accept: bool, note) -> ProviderServiceRequest:
+    try:
+        request = crud.update_service_request_status(db, request_id, "accepted" if accept else "rejected", _note(note))
+    except ValueError as error:
+        db.rollback()
+        raise DecisionRefused(str(error), 409 if str(error) == "already_reviewed" else 400) from error
+    if request is None:
+        raise DecisionRefused("service_request_not_found", 404)
+    return request
