@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -189,7 +190,7 @@ fun OutgoingRow(outgoing: OutgoingRequest) {
     ) {
         ServiceTile(draft.service, 44.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(draft.specialty?.label(app.language) ?: draft.service.label(app.language), style = body(16, FontWeight.SemiBold, p.ink), maxLines = 1)
+            Text(draft.specialty?.label(app.language) ?: draft.service.label(app.language), style = body(16, FontWeight.SemiBold, p.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
             when (val stage = outgoing.stage) {
                 is OutgoingRequest.Stage.Waiting -> {
                     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
