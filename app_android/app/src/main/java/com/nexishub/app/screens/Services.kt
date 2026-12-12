@@ -57,6 +57,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nexishub.app.LocalApp
+import com.nexishub.app.data.ServiceRequestDraft
+import com.nexishub.app.data.RequestResumption
+import com.nexishub.app.data.KeptRequest
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.foundation.shape.CircleShape
 import com.nexishub.app.data.AppFeature
 import com.nexishub.app.data.CatalogService
 import com.nexishub.app.ui.LocalPalette
@@ -80,6 +89,8 @@ private sealed interface PickerStep {
     data object Grid : PickerStep
     data class Request(val item: CatalogService) : PickerStep
     data object Describe : PickerStep
+    /** Demande laissée en route ou qui n'est pas partie. */
+    data class Resume(val draft: ServiceRequestDraft, val refusal: String?) : PickerStep
 }
 
 /** « Quel service ? » : le catalogue publié par le serveur, en grille,
@@ -89,12 +100,27 @@ private sealed interface PickerStep {
 fun ServicePickerSheet(onDismiss: () -> Unit, onRequested: () -> Unit) {
     val p = LocalPalette.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var step by remember { mutableStateOf<PickerStep>(PickerStep.Grid) }
+    val app = LocalApp.current
+    // Ce que le bouton « Reprendre » ou la liste des missions demande de rouvrir.
+    var step by remember {
+        val failed = app.resumption as? RequestResumption.Failed
+        mutableStateOf<PickerStep>(failed?.let { PickerStep.Resume(it.draft, it.refusal) } ?: PickerStep.Grid)
+    }
+    // La demande gardée se rouvre depuis la grille, une fois le catalogue lu.
+    LaunchedEffect(Unit) { if (app.resumption is RequestResumption.Failed) app.resumption = null }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = p.bg) {
         AnimatedContent(targetState = step, label = "picker") { current ->
             when (current) {
-                PickerStep.Grid -> ServiceGrid(onClose = onDismiss, onPick = { step = PickerStep.Request(it) }, onDescribe = { step = PickerStep.Describe })
+                PickerStep.Grid -> ServiceGrid(
+                    onClose = onDismiss, onPick = { step = PickerStep.Request(it) },
+                    onDescribe = { step = PickerStep.Describe },
+                    onResume = { step = PickerStep.Resume(it, null) },
+                )
                 is PickerStep.Request -> RequestFlow(current.item, onBack = { step = PickerStep.Grid }, onDone = onRequested)
+                is PickerStep.Resume -> RequestFlow(
+                    current.draft.service, onBack = { step = PickerStep.Grid }, onDone = onRequested,
+                    resuming = current.draft, refusal = current.refusal,
+                )
                 PickerStep.Describe -> DescribeForm(onBack = { step = PickerStep.Grid }, onDone = onDismiss)
             }
         }
@@ -121,7 +147,12 @@ private fun SheetHeader(heading: String, onBack: (() -> Unit)?, onClose: (() -> 
 }
 
 @Composable
-private fun ServiceGrid(onClose: () -> Unit, onPick: (CatalogService) -> Unit, onDescribe: () -> Unit) {
+private fun ServiceGrid(
+    onClose: () -> Unit,
+    onPick: (CatalogService) -> Unit,
+    onDescribe: () -> Unit,
+    onResume: (ServiceRequestDraft) -> Unit,
+) {
     val app = LocalApp.current
     val p = LocalPalette.current
     val context = LocalContext.current
@@ -134,7 +165,19 @@ private fun ServiceGrid(onClose: () -> Unit, onPick: (CatalogService) -> Unit, o
     // Demandes pas encore branchées : le catalogue se regarde seulement, sans
     // rien qui fasse semblant d'envoyer.
     val canRequest = app.has(AppFeature.REQUESTS)
-    LaunchedEffect(Unit) { catalog = attempt { app.repository.serviceCatalog() }.orEmpty() }
+    /** Rouvre la demande gardée sur le catalogue du jour ; un service retiré l'efface. */
+    fun resume(kept: KeptRequest) {
+        // Catalogue illisible (coupure) : la demande reste gardée.
+        if (catalog.isEmpty()) return
+        val draft = kept.draft(catalog)
+        if (draft == null) app.keep(null) else onResume(draft)
+    }
+    LaunchedEffect(Unit) {
+        catalog = attempt { app.repository.serviceCatalog() }.orEmpty()
+        if (app.capture == "services-search") query = "fuite"
+        (app.resumption as? RequestResumption.Kept)?.let { resume(it.request) }
+        app.resumption = null
+    }
     // La première fois (une seule fois par appareil), chaque carré fait un tour
     // de ses objets, l'un après l'autre, puis se fixe. Ensuite, tant que la
     // feuille reste ouverte sans recherche, un seul carré refait de temps en
@@ -159,10 +202,21 @@ private fun ServiceGrid(onClose: () -> Unit, onPick: (CatalogService) -> Unit, o
         }
     }
     val needle = query.trim()
-    // La recherche accepte le nom affiché et le nom d'origine du catalogue.
-    val filtered = if (needle.isEmpty()) catalog else catalog.filter {
-        it.label(app.language).contains(needle, ignoreCase = true) || it.baseName.contains(needle, ignoreCase = true)
+    // La spécialité qui a fait trouver un service, quand ce n'est pas son nom :
+    // « fuite » trouve la plomberie.
+    fun specialtyMatch(item: CatalogService): String? {
+        if (needle.isEmpty() || item.label(app.language).contains(needle, ignoreCase = true) ||
+            item.baseName.contains(needle, ignoreCase = true)
+        ) return null
+        return item.specialties.map { it.label(app.language) }.firstOrNull { it.contains(needle, ignoreCase = true) }
     }
+    // La recherche accepte le nom affiché, le nom d'origine du catalogue et
+    // le nom des spécialités.
+    val filtered = if (needle.isEmpty()) catalog else catalog.filter {
+        it.label(app.language).contains(needle, ignoreCase = true) || it.baseName.contains(needle, ignoreCase = true) ||
+            specialtyMatch(it) != null
+    }
+    val kept = app.keptRequest
     Column(Modifier.fillMaxHeight(0.92f)) {
         SheetHeader(app.t("whichService"), onBack = null, onClose = onClose)
         LazyVerticalGrid(
@@ -181,11 +235,17 @@ private fun ServiceGrid(onClose: () -> Unit, onPick: (CatalogService) -> Unit, o
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                         singleLine = true, shape = RoundedCornerShape(28.dp), textStyle = body(16, color = p.ink),
                     )
+                    if (canRequest && needle.isEmpty() && kept != null) {
+                        KeptCard(kept, onResume = { resume(kept) }, onDelete = { app.keep(null) })
+                    }
                     if (filtered.isEmpty()) Text(app.t("noServiceMatches"), style = body(15, color = p.muted))
                 }
             }
             items(filtered, key = { it.id }) { item ->
-                ServiceCell(item, tours[item.id] ?: 0, delays[item.id] ?: 0L, if (canRequest) ({ onPick(item) }) else null)
+                ServiceCell(
+                    item, tours[item.id] ?: 0, delays[item.id] ?: 0L, if (canRequest) ({ onPick(item) }) else null,
+                    match = specialtyMatch(item),
+                )
             }
             if (canRequest) item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(
@@ -206,8 +266,32 @@ private fun ServiceGrid(onClose: () -> Unit, onPick: (CatalogService) -> Unit, o
     }
 }
 
+/** La demande laissée en route, à reprendre ou à effacer. */
 @Composable
-private fun ServiceCell(item: CatalogService, tour: Int, delayMs: Long, onClick: (() -> Unit)?) {
+private fun KeptCard(kept: KeptRequest, onResume: () -> Unit, onDelete: () -> Unit) {
+    val app = LocalApp.current
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().nexisCard(p).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).background(p.soft, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.EditNote, contentDescription = null, tint = p.accent)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(app.t("reqKeptTitle", "service" to kept.serviceName(app.language)), style = body(15, FontWeight.SemiBold, p.ink))
+            Text(app.t("reqKeptHint"), style = body(13, color = p.muted))
+        }
+        IconButton(onClick = onDelete) {
+            Icon(Icons.Rounded.DeleteOutline, contentDescription = app.t("reqKeptDelete"), tint = p.muted)
+        }
+        Button(
+            onClick = onResume,
+            colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = Color.White),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        ) { Text(app.t("reqKeptResume"), style = body(14, FontWeight.SemiBold)) }
+    }
+}
+
+@Composable
+private fun ServiceCell(item: CatalogService, tour: Int, delayMs: Long, onClick: (() -> Unit)?, match: String? = null) {
     val app = LocalApp.current
     val p = LocalPalette.current
     val shape = RoundedCornerShape(20.dp)
@@ -232,6 +316,12 @@ private fun ServiceCell(item: CatalogService, tour: Int, delayMs: Long, onClick:
             }
         }
         Text(item.label(app.language), style = body(13, FontWeight.SemiBold, p.ink), textAlign = TextAlign.Center, maxLines = 2)
+        if (match != null) {
+            Text(
+                app.t("searchMatchSpecialty", "name" to match), style = body(12, color = p.accent),
+                textAlign = TextAlign.Center, maxLines = 2,
+            )
+        }
     }
 }
 

@@ -819,3 +819,104 @@ final class IdentityGuideTests: XCTestCase {
         XCTAssertFalse(HeadPose.isFramed(FaceSample(faceCount: 2, turnDegrees: 3)))
     }
 }
+
+/// La demande part après quelques secondes sur le téléphone : « Annuler »
+/// la rend en brouillon, un échec se reprend au récapitulatif.
+@MainActor
+final class OutgoingRequestTests: XCTestCase {
+    private func model() -> AppModel {
+        let suite = "tests.\(UUID().uuidString)"
+        return AppModel(repository: DemoRepository(), security: AppSecurity(vault: MemoryCodeVault()),
+                        language: "fr", defaults: UserDefaults(suiteName: suite)!, undoSeconds: 60)
+    }
+
+    private func plumbing(_ app: AppModel, description: String = "Fuite sous l’évier de la cuisine") async throws
+        -> ServiceRequestDraft {
+        let catalog = try await app.repository.serviceCatalog()
+        let item = try XCTUnwrap(catalog.first(where: { $0.id == "plomberie" }))
+        var draft = ServiceRequestDraft(service: item, commune: "Limete")
+        draft.specialty = item.specialties.first
+        draft.mode = .onSite
+        draft.place = .house
+        draft.location = RequestLocation(latitude: -4.33, longitude: 15.32, landmark: "Près du marché")
+        draft.description = description
+        return draft
+    }
+
+    func testCancelSendsNothingAndKeepsTheDraft() async throws {
+        let app = model()
+        let draft = try await plumbing(app)
+        let before = try await app.repository.missions().count
+        app.submit(draft)
+        XCTAssertNotNil(app.outgoing)
+        app.cancelOutgoing()
+        XCTAssertNil(app.outgoing)
+        XCTAssertEqual(app.keptRequest?.creationKey, draft.creationKey)
+        await app.deliver()
+        let after = try await app.repository.missions().count
+        XCTAssertEqual(after, before)
+        XCTAssertEqual(app.deliveries, 0)
+    }
+
+    func testDeliverSendsOnceAndForgetsTheDraft() async throws {
+        let app = model()
+        let draft = try await plumbing(app)
+        app.keep(draft)
+        XCTAssertNotNil(app.keptRequest)
+        let before = try await app.repository.missions().count
+        app.submit(draft)
+        XCTAssertNil(app.keptRequest)
+        await app.deliver()
+        await app.deliver()
+        XCTAssertNil(app.outgoing)
+        XCTAssertEqual(app.deliveries, 1)
+        let after = try await app.repository.missions().count
+        XCTAssertEqual(after, before + 1)
+    }
+
+    func testFailedRequestIsTakenBackToTheReview() async throws {
+        let app = model()
+        let draft = try await plumbing(app, description: "court")
+        app.submit(draft)
+        await app.deliver()
+        XCTAssertEqual(app.outgoing?.stage, .failed("network"))
+        app.resumeFailed()
+        XCTAssertNil(app.outgoing)
+        XCTAssertTrue(app.pickingService)
+        XCTAssertEqual(app.resumption, .failed(draft, refusal: "network"))
+    }
+
+    func testKeptRequestIsRebuiltOnTodaysCatalogWithoutTheExactPlace() async throws {
+        let app = model()
+        let draft = try await plumbing(app)
+        let kept = KeptRequest(draft)
+        let catalog = try await app.repository.serviceCatalog()
+        let rebuilt = try XCTUnwrap(kept.draft(in: catalog))
+        XCTAssertEqual(rebuilt.creationKey, draft.creationKey)
+        XCTAssertEqual(rebuilt.specialty?.code, draft.specialty?.code)
+        XCTAssertEqual(rebuilt.mode, .onSite)
+        XCTAssertEqual(rebuilt.place, .house)
+        XCTAssertEqual(rebuilt.description, draft.description)
+        XCTAssertNil(rebuilt.location)
+        // Spécialité retirée du catalogue : elle se choisit de nouveau.
+        let changed = catalog.map { item -> CatalogService in
+            var copy = item
+            if copy.id == "plomberie" { copy.specialties = [] }
+            return copy
+        }
+        XCTAssertNil(try XCTUnwrap(kept.draft(in: changed)).specialty)
+        XCTAssertNil(kept.draft(in: catalog.filter { $0.id != "plomberie" }))
+    }
+
+    func testEmptyRequestIsNotKeptAndSignOutForgetsIt() async throws {
+        let app = model()
+        let catalog = try await app.repository.serviceCatalog()
+        let item = try XCTUnwrap(catalog.first)
+        app.keep(ServiceRequestDraft(service: item, commune: "Limete"))
+        XCTAssertNil(app.keptRequest)
+        app.keep(try await plumbing(app))
+        XCTAssertNotNil(app.keptRequest)
+        app.signOut()
+        XCTAssertNil(app.keptRequest)
+    }
+}

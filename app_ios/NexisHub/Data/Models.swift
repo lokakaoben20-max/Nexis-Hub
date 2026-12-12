@@ -240,8 +240,8 @@ struct ServiceRequestDraft: Hashable {
     var location: RequestLocation?
     var description: String
 
-    init(service: CatalogService, commune: String) {
-        creationKey = UUID().uuidString.lowercased()
+    init(service: CatalogService, commune: String, creationKey: String = UUID().uuidString.lowercased()) {
+        self.creationKey = creationKey
         self.service = service
         self.commune = commune
         description = ""

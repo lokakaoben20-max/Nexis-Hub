@@ -11,15 +11,25 @@ import com.nexishub.app.data.AppFeature
 import com.nexishub.app.data.AppSecurity
 import com.nexishub.app.data.CodeRules
 import com.nexishub.app.data.Currency
+import com.nexishub.app.data.KeptRequest
+import com.nexishub.app.data.KeptRequestStore
+import com.nexishub.app.data.MemoryKeptRequestStore
 import com.nexishub.app.data.Money
+import com.nexishub.app.data.NexisRefusal
 import com.nexishub.app.data.NexisRepository
+import com.nexishub.app.data.OutgoingRequest
+import com.nexishub.app.data.RequestResumption
+import com.nexishub.app.data.ServiceRequestDraft
 import com.nexishub.app.data.Texts
 import java.time.Instant
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** État partagé de l'app : langue, session, réglages d'affichage du
@@ -32,6 +42,12 @@ class AppModel(
     language: String = defaultLanguage(),
     /** Travaux qui survivent à l'écran qui les lance (fermer la session). */
     private val background: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    /** Où la demande laissée en route attend sur ce téléphone. */
+    private val keptStore: KeptRequestStore = MemoryKeptRequestStore(),
+    /** La demande envoyée qui attend son « Annuler », hors de tout écran. */
+    private val requests: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** Le temps laissé pour « Annuler » avant que la demande parte. */
+    val undoMillis: Long = 5_000L,
 ) {
     /** « fr », « ln » ou « en ». Le français est la langue par défaut. */
     var language by mutableStateOf(language)
@@ -134,6 +150,99 @@ class AppModel(
         revision++
     }
 
+    // Demande de service
+
+    /** Feuille « Demander un service » ouverte, et ce qu'elle doit reprendre. */
+    var pickingService by mutableStateOf(false)
+    var resumption by mutableStateOf<RequestResumption?>(null)
+
+    /** Demande commencée puis laissée, gardée sur ce téléphone. */
+    var keptRequest by mutableStateOf(keptStore.load()?.let { KeptRequest.fromJson(it) })
+        private set
+
+    /** Demande qui attend son « Annuler » ou part au serveur. */
+    var outgoing by mutableStateOf<OutgoingRequest?>(null)
+        private set
+
+    /** Monte à chaque demande arrivée au serveur : la liste des missions la
+     * met en avant, une vibration le confirme. */
+    var deliveries by mutableIntStateOf(0)
+        private set
+
+    private var outgoingJob: Job? = null
+
+    /** Ouvre la feuille des services, sur une demande à reprendre s'il y en a une. */
+    fun pickService(resuming: RequestResumption? = null) {
+        resumption = resuming
+        pickingService = true
+    }
+
+    /** Garde la demande en cours sur ce téléphone, ou l'oublie avec `null`.
+     * Une demande où rien n'est encore choisi ne remplace pas celle gardée. */
+    fun keep(draft: ServiceRequestDraft?) {
+        if (draft != null && !KeptRequest.worthKeeping(draft)) return
+        val request = draft?.let { KeptRequest.of(it) }
+        if (request == keptRequest) return
+        keptRequest = request
+        keptStore.save(request?.toJson())
+    }
+
+    /** « Envoyer la demande » : la feuille se ferme tout de suite et la
+     * demande attend `undoMillis` sur le téléphone avant de partir. */
+    fun submit(draft: ServiceRequestDraft) {
+        outgoingJob?.cancel()
+        keep(null)
+        outgoing = OutgoingRequest(draft, OutgoingRequest.Stage.Waiting(System.currentTimeMillis() + undoMillis))
+        outgoingJob = requests.launch {
+            delay(undoMillis)
+            deliver()
+        }
+    }
+
+    /** « Annuler » : rien n'est parti, la demande redevient un brouillon. */
+    fun cancelOutgoing() {
+        val current = outgoing ?: return
+        if (current.stage !is OutgoingRequest.Stage.Waiting) return
+        outgoingJob?.cancel()
+        outgoingJob = null
+        outgoing = null
+        keep(current.draft)
+    }
+
+    /** Envoie la demande qui attend. Toujours la même clé de création : un
+     * nouvel essai après une coupure rend la même mission, jamais deux. */
+    suspend fun deliver() {
+        val current = outgoing ?: return
+        if (current.stage !is OutgoingRequest.Stage.Waiting) return
+        outgoing = current.copy(stage = OutgoingRequest.Stage.Sending)
+        try {
+            repository.requestService(current.draft)
+            outgoing = null
+            deliveries++
+            dataChanged()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (refusal: NexisRefusal) {
+            outgoing = current.copy(stage = OutgoingRequest.Stage.Failed(refusal.code))
+        } catch (error: Exception) {
+            outgoing = current.copy(stage = OutgoingRequest.Stage.Failed("network"))
+        }
+    }
+
+    /** « Reprendre » une demande qui n'est pas partie : elle revient au
+     * récapitulatif, avec le refus expliqué. */
+    fun resumeFailed() {
+        val current = outgoing ?: return
+        val stage = current.stage as? OutgoingRequest.Stage.Failed ?: return
+        outgoing = null
+        pickService(RequestResumption.Failed(current.draft, stage.refusal))
+    }
+
+    /** Captures de la CI : la demande reste figée sur son « Annuler ». */
+    fun holdOutgoingForCapture(draft: ServiceRequestDraft) {
+        outgoing = OutgoingRequest(draft, OutgoingRequest.Stage.Waiting(Long.MAX_VALUE))
+    }
+
     fun signIn() {
         signedIn = true
     }
@@ -192,6 +301,12 @@ class AppModel(
         providerSpace = false
         orgSpaceId = null
         requestedTab = null
+        outgoingJob?.cancel()
+        outgoingJob = null
+        outgoing = null
+        pickingService = false
+        resumption = null
+        keep(null)
     }
 
     companion object {

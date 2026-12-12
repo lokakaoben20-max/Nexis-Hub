@@ -95,6 +95,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nexishub.app.AppModel
+import com.nexishub.app.ui.rememberReduceMotion
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.key
+import androidx.compose.animation.animateContentSize
+import com.nexishub.app.data.OutgoingRequest
+import com.nexishub.app.data.RequestLocation
+import com.nexishub.app.data.PlaceKind
+import com.nexishub.app.data.ServiceRequestDraft
+import com.nexishub.app.data.RequestResumption
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import com.nexishub.app.Capture
 import com.nexishub.app.LocalApp
 import com.nexishub.app.data.Currency
@@ -114,7 +135,6 @@ import com.nexishub.app.ui.InfoNote
 import com.nexishub.app.ui.ComingSoonContent
 import com.nexishub.app.ui.InitialsAvatar
 import com.nexishub.app.ui.LocalPalette
-import com.nexishub.app.ui.MissionRow
 import com.nexishub.app.ui.Nexis
 import com.nexishub.app.ui.NexisPalette
 import com.nexishub.app.ui.PrimaryButton
@@ -133,13 +153,27 @@ fun Shell(start: Capture?) {
     val app = LocalApp.current
     val p = LocalPalette.current
     var tab by rememberSaveable { mutableIntStateOf(start?.tab ?: 0) }
-    var picking by remember { mutableStateOf(start?.picker == true) }
     var comingSoon by remember { mutableStateOf<String?>(null) }
     val flow = remember { MissionFlow() }
-    // Captures de la CI : l'espace et l'écran de mission demandés.
+    // Captures de la CI : l'espace, la feuille et l'écran de mission demandés.
     LaunchedEffect(Unit) {
         if (start?.provider == true) app.providerSpace = true
         MissionRoute.forCapture(app.capture)?.let { flow.path.addAll(it) }
+        when (start) {
+            Capture.OUTGOING -> captureDraft(app)?.let { app.holdOutgoingForCapture(it) }
+            Capture.KEPT, Capture.SERVICES_KEPT -> captureDraft(app)?.let { app.keep(it) }
+            else -> Unit
+        }
+        if (start?.picker == true) app.pickService()
+    }
+    // La demande qui part, puis celle qui arrive au serveur, se sentent.
+    val haptics = LocalHapticFeedback.current
+    val outgoingKey = app.outgoing?.draft?.creationKey
+    LaunchedEffect(outgoingKey) { if (outgoingKey != null) haptics.performHapticFeedback(HapticFeedbackType.VirtualKey) }
+    var deliveriesFelt by remember { mutableIntStateOf(app.deliveries) }
+    LaunchedEffect(app.deliveries) {
+        if (app.deliveries > deliveriesFelt) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        deliveriesFelt = app.deliveries
     }
     // Changer d'espace ramène à son accueil.
     var shownSpace by remember { mutableStateOf(app.providerSpace to app.orgSpaceId) }
@@ -164,6 +198,8 @@ fun Shell(start: Capture?) {
     // Côté prestataire, rien à demander : pas de bouton « + ». Sans demandes
     // branchées, l'accueil ouvre seulement le catalogue.
     val showFab = tab <= 1 && !app.providerSpace && app.orgSpaceId == null && app.has(AppFeature.REQUESTS)
+    // Une demande laissée en route se reprend du même bouton, ouvert.
+    val kept = app.keptRequest
     // « Demander un service » reste un « + » compact. Il s'ouvre quelques
     // secondes pour se présenter : de temps en temps quand la personne a déjà
     // des missions (sinon la carte de l'accueil porte déjà ce bouton), et dès
@@ -218,11 +254,18 @@ fun Shell(start: Capture?) {
             },
             floatingActionButton = {
                 if (showFab) {
+                    val label = kept?.let { app.t("reqResumeKept", "service" to it.serviceName(app.language)) }
+                        ?: app.t("requestService")
                     ExtendedFloatingActionButton(
-                        onClick = { picking = true },
-                        expanded = fabOpen,
-                        icon = { Icon(Icons.Rounded.Add, contentDescription = if (fabOpen) null else app.t("requestService")) },
-                        text = { Text(app.t("requestService"), style = body(15, FontWeight.SemiBold)) },
+                        onClick = { app.pickService(kept?.let { RequestResumption.Kept(it) }) },
+                        expanded = fabOpen || kept != null,
+                        icon = {
+                            Icon(
+                                if (kept != null) Icons.AutoMirrored.Rounded.Redo else Icons.Rounded.Add,
+                                contentDescription = if (fabOpen || kept != null) null else label,
+                            )
+                        },
+                        text = { Text(label, style = body(15, FontWeight.SemiBold), maxLines = 1) },
                         containerColor = Nexis.brand,
                         contentColor = Color.White,
                         shape = RoundedCornerShape(20.dp),
@@ -247,7 +290,7 @@ fun Shell(start: Capture?) {
                     orgId != null -> OrgProfileTab(orgId)
                     tab == 0 && app.providerSpace -> ProviderHomeTab(onTab = { tab = it })
                     tab == 0 -> HomeTab(
-                        onPick = { picking = true }, onTab = { tab = it }, onComingSoon = { comingSoon = it },
+                        onPick = { app.pickService() }, onTab = { tab = it }, onComingSoon = { comingSoon = it },
                         onMissions = { hasMissions = it },
                     )
                     tab == 1 && app.providerSpace -> ProviderMissionsTab()
@@ -258,9 +301,9 @@ fun Shell(start: Capture?) {
             }
         }
     }
-    if (picking) {
-        ServicePickerSheet(onDismiss = { picking = false }, onRequested = {
-            picking = false
+    if (app.pickingService) {
+        ServicePickerSheet(onDismiss = { app.pickingService = false }, onRequested = {
+            app.pickingService = false
             if (shown(1)) tab = 1
         })
     }
@@ -295,6 +338,17 @@ class ConfusedTapDetector(private val taps: Int = 3, private val windowMs: Long 
     }
 }
 
+/** Captures de la CI : une demande de plomberie prête à partir. */
+private suspend fun captureDraft(app: AppModel): ServiceRequestDraft? {
+    val item = attempt { app.repository.serviceCatalog() }?.firstOrNull { it.specialties.isNotEmpty() } ?: return null
+    val specialty = item.specialties.first()
+    return ServiceRequestDraft(
+        service = item, commune = "Limete", specialty = specialty, mode = specialty.modes.first(),
+        place = PlaceKind.HOUSE, location = RequestLocation(-4.33, 15.32, "Près du marché"),
+        description = "Fuite sous l’évier de la cuisine depuis ce matin.",
+    )
+}
+
 /** Grand titre en Unbounded qui se replie au défilement. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -322,21 +376,23 @@ fun TabScaffold(heading: String, actions: @Composable () -> Unit = {}, content: 
 @Composable
 private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (String) -> Unit, onMissions: (Boolean) -> Unit) {
     val app = LocalApp.current
-    val flow = LocalFlow.current
     val p = LocalPalette.current
     var profile by remember { mutableStateOf<Profile?>(null) }
     var wallet by remember { mutableStateOf(Wallet.EMPTY) }
     var missions by remember { mutableStateOf(emptyList<Mission>()) }
+    var loaded by remember { mutableStateOf(false) }
     var showDone by rememberSaveable { mutableStateOf(false) }
     var notifications by remember { mutableStateOf(emptyList<AppNotification>()) }
     var showNotifications by remember { mutableStateOf(false) }
-    LaunchedEffect(app.revision) {
+    LiveRefresh {
         profile = attempt { app.repository.profile() } ?: profile
         if (app.has(AppFeature.MONEY)) wallet = attempt { app.repository.wallet() } ?: wallet
         if (app.has(AppFeature.REQUESTS)) missions = attempt { app.repository.missions() } ?: missions
         onMissions(missions.isNotEmpty())
         if (app.has(AppFeature.NOTIFICATIONS)) notifications = attempt { app.repository.notifications() } ?: notifications
+        loaded = true
     }
+    val outgoing = if (showDone) null else app.outgoing
     val greeting = profile?.let {
         app.t(if (LocalTime.now().hour < 12) "helloHome" else "eveningHome", "name" to it.firstName)
     } ?: "NexisHub"
@@ -392,7 +448,15 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
                         PrimaryButton(app.t("actionServices"), onPick, icon = Icons.Rounded.Apps)
                     }
                 }
-            } else if (missions.isEmpty()) {
+            } else if (!loaded) {
+                // Les deux dernières prestations, pendant la première lecture.
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(app.t("lastServices"), style = title(18, color = p.ink))
+                        MissionRowsPlaceholder(shown, Modifier.nexisCard(p))
+                    }
+                }
+            } else if (missions.isEmpty() && app.outgoing == null) {
                 item {
                     Column(
                         Modifier.fillMaxWidth().nexisCard(p).padding(22.dp),
@@ -409,10 +473,10 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(app.t("lastServices"), style = title(18, color = p.ink))
                         OngoingDoneSwitch(showDone) { showDone = it }
-                        if (list.isEmpty()) {
+                        if (list.isEmpty() && outgoing == null) {
                             Text(app.t("noMissions"), style = body(15, color = p.muted), modifier = Modifier.padding(vertical = 12.dp))
                         } else {
-                            MissionList(list.take(shown), p) { flow.open(it, app) }
+                            MissionList(list.take(shown), p, outgoing)
                             if (list.size > shown) {
                                 TextButton(onClick = { onTab(1) }, modifier = Modifier.fillMaxWidth()) {
                                     Text(app.t("seeMissions", "count" to list.size.toString()), style = body(15, FontWeight.SemiBold))
@@ -427,11 +491,16 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
     if (showNotifications) NotificationsSheet(notifications) { showNotifications = false }
 }
 
+/** Les missions dans leur carte, la demande qui part en tête. */
 @Composable
-private fun MissionList(missions: List<Mission>, p: NexisPalette, onOpen: (Mission) -> Unit) {
-    Column(Modifier.nexisCard(p)) {
+private fun MissionList(missions: List<Mission>, p: NexisPalette, outgoing: OutgoingRequest?, highlighted: Int? = null) {
+    Column(Modifier.nexisCard(p).animateContentSize()) {
+        if (outgoing != null) {
+            OutgoingRow(outgoing)
+            if (missions.isNotEmpty()) HorizontalDivider(Modifier.padding(start = 74.dp), color = p.line)
+        }
         missions.forEachIndexed { index, mission ->
-            MissionRow(mission, Modifier.fillMaxWidth().clickable { onOpen(mission) }.padding(horizontal = 16.dp, vertical = 12.dp))
+            key(mission.id) { MissionEntry(mission, highlighted = mission.id == highlighted) }
             if (index < missions.lastIndex) HorizontalDivider(Modifier.padding(start = 74.dp), color = p.line)
         }
     }
@@ -486,19 +555,7 @@ fun WalletCard(wallet: Wallet, org: Boolean = false, caption: String? = null) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(caption ?: app.t("available"), style = body(14, FontWeight.Medium, Color.White.copy(alpha = 0.85f)), modifier = Modifier.weight(1f))
-            Row(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.16f))) {
-                for ((currency, label) in listOf(Currency.CDF to "FC", Currency.USD to "USD")) {
-                    val selected = app.walletCurrency == currency
-                    Text(
-                        label,
-                        style = body(13, FontWeight.SemiBold, if (selected) Nexis.brand else Color.White),
-                        modifier = Modifier.clip(CircleShape)
-                            .background(if (selected) Color.White else Color.Transparent)
-                            .clickable(role = Role.Tab) { app.walletCurrency = currency }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
-            }
+            CurrencySwitch(app.walletCurrency) { app.walletCurrency = it }
             IconButton(onClick = { app.amountsHidden = !app.amountsHidden }) {
                 Icon(
                     if (app.amountsHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
@@ -536,6 +593,49 @@ fun WalletCard(wallet: Wallet, org: Boolean = false, caption: String? = null) {
 }
 
 // Missions
+
+/** FC ou USD : la pastille blanche glisse d'une devise à l'autre (sans
+ * glisser avec « Supprimer les animations »). */
+@Composable
+private fun CurrencySwitch(selected: Currency, onSelect: (Currency) -> Unit) {
+    val reduceMotion = rememberReduceMotion()
+    val bounds = remember { mutableStateMapOf<Currency, Pair<Float, Float>>() }
+    val x = remember { Animatable(0f) }
+    val width = remember { Animatable(0f) }
+    val target = bounds[selected]
+    LaunchedEffect(target) {
+        val (left, wide) = target ?: return@LaunchedEffect
+        if (width.value == 0f || reduceMotion) {
+            x.snapTo(left)
+            width.snapTo(wide)
+        } else {
+            val motion = spring<Float>(dampingRatio = 0.85f, stiffness = 600f)
+            launch { x.animateTo(left, motion) }
+            width.animateTo(wide, motion)
+        }
+    }
+    Row(
+        Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).drawBehind {
+            if (width.value > 0f) {
+                drawRoundRect(Color.White, Offset(x.value, 0f), Size(width.value, size.height), CornerRadius(size.height / 2))
+            }
+        },
+    ) {
+        for ((currency, label) in listOf(Currency.CDF to "FC", Currency.USD to "USD")) {
+            val isOn = selected == currency
+            val ink by animateColorAsState(if (isOn) Nexis.brand else Color.White, label = "devise")
+            Text(
+                label,
+                style = body(13, FontWeight.SemiBold, ink),
+                modifier = Modifier
+                    .onGloballyPositioned { bounds[currency] = it.positionInParent().x to it.size.width.toFloat() }
+                    .clip(CircleShape)
+                    .clickable(role = Role.Tab) { onSelect(currency) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
 
 /** Les notifications : la liste, ou un écran vide tant qu'il n'y en a pas. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -587,12 +687,39 @@ private fun MissionsTab(onMissions: (Boolean) -> Unit) {
     val flow = LocalFlow.current
     val p = LocalPalette.current
     var missions by remember { mutableStateOf(emptyList<Mission>()) }
+    var loaded by remember { mutableStateOf(false) }
     var showDone by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(app.revision) {
-        missions = app.repository.missions()
+    // La mission qui vient d'arriver au serveur, mise en avant un instant.
+    var highlighted by remember { mutableStateOf<Int?>(null) }
+    var seenDeliveries by remember { mutableStateOf<Int?>(null) }
+    LiveRefresh {
+        val fresh = attempt { app.repository.missions() }
+        if (fresh == null) {
+            loaded = true
+            return@LiveRefresh
+        }
+        val known = missions.map { it.id }.toSet()
+        val arrived = seenDeliveries?.let { app.deliveries > it } ?: false
+        seenDeliveries = app.deliveries
+        missions = fresh
+        loaded = true
         onMissions(missions.isNotEmpty())
+        // La demande arrivée prend la place de sa ligne « Envoi… ».
+        if (arrived) {
+            fresh.firstOrNull { it.id !in known && it.isActive }?.let { new ->
+                highlighted = new.id
+                delay(2_500)
+                if (highlighted == new.id) highlighted = null
+            }
+        }
+    }
+    var toasted by remember { mutableIntStateOf(app.deliveries) }
+    LaunchedEffect(app.deliveries) {
+        if (app.deliveries > toasted) flow.say(app.t("requestSent"))
+        toasted = app.deliveries
     }
     val list = if (showDone) missions.filter { it.status == MissionStatus.COMPLETED } else missions.filter { it.isActive }
+    val outgoing = if (showDone) null else app.outgoing
     TabScaffold(app.t("myMissions")) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = padding.calculateTopPadding(), bottom = 96.dp),
@@ -600,8 +727,11 @@ private fun MissionsTab(onMissions: (Boolean) -> Unit) {
         ) {
             item { OngoingDoneSwitch(showDone) { showDone = it } }
             item {
-                if (list.isEmpty()) Text(app.t("noMissions"), style = body(15, color = p.muted))
-                else MissionList(list, p) { flow.open(it, app) }
+                when {
+                    !loaded -> MissionRowsPlaceholder(modifier = Modifier.nexisCard(p))
+                    list.isEmpty() && outgoing == null -> Text(app.t("noMissions"), style = body(15, color = p.muted))
+                    else -> MissionList(list, p, outgoing, highlighted)
+                }
             }
         }
     }

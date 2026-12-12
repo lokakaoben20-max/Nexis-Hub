@@ -5,8 +5,13 @@ import SwiftUI
 struct MissionsView: View {
     @Environment(AppModel.self) private var app
     @State private var missions: [Mission] = []
+    @State private var loaded = false
     @State private var showDone = false
     @State private var flow = MissionFlow()
+    /// La mission qui vient d'arriver au serveur, mise en avant un instant.
+    @State private var highlighted: Int?
+    /// Demandes arrivées déjà vues par cette liste.
+    @State private var seenDeliveries: Int?
 
     var body: some View {
         let list = showDone ? missions.filter { $0.status == .completed } : missions.filter(\.isActive)
@@ -22,7 +27,13 @@ struct MissionsView: View {
                     .listRowInsets(EdgeInsets())
                 }
                 Section {
-                    if list.isEmpty {
+                    if !showDone, let outgoing = app.outgoing {
+                        OutgoingRow(outgoing: outgoing)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                    if !loaded {
+                        MissionRowsPlaceholder()
+                    } else if list.isEmpty, showDone || app.outgoing == nil {
                         Text(app.t("noMissions"))
                             .font(.body(15)).foregroundStyle(Nexis.muted)
                     }
@@ -31,6 +42,8 @@ struct MissionsView: View {
                             MissionRow(mission: mission)
                         }
                         .buttonStyle(.plain)
+                        .missionMenu(mission, flow: flow)
+                        .listRowBackground(highlighted == mission.id ? Nexis.accent.opacity(0.10) : nil)
                     }
                 }
             }
@@ -38,14 +51,37 @@ struct MissionsView: View {
             .background(Nexis.bg)
             .navigationTitle(app.t("myMissions"))
             .missionDestinations()
-            .task(id: app.revision) { missions = (try? await app.repository.missions()) ?? [] }
+            .animation(.snappy, value: list.map(\.id))
+            .animation(.snappy, value: app.outgoing)
+            .animation(.easeOut(duration: 0.6), value: highlighted)
+            .refreshable { await load() }
+            .liveRefresh { await load() }
         }
         .missionFlow(flow, tab: .missions)
+        .onChange(of: app.deliveries) { flow.say(app.t("requestSent")) }
         .onAppear {
             if let routes = MissionRoute.forCapture(app.capture), flow.path.isEmpty,
                !MissionRoute.providerCaptures.contains(app.capture ?? "") {
                 flow.path = routes
             }
+        }
+    }
+
+    private func load() async {
+        guard let fresh = try? await app.repository.missions() else {
+            loaded = true
+            return
+        }
+        let known = Set(missions.map(\.id))
+        let arrived = seenDeliveries.map { app.deliveries > $0 } ?? false
+        seenDeliveries = app.deliveries
+        missions = fresh
+        loaded = true
+        // La demande arrivée prend la place de sa ligne « Envoi… ».
+        if arrived, let new = fresh.first(where: { !known.contains($0.id) && $0.isActive }) {
+            highlighted = new.id
+            try? await Task.sleep(for: .seconds(2.5))
+            if highlighted == new.id { highlighted = nil }
         }
     }
 }
