@@ -32,7 +32,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.nexishub.app.data.ProviderStatus
 import com.nexishub.app.data.AppFeature
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.stateDescription
+import com.nexishub.app.data.NexisRefusal
 import com.nexishub.app.data.AppNotification
+import com.nexishub.app.data.NotificationPage
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
@@ -384,14 +389,15 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
     var missions by remember { mutableStateOf(emptyList<Mission>()) }
     var loaded by remember { mutableStateOf(false) }
     var showDone by rememberSaveable { mutableStateOf(false) }
-    var notifications by remember { mutableStateOf(emptyList<AppNotification>()) }
+    var notifications by remember { mutableStateOf(NotificationPage.EMPTY) }
     var showNotifications by remember { mutableStateOf(app.capture == "notifications-empty") }
     LiveRefresh {
         profile = attempt { app.repository.profile() } ?: profile
         if (app.has(AppFeature.MONEY)) wallet = attempt { app.repository.wallet() } ?: wallet
         if (app.has(AppFeature.REQUESTS)) missions = attempt { app.repository.missions() } ?: missions
         onMissions(missions.isNotEmpty())
-        if (app.has(AppFeature.NOTIFICATIONS)) notifications = attempt { app.repository.notifications() } ?: notifications
+        // Hors ligne : la cloche garde ce qu'elle montrait.
+        if (app.has(AppFeature.BELL)) notifications = attempt { app.repository.notifications() } ?: notifications
         loaded = true
     }
     val outgoing = if (showDone) null else app.outgoing
@@ -405,9 +411,9 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
         greeting,
         actions = {
             // La cloche : un point rouge quand une notification n'a pas été lue.
-            if (app.has(AppFeature.NOTIFICATIONS)) {
+            if (app.has(AppFeature.BELL)) {
                 IconButton(onClick = { showNotifications = true }) {
-                    BadgedBox(badge = { if (notifications.any { !it.read }) Badge(containerColor = Nexis.danger) }) {
+                    BadgedBox(badge = { if (notifications.unreadCount > 0) Badge(containerColor = Nexis.danger) }) {
                         Icon(Icons.Outlined.Notifications, contentDescription = app.t("notifications"), tint = p.ink)
                     }
                 }
@@ -490,7 +496,9 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
             }
         }
     }
-    if (showNotifications) NotificationsSheet(notifications) { showNotifications = false }
+    if (showNotifications) {
+        NotificationsSheet(notifications, onChange = { notifications = it }) { showNotifications = false }
+    }
 }
 
 /** Les missions dans leur carte, la demande qui part en tête. */
@@ -639,12 +647,49 @@ private fun CurrencySwitch(selected: Currency, onSelect: (Currency) -> Unit) {
     }
 }
 
-/** Les notifications : la liste, ou un écran vide tant qu'il n'y en a pas. */
+/** La cloche : les notifications de la personne, les plus récentes d'abord,
+ * ou un écran vide tant qu'il n'y en a pas. Toucher une ligne non lue la
+ * marque comme lue sur le serveur ; la suite se charge en descendant. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NotificationsSheet(items: List<AppNotification>, onDismiss: () -> Unit) {
+private fun NotificationsSheet(page: NotificationPage, onChange: (NotificationPage) -> Unit, onDismiss: () -> Unit) {
     val app = LocalApp.current
     val p = LocalPalette.current
+    val scope = rememberCoroutineScope()
+    var loading by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    // `page` peut changer pendant un appel : on lit toujours la dernière.
+    val current by rememberUpdatedState(page)
+
+    suspend fun reload() {
+        loading = true
+        try {
+            onChange(app.repository.notifications())
+            failed = false
+        } catch (error: NexisRefusal) {
+            // Hors ligne : on garde ce qui est montré, avec « Réessayer ».
+            failed = true
+        } finally {
+            loading = false
+        }
+    }
+
+    suspend fun loadMore() {
+        val before = current.nextBefore ?: return
+        if (loading) return
+        loading = true
+        try {
+            onChange(current.appending(app.repository.notifications(before)))
+            failed = false
+        } catch (error: NexisRefusal) {
+            failed = true
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(Unit) { reload() }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -652,7 +697,11 @@ private fun NotificationsSheet(items: List<AppNotification>, onDismiss: () -> Un
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
             Text(app.t("notifications"), style = title(24, color = p.ink), modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
-            if (items.isEmpty()) {
+            if (page.items.isEmpty() && loading) {
+                Box(Modifier.fillMaxWidth().padding(top = 72.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = p.accent)
+                }
+            } else if (page.items.isEmpty()) {
                 Column(
                     Modifier.fillMaxWidth().padding(top = 72.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -660,24 +709,60 @@ private fun NotificationsSheet(items: List<AppNotification>, onDismiss: () -> Un
                 ) {
                     IllustrationImage(Illustration.AUCUNE_NOTIFICATION, 200.dp)
                     Text(app.t("notifications"), style = title(20, color = p.ink), textAlign = TextAlign.Center)
-                    Text(app.t("noMissions"), style = body(16, color = p.muted), textAlign = TextAlign.Center)
+                    Text(
+                        app.t(if (failed) "notificationsLoadFailed" else "noNotifications"),
+                        style = body(16, color = p.muted), textAlign = TextAlign.Center,
+                    )
+                    if (failed) TextButton(onClick = { scope.launch { reload() } }) { Text(app.t("retry")) }
                 }
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 32.dp)) {
-                    items(items, key = { it.id }) { item ->
-                        Column(
-                            Modifier.fillMaxWidth().nexisCard(p)
-                                .background(if (item.read) Color.Transparent else p.soft, RoundedCornerShape(20.dp))
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(item.title, style = body(15, FontWeight.SemiBold, p.ink))
-                            Text(item.message, style = body(14, color = p.muted))
-                            Text(app.day(item.at), style = body(12, color = p.muted))
+                    items(page.items, key = { it.id }) { item ->
+                        NotificationRow(item) {
+                            if (!item.read) scope.launch {
+                                // Lue sur le serveur d'abord : la ligne ne change que s'il l'a noté.
+                                val updated = attempt { app.repository.markNotificationRead(item.id) } ?: return@launch
+                                onChange(current.marking(updated))
+                            }
+                        }
+                        if (item.id == page.items.last().id) LaunchedEffect(item.id) { loadMore() }
+                    }
+                    if (failed) {
+                        item { TextButton(onClick = { scope.launch { loadMore() } }) { Text(app.t("retry")) } }
+                    } else if (page.nextBefore != null) {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = p.accent, modifier = Modifier.size(24.dp))
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NotificationRow(item: AppNotification, onClick: () -> Unit) {
+    val app = LocalApp.current
+    val p = LocalPalette.current
+    val unread = app.t("notificationUnread")
+    Row(
+        Modifier.fillMaxWidth().nexisCard(p)
+            .background(if (item.read) Color.Transparent else p.soft, RoundedCornerShape(20.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { if (!item.read) stateDescription = unread }
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape)
+                .background(if (item.read) Color.Transparent else p.accent),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(item.title, style = body(15, FontWeight.SemiBold, p.ink))
+            Text(item.message, style = body(14, color = p.muted))
+            Text(app.day(item.at), style = body(12, color = p.muted))
         }
     }
 }

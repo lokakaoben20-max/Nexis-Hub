@@ -111,8 +111,8 @@ final class DemoRepositoryTests: XCTestCase {
     }
 
     func testDemoHasNoNotificationsYet() async throws {
-        let notifications = try await DemoRepository().notifications()
-        XCTAssertTrue(notifications.isEmpty)
+        let page = try await DemoRepository().notifications(before: nil)
+        XCTAssertEqual(page, .empty)
     }
 
     func testSendCodeAcceptsValidNumberOnOfferedChannel() async throws {

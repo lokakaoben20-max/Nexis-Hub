@@ -66,8 +66,12 @@ interface NexisRepository {
     suspend fun missions(): List<Mission>
     suspend fun movements(): List<Movement>
 
-    /** Les notifications de la personne, les plus récentes d'abord. */
-    suspend fun notifications(): List<AppNotification>
+    /** Une page de la cloche, les plus récentes d'abord. `before` : le
+     * `nextBefore` de la page précédente (null pour la première). */
+    suspend fun notifications(before: Int? = null): NotificationPage
+
+    /** Marque une notification comme lue ; sans effet si elle l'est déjà. */
+    suspend fun markNotificationRead(id: Int): AppNotification
 
     /** Le catalogue des services, dans l'ordre voulu par le serveur. */
     suspend fun serviceCatalog(): List<CatalogService>
@@ -263,7 +267,10 @@ enum class AppFeature {
     /** Espaces entreprise. */
     ORGANIZATIONS,
 
-    /** Notifications et leurs réglages, aide et litiges. */
+    /** La cloche de l'accueil : les notifications de la personne. */
+    BELL,
+
+    /** Réglages des notifications du téléphone, aide et litiges. */
     NOTIFICATIONS,
 }
 
@@ -521,9 +528,10 @@ class DemoRepository(
         nextRequestId = 1000
     }
 
-    /** Démonstration : aucune notification. La liste se remplira quand
-     * l'app sera branchée au serveur. */
-    override suspend fun notifications(): List<AppNotification> = emptyList()
+    /** Démonstration : aucune notification (la cloche vient du serveur). */
+    override suspend fun notifications(before: Int?): NotificationPage = NotificationPage.EMPTY
+
+    override suspend fun markNotificationRead(id: Int): AppNotification = throw NexisRefusal("notification_not_found")
 
     override suspend fun movements(): List<Movement> = if (!isSample) emptyList() else sampleMovements.toList()
 
