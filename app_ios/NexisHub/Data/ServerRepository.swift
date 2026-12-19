@@ -4,9 +4,10 @@ import UIKit
 /// Le dépôt branché au vrai serveur (`/api/app/v1`).
 ///
 /// Lot 1 : connexion par code (Telegram ou WhatsApp), inscription avec la
-/// case des CGU, profil, catalogue, téléphones et textes juridiques. Tout le
-/// reste refuse avec `not_available` et son écran est masqué
-/// (`features`) : jamais une donnée fictive à côté d'une vraie.
+/// case des CGU, profil, catalogue, téléphones et textes juridiques ; puis
+/// la cloche des notifications. Tout le reste refuse avec `not_available`
+/// et son écran est masqué (`features`) : jamais une donnée fictive à côté
+/// d'une vraie.
 @MainActor
 final class ServerRepository: NexisRepository {
     private let api: ApiClient
@@ -32,7 +33,8 @@ final class ServerRepository: NexisRepository {
         await verification.ensureVerified()
     }
 
-    let features: Set<AppFeature> = []
+    /// La cloche est branchée ; le reste viendra lot par lot.
+    let features: Set<AppFeature> = [.bell]
 
     var signupTermsVersion: Date { cgu?.effectiveAt ?? .distantPast }
     /// Pas encore branché : l'écran « Devenir prestataire » est masqué.
@@ -153,6 +155,26 @@ final class ServerRepository: NexisRepository {
         let _: StatusBody = try await api.signed("DELETE", "/me/devices/\(id)")
     }
 
+    // MARK: Cloche
+
+    /// Lignes par page de la cloche (le serveur en accepte 50 au plus).
+    static let notificationPageSize = 30
+
+    func notifications(before: Int?) async throws -> NotificationPage {
+        // La requête fait partie du chemin signé : nombres seulement, dans
+        // l'ordre où le serveur les relit.
+        var path = "/me/notifications?limit=\(Self.notificationPageSize)"
+        if let before { path += "&before=\(before)" }
+        let body: NotificationsBody = try await api.signed("GET", path)
+        return NotificationPage(items: body.notifications.map(\.notification),
+                                unreadCount: body.unreadCount, nextBefore: body.nextBefore)
+    }
+
+    func markNotificationRead(id: Int) async throws -> AppNotification {
+        let body: NotificationReadBody = try await api.signed("POST", "/me/notifications/\(id)/read")
+        return body.notification.notification
+    }
+
     // MARK: Espace équipe
 
     func isTeamMember() async -> Bool {
@@ -229,7 +251,6 @@ final class ServerRepository: NexisRepository {
     func wallet() async throws -> Wallet { throw notYet() }
     func missions() async throws -> [Mission] { throw notYet() }
     func movements() async throws -> [Movement] { throw notYet() }
-    func notifications() async throws -> [AppNotification] { throw notYet() }
     func requestService(_ draft: ServiceRequestDraft) async throws {
         guard draft.isComplete, let key = draft.service.serverKey else { throw InvalidRequest() }
         let location = draft.location
@@ -683,6 +704,43 @@ private struct ConfirmationsBody: Decodable {
     }
 
     let confirmations: [Item]
+}
+
+private struct NotificationItem: Decodable {
+    let id: Int
+    let kind: String
+    let title: String
+    let body: String
+    let missionId: Int?
+    let createdAt: Date
+    let read: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, title, body, read
+        case missionId = "mission_id"
+        case createdAt = "created_at"
+    }
+
+    var notification: AppNotification {
+        AppNotification(id: id, kind: kind, title: title, message: body, missionId: missionId,
+                        when: createdAt, read: read)
+    }
+}
+
+private struct NotificationsBody: Decodable {
+    let notifications: [NotificationItem]
+    let nextBefore: Int?
+    let unreadCount: Int
+
+    enum CodingKeys: String, CodingKey {
+        case notifications
+        case nextBefore = "next_before"
+        case unreadCount = "unread_count"
+    }
+}
+
+private struct NotificationReadBody: Decodable {
+    let notification: NotificationItem
 }
 
 private struct DevicesBody: Decodable {

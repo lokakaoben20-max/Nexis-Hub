@@ -1,5 +1,6 @@
 package com.nexishub.app
 
+import com.nexishub.app.data.NotificationPage
 import com.nexishub.app.data.CardCheck
 import com.nexishub.app.data.CardSide
 import com.nexishub.app.data.CardVerdict
@@ -122,7 +123,7 @@ class DemoRepositoryTest {
 
     @Test
     fun demoHasNoNotificationsYet() = runBlocking {
-        assertTrue(DemoRepository().notifications().isEmpty())
+        assertEquals(NotificationPage.EMPTY, DemoRepository().notifications())
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.nexishub.app
 
 import com.nexishub.app.data.ApiClient
+import com.nexishub.app.data.AppNotification
 import com.nexishub.app.data.AppFeature
 import com.nexishub.app.data.CodeChannel
 import com.nexishub.app.data.HttpResponse
@@ -10,6 +11,7 @@ import com.nexishub.app.data.LegalDocumentKey
 import com.nexishub.app.data.DeviceSigner
 import com.nexishub.app.data.MemorySessionVault
 import com.nexishub.app.data.NexisRefusal
+import com.nexishub.app.data.NotificationPage
 import com.nexishub.app.data.PlaceKind
 import com.nexishub.app.data.RequestLocation
 import com.nexishub.app.data.ServerConfig
@@ -33,6 +35,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -103,8 +106,8 @@ class ServerRepositoryTest {
         assertEquals("Plumbing", catalog.first().label("en"))
         assertEquals(LocalDate.of(2026, 11, 20), repo.signupTermsVersion)
         assertEquals("1.0.0", server.header("/api/app/v1/catalog", "X-App-Version"))
-        // Rien d'autre n'est branché : aucun écran fictif.
-        assertTrue(repo.features.isEmpty())
+        // Seule la cloche est branchée : aucun écran fictif.
+        assertEquals(setOf(AppFeature.BELL), repo.features)
         assertFalse(AppFeature.MONEY in repo.features)
     }
 
@@ -269,6 +272,81 @@ class ServerRepositoryTest {
         )
         assertTrue(verifies(message, headers.getValue("X-Request-Signature")))
         assertEquals(now.epochSecond.toString(), headers.getValue("X-Request-Timestamp"))
+    }
+
+    @Test
+    fun theBellPageIsSignedWithItsQuery() = runBlocking {
+        vault.save(session)
+        val path = "/api/app/v1/me/notifications"
+        server.on("GET", path, 200, """{"notifications": [
+            {"id": 42, "kind": "quote_received", "title": "Nouveau devis", "body": "Mission NXH-0007 : un devis vous attend.",
+             "mission_id": 7, "created_at": "2026-12-19T08:30:00.123456", "read": false},
+            {"id": 40, "kind": "specialties_published", "title": "Nouvelles spécialités", "body": "Plomberie",
+             "mission_id": null, "created_at": "2026-12-18T08:30:00", "read": true}],
+            "next_before": 40, "unread_count": 3}""")
+        val page = repo.notifications(before = 51)
+        assertEquals(listOf(42, 40), page.items.map { it.id })
+        assertEquals(7, page.items[0].missionId)
+        assertEquals("Mission NXH-0007 : un devis vous attend.", page.items[0].message)
+        assertNull(page.items[1].missionId)
+        assertEquals(3, page.unreadCount)
+        assertEquals(40, page.nextBefore)
+        assertEquals("limit=30&before=51", server.queries[path])
+        val headers = server.headers.getValue(path)
+        val message = SignedMessage.request(
+            "GET", "$path?limit=30&before=51", ByteArray(0),
+            headers.getValue("X-Request-Timestamp"), headers.getValue("X-Request-Nonce"), "acc",
+        )
+        assertTrue(verifies(message, headers.getValue("X-Request-Signature")))
+    }
+
+    @Test
+    fun theFirstBellPageAsksNoCursor() = runBlocking {
+        vault.save(session)
+        server.on("GET", "/api/app/v1/me/notifications", 200, """{"notifications": [], "next_before": null, "unread_count": 0}""")
+        assertEquals(NotificationPage.EMPTY, repo.notifications())
+        assertEquals("limit=30", server.queries["/api/app/v1/me/notifications"])
+    }
+
+    @Test
+    fun readingANotificationIsSignedAndLowersTheUnreadCount() = runBlocking {
+        vault.save(session)
+        val path = "/api/app/v1/me/notifications/42/read"
+        server.on("POST", path, 200, """{"notification": {"id": 42, "kind": "quote_received", "title": "Nouveau devis",
+            "body": "Un devis vous attend.", "mission_id": 7, "created_at": "2026-12-19T08:30:00", "read": true}}""")
+        val before = NotificationPage(
+            listOf(AppNotification(42, "quote_received", "Nouveau devis", "Un devis vous attend.", 7, now, read = false)),
+            unreadCount = 2, nextBefore = null,
+        )
+        val updated = repo.markNotificationRead(42)
+        assertTrue(updated.read)
+        val headers = server.headers.getValue(path)
+        val message = SignedMessage.request(
+            "POST", path, ByteArray(0), headers.getValue("X-Request-Timestamp"), headers.getValue("X-Request-Nonce"), "acc",
+        )
+        assertTrue(verifies(message, headers.getValue("X-Request-Signature")))
+        val after = before.marking(updated)
+        assertEquals(1, after.unreadCount)
+        assertTrue(after.items[0].read)
+        // Une notification déjà lue ne baisse pas le compte une seconde fois.
+        assertEquals(1, after.marking(updated).unreadCount)
+    }
+
+    @Test
+    fun anotherPersonsNotificationKeepsTheServerRefusal() = runBlocking {
+        vault.save(session)
+        server.on("POST", "/api/app/v1/me/notifications/9/read", 404, """{"detail": {"code": "notification_not_found"}}""")
+        val refusal = assertThrows(NexisRefusal::class.java) { runBlocking { repo.markNotificationRead(9) } }
+        assertEquals("notification_not_found", refusal.code)
+    }
+
+    @Test
+    fun aNextBellPageIsAddedWithoutRepeatingARow() {
+        fun row(id: Int) = AppNotification(id, "k", "t", "m", null, now, read = false)
+        val all = NotificationPage(listOf(row(9), row(8)), 5, 8).appending(NotificationPage(listOf(row(8), row(7)), 4, null))
+        assertEquals(listOf(9, 8, 7), all.items.map { it.id })
+        assertEquals(4, all.unreadCount)
+        assertNull(all.nextBefore)
     }
 
     @Test
@@ -444,6 +522,8 @@ class FakeServer : HttpTransport {
     private val responses = mutableMapOf<String, HttpResponse>()
     val body = mutableMapOf<String, String>()
     val headers = mutableMapOf<String, Map<String, String>>()
+    /** La requête (`limit=30&before=51`) telle qu'elle est partie, par chemin. */
+    val queries = mutableMapOf<String, String?>()
     var offline = false
 
     fun on(method: String, path: String, status: Int, json: String) {
@@ -480,8 +560,10 @@ class FakeServer : HttpTransport {
 
     override suspend fun send(method: String, url: String, headers: Map<String, String>, body: ByteArray?): HttpResponse {
         if (offline) throw IOException("hors ligne")
-        val path = java.net.URI(url).path
+        val uri = java.net.URI(url)
+        val path = uri.path
         this.headers[path] = headers
+        queries[path] = uri.rawQuery
         if (body != null) this.body[path] = String(body)
         return responses["$method $path"] ?: HttpResponse(404, """{"detail": {"code": "not_found"}}""")
     }

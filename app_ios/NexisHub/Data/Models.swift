@@ -102,14 +102,50 @@ enum MovementKind: Hashable {
     case payment, refund, release, deposit, withdrawal
 }
 
-/// Une notification de l'app : devis reçu, prestataire en route, argent
-/// libéré… Le serveur les enverra ; l'aperçu n'en a aucune.
+/// Une notification de la cloche : devis reçu, prestataire en route, argent
+/// libéré… Titre et phrase courts, rédigés par le serveur dans la langue du
+/// compte, sans montant ni numéro : l'écran de la mission relit l'état exact.
+/// La démonstration n'en a aucune.
 struct AppNotification: Identifiable, Hashable {
-    let id: String
+    let id: Int
+    /// Type de texte du serveur (`quote_received`, `payment_released_client`…).
+    let kind: String
     let title: String
     let message: String
+    /// La mission dont elle parle, quand il y en a une.
+    let missionId: Int?
     let when: Date
     let read: Bool
+}
+
+/// Une page de la cloche, les plus récentes d'abord.
+struct NotificationPage: Hashable {
+    let items: [AppNotification]
+    /// Toutes les notifications non lues du compte, pas seulement celles de
+    /// la page : c'est lui qui allume le point rouge.
+    let unreadCount: Int
+    /// À passer pour la page suivante ; nil quand il n'y a plus rien.
+    let nextBefore: Int?
+
+    static let empty = NotificationPage(items: [], unreadCount: 0, nextBefore: nil)
+
+    /// La page suivante ajoutée à la suite (une ligne déjà là n'est pas
+    /// répétée), avec le compte de non lues le plus récent.
+    func appending(_ next: NotificationPage) -> NotificationPage {
+        let known = Set(items.map(\.id))
+        return NotificationPage(items: items + next.items.filter { !known.contains($0.id) },
+                                unreadCount: next.unreadCount, nextBefore: next.nextBefore)
+    }
+
+    /// La même page, avec une notification devenue lue.
+    func marking(_ updated: AppNotification) -> NotificationPage {
+        guard let index = items.firstIndex(where: { $0.id == updated.id }) else { return self }
+        var rows = items
+        let wasUnread = !rows[index].read
+        rows[index] = updated
+        let unread = wasUnread && updated.read ? max(0, unreadCount - 1) : unreadCount
+        return NotificationPage(items: rows, unreadCount: unread, nextBefore: nextBefore)
+    }
 }
 
 struct Movement: Identifiable, Hashable {

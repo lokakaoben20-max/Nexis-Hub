@@ -296,6 +296,17 @@ final class ApiClient {
                        idempotencyKey: idempotencyKey)
     }
 
+    /// Adresse d'un appel : `path` peut porter une requête (`/me/notifications?limit=30`),
+    /// gardée telle quelle et jamais encodée comme une partie du chemin.
+    static func url(_ base: URL, _ path: String) -> URL {
+        let parts = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        let url = base.appending(path: "api/app/v1" + parts[0])
+        guard parts.count == 2, !parts[1].isEmpty,
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        components.percentEncodedQuery = String(parts[1])
+        return components.url ?? url
+    }
+
     /// Demande signée par la clé du téléphone (couper un téléphone, argent).
     func signed<T: Decodable>(_ method: String, _ path: String, body: Data = Data()) async throws -> T {
         let key = try deviceKey()
@@ -315,7 +326,7 @@ final class ApiClient {
                 token = try await refreshed().accessToken
             }
         }
-        let url = baseURL.appending(path: "api/app/v1" + path)
+        let url = Self.url(baseURL, path)
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.httpMethod = method
         request.setValue(ServerConfig.appVersion, forHTTPHeaderField: "X-App-Version")
@@ -329,7 +340,10 @@ final class ApiClient {
         if let signingKey, let token {
             let timestamp = String(Int(Date.now.timeIntervalSince1970))
             let nonce = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-            let message = SignedMessage.request(method: method, path: url.path(), body: signedBody,
+            // Le serveur signe le chemin et, s'il y en a une, la requête
+            // (`?limit=…`), telle qu'elle part.
+            let signedPath = url.path() + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")
+            let message = SignedMessage.request(method: method, path: signedPath, body: signedBody,
                                                 timestamp: timestamp, nonce: nonce, accessToken: token)
             request.setValue(timestamp, forHTTPHeaderField: "X-Request-Timestamp")
             request.setValue(nonce, forHTTPHeaderField: "X-Request-Nonce")

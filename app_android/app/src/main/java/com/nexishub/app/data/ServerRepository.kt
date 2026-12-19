@@ -10,9 +10,10 @@ import org.json.JSONObject
 /** Le dépôt branché au vrai serveur (`/api/app/v1`).
  *
  * Lot 1 : connexion par code (Telegram ou WhatsApp), inscription avec la
- * case des CGU, profil, catalogue, téléphones et textes juridiques. Tout le
- * reste refuse avec `not_available` et son écran est masqué (`features`) :
- * jamais une donnée fictive à côté d'une vraie. */
+ * case des CGU, profil, catalogue, téléphones et textes juridiques ; puis la
+ * cloche des notifications. Tout le reste refuse avec `not_available` et son
+ * écran est masqué (`features`) : jamais une donnée fictive à côté d'une
+ * vraie. */
 class ServerRepository(
     private val api: ApiClient,
     /** Nom du téléphone montré dans « Mes téléphones » (« Samsung SM-A145F »). */
@@ -35,7 +36,8 @@ class ServerRepository(
     /** Demande de code en cours (une seule à la fois). */
     private var challengeId: String? = null
 
-    override val features: Set<AppFeature> = emptySet()
+    /** La cloche est branchée ; le reste viendra lot par lot. */
+    override val features: Set<AppFeature> = setOf(AppFeature.BELL)
     override val codeComesFromChannelLink = true
     override val hasStoredSession: Boolean get() = api.session != null
 
@@ -196,6 +198,26 @@ class ServerRepository(
         }
     }
 
+    override suspend fun notifications(before: Int?): NotificationPage {
+        // La requête fait partie du chemin signé : nombres seulement, dans
+        // l'ordre où le serveur les relit.
+        val path = "/me/notifications?limit=$NOTIFICATION_PAGE_SIZE" + (before?.let { "&before=$it" } ?: "")
+        val body = api.signed("GET", path)
+        return parse {
+            val items = body.getJSONArray("notifications")
+            NotificationPage(
+                items = (0 until items.length()).map { notification(items.getJSONObject(it)) },
+                unreadCount = body.getInt("unread_count"),
+                nextBefore = if (body.isNull("next_before")) null else body.getInt("next_before"),
+            )
+        }
+    }
+
+    override suspend fun markNotificationRead(id: Int): AppNotification {
+        val body = api.signed("POST", "/me/notifications/$id/read")
+        return parse { notification(body.getJSONObject("notification")) }
+    }
+
     override suspend fun signOutDevice(id: Int) {
         api.signed("DELETE", "/me/devices/$id")
     }
@@ -300,7 +322,6 @@ class ServerRepository(
     override suspend fun wallet(): Wallet = notYet()
     override suspend fun missions(): List<Mission> = notYet()
     override suspend fun movements(): List<Movement> = notYet()
-    override suspend fun notifications(): List<AppNotification> = notYet()
     override suspend fun requestService(draft: ServiceRequestDraft) {
         val key = draft.service.serverKey
         if (!draft.isComplete || key == null) throw IllegalArgumentException("Invalid service request")
@@ -491,6 +512,21 @@ class ServerRepository(
                 )
                 else -> TeamDecision.Unavailable
             }
+        }
+
+        /** Lignes par page de la cloche (le serveur en accepte 50 au plus). */
+        const val NOTIFICATION_PAGE_SIZE = 30
+
+        fun notification(json: JSONObject): AppNotification = parse {
+            AppNotification(
+                id = json.getInt("id"),
+                kind = json.getString("kind"),
+                title = json.getString("title"),
+                message = json.getString("body"),
+                missionId = if (json.isNull("mission_id")) null else json.getInt("mission_id"),
+                at = instant(json, "created_at"),
+                read = json.getBoolean("read"),
+            )
         }
 
         fun instant(json: JSONObject, key: String): Instant =
