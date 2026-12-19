@@ -6,6 +6,9 @@ set -euo pipefail
 mkdir -p captures
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell settings put system time_12_24 24 || true
+# Évite que la fenêtre « Pixel Launcher ne répond pas » de l'émulateur masque les captures
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null || true
 
 shoot() { # nom, apparence (yes = sombre), langue
   adb shell cmd uimode night "$2"
@@ -23,6 +26,11 @@ for screen in tracking quotes showcase pay pending confirm report dispute decisi
 done
 for screen in protect protect-bio lock security about org-home org-team org-invite org-roles org-numbers org-number-add org-withdraw org-member org-photo org-space-profile org-assign org-accountant org-worker org-intro org-step1 org-rep-verified org-rep-unverified org-docs org-terms org-pending org-correction org-approved; do
   shoot "$screen" no fr
+done
+# Écrans vides avec leurs illustrations, clair et sombre.
+for screen in missions-empty notifications-empty quotes-empty; do
+  shoot "$screen" no fr
+  shoot "$screen" yes fr
 done
 shoot org-photo yes en
 shoot org-photo no ln

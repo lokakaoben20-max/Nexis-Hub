@@ -65,6 +65,7 @@ struct HomeView: View {
                     .accessibilityLabel(app.t("navProfile"))
                 }
             }
+            .onAppear { if app.capture == "notifications-empty" { showingNotifications = true } }
             .navigationDestination(isPresented: $showingNotifications) {
                 NotificationsView(page: $notifications)
             }
@@ -171,9 +172,13 @@ struct HomeView: View {
             .pickerStyle(.segmented)
             let outgoing = showDone ? nil : app.outgoing
             if list.isEmpty, outgoing == nil {
-                Text(app.t("noMissions"))
-                    .font(.body(15)).foregroundStyle(Nexis.muted)
-                    .padding(.vertical, 12)
+                VStack(spacing: 6) {
+                    Illustration.aucuneMission.image(height: 170)
+                    Text(app.t("noMissions"))
+                        .font(.body(15)).foregroundStyle(Nexis.muted)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
             } else {
                 VStack(spacing: 0) {
                     if let outgoing {
@@ -334,15 +339,18 @@ struct NotificationsView: View {
             if page.items.isEmpty && loading {
                 ProgressView()
             } else if page.items.isEmpty {
-                ContentUnavailableView {
-                    Label(app.t("notifications"), systemImage: "bell")
-                } description: {
+                VStack(spacing: 8) {
+                    Illustration.aucuneNotification.image(height: 200)
+                    Text(app.t("notifications")).font(.title(20)).foregroundStyle(Nexis.ink)
                     Text(app.t(failed ? "notificationsLoadFailed" : "noNotifications"))
-                } actions: {
+                        .font(.body(15)).foregroundStyle(Nexis.muted)
                     if failed {
                         Button(app.t("retry")) { Task { await reload() } }
+                            .padding(.top, 8)
                     }
                 }
+                .multilineTextAlignment(.center)
+                .padding(24)
             } else {
                 List {
                     ForEach(page.items) { (item: AppNotification) in
