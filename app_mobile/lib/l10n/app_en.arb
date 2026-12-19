@@ -397,6 +397,7 @@
   "notifOffSub": "You won't be alerted about quotes, the provider's arrival or payments.",
   "notifAllow": "Allow notifications",
   "notifOpenSettings": "Open settings",
+  "notifChannelMissions": "Jobs and money",
   "noNotifications": "No notifications yet. We will let you know here about quotes, jobs and your money.",
   "notificationsLoadFailed": "Could not load notifications. Check your connection.",
   "notificationUnread": "Unread",

@@ -22,6 +22,9 @@ class ServerRepository(
     private val language: () -> String,
     /** Vérification de ce téléphone par Google (Play Integrity). */
     private val verification: DeviceVerification? = null,
+    /** Firebase configuré dans cette version : le téléphone peut recevoir
+     * des notifications push, leur écran de réglages s'affiche. */
+    pushReady: Boolean = false,
 ) : NexisRepository {
     override var codeChannels: List<CodeChannel> = emptyList()
         private set
@@ -36,8 +39,10 @@ class ServerRepository(
     /** Demande de code en cours (une seule à la fois). */
     private var challengeId: String? = null
 
-    /** La cloche est branchée ; le reste viendra lot par lot. */
-    override val features: Set<AppFeature> = setOf(AppFeature.BELL)
+    /** La cloche est branchée, et les réglages des notifications quand le
+     * push l'est ; le reste viendra lot par lot. */
+    override val features: Set<AppFeature> =
+        if (pushReady) setOf(AppFeature.BELL, AppFeature.NOTIFICATIONS) else setOf(AppFeature.BELL)
     override val codeComesFromChannelLink = true
     override val hasStoredSession: Boolean get() = api.session != null
 

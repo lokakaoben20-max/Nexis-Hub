@@ -270,8 +270,11 @@ enum class AppFeature {
     /** La cloche de l'accueil : les notifications de la personne. */
     BELL,
 
-    /** Réglages des notifications du téléphone, aide et litiges. */
+    /** Réglages des notifications du téléphone (push). */
     NOTIFICATIONS,
+
+    /** Aide et litiges. */
+    HELP,
 }
 
 /** Données FICTIVES de l'aperçu, reprises de l'app Flutter

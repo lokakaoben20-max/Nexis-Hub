@@ -82,6 +82,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.nexishub.app.push.syncPush
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -177,6 +183,22 @@ fun Shell(start: Capture?) {
             else -> Unit
         }
         if (start?.picker == true) app.pickService()
+    }
+    // Notifications push : le serveur a le jeton de ce téléphone tant que la
+    // personne est connectée et que le téléphone les affiche ; vérifié à
+    // l'ouverture et à chaque retour dans l'app (réglages changés).
+    if (app.capture == null) {
+        val pushContext = LocalContext.current
+        LaunchedEffect(Unit) { syncPush(pushContext, force = true) }
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        val pushScope = rememberCoroutineScope()
+        DisposableEffect(lifecycle) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) pushScope.launch { syncPush(pushContext) }
+            }
+            lifecycle.addObserver(observer)
+            onDispose { lifecycle.removeObserver(observer) }
+        }
     }
     // La demande qui part, puis celle qui arrive au serveur, se sentent.
     val haptics = LocalHapticFeedback.current
@@ -972,7 +994,7 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
                     }
                     add(SettingsRow(app.t("myDevices"), app.plural("devicesCount", devicesCount)) { flow.push(MissionRoute.Devices) })
                     add(SettingsRow(app.t("securityRow"), app.t("securityRowSub")) { flow.push(MissionRoute.Security) })
-                    if (app.has(AppFeature.NOTIFICATIONS)) {
+                    if (app.has(AppFeature.HELP)) {
                         add(SettingsRow(app.t("helpDisputes"), app.t("helpDisputesSub")) { flow.push(MissionRoute.Help) })
                     }
                 })

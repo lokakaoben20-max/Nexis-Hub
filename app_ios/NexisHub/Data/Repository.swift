@@ -223,8 +223,10 @@ enum AppFeature: CaseIterable, Hashable {
     case organizations
     /// La cloche de l'accueil : les notifications de la personne.
     case bell
-    /// Réglages des notifications du téléphone, aide et litiges.
+    /// Réglages des notifications du téléphone (push : après le compte Apple Developer).
     case notifications
+    /// Aide et litiges.
+    case help
 }
 
 extension NexisRepository {

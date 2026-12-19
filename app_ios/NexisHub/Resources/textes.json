@@ -1204,6 +1204,11 @@
   "fr": "Ces messages ne se coupent pas un par un : ils concernent votre argent et votre compte.",
   "ln": "Ba message oyo ekangamaka moko moko te: etali mbongo na yo mpe compte na yo."
  },
+ "notifChannelMissions": {
+  "en": "Jobs and money",
+  "fr": "Missions et argent",
+  "ln": "Misala mpe mbongo"
+ },
  "notifDisputes": {
   "en": "Disputes and decisions",
   "fr": "Litiges et décisions",
