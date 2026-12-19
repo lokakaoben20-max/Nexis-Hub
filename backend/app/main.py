@@ -3,13 +3,14 @@ import re
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Path, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
@@ -22,6 +23,7 @@ from backend.app import (
     conditions,
     crud,
     destinations,
+    devis,
     evenements,
     fichiers,
     idempotency,
@@ -451,16 +453,41 @@ class NamePayload(BaseModel):
     first_name: str
 
 
-class QuoteCreatePayload(BaseModel):
-    """Mêmes règles que le bot qui pose les questions (telegram_bot/mission.py) :
-    montant positif, USD ou CDF, délai d'au moins une heure, message d'un seul
-    envoi Telegram au plus."""
+class QuoteLinePayload(BaseModel):
+    """Une ligne de devis telle que le canal l'envoie : jamais de total. Les
+    règles (longueur, centimes, plafonds) sont celles de backend/app/devis.py,
+    qui refuse avec un code stable."""
 
-    mission_id: int
-    amount: float = Field(gt=0, allow_inf_nan=False)
+    model_config = ConfigDict(extra="forbid")
+
+    description: str = Field(max_length=500)
+    quantity: Decimal | None = Field(default=None, allow_inf_nan=False)
+    unit_price: Decimal = Field(allow_inf_nan=False)
+
+
+class QuoteContentPayload(BaseModel):
+    """Contenu d'un devis ou d'une nouvelle version : des lignes, une devise
+    (USD ou CDF), un délai d'au moins une heure, un message d'un seul envoi
+    Telegram au plus. Un champ de total envoyé par un canal est refusé : le
+    total est calculé par le serveur."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    lines: list[QuoteLinePayload] = Field(min_length=1, max_length=devis.MAX_LINES)
     currency: Literal[tuple(ledger.CURRENCIES)] = "USD"
     delay_hours: int = Field(gt=0)
     message: str = Field(default="", max_length=4096)
+
+
+class QuoteCreatePayload(QuoteContentPayload):
+    mission_id: int
+
+
+class QuotePreviewPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mission_id: int
+    lines: list[QuoteLinePayload] = Field(min_length=1, max_length=devis.MAX_LINES)
 
 
 class FundPayload(BaseModel):
@@ -638,11 +665,27 @@ def _mission_to_dict(mission: BotMission) -> dict:
     }
 
 
-def _quote_to_dict(quote: BotQuote, db=None) -> dict:
+def _line_to_dict(line) -> dict:
+    return {
+        "position": line.position,
+        "description": line.description,
+        "quantity": str(line.quantity),
+        "unit_price": str(line.unit_price),
+        "line_total": str(line.line_total),
+    }
+
+
+def _quote_to_dict(quote: BotQuote, db=None, *, for_provider: bool = False) -> dict:
+    """Un devis tel que les canaux l'affichent. `amount` reste le total en
+    nombre (affichage des canaux existants) ; `total` et les lignes sont des
+    montants exacts en texte. La commission et le net ne sont montrés qu'au
+    prestataire du devis et à l'équipe (`for_provider`)."""
     provider = None
+    mission = None
     if db is not None:
         provider = profils.provider_profile(db, quote.provider_account_id)
-    return {
+        mission = db.get(BotMission, quote.mission_id)
+    view = {
         "provider_name": provider.full_name if provider is not None else None,
         # Note, missions, badge et vérification : ce qui aide le client à choisir.
         "provider_trust": evenements.provider_trust(provider) if db is not None else None,
@@ -650,12 +693,23 @@ def _quote_to_dict(quote: BotQuote, db=None) -> dict:
         "mission_id": quote.mission_id,
         "provider_telegram_id": quote.provider_telegram_id,
         "provider_account_id": quote.provider_account_id,
-        "amount": quote.amount,
+        "reference": devis.reference(quote.mission_id, quote.quote_number),
+        "quote_number": quote.quote_number,
+        "version": quote.version,
+        "replaces_quote_id": quote.replaces_quote_id,
+        "amount": float(quote.amount),
+        "total": str(ledger.to_money(quote.amount)),
         "currency": quote.currency,
         "delay_hours": quote.delay_hours,
         "message": quote.message,
         "status": quote.status,
+        "created_at": quote.created_at.isoformat() if quote.created_at else None,
+        "valid_until": quote.valid_until.isoformat() if quote.valid_until else None,
+        "lines": [_line_to_dict(line) for line in crud.quote_lines(db, quote.id)] if db is not None else [],
     }
+    if for_provider and mission is not None:
+        view["provider_amounts"] = devis.summary(ledger.to_money(quote.amount), bool(mission.urgent))
+    return view
 
 
 def _review_to_dict(review: BotReview) -> dict:
@@ -1351,33 +1405,111 @@ def _mission_view(db, mission: BotMission, role: str) -> dict:
     return view
 
 
+def _quote_refusal(error: Exception) -> HTTPException:
+    """Refus d'un devis : code stable, et la ligne en cause quand il y en a une."""
+    if isinstance(error, devis.QuoteRefused):
+        detail = {"code": error.code}
+        if error.line is not None:
+            detail["line"] = error.line
+        return HTTPException(status_code=422, detail=detail)
+    if isinstance(error, crud.MissionRefused):
+        return HTTPException(status_code=error.http_status, detail={"code": error.code})
+    return HTTPException(status_code=409, detail={"code": str(error)})
+
+
+def _quote_lines_input(lines: list[QuoteLinePayload]) -> list[dict]:
+    return [line.model_dump() for line in lines]
+
+
+def _quote_author_account(db, actor: Actor) -> int:
+    # Le devis est au nom du compte de l'acteur, jamais d'un identifiant de
+    # canal. Sans compte, il n'a pu être prévenu d'aucune mission.
+    account_id = ledger.account_id_for(db, actor.channel, actor.external_id)
+    if account_id is None:
+        raise HTTPException(status_code=403, detail={"code": "provider_not_alerted"})
+    return account_id
+
+
 @router.post("/api/bot/quotes")
 @needs_terms(conditions.PROVIDER)
 @provider_action
 def create_quote(payload: QuoteCreatePayload, actor: Actor = Depends(current_actor)):
     with SessionLocal() as db:
-        # Le devis est au nom du compte de l'acteur, jamais d'un identifiant
-        # de canal. Sans compte, il n'a pu être prévenu d'aucune mission.
-        provider_account_id = ledger.account_id_for(db, actor.channel, actor.external_id)
-        if provider_account_id is None:
-            raise HTTPException(status_code=403, detail={"code": "provider_not_alerted"})
+        provider_account_id = _quote_author_account(db, actor)
         try:
             quote = crud.create_quote(
                 db,
                 mission_id=payload.mission_id,
                 provider_account_id=provider_account_id,
-                amount=payload.amount,
+                lines=_quote_lines_input(payload.lines),
                 currency=payload.currency,
                 delay_hours=payload.delay_hours,
                 message=payload.message,
             )
-        except crud.MissionRefused as refusal:
-            raise HTTPException(status_code=refusal.http_status, detail={"code": refusal.code}) from refusal
-        except ValueError as exc:
-            raise HTTPException(status_code=409, detail={"code": str(exc)}) from exc
+        except ValueError as error:
+            raise _quote_refusal(error) from error
         if quote is None:
             raise HTTPException(status_code=404, detail="mission_not_found")
-        return {"status": "ok", "quote": _quote_to_dict(quote, db), "mission": _mission_to_dict(db.get(BotMission, quote.mission_id))}
+        return {
+            "status": "ok",
+            "quote": _quote_to_dict(quote, db, for_provider=True),
+            "mission": _mission_to_dict(db.get(BotMission, quote.mission_id)),
+        }
+
+
+@router.post("/api/bot/quotes/preview")
+@terms_exempt
+@provider_action
+def preview_quote(payload: QuotePreviewPayload, actor: Actor = Depends(current_actor)):
+    """Le devis calculé par le serveur, sans rien écrire : lignes, total,
+    commission NexisHub et net à recevoir. L'écran « Vérifier le devis »
+    l'affiche ; aucun canal ne fait ses propres calculs."""
+    with SessionLocal() as db:
+        provider_account_id = _quote_author_account(db, actor)
+        try:
+            preview = crud.preview_quote(db, payload.mission_id, provider_account_id, _quote_lines_input(payload.lines))
+        except ValueError as error:
+            raise _quote_refusal(error) from error
+        if preview is None:
+            raise HTTPException(status_code=404, detail={"code": "mission_not_found"})
+        return {
+            "status": "ok",
+            "preview": {
+                "mission_id": payload.mission_id,
+                "lines": [_line_to_dict(line) for line in preview["lines"]],
+                "provider_amounts": preview["amounts"],
+                "valid_hours": int(devis.VALIDITY.total_seconds() // 3600),
+            },
+        }
+
+
+@router.post("/api/bot/quotes/{quote_id}/revise")
+@needs_terms(conditions.PROVIDER)
+@provider_action
+def revise_quote(quote_id: int, payload: QuoteContentPayload, actor: Actor = Depends(current_actor)):
+    """Nouvelle version d'un devis pas encore accepté ni refusé, par son
+    auteur. La version corrigée ne peut plus être acceptée."""
+    with SessionLocal() as db:
+        provider_account_id = _quote_author_account(db, actor)
+        try:
+            quote = crud.revise_quote(
+                db,
+                quote_id=quote_id,
+                provider_account_id=provider_account_id,
+                lines=_quote_lines_input(payload.lines),
+                currency=payload.currency,
+                delay_hours=payload.delay_hours,
+                message=payload.message,
+            )
+        except ValueError as error:
+            raise _quote_refusal(error) from error
+        if quote is None:
+            raise HTTPException(status_code=404, detail={"code": "quote_not_found"})
+        return {
+            "status": "ok",
+            "quote": _quote_to_dict(quote, db, for_provider=True),
+            "mission": _mission_to_dict(db.get(BotMission, quote.mission_id)),
+        }
 
 
 # Refus d'un avis : texte pour Telegram (inchangé), code stable pour les
@@ -1442,8 +1574,12 @@ def _for_channel(actor: Actor, body):
     return body
 
 
-def _quote_view(db, quote: BotQuote) -> dict:
-    return {"status": "ok", "quote": _quote_to_dict(quote, db), "mission": _mission_to_dict(db.get(BotMission, quote.mission_id))}
+def _quote_view(db, quote: BotQuote, *, for_provider: bool = False) -> dict:
+    return {
+        "status": "ok",
+        "quote": _quote_to_dict(quote, db, for_provider=for_provider),
+        "mission": _mission_to_dict(db.get(BotMission, quote.mission_id)),
+    }
 
 
 def _quote_decision(quote_id: int, request: Request, response: Response, actor: Actor, key: str | None, decide) -> dict:
@@ -1475,14 +1611,20 @@ def get_quote(quote_id: int, actor: Actor = Depends(current_actor)):
     l'admin) ; pour tout autre, le devis n'existe pas."""
     with SessionLocal() as db:
         quote = db.get(BotQuote, quote_id)
-        if quote is not None and not _is_admin(actor):
-            account_id = ledger.account_id_for(db, actor.channel, actor.external_id)
-            mission = db.get(BotMission, quote.mission_id)
-            if account_id is None or account_id not in (mission.client_account_id, quote.provider_account_id):
-                quote = None
+        for_provider = False
+        if quote is not None:
+            if _is_admin(actor):
+                for_provider = True
+            else:
+                account_id = ledger.account_id_for(db, actor.channel, actor.external_id)
+                mission = db.get(BotMission, quote.mission_id)
+                if account_id is None or account_id not in (mission.client_account_id, quote.provider_account_id):
+                    quote = None
+                else:
+                    for_provider = account_id == quote.provider_account_id
         if quote is None:
             raise HTTPException(status_code=404, detail={"code": "quote_not_found"})
-        return _for_channel(actor, _quote_view(db, quote))
+        return _for_channel(actor, _quote_view(db, quote, for_provider=for_provider))
 
 
 @router.get("/api/bot/missions/{mission_id}/quotes")

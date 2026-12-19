@@ -206,8 +206,43 @@ class MissionPresence(Base):
     wrong_person_reported_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+# Statuts d'un devis (backend/app/devis.py) : `replaced` = version corrigée
+# par une version plus récente, que le client ne peut plus accepter.
+QUOTE_STATUSES = ("pending", "accepted", "rejected", "expired", "replaced")
+
+
 class BotQuote(Base):
+    """Un devis est une version : le prestataire corrige un devis non accepté
+    en envoyant une version suivante (`replaces_quote_id`), et la précédente
+    passe à `replaced`. Toutes les versions d'un devis portent le même numéro
+    dans la mission (`quote_number`) : NXH-0042-D1 v2. Le total (`amount`) est
+    la somme des lignes (`bot_quote_lines`), calculée par le serveur seul
+    (backend/app/devis.py) ; le paiement relit ce total par l'identifiant du
+    devis, jamais un montant envoyé par un canal."""
+
     __tablename__ = "bot_quotes"
+    __table_args__ = (
+        CheckConstraint(_in("status", QUOTE_STATUSES), name="ck_bot_quotes_status"),
+        CheckConstraint("amount > 0", name="ck_bot_quotes_amount_positive"),
+        CheckConstraint("version >= 1", name="ck_bot_quotes_version_positive"),
+        CheckConstraint("quote_number >= 1", name="ck_bot_quotes_number_positive"),
+        CheckConstraint(
+            "(version = 1 AND replaces_quote_id IS NULL) OR (version > 1 AND replaces_quote_id IS NOT NULL)",
+            name="ck_bot_quotes_version_chain",
+        ),
+        UniqueConstraint("mission_id", "quote_number", "version", name="uq_bot_quotes_mission_number_version"),
+        # Une version n'est remplacée qu'une fois.
+        UniqueConstraint("replaces_quote_id", name="uq_bot_quotes_replaces"),
+        # Un prestataire n'a jamais deux devis ouverts sur la même mission.
+        Index(
+            "uq_bot_quotes_one_pending_per_provider",
+            "mission_id",
+            "provider_account_id",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+            sqlite_where=text("status = 'pending'"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     mission_id: Mapped[int] = mapped_column(ForeignKey("bot_missions.mission_id"), index=True)
@@ -215,12 +250,42 @@ class BotQuote(Base):
     # pour l'affichage du bot Telegram, quand il en a un.
     provider_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
     provider_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False, index=True)
-    amount: Mapped[float] = mapped_column(Float)
+    # Total du devis au centime, somme des lignes.
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     currency: Mapped[str] = mapped_column(String(3), default="USD")
     delay_hours: Mapped[int] = mapped_column(Integer)
     message: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # Numéro du devis dans sa mission (1, 2, 3...), le même pour toutes ses versions.
+    quote_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    replaces_quote_id: Mapped[int | None] = mapped_column(ForeignKey("bot_quotes.id"), nullable=True)
+    # Au-delà, le client ne peut plus accepter cette version.
+    valid_until: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class BotQuoteLine(Base):
+    """Une ligne d'un devis : ce que le client paie, écrit par le prestataire.
+    `line_total` = quantité × prix unitaire arrondi au centime, calculé par le
+    serveur (backend/app/devis.py), jamais reçu d'un canal."""
+
+    __tablename__ = "bot_quote_lines"
+    __table_args__ = (
+        UniqueConstraint("quote_id", "position", name="uq_bot_quote_lines_position"),
+        CheckConstraint("position >= 1", name="ck_bot_quote_lines_position"),
+        CheckConstraint("quantity > 0", name="ck_bot_quote_lines_quantity"),
+        CheckConstraint("unit_price > 0", name="ck_bot_quote_lines_unit_price"),
+        CheckConstraint("line_total > 0", name="ck_bot_quote_lines_total"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    quote_id: Mapped[int] = mapped_column(ForeignKey("bot_quotes.id"), index=True, nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    description: Mapped[str] = mapped_column(String(120), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    line_total: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
 
 
 class BotTransaction(Base):

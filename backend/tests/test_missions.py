@@ -196,7 +196,7 @@ def test_only_the_people_concerned_read_a_mission(tmp_path, monkeypatch, backend
 
         quote = test_client.post(
             "/api/bot/quotes",
-            json={"mission_id": mission_id, "amount": 50.0, "currency": "USD", "delay_hours": 2},
+            json={"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": 50.0}], "currency": "USD", "delay_hours": 2},
             headers=_as(PROVIDER),
         )
         assert quote.status_code == 200
@@ -209,7 +209,7 @@ def test_only_an_alerted_provider_can_quote(tmp_path, monkeypatch, backend_db_ur
         mission_id = _create(test_client).json()["mission"]["mission_id"]
         response = test_client.post(
             "/api/bot/quotes",
-            json={"mission_id": mission_id, "amount": 50.0, "currency": "USD", "delay_hours": 2},
+            json={"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": 50.0}], "currency": "USD", "delay_hours": 2},
             headers=_as(OTHER_PROVIDER),
         )
 
@@ -224,7 +224,7 @@ def test_my_missions_lists_only_what_is_mine(tmp_path, monkeypatch, backend_db_u
         _create(test_client, client=43, key="autre")
         quote_id = test_client.post(
             "/api/bot/quotes",
-            json={"mission_id": mine, "amount": 50.0, "currency": "USD", "delay_hours": 2},
+            json={"mission_id": mine, "lines": [{"description": "Travail complet", "unit_price": 50.0}], "currency": "USD", "delay_hours": 2},
             headers=_as(PROVIDER),
         ).json()["quote"]["id"]
         test_client.post(f"/api/bot/quotes/{quote_id}/accept", headers=_as(CLIENT))

@@ -210,8 +210,25 @@ async def get_mission(mission_id: int, telegram_id: int) -> dict:
     return await _money_call("GET", f"/api/bot/missions/{mission_id}", actor=telegram_id)
 
 
-async def create_quote(mission_id: int, provider_telegram_id: int, amount: float, currency: str, delay_hours: int, message: str = "") -> dict:
-    payload = {"mission_id": mission_id, "amount": amount, "currency": currency, "delay_hours": delay_hours, "message": message}
+async def create_quote(
+    mission_id: int,
+    provider_telegram_id: int,
+    amount: str,
+    currency: str,
+    delay_hours: int,
+    message: str = "",
+    *,
+    line_description: str,
+) -> dict:
+    """Devis d'une seule ligne (le parcours Telegram demande un montant) : le
+    serveur calcule le total à partir de la ligne, jamais l'inverse."""
+    payload = {
+        "mission_id": mission_id,
+        "lines": [{"description": line_description, "unit_price": str(amount)}],
+        "currency": currency,
+        "delay_hours": delay_hours,
+        "message": message,
+    }
     return await _money_call("POST", "/api/bot/quotes", payload, actor=provider_telegram_id)
 
 

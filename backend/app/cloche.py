@@ -56,6 +56,7 @@ APP_TEXTS: dict[str, str | None] = {
     "mission_reminder_20min_provider_remote": "mission_last_reminder",
     "provider_specialties_published_notice": "specialties_published",
     "new_quote_received_client": "quote_received",
+    "quote_revised_client": "quote_revised",
     "quote_accept_provider_notify": "quote_accepted",
     "quote_rejected_provider_notify": "quote_rejected",
     # Paiement

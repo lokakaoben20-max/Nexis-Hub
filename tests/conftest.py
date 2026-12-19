@@ -213,7 +213,12 @@ class LiveBackend:
         with self.database.SessionLocal() as session:
             provider_account_id = ledger.account_id_for(session, ledger.TELEGRAM, provider)
             return crud.create_quote(
-                session, mission_id, provider_account_id, amount=amount, currency=currency, delay_hours=delay_hours
+                session,
+                mission_id,
+                provider_account_id,
+                lines=[{"description": "Travail complet", "unit_price": str(amount)}],
+                currency=currency,
+                delay_hours=delay_hours,
             ).id
 
     def accept(self, quote_id: int, client: int) -> None:

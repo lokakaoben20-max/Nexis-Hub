@@ -51,6 +51,10 @@ PHRASES: dict[str, dict[str, str]] = {
         "fr": "Vous avez reçu un devis pour votre demande {ref}.",
         "en": "You have received a quote for your request {ref}.",
     },
+    "quote_revised_client": {
+        "fr": "Le prestataire a corrigé son devis pour votre demande {ref}.",
+        "en": "The provider updated their quote for your request {ref}.",
+    },
     "payment_mobile_confirmed_client": {
         "fr": "Votre paiement pour la demande {ref} est confirmé.",
         "en": "Your payment for request {ref} is confirmed.",

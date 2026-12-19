@@ -337,7 +337,7 @@ def _setup_mission_with_quote(test_client, amount=100.0, currency="USD", urgent=
         "/api/bot/quotes",
         json={
             "mission_id": mission_id,
-            "amount": amount,
+            "lines": [{"description": "Travail complet", "unit_price": amount}],
             "currency": currency,
             "delay_hours": 2,
         },
@@ -355,7 +355,7 @@ def test_accepting_a_quote_rejects_the_others_and_confirms_mission(tmp_path, mon
         _register_provider(test_client, 8, ["service_nettoyage"], ["Gombe"])
         second_quote = test_client.post(
             "/api/bot/quotes",
-            json={"mission_id": mission_id, "amount": 90.0, "currency": "USD", "delay_hours": 3},
+            json={"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": 90.0}], "currency": "USD", "delay_hours": 3},
             headers=_as(8),
         ).json()["quote"]
 
@@ -1064,7 +1064,7 @@ def test_only_one_quote_is_accepted_and_it_cannot_be_withdrawn(tmp_path, monkeyp
         _register_provider(test_client, 8, ["service_nettoyage"], ["Gombe"])
         second = test_client.post(
             "/api/bot/quotes",
-            json={"mission_id": mission_id, "amount": 90.0, "currency": "USD", "delay_hours": 3},
+            json={"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": 90.0}], "currency": "USD", "delay_hours": 3},
             headers=_as(8),
         ).json()["quote"]["id"]
 
@@ -1074,7 +1074,7 @@ def test_only_one_quote_is_accepted_and_it_cannot_be_withdrawn(tmp_path, monkeyp
         assert test_client.post(f"/api/bot/quotes/{first}/reject", headers=_as(42)).json()["detail"] == {"code": "quote_not_open"}
         late = test_client.post(
             "/api/bot/quotes",
-            json={"mission_id": mission_id, "amount": 70.0, "currency": "USD", "delay_hours": 1},
+            json={"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": 70.0}], "currency": "USD", "delay_hours": 1},
             headers=_as(8),
         )
         assert late.json()["detail"] == {"code": "mission_not_open"}
@@ -1088,7 +1088,7 @@ def test_backend_refuses_a_quote_from_the_mission_client(tmp_path, monkeypatch, 
         _register_provider(test_client, 42, ["service_nettoyage"], ["Gombe"])
         response = test_client.post(
             "/api/bot/quotes",
-            json={"mission_id": mission_id, "amount": 10.0, "currency": "USD", "delay_hours": 1},
+            json={"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": 10.0}], "currency": "USD", "delay_hours": 1},
             headers=_as(42),
         )
 
@@ -1099,10 +1099,17 @@ def test_backend_refuses_a_quote_from_the_mission_client(tmp_path, monkeypatch, 
 @pytest.mark.parametrize(
     "change",
     [
-        {"amount": 0},
-        {"amount": -50.0},
-        {"amount": "NaN"},
-        {"amount": "Infinity"},
+        {"lines": [{"description": "Travail complet", "unit_price": 0}]},
+        {"lines": [{"description": "Travail complet", "unit_price": -50.0}]},
+        {"lines": [{"description": "Travail complet", "unit_price": "NaN"}]},
+        {"lines": [{"description": "Travail complet", "unit_price": "Infinity"}]},
+        {"lines": [{"description": "Travail complet", "unit_price": "10.005"}]},
+        {"lines": [{"description": "Travail complet", "unit_price": 10, "quantity": 0}]},
+        {"lines": [{"description": "ok", "unit_price": 10}]},
+        {"lines": []},
+        {"lines": [{"description": "Travail complet", "unit_price": 1}] * 31},
+        {"amount": 80.0},
+        {"lines": [{"description": "Travail complet", "unit_price": 10, "line_total": 1}]},
         {"currency": "EUR"},
         {"delay_hours": 0},
         {"delay_hours": -3},
@@ -1118,7 +1125,7 @@ def test_a_quote_with_an_impossible_amount_currency_delay_or_message_is_refused(
 
     with _authed_client(backend_main) as test_client:
         mission_id, _ = _setup_mission_with_quote(test_client)
-        body = {"mission_id": mission_id, "amount": 80.0, "currency": "USD", "delay_hours": 1, "message": "ok", **change}
+        body = {"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": 80.0}], "currency": "USD", "delay_hours": 1, "message": "ok", **change}
         response = test_client.post("/api/bot/quotes", json=body, headers=_as(8))
 
         assert response.status_code == 422
@@ -1317,7 +1324,7 @@ def test_only_the_mission_client_accepts_or_rejects_its_quotes(tmp_path, monkeyp
         mission_id = _create_mission(test_client)
         quote_id = test_client.post(
             "/api/bot/quotes",
-            json={"mission_id": mission_id, "amount": 90.0, "currency": "USD", "delay_hours": 3},
+            json={"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": 90.0}], "currency": "USD", "delay_hours": 3},
             headers=_as(7),
         ).json()["quote"]["id"]
 

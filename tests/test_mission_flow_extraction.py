@@ -8,6 +8,7 @@ lingala ou anglophone la recevait dans la mauvaise langue.
 """
 
 import asyncio
+from decimal import Decimal
 import os
 import sys
 from pathlib import Path
@@ -257,18 +258,20 @@ def test_quote_is_recorded_by_the_backend_and_sent_to_the_client(live_backend):
     message = DummyMessage(telegram_id=911, text="Disponible demain", bot=bot)
     state = DummyState(data={
         "quote_mission_id": mission_id,
-        "quote_amount": 50.0,
+        "quote_amount": "50.00",
         "quote_currency": "USD",
         "quote_delay_hours": 3,
     })
 
     asyncio.run(mission.devis_message_recu(message, state))
 
-    from backend.app.models import BotQuote
+    from backend.app.models import BotQuote, BotQuoteLine
 
     with live_backend.database.SessionLocal() as session:
         quote = session.query(BotQuote).one()
-    assert (quote.mission_id, quote.provider_telegram_id, quote.amount, quote.status) == (mission_id, 911, 50.0, "pending")
+        lines = [(line.description, line.quantity, line.unit_price) for line in session.query(BotQuoteLine).all()]
+    assert (quote.mission_id, quote.provider_telegram_id, quote.amount, quote.status) == (mission_id, 911, Decimal("50.00"), "pending")
+    assert lines == [("Travail complet", Decimal("1.00"), Decimal("50.00"))], "une seule ligne, dans la langue du prestataire"
     assert [chat_id for chat_id, _ in live_backend.sent] == [910], "le client reçoit le devis, par le backend"
     buttons = [button["callback_data"] for row in live_backend.markups[0][1]["inline_keyboard"] for button in row]
     assert buttons == [f"quote_accept_{quote.id}", f"quote_reject_{quote.id}"]
@@ -281,7 +284,7 @@ def test_a_provider_who_was_not_alerted_cannot_quote(live_backend):
 
     bot = DummyBot()
     message = DummyMessage(telegram_id=912, text="-", bot=bot)
-    state = DummyState(data={"quote_mission_id": mission_id, "quote_amount": 50.0, "quote_currency": "USD", "quote_delay_hours": 3})
+    state = DummyState(data={"quote_mission_id": mission_id, "quote_amount": "50.00", "quote_currency": "USD", "quote_delay_hours": 3})
     asyncio.run(mission.devis_message_recu(message, state))
 
     assert message.answers == [get_message("money_error_provider_not_alerted", "fr")]
@@ -298,7 +301,7 @@ def test_the_quote_shows_the_provider_stats_held_by_the_backend(live_backend):
     bot = DummyBot()
     message = DummyMessage(telegram_id=931, text="Disponible demain", bot=bot)
     state = DummyState(data={
-        "quote_mission_id": mission_id, "quote_amount": 50.0,
+        "quote_mission_id": mission_id, "quote_amount": "50.00",
         "quote_currency": "USD", "quote_delay_hours": 3,
     })
 

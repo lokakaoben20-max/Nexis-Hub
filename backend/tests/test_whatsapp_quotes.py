@@ -34,7 +34,7 @@ def _mission_with_quotes(api, backend, *amounts):
     mission_id = create_on_whatsapp(api, request_body()).json()["mission"]["mission_id"]
     quote_ids = []
     for telegram_id, amount in zip(providers, amounts):
-        body = {"mission_id": mission_id, "amount": amount, "currency": "USD", "delay_hours": 4, "message": "Je passe ce soir"}
+        body = {"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": amount}], "currency": "USD", "delay_hours": 4, "message": "Je passe ce soir"}
         response = api.post("/api/bot/quotes", json=body, headers=as_telegram(telegram_id))
         assert response.status_code == 200, response.json()
         quote_ids.append(response.json()["quote"]["id"])
@@ -55,7 +55,7 @@ def test_the_client_reads_the_quotes_of_their_mission_without_telegram_ids(api, 
     assert first["provider_trust"]["is_verified"] is True
     for forbidden in ("telegram_id", "provider_telegram_id"):
         assert forbidden not in repr(body)
-    assert str(PROVIDER) not in repr({key: value for key, value in first.items() if key != "provider_name"})
+    assert str(PROVIDER) not in repr({key: value for key, value in first.items() if key not in ("provider_name", "created_at", "valid_until")})
     one = api.get(f"/api/bot/quotes/{quote_ids[0]}", headers=as_whatsapp()).json()
     assert one["quote"]["id"] == quote_ids[0] and "provider_telegram_id" not in repr(one)
 
@@ -146,7 +146,7 @@ def test_telegram_still_decides_without_a_key_and_keeps_its_ids(api, backend):
     verified_provider(api, backend)
     assert api.put("/api/me/client-profile", json={"first_name": "Mado"}, headers=as_telegram(42)).status_code == 200
     mission_id = api.post("/api/bot/missions", json=request_body(), headers=as_telegram(42)).json()["mission"]["mission_id"]
-    body = {"mission_id": mission_id, "amount": 40, "currency": "USD", "delay_hours": 4, "message": ""}
+    body = {"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": 40}], "currency": "USD", "delay_hours": 4, "message": ""}
     quote_id = api.post("/api/bot/quotes", json=body, headers=as_telegram(PROVIDER)).json()["quote"]["id"]
     accepted = api.post(f"/api/bot/quotes/{quote_id}/accept", headers=as_telegram(42))
     assert accepted.status_code == 200

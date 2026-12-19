@@ -76,6 +76,9 @@ WHATSAPP_ROUTES = {
 # Actions de prestataire : jamais depuis WhatsApp, refus explicite.
 PROVIDER_ROUTES = {
     ("POST", "/api/bot/quotes"),
+    # Devis détaillés : calcul avant l'envoi et nouvelle version.
+    ("POST", "/api/bot/quotes/preview"),
+    ("POST", "/api/bot/quotes/{quote_id}/revise"),
     # Arrivée : « je suis arrivé » et code de présence (plus de « démarrer »).
     ("POST", "/api/bot/missions/{mission_id}/presence/arrived"),
     ("POST", "/api/bot/missions/{mission_id}/presence/code"),

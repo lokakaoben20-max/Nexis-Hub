@@ -134,6 +134,7 @@ GATED_ROUTES = {
     ("POST", "/api/me/client-requests"): "client",
     # Nouvelles actions de prestataire.
     ("POST", "/api/bot/quotes"): "provider",
+    ("POST", "/api/bot/quotes/{quote_id}/revise"): "provider",
     ("POST", "/api/bot/service-requests"): "provider",
     ("PUT", "/api/me/provider-profile/services"): "provider",
     ("PUT", "/api/me/provider-profile/specialties"): "provider",

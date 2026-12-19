@@ -48,7 +48,7 @@ def _accepted_mission_on_whatsapp(api, backend, amount=40, currency="USD", urgen
     register(api)
     body = request_body(currency=currency, urgent=urgent)
     mission_id = create_on_whatsapp(api, body).json()["mission"]["mission_id"]
-    quote = {"mission_id": mission_id, "amount": amount, "currency": currency, "delay_hours": 4, "message": ""}
+    quote = {"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": amount}], "currency": currency, "delay_hours": 4, "message": ""}
     quote_id = api.post("/api/bot/quotes", json=quote, headers=as_telegram(PROVIDER)).json()["quote"]["id"]
     assert api.post(f"/api/bot/quotes/{quote_id}/accept", headers=_wa()).status_code == 200
     return mission_id, quote_id
@@ -58,7 +58,7 @@ def _accepted_mission_on_telegram(api, amount=40, currency="USD", urgent=True):
     assert api.put("/api/me/client-profile", json={"first_name": "Mado"}, headers=as_telegram(TELEGRAM_CLIENT)).status_code == 200
     body = request_body(creation_key="demande-telegram", currency=currency, urgent=urgent)
     mission_id = api.post("/api/bot/missions", json=body, headers=as_telegram(TELEGRAM_CLIENT)).json()["mission"]["mission_id"]
-    quote = {"mission_id": mission_id, "amount": amount, "currency": currency, "delay_hours": 4, "message": ""}
+    quote = {"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": amount}], "currency": currency, "delay_hours": 4, "message": ""}
     quote_id = api.post("/api/bot/quotes", json=quote, headers=as_telegram(PROVIDER)).json()["quote"]["id"]
     assert api.post(f"/api/bot/quotes/{quote_id}/accept", headers=as_telegram(TELEGRAM_CLIENT)).status_code == 200
     return mission_id, quote_id

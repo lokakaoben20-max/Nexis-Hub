@@ -76,20 +76,22 @@ def _seed_mission_with_quote(db, crud, models, mission_id, quote_created_at, pro
 
     mission = _new_mission(db, crud, client_id, alert=(provider_id,))
     assert mission.mission_id == mission_id
-    quote = crud.create_quote(db, mission_id, acc(db, provider_id), amount=10.0, currency="USD", delay_hours=2)
+    quote = crud.create_quote(db, mission_id, acc(db, provider_id), lines=[{"description": "Travail complet", "unit_price": "10"}], currency="USD", delay_hours=2)
     quote.created_at = quote_created_at
+    quote.valid_until = quote_created_at + timedelta(hours=72)
     db.commit()
     return mission, quote
 
 
-def test_expire_stale_quotes_expires_only_quotes_older_than_24h(monkeypatch, tmp_path, backend_db_url):
+def test_expire_stale_quotes_expires_only_quotes_older_than_72h(monkeypatch, tmp_path, backend_db_url):
+    """Un devis est valable 72 heures (décision de Ben du 19/12/2026)."""
     database_module, tasks_module = _reload_backend_with_db(monkeypatch, backend_db_url)
     from backend.app import crud
     from backend.app import models
 
     with database_module.SessionLocal() as db:
-        _seed_mission_with_quote(db, crud, models, 1, datetime.utcnow() - timedelta(hours=25))
-        _seed_mission_with_quote(db, crud, models, 2, datetime.utcnow() - timedelta(hours=23))
+        _seed_mission_with_quote(db, crud, models, 1, datetime.utcnow() - timedelta(hours=73))
+        _seed_mission_with_quote(db, crud, models, 2, datetime.utcnow() - timedelta(hours=71))
 
         expired = crud.expire_stale_quotes(db)
         assert len(expired) == 1
@@ -107,7 +109,7 @@ def test_expire_stale_quotes_expires_only_quotes_older_than_24h(monkeypatch, tmp
 
 def _paid_and_finished_mission(db, ledger, crud, mission_id, provider_id=7, client_id=1):
     assert _new_mission(db, crud, client_id, alert=(provider_id,)).mission_id == mission_id
-    quote = crud.create_quote(db, mission_id, acc(db, provider_id), amount=10.0, currency="USD", delay_hours=2)
+    quote = crud.create_quote(db, mission_id, acc(db, provider_id), lines=[{"description": "Travail complet", "unit_price": "10"}], currency="USD", delay_hours=2)
     crud.accept_quote(db, quote.id, acc(db, client_id))
     ledger.fund_mission(db, mission_id, method="mobile_money", client_account_id=acc(db, client_id), quote_id=quote.id)
     ledger.start_mission(db, mission_id, acc(db, provider_id))

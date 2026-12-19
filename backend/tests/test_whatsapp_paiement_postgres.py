@@ -66,7 +66,7 @@ def _accepted_quote(backend):
             "destination": {"latitude": -4.3076, "longitude": 15.3125, "landmark": "Portail bleu après la poste"},
         }
         mission_id = api.post("/api/bot/missions", json=mission, headers=_whatsapp()).json()["mission"]["mission_id"]
-        quote = {"mission_id": mission_id, "amount": 40, "currency": "USD", "delay_hours": 4, "message": ""}
+        quote = {"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": 40}], "currency": "USD", "delay_hours": 4, "message": ""}
         quote_id = api.post("/api/bot/quotes", json=quote, headers=_telegram()).json()["quote"]["id"]
         assert api.post(f"/api/bot/quotes/{quote_id}/accept", headers=_whatsapp()).status_code == 200
         client_account = api.get("/api/me/profile", headers=_whatsapp()).json()["account_id"]

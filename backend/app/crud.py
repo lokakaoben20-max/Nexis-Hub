@@ -5,7 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.app import app_auth, evenements, ledger, notifications, profils, specialty_sheets, transactions, whatsapp_links
+from backend.app import app_auth, devis, evenements, ledger, notifications, profils, specialty_sheets, transactions, whatsapp_links
 from backend.app.models import (
     MISSION_MODES,
     ON_SITE_MODE,
@@ -14,6 +14,7 @@ from backend.app.models import (
     BotMission,
     ClientServiceRequest,
     BotQuote,
+    BotQuoteLine,
     DisputeSettlementOffer,
     BotReview,
     DisputeDecision,
@@ -149,6 +150,9 @@ def _refuse_whatsapp_phone_conflict(db: Session, phone: str | None):
 MEDIA_KINDS = ("photo", "voice", "video_note")  # 10 caractères au plus (mission_media.kind)
 # Une mission reçoit des devis tant qu'aucun n'est accepté.
 QUOTABLE_STATUSES = {"pending", "quoted"}
+# Un devis ouvert, ou expiré sans réponse du client, se corrige par une
+# nouvelle version (revise_quote).
+REVISABLE_QUOTE_STATUSES = {"pending", "expired"}
 MAX_MISSION_MEDIA = 20
 # Prestataires prévenus d'une nouvelle mission : les mieux classés parmi les
 # vérifiés, disponibles et non suspendus qui font ce service dans cette commune.
@@ -544,18 +548,10 @@ def mission_stats(db: Session) -> dict:
     }
 
 
-def create_quote(
-    db: Session,
-    mission_id: int,
-    provider_account_id: int,
-    amount: float,
-    currency: str,
-    delay_hours: int,
-    message: str = "",
-) -> BotQuote | None:
-    mission = db.get(BotMission, mission_id, with_for_update=True)
-    if mission is None:
-        return None
+def _quote_provider_guard(db: Session, mission: BotMission, provider_account_id: int) -> None:
+    """Ce qu'il faut pour chiffrer cette mission, au moment de chiffrer :
+    mission ouverte aux devis, prestataire prévenu, qui n'en est pas le client
+    et qui intervient dans ce type de lieu."""
     if mission.status not in QUOTABLE_STATUSES:
         # Devis accepté ou mission payée : plus de nouveau devis.
         raise MissionRefused("mission_not_open")
@@ -563,22 +559,54 @@ def create_quote(
         # Un prestataire peut commander comme client, jamais chiffrer sa
         # propre mission (le paiement le refuserait aussi : ledger).
         raise ValueError("provider_is_client")
-    if not was_alerted(db, mission_id, provider_account_id):
+    if not was_alerted(db, mission.mission_id, provider_account_id):
         # Seul un prestataire prévenu de la mission y répond.
         raise MissionRefused("provider_not_alerted", 403)
     if not profils.can_quote_at_place(db, provider_account_id, mission.place_type, lock=True):
         raise MissionRefused("provider_place_not_eligible", 403)
+
+
+def _new_quote_version(
+    db: Session,
+    mission: BotMission,
+    provider_account_id: int,
+    computed: devis.ComputedQuote,
+    currency: str,
+    delay_hours: int,
+    message: str,
+    quote_number: int,
+    replaces: BotQuote | None,
+) -> BotQuote:
+    now = datetime.utcnow()
     quote = BotQuote(
-        mission_id=mission_id,
+        mission_id=mission.mission_id,
         # Affichage du bot Telegram seulement ; aucun s'il n'a pas de Telegram.
         provider_telegram_id=ledger.telegram_id_of(db, provider_account_id),
         provider_account_id=provider_account_id,
-        amount=amount,
+        amount=computed.total,
         currency=currency,
         delay_hours=delay_hours,
         message=message,
+        status="pending",
+        created_at=now,
+        quote_number=quote_number,
+        version=1 if replaces is None else replaces.version + 1,
+        replaces_quote_id=None if replaces is None else replaces.id,
+        valid_until=now + devis.VALIDITY,
     )
     db.add(quote)
+    db.flush()
+    for line in computed.lines:
+        db.add(
+            BotQuoteLine(
+                quote_id=quote.id,
+                position=line.position,
+                description=line.description,
+                quantity=line.quantity,
+                unit_price=line.unit_price,
+                line_total=line.line_total,
+            )
+        )
     mission.status = "quoted"
     _touch_status(mission)
     if profils.provider_profile(db, provider_account_id) is not None:
@@ -586,10 +614,94 @@ def create_quote(
         # dans la même transaction que le devis.
         profils.reset_declined_alerts(db, provider_account_id)
     db.flush()
+    return quote
+
+
+def create_quote(
+    db: Session,
+    mission_id: int,
+    provider_account_id: int,
+    lines: list[dict],
+    currency: str,
+    delay_hours: int,
+    message: str = "",
+) -> BotQuote | None:
+    """Premier devis d'un prestataire sur une mission : les lignes reçues,
+    calculées par devis.compute (le total n'est jamais reçu d'un canal).
+    Un prestataire n'envoie qu'un devis par mission ; il le corrige ensuite
+    par `revise_quote`. Écrit, valide, et renvoie le devis."""
+    computed = devis.compute(lines)
+    mission = db.get(BotMission, mission_id, with_for_update=True)
+    if mission is None:
+        return None
+    _quote_provider_guard(db, mission, provider_account_id)
+    if db.query(BotQuote.id).filter(
+        BotQuote.mission_id == mission_id, BotQuote.provider_account_id == provider_account_id
+    ).first() is not None:
+        raise MissionRefused("already_quoted")
+    last_number = db.query(func.max(BotQuote.quote_number)).filter(BotQuote.mission_id == mission_id).scalar()
+    quote = _new_quote_version(
+        db, mission, provider_account_id, computed, currency, delay_hours, message, (last_number or 0) + 1, None
+    )
     evenements.quote_created(db, quote)
     db.commit()
     db.refresh(quote)
     return quote
+
+
+def revise_quote(
+    db: Session,
+    quote_id: int,
+    provider_account_id: int,
+    lines: list[dict],
+    currency: str,
+    delay_hours: int,
+    message: str = "",
+) -> BotQuote | None:
+    """Nouvelle version d'un devis que le client n'a ni accepté ni refusé
+    (ouvert, ou expiré sans réponse). L'ancienne version passe à `replaced`
+    dans la même transaction : le client ne peut plus l'accepter. Seul
+    l'auteur du devis le corrige ; pour tout autre, le devis n'existe pas."""
+    computed = devis.compute(lines)
+    quote = db.get(BotQuote, quote_id)
+    if quote is None or quote.provider_account_id != provider_account_id:
+        return None
+    mission = db.get(BotMission, quote.mission_id, with_for_update=True)
+    db.refresh(quote)
+    if quote.status not in REVISABLE_QUOTE_STATUSES:
+        # Accepté, refusé ou déjà remplacé : cette version ne se corrige plus.
+        raise MissionRefused("quote_not_revisable")
+    _quote_provider_guard(db, mission, provider_account_id)
+    if quote.version >= devis.MAX_VERSIONS:
+        raise MissionRefused("quote_versions_exhausted")
+    quote.status = "replaced"
+    db.flush()
+    revised = _new_quote_version(
+        db, mission, provider_account_id, computed, currency, delay_hours, message, quote.quote_number, quote
+    )
+    evenements.quote_revised(db, revised)
+    db.commit()
+    db.refresh(revised)
+    return revised
+
+
+def preview_quote(db: Session, mission_id: int, provider_account_id: int, lines: list[dict]) -> dict | None:
+    """Ce que le devis donnerait, sans rien écrire : lignes calculées, total,
+    commission NexisHub et net du prestataire selon l'urgence de la mission.
+    Les apps l'affichent avant l'envoi au lieu de faire leurs propres calculs."""
+    computed = devis.compute(lines)
+    mission = db.get(BotMission, mission_id)
+    if mission is None:
+        return None
+    if mission.client_account_id == provider_account_id:
+        raise ValueError("provider_is_client")
+    if not was_alerted(db, mission_id, provider_account_id):
+        raise MissionRefused("provider_not_alerted", 403)
+    return {"lines": computed.lines, "amounts": devis.summary(computed.total, bool(mission.urgent))}
+
+
+def quote_lines(db: Session, quote_id: int) -> list[BotQuoteLine]:
+    return db.query(BotQuoteLine).filter(BotQuoteLine.quote_id == quote_id).order_by(BotQuoteLine.position).all()
 
 
 def decline_alert(db: Session, mission_id: int, provider_account_id: int | None) -> tuple[ProviderProfile, bool]:
@@ -624,6 +736,17 @@ def decline_alert(db: Session, mission_id: int, provider_account_id: int | None)
     provider = profils.record_declined_alert(db, provider_account_id)
     db.commit()
     return provider, True
+
+
+def _require_quote_open(quote: BotQuote, now: datetime | None = None) -> None:
+    """Un devis ne s'accepte que dans sa version la plus récente et tant qu'il
+    est valable, que la tâche des devis expirés soit déjà passée ou non."""
+    if quote.status == "replaced":
+        raise MissionRefused("quote_replaced")
+    if quote.status == "expired" or (quote.status == "pending" and (now or datetime.utcnow()) >= quote.valid_until):
+        raise MissionRefused("quote_expired")
+    if quote.status != "pending":
+        raise MissionRefused("quote_not_open")
 
 
 def _require_quote_client(db: Session, quote: BotQuote, client_account_id: int) -> None:
@@ -670,13 +793,16 @@ def decide_accept_quote(db: Session, quote_id: int, client_account_id: int) -> B
     db.refresh(quote)
     if quote.status == "accepted":
         return quote  # rejeu de la même acceptation
-    if quote.status != "pending" or mission.status not in QUOTABLE_STATUSES:
+    _require_quote_open(quote)
+    if mission.status not in QUOTABLE_STATUSES:
         raise MissionRefused("quote_not_open")
 
     quote.status = "accepted"
+    # Les autres devis encore en jeu sont refusés ; les versions remplacées
+    # gardent leur statut (historique du devis).
     other_quotes = (
         db.query(BotQuote)
-        .filter(BotQuote.mission_id == quote.mission_id, BotQuote.id != quote_id)
+        .filter(BotQuote.mission_id == quote.mission_id, BotQuote.id != quote_id, BotQuote.status != "replaced")
         .all()
     )
     for other in other_quotes:
@@ -702,6 +828,8 @@ def decide_reject_quote(db: Session, quote_id: int, client_account_id: int) -> B
     _require_quote_client(db, quote, client_account_id)
     if quote.status == "rejected":
         return quote  # rejeu
+    if quote.status == "replaced":
+        raise MissionRefused("quote_replaced")
     if quote.status != "pending":
         # Un devis accepté ne se refuse plus : c'est celui que le paiement relit.
         raise MissionRefused("quote_not_open")
@@ -711,17 +839,18 @@ def decide_reject_quote(db: Session, quote_id: int, client_account_id: int) -> B
     return quote
 
 
-def expire_stale_quotes(db: Session, older_than_hours: int = 24) -> list[BotQuote]:
-    """Marque `expired` les devis `pending` plus vieux que `older_than_hours`.
+def expire_stale_quotes(db: Session, now: datetime | None = None) -> list[BotQuote]:
+    """Marque `expired` les devis `pending` dont la validité (72 heures,
+    devis.VALIDITY) est passée. L'acceptation refuse déjà un devis périmé
+    (`_require_quote_open`) : cette tâche range seulement les statuts.
 
     Si un devis expiré était le dernier devis actif d'une mission `quoted`, la
     mission repasse à `pending` pour rester matchable — sinon elle resterait
     coincée sur `quoted` sans plus aucun devis vivant.
     """
-    cutoff = datetime.utcnow() - timedelta(hours=older_than_hours)
     stale_quotes = (
         db.query(BotQuote)
-        .filter(BotQuote.status == "pending", BotQuote.created_at < cutoff)
+        .filter(BotQuote.status == "pending", BotQuote.valid_until <= (now or datetime.utcnow()))
         .all()
     )
 
