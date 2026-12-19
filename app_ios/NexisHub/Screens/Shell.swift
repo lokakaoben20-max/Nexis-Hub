@@ -77,7 +77,7 @@ struct ShellView: View {
             case let capture? where MissionRoute.profileCaptures.contains(capture): tab = .profile
             case "provider-empty":
                 app.providerSpace = true
-                tab = .missions
+                app.requestedTab = .missions
             case let capture? where MissionRoute.providerCaptures.contains(capture):
                 app.providerSpace = true
             case let capture? where MissionRoute.forCapture(capture) != nil: tab = .missions
