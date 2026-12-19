@@ -81,15 +81,51 @@ data class Wallet(
 
 enum class MovementKind { PAYMENT, REFUND, RELEASE, DEPOSIT, WITHDRAWAL }
 
-/** Une notification de l'app : devis reçu, prestataire en route, argent
- * libéré… Le serveur les enverra ; l'aperçu n'en a aucune. */
+/** Une notification de la cloche : devis reçu, prestataire en route, argent
+ * libéré… Titre et phrase courts, rédigés par le serveur dans la langue du
+ * compte, sans montant ni numéro : l'écran de la mission relit l'état exact.
+ * La démonstration n'en a aucune. */
 data class AppNotification(
-    val id: String,
+    val id: Int,
+    /** Type de texte du serveur (`quote_received`, `payment_released_client`…). */
+    val kind: String,
     val title: String,
     val message: String,
+    /** La mission dont elle parle, quand il y en a une. */
+    val missionId: Int?,
     val at: Instant,
     val read: Boolean,
 )
+
+/** Une page de la cloche, les plus récentes d'abord. */
+data class NotificationPage(
+    val items: List<AppNotification>,
+    /** Toutes les non lues du compte, pas seulement celles de la page : c'est
+     * lui qui allume le point rouge. */
+    val unreadCount: Int,
+    /** À passer pour la page suivante ; null quand il n'y a plus rien. */
+    val nextBefore: Int?,
+) {
+    /** La page suivante ajoutée à la suite (une ligne déjà là n'est pas
+     * répétée), avec le compte de non lues le plus récent. */
+    fun appending(next: NotificationPage): NotificationPage {
+        val known = items.map { it.id }.toSet()
+        return NotificationPage(items + next.items.filter { it.id !in known }, next.unreadCount, next.nextBefore)
+    }
+
+    /** La même page, avec une notification devenue lue. */
+    fun marking(updated: AppNotification): NotificationPage {
+        val index = items.indexOfFirst { it.id == updated.id }
+        if (index < 0) return this
+        val wasUnread = !items[index].read
+        val unread = if (wasUnread && updated.read) maxOf(0, unreadCount - 1) else unreadCount
+        return copy(items = items.toMutableList().also { it[index] = updated }, unreadCount = unread)
+    }
+
+    companion object {
+        val EMPTY = NotificationPage(emptyList(), 0, null)
+    }
+}
 
 data class Movement(
     val kind: MovementKind,

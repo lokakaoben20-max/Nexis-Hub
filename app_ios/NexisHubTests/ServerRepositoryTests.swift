@@ -55,8 +55,8 @@ final class ServerRepositoryTests: XCTestCase {
         XCTAssertEqual(catalog.first?.service, .plomberie)
         XCTAssertEqual(catalog.first?.name("en"), "Plumbing")
         XCTAssertEqual(repo.signupTermsVersion, ServerDate.parse("2026-11-20T00:00:00"))
-        // Rien d'autre n'est branché : aucun écran fictif.
-        XCTAssertTrue(repo.features.isEmpty)
+        // Seule la cloche est branchée : aucun écran fictif.
+        XCTAssertEqual(repo.features, [.bell])
     }
 
     func testTheCatalogCarriesThePublishedSpecialtiesTheAppCanRequest() async throws {
@@ -294,6 +294,91 @@ final class ServerRepositoryTests: XCTestCase {
         }
     }
 
+    /// La cloche : une page signée par ce téléphone, requête comprise dans
+    /// le chemin signé (le serveur relit `?limit=…&before=…`).
+    func testTheBellPageIsSignedWithItsQuery() async throws {
+        vault.save(FakeServer.session)
+        let path = "/api/app/v1/me/notifications"
+        FakeServer.on("GET", path, status: 200, json: """
+            {"notifications": [
+               {"id": 42, "kind": "quote_received", "title": "Nouveau devis", "body": "Mission NXH-0007 : un devis vous attend.",
+                "mission_id": 7, "created_at": "2026-12-19T08:30:00.123456", "read": false},
+               {"id": 40, "kind": "specialties_published", "title": "Nouvelles spécialités", "body": "Plomberie",
+                "mission_id": null, "created_at": "2026-12-18T08:30:00", "read": true}],
+             "next_before": 40, "unread_count": 3}
+            """)
+        let page = try await repo.notifications(before: 51)
+        XCTAssertEqual(page.items.map(\.id), [42, 40])
+        XCTAssertEqual(page.items.first?.missionId, 7)
+        XCTAssertEqual(page.items.first?.message, "Mission NXH-0007 : un devis vous attend.")
+        XCTAssertNil(page.items.last?.missionId)
+        XCTAssertEqual(page.unreadCount, 3)
+        XCTAssertEqual(page.nextBefore, 40)
+        XCTAssertEqual(FakeServer.query(of: path), "limit=30&before=51")
+        let message = SignedMessage.request(
+            method: "GET", path: path + "?limit=30&before=51", body: Data(),
+            timestamp: try XCTUnwrap(FakeServer.header("X-Request-Timestamp", of: path)),
+            nonce: try XCTUnwrap(FakeServer.header("X-Request-Nonce", of: path)), accessToken: "acc")
+        let signature = try P256.Signing.ECDSASignature(
+            derRepresentation: try XCTUnwrap(Data(base64Encoded: FakeServer.header("X-Request-Signature", of: path) ?? "")))
+        XCTAssertTrue(signer.publicKey.isValidSignature(signature, for: Data(message.utf8)))
+    }
+
+    func testTheFirstBellPageAsksNoCursor() async throws {
+        vault.save(FakeServer.session)
+        FakeServer.on("GET", "/api/app/v1/me/notifications", status: 200,
+                      json: #"{"notifications": [], "next_before": null, "unread_count": 0}"#)
+        let page = try await repo.notifications(before: nil)
+        XCTAssertEqual(page, .empty)
+        XCTAssertEqual(FakeServer.query(of: "/api/app/v1/me/notifications"), "limit=30")
+    }
+
+    func testReadingANotificationIsSignedAndLowersTheUnreadCount() async throws {
+        vault.save(FakeServer.session)
+        let path = "/api/app/v1/me/notifications/42/read"
+        FakeServer.on("POST", path, status: 200, json: """
+            {"notification": {"id": 42, "kind": "quote_received", "title": "Nouveau devis", "body": "Un devis vous attend.",
+             "mission_id": 7, "created_at": "2026-12-19T08:30:00", "read": true}}
+            """)
+        let before = NotificationPage(items: [
+            AppNotification(id: 42, kind: "quote_received", title: "Nouveau devis", message: "Un devis vous attend.",
+                            missionId: 7, when: .now, read: false)], unreadCount: 2, nextBefore: nil)
+        let updated = try await repo.markNotificationRead(id: 42)
+        XCTAssertTrue(updated.read)
+        XCTAssertNotNil(FakeServer.header("X-Request-Signature", of: path))
+        let after = before.marking(updated)
+        XCTAssertEqual(after.unreadCount, 1)
+        XCTAssertTrue(after.items[0].read)
+        // Une notification déjà lue ne baisse pas le compte une seconde fois.
+        XCTAssertEqual(after.marking(updated).unreadCount, 1)
+    }
+
+    func testAnotherPersonsNotificationKeepsTheServerRefusal() async {
+        vault.save(FakeServer.session)
+        FakeServer.on("POST", "/api/app/v1/me/notifications/9/read", status: 404,
+                      json: #"{"detail": {"code": "notification_not_found"}}"#)
+        do {
+            _ = try await repo.markNotificationRead(id: 9)
+            XCTFail("le serveur a refusé")
+        } catch let refusal as NexisRefusal {
+            XCTAssertEqual(refusal.code, "notification_not_found")
+        } catch {
+            XCTFail("\(error)")
+        }
+    }
+
+    func testANextBellPageIsAddedWithoutRepeatingARow() {
+        func row(_ id: Int) -> AppNotification {
+            AppNotification(id: id, kind: "k", title: "t", message: "m", missionId: nil, when: .now, read: false)
+        }
+        let first = NotificationPage(items: [row(9), row(8)], unreadCount: 5, nextBefore: 8)
+        let next = NotificationPage(items: [row(8), row(7)], unreadCount: 4, nextBefore: nil)
+        let all = first.appending(next)
+        XCTAssertEqual(all.items.map(\.id), [9, 8, 7])
+        XCTAssertEqual(all.unreadCount, 4)
+        XCTAssertNil(all.nextBefore)
+    }
+
     func testServerDatesWithMicroseconds() {
         XCTAssertEqual(ServerDate.parse("2026-12-04T08:30:00.123456"), ServerDate.parse("2026-12-04T08:30:00"))
         XCTAssertNotNil(ServerDate.parse("2026-12-04T08:30:00+00:00"))
@@ -323,6 +408,11 @@ final class FakeServer: URLProtocol {
 
     static func header(_ name: String, of path: String) -> String? {
         requests[path]?.value(forHTTPHeaderField: name)
+    }
+
+    /// La requête (`limit=30&before=51`) telle qu'elle est partie.
+    static func query(of path: String) -> String? {
+        requests[path]?.url?.query(percentEncoded: true)
     }
 
     static let tokens = """

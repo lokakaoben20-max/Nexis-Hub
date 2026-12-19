@@ -1149,6 +1149,11 @@
   "fr": "Rien ici pour l'instant.",
   "ln": "Eloko te mpo na sikoyo."
  },
+ "noNotifications": {
+  "en": "No notifications yet. We will let you know here about quotes, jobs and your money.",
+  "fr": "Aucune notification pour l'instant. Vous serez prévenu ici des devis, des missions et de votre argent.",
+  "ln": "Nsango moko te mpo na sikoyo. Tokoyebisa yo awa mpo na ba devis, ba mosala mpe mbongo na yo."
+ },
  "noRequests": {
   "en": "No new requests for now.",
   "fr": "Pas de nouvelle demande pour l'instant.",
@@ -1244,10 +1249,20 @@
   "fr": "Ce que NexisHub vous envoie",
   "ln": "Oyo NexisHub etindelaka yo"
  },
+ "notificationUnread": {
+  "en": "Unread",
+  "fr": "Non lue",
+  "ln": "Etángami te"
+ },
  "notifications": {
   "en": "Notifications",
   "fr": "Notifications",
   "ln": "Ba notifications"
+ },
+ "notificationsLoadFailed": {
+  "en": "Could not load notifications. Check your connection.",
+  "fr": "Impossible de charger les notifications. Vérifiez votre connexion.",
+  "ln": "Tokoki te kozwa ba notification. Tala connexion na yo."
  },
  "notificationsSub": {
   "en": "In the app",

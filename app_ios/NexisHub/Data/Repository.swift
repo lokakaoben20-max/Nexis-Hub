@@ -48,8 +48,11 @@ protocol NexisRepository: AnyObject {
     func wallet() async throws -> Wallet
     func missions() async throws -> [Mission]
     func movements() async throws -> [Movement]
-    /// Les notifications de la personne, les plus récentes d'abord.
-    func notifications() async throws -> [AppNotification]
+    /// Une page de la cloche, les plus récentes d'abord. `before` : le
+    /// `nextBefore` de la page précédente (nil pour la première).
+    func notifications(before: Int?) async throws -> NotificationPage
+    /// Marque une notification comme lue ; sans effet si elle l'est déjà.
+    func markNotificationRead(id: Int) async throws -> AppNotification
     /// Le catalogue des services, dans l'ordre voulu par le serveur.
     func serviceCatalog() async throws -> [CatalogService]
     /// Crée une mission en attente de devis : spécialité, mode, type de lieu
@@ -218,7 +221,9 @@ enum AppFeature: CaseIterable, Hashable {
     case provider
     /// Espaces entreprise.
     case organizations
-    /// Notifications et leurs réglages, aide et litiges.
+    /// La cloche de l'accueil : les notifications de la personne.
+    case bell
+    /// Réglages des notifications du téléphone, aide et litiges.
     case notifications
 }
 
@@ -426,9 +431,12 @@ final class DemoRepository: NexisRepository {
         return (requested[activePhone] ?? []) + (isSample ? sampleMissions : [])
     }
 
-    /// Démonstration : aucune notification. La liste se remplira quand
-    /// l'app sera branchée au serveur.
-    func notifications() async throws -> [AppNotification] { [] }
+    /// Démonstration : aucune notification (la cloche vient du serveur).
+    func notifications(before: Int?) async throws -> NotificationPage { .empty }
+
+    func markNotificationRead(id: Int) async throws -> AppNotification {
+        throw NexisRefusal(code: "notification_not_found")
+    }
 
     func movements() async throws -> [Movement] {
         isSample ? sampleMovements : []

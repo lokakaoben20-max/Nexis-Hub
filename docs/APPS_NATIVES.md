@@ -78,11 +78,18 @@ Choix de Ben du 2026-11-25 (planche « Nexis Hub — connexion et accueil ») :
   (`ConfusedTapDetector`). Sans mission, la carte de l'accueil porte déjà
   le bouton. Sur iOS 26 et plus, l'action reste dans l'accessoire en verre
   au-dessus des onglets.
-- **Accueil** : cloche des notifications (point rouge si une notification
-  n'est pas lue) et rond du profil (initiales) en haut à droite ; le rond
-  mène à l'onglet Profil. `notifications()` dans le dépôt de données ; la
-  démonstration n'en a aucune, l'écran montre alors « Rien ici pour
-  l'instant ».
+- **Accueil** : cloche des notifications (point rouge tant que le compte a
+  une notification non lue, d'après `unread_count` du serveur) et rond du
+  profil (initiales) en haut à droite ; le rond mène à l'onglet Profil. La
+  cloche est la première partie branchée au serveur (fonction `bell`) :
+  `notifications(before:)` lit une page signée de `GET /me/notifications`
+  (30 lignes, la suite en descendant), toucher une ligne non lue appelle
+  `POST /me/notifications/{id}/read`. Titres et phrases viennent du serveur
+  (backend/app/cloche.py), dans la langue du compte, sans montant ni numéro.
+  La démonstration n'en a aucune : « Aucune notification pour l'instant ».
+  Ouvrir la mission depuis une notification viendra avec le branchement des
+  écrans de mission (lot 2) ; les réglages des notifications, l'aide et les
+  litiges restent masqués en mode serveur (fonction `notifications`).
 
 ## État
 
