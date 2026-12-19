@@ -35,19 +35,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexishub.app.data.AndroidBiometrics
-import com.nexishub.app.data.ApiClient
 import com.nexishub.app.data.AppSecurity
 import com.nexishub.app.data.DemoRepository
 import com.nexishub.app.data.DeviceVerification
 import com.nexishub.app.data.PlayIntegrityTokens
 import com.nexishub.app.data.KeystoreCodeVault
-import com.nexishub.app.data.KeystoreDeviceSigner
-import com.nexishub.app.data.KeystoreSessionVault
 import com.nexishub.app.data.MemoryCodeVault
 import com.nexishub.app.data.OrgDemo
-import com.nexishub.app.data.ServerConfig
 import com.nexishub.app.data.ServerRepository
 import com.nexishub.app.data.Texts
+import com.nexishub.app.push.PushSetup
 import com.nexishub.app.screens.EntryFlow
 import com.nexishub.app.screens.GateSheet
 import com.nexishub.app.screens.LockScreen
@@ -80,13 +77,9 @@ class MainActivity : FragmentActivity() {
         // Avec une adresse de serveur (NEXIS_API_BASE_URL à la construction),
         // l'app parle au vrai serveur ; sans, ou pour les captures de la CI,
         // elle reste en démonstration.
-        val serverUrl = if (capture == null) ServerConfig.baseUrl(BuildConfig.NEXIS_API_BASE_URL) else null
-        val api = serverUrl?.let {
-            ApiClient(
-                it, KeystoreSessionVault(applicationContext), KeystoreDeviceSigner(),
-                appVersion = BuildConfig.NEXIS_APP_VERSION,
-            )
-        }
+        // Un seul client du serveur pour toute l'app (NexisApplication) : le
+        // service des notifications s'en sert aussi.
+        val api = if (capture == null) (application as NexisApplication).api else null
         val demo = if (api == null) DemoRepository() else null
         val language = intent.getStringExtra("language") ?: AppModel.defaultLanguage()
         lateinit var app: AppModel
@@ -96,6 +89,7 @@ class MainActivity : FragmentActivity() {
                 verification = DeviceVerification(
                     it, PlayIntegrityTokens(applicationContext, BuildConfig.NEXIS_CLOUD_PROJECT_NUMBER),
                 ),
+                pushReady = PushSetup.configured,
             )
         } ?: demo!!
         // Une demande laissée en route reste sur ce téléphone ; pas pour les captures.

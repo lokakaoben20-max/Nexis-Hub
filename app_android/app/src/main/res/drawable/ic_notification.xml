@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Petite icône des notifications : le E de l'icône de l'app (trois barres
+     biseautées, mêmes proportions qu'outils/logo_nexis.py : barres de 104,
+     espaces de 108, biseau de 62 sur 528), d'une seule couleur comme Android
+     le demande, centré avec une marge. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="640"
+    android:viewportHeight="640">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M71,56H569L507,160H71Z M71,268H569L507,372H71Z M71,480H569L507,584H71Z" />
+</vector>

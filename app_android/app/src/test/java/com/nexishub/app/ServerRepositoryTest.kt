@@ -112,6 +112,14 @@ class ServerRepositoryTest {
     }
 
     @Test
+    fun notificationSettingsShowOnlyWhenPushIsBuiltIn() {
+        val withPush = ServerRepository(api, deviceLabel = "Pixel", language = { "fr" }, pushReady = true)
+        assertEquals(setOf(AppFeature.BELL, AppFeature.NOTIFICATIONS), withPush.features)
+        // L'aide et les litiges attendent le lot des missions.
+        assertFalse(AppFeature.HELP in withPush.features)
+    }
+
+    @Test
     fun aBrokenAnswerLeavesNothingHalfLoaded() = runBlocking {
         server.prepared()
         server.on("GET", "/api/app/v1/legal/documents/cgu", 200, """{"document_key": "cgu"}""")
@@ -524,6 +532,8 @@ class FakeServer : HttpTransport {
     val headers = mutableMapOf<String, Map<String, String>>()
     /** La requête (`limit=30&before=51`) telle qu'elle est partie, par chemin. */
     val queries = mutableMapOf<String, String?>()
+    /** Chaque demande reçue, dans l'ordre (« PUT /api/app/v1/me/push-token »). */
+    val calls = mutableListOf<String>()
     var offline = false
 
     fun on(method: String, path: String, status: Int, json: String) {
@@ -562,6 +572,7 @@ class FakeServer : HttpTransport {
         if (offline) throw IOException("hors ligne")
         val uri = java.net.URI(url)
         val path = uri.path
+        calls += "$method $path"
         this.headers[path] = headers
         queries[path] = uri.rawQuery
         if (body != null) this.body[path] = String(body)

@@ -247,7 +247,7 @@ struct ProfileView: View {
                     }
                     row("iphone", app.t("myDevices"), app.plural("devicesCount", count: devicesCount), .devices)
                     row("lock.shield", app.t("securityRow"), app.t("securityRowSub"), .security)
-                    if app.has(.notifications) {
+                    if app.has(.help) {
                         row("questionmark.bubble", app.t("helpDisputes"), app.t("helpDisputesSub"), .help)
                     }
                 }

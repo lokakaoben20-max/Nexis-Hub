@@ -397,6 +397,7 @@
   "notifOffSub": "Okoyeba te soki devis eyei, soki mosali akomi to soki mbongo efuti.",
   "notifAllow": "Ndimá ba notification",
   "notifOpenSettings": "Fungolá ba réglages",
+  "notifChannelMissions": "Misala mpe mbongo",
   "noNotifications": "Nsango moko te mpo na sikoyo. Tokoyebisa yo awa mpo na ba devis, ba mosala mpe mbongo na yo.",
   "notificationsLoadFailed": "Tokoki te kozwa ba notification. Tala connexion na yo.",
   "notificationUnread": "Etángami te",

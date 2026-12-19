@@ -766,6 +766,7 @@
   "notifOffSub": "Vous ne serez pas prévenu des devis, de l'arrivée du prestataire ni des paiements.",
   "notifAllow": "Autoriser les notifications",
   "notifOpenSettings": "Ouvrir les réglages",
+  "notifChannelMissions": "Missions et argent",
   "noNotifications": "Aucune notification pour l'instant. Vous serez prévenu ici des devis, des missions et de votre argent.",
   "notificationsLoadFailed": "Impossible de charger les notifications. Vérifiez votre connexion.",
   "notificationUnread": "Non lue",

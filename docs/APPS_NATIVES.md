@@ -88,8 +88,27 @@ Choix de Ben du 2026-11-25 (planche « Nexis Hub — connexion et accueil ») :
   (backend/app/cloche.py), dans la langue du compte, sans montant ni numéro.
   La démonstration n'en a aucune : « Aucune notification pour l'instant ».
   Ouvrir la mission depuis une notification viendra avec le branchement des
-  écrans de mission (lot 2) ; les réglages des notifications, l'aide et les
-  litiges restent masqués en mode serveur (fonction `notifications`).
+  écrans de mission (lot 2) ; l'aide et les litiges restent masqués en mode
+  serveur (fonction `help`).
+- **Notifications push (Android)** : Firebase Cloud Messaging, configuré dans
+  le code (`push/PushSetup.kt`, `NexisApplication`) depuis les valeurs du
+  projet Firebase données à la construction : `NEXIS_FIREBASE_APP_ID`,
+  `NEXIS_FIREBASE_API_KEY`, `NEXIS_FIREBASE_PROJECT_ID`,
+  `NEXIS_FIREBASE_SENDER_ID` (secrets GitHub du même nom, toutes ou aucune ;
+  aucun google-services.json dans le dépôt) et `NEXIS_PUSH_ENVIRONMENT`
+  (`test` par défaut, `production` pour le serveur de production, qui refuse
+  les jetons de test). Sans ces valeurs, l'app n'a pas de push et ses
+  réglages de notifications restent masqués (fonction `notifications`).
+  Le serveur n'a le jeton du téléphone (`PUT /me/push-token`, signé) que si
+  la personne est connectée ET que le téléphone affiche les notifications de
+  NexisHub ; sinon l'app retire le jeton (`DELETE /me/push-token`) et le
+  serveur prévient par le bot (« l'app d'abord, le bot en secours »).
+  Vérifié à l'ouverture, à chaque retour dans l'app et quand Firebase change
+  le jeton (`data/Push.kt`, `PushSync`). Canal Android « missions » (nom :
+  `notifChannelMissions`), le même que le serveur ; petite icône = le E de
+  l'icône de l'app. Aucun jeton n'est créé avant la connexion
+  (`firebase_messaging_auto_init_enabled` à false). iPhone : APNs, après le
+  compte Apple Developer.
 
 ## État
 
