@@ -231,6 +231,7 @@ enum class Capture(
     PENDING(true, tab = 1),
     CONFIRM(true, tab = 1),
     REPORT(true, tab = 1),
+    MISSION_DONE(true, tab = 1),
     DISPUTE(true, tab = 1),
     DECISION(true, tab = 1),
     PROVIDER(true, tab = 0, provider = true),
