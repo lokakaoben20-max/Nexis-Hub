@@ -34,10 +34,30 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.exc import IntegrityError
 
-from backend.app import app_auth, app_sessions, cloche, conditions, crud, destinations, idempotency, ledger, profils, push, specialties
+from backend.app import (
+    admins,
+    app_auth,
+    app_sessions,
+    attestation,
+    cloche,
+    conditions,
+    console,
+    console_web,
+    crud,
+    destinations,
+    equipe,
+    idempotency,
+    interrupteurs,
+    ledger,
+    mobile_money,
+    models,
+    profils,
+    push,
+    specialties,
+)
 from backend.app.app_auth import AuthError
 from backend.app.database import SessionLocal
-from backend.app.models import BotMission, Device, NexisAccount, PayoutDestination, PlaceType
+from backend.app.models import BotMission, Device, NexisAccount, Payout, PayoutDestination, PlaceType
 import nexis_config
 import nexis_logs
 from messages import get_message
@@ -344,6 +364,9 @@ def _me_view(db, account_id: int) -> dict[str, Any]:
         "language": account.language if account is not None else "fr",
         "phone_masked": _mask(account.phone_e164) if verified else None,
         "roles": sorted(account.roles or []) if account is not None else [],
+        # Admin actif (table admin_roles) : l'app montre l'espace équipe.
+        # Chaque route admin relit ce rôle elle-même.
+        "admin": admins.is_admin_account(db, account_id),
         "profile": None
         if profile is None
         else {"first_name": profile.first_name, "last_name": profile.last_name, "commune": profile.commune},
@@ -399,13 +422,17 @@ def my_devices(authorization: str | None = Header(default=None)) -> dict[str, An
     with SessionLocal() as db:
         principal = _session(db, authorization)
         devices = app_sessions.list_devices(db, principal.account_id)
+        now = datetime.utcnow()
         return {
             "devices": [
                 {
                     "id": device.id,
                     "platform": device.platform,
                     "label": device.label,
-                    "attestation": device.attestation,
+                    # « verified » seulement tant que la vérification vaut
+                    # (30 jours) : passé ce délai, l'app la refait.
+                    "attestation": "verified" if attestation.is_attested(device, now) else "unverified",
+                    "attestation_expires_at": _iso(attestation.attestation_expires_at(device)),
                     "created_at": _iso(device.created_at),
                     "last_seen_at": _iso(device.last_seen_at),
                     "money_unlocked_at": _iso(device.money_unlocked_at),
@@ -441,6 +468,93 @@ def revoke_device(
         )
         app_sessions.revoke_own_device(db, principal, device_id)
     return {"status": "ok", "revoked": True}
+
+
+# --- Vérification du téléphone par Apple ou Google (backend/app/attestation.py) ---
+# Deux demandes signées : un défi, puis la réponse d'Apple ou de Google sur ce
+# défi. Sans elles, aucune action d'argent sortante depuis ce téléphone.
+
+ATTESTATION_BODY_LIMIT = 24 * 1024
+
+
+class AppleEvidence(BaseModel):
+    key_id: str = Field(min_length=1, max_length=128)
+    attestation: str = Field(min_length=1, max_length=attestation.MAX_EVIDENCE_BYTES * 2)
+
+
+class GoogleEvidence(BaseModel):
+    token: str = Field(min_length=1, max_length=attestation.MAX_EVIDENCE_BYTES)
+
+
+class AttestationPayload(BaseModel):
+    challenge: str = Field(min_length=1, max_length=128)
+    apple: AppleEvidence | None = None
+    google: GoogleEvidence | None = None
+
+
+@router.post("/me/device/attestation/challenge")
+def device_attestation_challenge(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Un défi pour la vérification de ce téléphone (5 minutes, une fois)."""
+    with SessionLocal() as db:
+        principal = _signed(request, db, authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+        challenge = attestation.new_challenge(db, principal.device_id)
+        return {
+            "challenge": challenge.value,
+            "expires_at": _iso(challenge.expires_at),
+            "platform": challenge.platform,
+            "client_data_prefix": attestation.CLIENT_DATA_CONTEXT,
+        }
+
+
+@router.post("/me/device/attestation")
+async def device_attestation(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """La réponse d'Apple (App Attest) ou de Google (Play Integrity) sur le
+    défi. Réussie : le téléphone est vérifié pour 30 jours."""
+    body = await _small_body(request, ATTESTATION_BODY_LIMIT)
+    try:
+        payload = AttestationPayload.model_validate_json(body or b"{}")
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail={"code": "invalid_request"}) from error
+
+    def verify() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = app_sessions.verify_signed_request(
+                db,
+                access_token=_bearer(authorization),
+                method=request.method,
+                path=request.url.path,
+                body=body,
+                timestamp=x_request_timestamp,
+                nonce=x_request_nonce,
+                signature=x_request_signature,
+            )
+            device = attestation.attest(
+                db,
+                principal.device_id,
+                challenge=payload.challenge,
+                apple_key_id=payload.apple.key_id if payload.apple else None,
+                apple_attestation=payload.apple.attestation if payload.apple else None,
+                google_token=payload.google.token if payload.google else None,
+            )
+            return {
+                "attestation": device.attestation,
+                "attested_at": _iso(device.attested_at),
+                "attestation_expires_at": _iso(attestation.attestation_expires_at(device)),
+            }
+
+    return await run_in_threadpool(verify)
 
 
 # --- Cloche (backend/app/cloche.py) ---------------------------------------------
@@ -974,5 +1088,487 @@ def accept_my_terms(payload: TermsAcceptance, authorization: str | None = Header
             raise _terms_error(error) from error
 
 
+# --- Admin : décisions d'argent (décision de Ben du 12/12/2026) -----------------
+# Les décisions qui déplacent de l'argent (retraits, litiges, montants reçus
+# différents, interrupteurs) se prennent dans l'application : chaque demande
+# est signée par la clé du téléphone de l'admin, et toute décision exige un
+# téléphone vérifié dont le délai de 72 heures est écoulé
+# (`app_sessions.verify_money_request`). Le rôle admin est relu en base à
+# chaque demande. Couper un flux reste possible depuis un téléphone récent :
+# c'est un geste de protection, qui n'envoie aucun argent.
+
+ADMIN_BODY_LIMIT = 2048
+PAYOUT_LIST_STATUSES = equipe.PAYOUT_LIST_STATUSES
+
+
+def _admin(request: Request, db, body: bytes, headers: dict, *, money: bool) -> app_sessions.AppPrincipal:
+    """Demande signée d'un admin. `money` : décision qui fait bouger de
+    l'argent, réservée à un téléphone vérifié et sorti de son délai."""
+    path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    verify = app_sessions.verify_money_request if money else app_sessions.verify_signed_request
+    principal = verify(
+        db,
+        access_token=_bearer(headers["authorization"]),
+        method=request.method,
+        path=path,
+        body=body,
+        timestamp=headers["timestamp"],
+        nonce=headers["nonce"],
+        signature=headers["signature"],
+    )
+    if not admins.is_admin_account(db, principal.account_id):
+        raise HTTPException(status_code=403, detail={"code": "not_admin"})
+    return principal
+
+
+def _admin_payload(model, body: bytes):
+    try:
+        return model.model_validate_json(body or b"{}")
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail={"code": "invalid_request"}) from error
+
+
+def _money_refusal(db, error: ledger.MoneyError) -> HTTPException:
+    db.rollback()
+    return HTTPException(status_code=error.http_status, detail={"code": error.code})
+
+
+# Vues partagées avec la console d'équipe (backend/app/equipe.py).
+_person_name = equipe.person_name
+_admin_payout = equipe.payout_view
+_admin_dispute = equipe.dispute_view
+_admin_mismatch = equipe.mismatch_view
+_admin_switches = equipe.switches_view
+
+
+@router.get("/admin/payouts")
+def admin_payouts(
+    request: Request,
+    status: str = "awaiting_approval",
+    limit: int = 20,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    if status not in PAYOUT_LIST_STATUSES:
+        raise HTTPException(status_code=400, detail={"code": "invalid_status"})
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    with SessionLocal() as db:
+        principal = _admin(request, db, b"", headers, money=False)
+        payouts = (
+            db.query(Payout).filter(Payout.status == status).order_by(Payout.id).limit(max(1, min(limit, 50))).all()
+        )
+        return {"payouts": [_admin_payout(db, payout, principal.account_id) for payout in payouts]}
+
+
+@router.post("/admin/payouts/{payout_id}/approve")
+def admin_approve_payout(
+    payout_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Sans corps. Jamais son propre retrait (`own_payout`)."""
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    with SessionLocal() as db:
+        principal = _admin(request, db, b"", headers, money=True)
+        try:
+            payout = mobile_money.approve_payout(db, payout_id, admin_account_id=principal.account_id)
+        except ledger.MoneyError as error:
+            raise _money_refusal(db, error) from error
+        return {"payout": _admin_payout(db, payout, principal.account_id)}
+
+
+class AdminReasonPayload(BaseModel):
+    reason: str = Field(default="", max_length=255)
+
+
+def _reject_payout(request: Request, payout_id: int, body: bytes, headers: dict) -> dict[str, Any]:
+    with SessionLocal() as db:
+        principal = _admin(request, db, body, headers, money=True)
+        payload = _admin_payload(AdminReasonPayload, body)
+        try:
+            payout = mobile_money.reject_payout(
+                db, payout_id, reason=payload.reason, admin_account_id=principal.account_id
+            )
+        except ledger.MoneyError as error:
+            raise _money_refusal(db, error) from error
+        return {"payout": _admin_payout(db, payout, principal.account_id)}
+
+
+@router.post("/admin/payouts/{payout_id}/reject")
+async def admin_reject_payout(
+    payout_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """L'argent retourne au wallet de la personne."""
+    body = await _small_body(request, ADMIN_BODY_LIMIT)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    return await run_in_threadpool(_reject_payout, request, payout_id, body, headers)
+
+
+@router.get("/admin/disputes")
+def admin_disputes(
+    request: Request,
+    limit: int = 20,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    with SessionLocal() as db:
+        principal = _admin(request, db, b"", headers, money=False)
+        missions = crud.admin_missions(db, status="disputed", limit=max(1, min(limit, 50)))
+        return _public({"disputes": [_admin_dispute(db, mission, principal.account_id) for mission in missions]})
+
+
+class AdminDisputeDecision(BaseModel):
+    decision: Literal[tuple(sorted(ledger.DISPUTE_DECISIONS))]
+    provider_percentage: float | None = Field(default=None, ge=0, le=100, allow_inf_nan=False)
+
+
+def _decide_dispute(request: Request, mission_id: int, body: bytes, headers: dict) -> dict[str, Any]:
+    with SessionLocal() as db:
+        principal = _admin(request, db, body, headers, money=True)
+        payload = _admin_payload(AdminDisputeDecision, body)
+        try:
+            mission = ledger.decide_dispute(
+                db,
+                mission_id,
+                decision=payload.decision,
+                admin_account_id=principal.account_id,
+                admin_telegram_id=None,
+                provider_percentage=payload.provider_percentage,
+            )
+        except ledger.MoneyError as error:
+            raise _money_refusal(db, error) from error
+        return _public({"dispute": _admin_dispute(db, mission, principal.account_id)})
+
+
+@router.post("/admin/missions/{mission_id}/dispute/decide")
+async def admin_decide_dispute(
+    mission_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Mêmes règles que le bot (`ledger.decide_dispute`) : la première décision
+    attend 3 jours une contestation ; la révision d'une décision contestée
+    vient d'une autre personne et s'exécute tout de suite."""
+    body = await _small_body(request, ADMIN_BODY_LIMIT)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    return await run_in_threadpool(_decide_dispute, request, mission_id, body, headers)
+
+
+@router.get("/admin/payment-mismatches")
+def admin_payment_mismatches(
+    request: Request,
+    limit: int = 20,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    with SessionLocal() as db:
+        _admin(request, db, b"", headers, money=False)
+        intents = mobile_money.list_mismatches(db, max(1, min(limit, 50)))
+        return {"intents": [_admin_mismatch(db, intent) for intent in intents]}
+
+
+class AdminMismatchDecision(BaseModel):
+    decision: Literal[tuple(sorted(mobile_money.MISMATCH_DECISIONS))]
+
+
+def _resolve_mismatch(request: Request, intent_id: int, body: bytes, headers: dict) -> dict[str, Any]:
+    with SessionLocal() as db:
+        principal = _admin(request, db, body, headers, money=True)
+        payload = _admin_payload(AdminMismatchDecision, body)
+        try:
+            intent, _ = mobile_money.resolve_mismatch(
+                db, intent_id, None, payload.decision, admin_account_id=principal.account_id
+            )
+        except ledger.MoneyError as error:
+            raise _money_refusal(db, error) from error
+        return {"intent": _admin_mismatch(db, intent)}
+
+
+@router.post("/admin/payment-intents/{intent_id}/resolve-mismatch")
+async def admin_resolve_mismatch(
+    intent_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Le montant reçu est relu chez l'agrégateur au moment de décider."""
+    body = await _small_body(request, ADMIN_BODY_LIMIT)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    return await run_in_threadpool(_resolve_mismatch, request, intent_id, body, headers)
+
+
+@router.get("/admin/money-switches")
+def admin_money_switches(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    with SessionLocal() as db:
+        _admin(request, db, b"", headers, money=False)
+        return {"switches": _admin_switches(db)}
+
+
+class AdminSwitchPayload(BaseModel):
+    open: bool
+    reason: str = Field(max_length=interrupteurs.MAX_REASON_LENGTH)
+
+
+def _set_switch(request: Request, name: str, body: bytes, headers: dict) -> dict[str, Any]:
+    with SessionLocal() as db:
+        principal = _admin(request, db, body, headers, money=False)
+        payload = _admin_payload(AdminSwitchPayload, body)
+        if payload.open:
+            # Rouvrir laisse repartir l'argent : téléphone vérifié et sorti de
+            # son délai. Couper ne fait que l'arrêter.
+            app_sessions.require_money_device(db, principal)
+        try:
+            _, changed = interrupteurs.switch(
+                db, name, open=payload.open, reason=payload.reason, source="app", by_account_id=principal.account_id
+            )
+        except ledger.MoneyError as error:
+            raise _money_refusal(db, error) from error
+        return {"changed": changed, "switches": _admin_switches(db)}
+
+
+@router.post("/admin/money-switches/{name}")
+async def admin_set_money_switch(
+    name: str,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    body = await _small_body(request, ADMIN_BODY_LIMIT)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    return await run_in_threadpool(_set_switch, request, name, body, headers)
+
+
+# --- Console d'équipe : le téléphone de l'admin (backend/app/console.py) --------
+# Connecter un ordinateur à la console (code scanné, puis Face ID ou
+# empreinte) et confirmer les décisions d'argent préparées sur l'ordinateur.
+
+
+class ConsoleLoginPayload(BaseModel):
+    login_id: str = Field(min_length=1, max_length=64)
+    code: str = Field(min_length=1, max_length=64)
+
+
+class ConsoleNumberPayload(BaseModel):
+    number: int = Field(ge=10, le=99)
+
+
+def _console_login_view(login) -> dict[str, Any]:
+    return {
+        "browser": console.browser_label(login.user_agent),
+        "created_at": _iso(login.created_at),
+        "expires_at": _iso(login.expires_at),
+        "session_hours": int(console.SESSION_TTL.total_seconds() // 3600),
+    }
+
+
+def _console_login(request: Request, body: bytes, headers: dict, step) -> dict[str, Any]:
+    with SessionLocal() as db:
+        principal = _admin(request, db, body, headers, money=False)
+        payload = _admin_payload(ConsoleLoginPayload, body)
+        login = step(db, principal, public_id=payload.login_id, code=payload.code)
+        return {"login": _console_login_view(login) if login is not None else None}
+
+
+async def _console_body(request: Request, authorization, timestamp, nonce, signature) -> tuple[bytes, dict]:
+    body = await _small_body(request, ADMIN_BODY_LIMIT)
+    return body, _signature_headers(authorization, timestamp, nonce, signature)
+
+
+@router.post("/admin/console-logins/look")
+async def admin_console_login_look(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Code scanné : quel navigateur demande. Rien n'est accordé."""
+    body, headers = await _console_body(request, authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    return await run_in_threadpool(_console_login, request, body, headers, console.look_login)
+
+
+@router.post("/admin/console-logins/approve")
+async def admin_console_login_approve(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Face ID ou empreinte faits : l'ordinateur est connecté, et ce
+    téléphone confirmera ses décisions d'argent."""
+    body, headers = await _console_body(request, authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    return await run_in_threadpool(_console_login, request, body, headers, console.approve_login)
+
+
+@router.post("/admin/console-logins/refuse")
+async def admin_console_login_refuse(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    body, headers = await _console_body(request, authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    return await run_in_threadpool(_console_login, request, body, headers, console.refuse_login)
+
+
+@router.get("/admin/console-sessions")
+def admin_console_sessions(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    with SessionLocal() as db:
+        principal = _admin(request, db, b"", headers, money=False)
+        return {
+            "sessions": [
+                {
+                    "id": session.id,
+                    "browser": console.browser_label(session.user_agent),
+                    "created_at": _iso(session.created_at),
+                    "last_seen_at": _iso(session.last_seen_at),
+                    "expires_at": _iso(session.expires_at),
+                    "confirms_here": session.device_id == principal.device_id,
+                }
+                for session in console.sessions_of(db, principal.account_id)
+            ]
+        }
+
+
+@router.delete("/admin/console-sessions/{session_id}")
+def admin_console_session_revoke(
+    session_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    with SessionLocal() as db:
+        principal = _admin(request, db, b"", headers, money=False)
+        console.revoke_from_phone(db, principal, session_id)
+        return {"status": "ok"}
+
+
+def _phone_confirmation_view(db, confirmation, viewer_account_id: int) -> dict[str, Any]:
+    try:
+        details = equipe.describe(
+            db, confirmation.action, confirmation.target, dict(confirmation.params or {}), viewer_account_id
+        )
+    except equipe.DecisionRefused as error:
+        details = {"unavailable": error.code}
+    session = db.get(models.ConsoleSession, confirmation.session_id)
+    return _public(
+        {
+            "id": confirmation.public_id,
+            "action": confirmation.action,
+            "details": details,
+            # Les trois nombres : l'admin choisit celui de l'ordinateur.
+            "choices": list(confirmation.choices),
+            "browser": console.browser_label(session.user_agent) if session is not None else None,
+            "created_at": _iso(confirmation.created_at),
+            "expires_at": _iso(confirmation.expires_at),
+        }
+    )
+
+
+@router.get("/admin/confirmations")
+def admin_confirmations(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Décisions préparées sur l'ordinateur, qui attendent ce téléphone."""
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    with SessionLocal() as db:
+        principal = _admin(request, db, b"", headers, money=False)
+        return {
+            "confirmations": [
+                _phone_confirmation_view(db, confirmation, principal.account_id)
+                for confirmation in console.pending_for_phone(db, principal)
+            ]
+        }
+
+
+def _confirm(request: Request, confirmation_id: str, body: bytes, headers: dict) -> dict[str, Any]:
+    with SessionLocal() as db:
+        principal = _admin(request, db, body, headers, money=True)
+        payload = _admin_payload(ConsoleNumberPayload, body)
+        confirmation = console.confirm(db, principal, confirmation_id, number=payload.number)
+        return {"status": confirmation.status, "result_code": confirmation.result_code}
+
+
+@router.post("/admin/confirmations/{confirmation_id}/confirm")
+async def admin_confirmation_confirm(
+    confirmation_id: str,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Le nombre choisi, après Face ID ou l'empreinte. Demande d'argent :
+    téléphone vérifié et sorti de son délai."""
+    body, headers = await _console_body(request, authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    return await run_in_threadpool(_confirm, request, confirmation_id, body, headers)
+
+
+@router.post("/admin/confirmations/{confirmation_id}/refuse")
+def admin_confirmation_refuse(
+    confirmation_id: str,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """« Refuser, ce n'est pas moi » : l'ordinateur est déconnecté."""
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    with SessionLocal() as db:
+        principal = _admin(request, db, b"", headers, money=False)
+        console.refuse(db, principal, confirmation_id)
+        return {"status": "refused"}
+
+
 app.include_router(open_router)
 app.include_router(router)
+# Console d'équipe sur l'ordinateur (backend/app/console_web.py).
+app.include_router(console_web.router)
+app.include_router(console_web.pages)

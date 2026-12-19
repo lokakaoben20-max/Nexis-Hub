@@ -825,5 +825,8 @@
   "app_notification_whatsapp_restored_title": "Bokɔti na WhatsApp efungwami",
   "app_notification_whatsapp_restored_body": "Nsima ya kotalela likambo, bokɔti na WhatsApp na compte na yo efungwami lisusu.",
   "app_notification_whatsapp_suspended_title": "Bokɔti na WhatsApp ekangami",
-  "app_notification_whatsapp_suspended_body": "Nsima ya kotalela likambo, bokɔti na WhatsApp na compte na yo etikali kokangama."
+  "app_notification_whatsapp_suspended_body": "Nsima ya kotalela likambo, bokɔti na WhatsApp na compte na yo etikali kokangama.",
+  "console_confirmation_waiting": "🖥️ <b>Mokano ya kondimisa</b>\n\nMokano ya mbongo oyo esalemi na ordinateur ezali kozela telefone na yo. Fungolá app NexisHub : Profil, Esika ya ekipi. Ekosila na miniti 2.\n\nSoki ezali yo te, boyá yango na app.",
+  "app_notification_team_confirmation_title": "Mokano ya kondimisa",
+  "app_notification_team_confirmation_body": "Mokano oyo esalemi na ordinateur ezali kozela ete ondima yango. Fungolá Esika ya ekipi."
 }

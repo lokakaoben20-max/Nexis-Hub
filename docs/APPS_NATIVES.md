@@ -274,6 +274,33 @@ Code NexisHub, Face ID et empreinte (2026-11-26, demandé par Ben) :
 - Profil → « Code et sécurité » : Face ID ou l'empreinte, changer de code
   (l'actuel d'abord).
 
+### Vérification du téléphone par Apple et Google (2026-12-12)
+
+Sans elle, le serveur refuse toute sortie d'argent et toute décision
+d'argent d'un admin depuis le téléphone (`backend/app/attestation.py`).
+L'app la fait seule, en arrière-plan, après la connexion et à chaque
+lancement, puis la refait quand il reste moins de 3 jours sur ses 30 :
+
+- l'app demande un défi au serveur (demande signée par la clé du téléphone),
+  puis fait garantir par Apple ou Google l'empreinte de
+  « nexis-app-attest-v1, défi, empreinte de la clé du téléphone » : l'app
+  est la nôtre, le téléphone est vrai, et c'est bien ce téléphone-là ;
+- iPhone : App Attest (`DeviceVerification.swift`), clés de production
+  (droit `appattest-environment` dans `project.yml`) ; une nouvelle clé App
+  Attest à chaque vérification ;
+- Android : Play Integrity (`DeviceVerification.kt`), téléphone qui passe
+  `MEETS_DEVICE_INTEGRITY`, app reconnue par Google Play. Numéro du projet
+  Google Cloud à la construction : `NEXIS_CLOUD_PROJECT_NUMBER` ;
+- sans réseau, sans App Attest (simulateur) ou refusé : rien ne s'affiche,
+  le téléphone reste « non vérifié » et l'app réessaie au prochain
+  lancement.
+
+Côté serveur, à régler avant la mise en service : `APPLE_APP_ATTEST_APP_ID`
+(équipe Apple et identifiant de l'app), `PLAY_INTEGRITY_CREDENTIALS_FILE`
+(compte de service du projet Google Cloud relié dans la Play Console) et
+`PLAY_INTEGRITY_CERT_SHA256` (certificat de signature de Google Play). Voir
+`.env.example`.
+
 Reste à faire côté serveur : relier la clé du téléphone (`app_sessions.py`)
 à Face ID ou à l'empreinte, pour que le serveur sache qu'une demande
 d'argent a été validée par la personne.

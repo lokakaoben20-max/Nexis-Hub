@@ -831,5 +831,8 @@
   "app_notification_whatsapp_restored_title": "Accès WhatsApp rétabli",
   "app_notification_whatsapp_restored_body": "Après examen, l'accès WhatsApp à votre compte a été rétabli.",
   "app_notification_whatsapp_suspended_title": "Accès WhatsApp suspendu",
-  "app_notification_whatsapp_suspended_body": "Après examen, l'accès WhatsApp à votre compte reste suspendu."
+  "app_notification_whatsapp_suspended_body": "Après examen, l'accès WhatsApp à votre compte reste suspendu.",
+  "console_confirmation_waiting": "🖥️ <b>Décision à confirmer</b>\n\nUne décision d'argent préparée sur l'ordinateur attend votre téléphone. Ouvrez l'app NexisHub : Profil, Espace équipe. Elle expire dans 2 minutes.\n\nSi ce n'est pas vous, refusez-la dans l'app.",
+  "app_notification_team_confirmation_title": "Décision à confirmer",
+  "app_notification_team_confirmation_body": "Une décision préparée sur l'ordinateur attend votre confirmation. Ouvrez l'Espace équipe."
 }

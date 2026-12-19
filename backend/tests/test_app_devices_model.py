@@ -48,6 +48,8 @@ def device(account_id, **overrides):
         public_key="MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE",
         key_thumbprint="a" * 64,
         attestation="verified",
+        attested_at=NOW,
+        attestation_source="google_play_integrity",
         label="Samsung A54",
         app_version="1.0.0",
         created_at=NOW,
@@ -130,7 +132,22 @@ def test_attestation_is_verified_or_unverified_and_nothing_else(db, account_id, 
 
 
 def test_an_unverified_device_can_exist(db, account_id):
-    assert saved(db, device(account_id, attestation="unverified")).attestation == "unverified"
+    unverified = device(account_id, attestation="unverified", attested_at=None, attestation_source=None)
+    assert saved(db, unverified).attestation == "unverified"
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        dict(attestation="verified", attested_at=None),
+        dict(attestation="verified", attestation_source=None),
+        dict(attestation="unverified"),
+        dict(attestation="unverified", attested_at=None),
+        dict(attestation_source="selfie"),
+    ],
+)
+def test_a_verified_device_needs_a_dated_proof_and_an_unverified_one_has_none(db, account_id, fields):
+    refused(db, device(account_id, **fields))
 
 
 def test_a_device_cannot_be_revoked_without_a_reason(db, account_id):

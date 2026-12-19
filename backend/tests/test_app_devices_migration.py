@@ -74,7 +74,7 @@ def _insert_device(connection, account_id=None, **overrides):
         platform="android",
         public_key="cle",
         key_thumbprint="a" * 64,
-        attestation="verified",
+        attestation="unverified",
         app_version="1.0.0",
         money_unlocked_at=now + timedelta(hours=72),
         created_at=now,

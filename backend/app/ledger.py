@@ -1457,7 +1457,15 @@ def record_overpayment(db: Session, *, account_id: int, currency: str, amount, r
 
 
 def record_mismatch_credit(
-    db: Session, *, account_id: int, currency: str, amount, reference: str | None, mission_id: int, admin_telegram_id: int
+    db: Session,
+    *,
+    account_id: int,
+    currency: str,
+    amount,
+    reference: str | None,
+    mission_id: int,
+    admin_account_id: int | None = None,
+    admin_telegram_id: int | None = None,
 ) -> None:
     """Argent reçu avec un montant différent de la demande, porté au wallet du
     client sur décision de l'admin (`mobile_money.resolve_mismatch`). Comme
@@ -1470,6 +1478,7 @@ def record_mismatch_credit(
         kind="mismatch_credit",
         currency=currency,
         reference=reference,
+        actor_account_id=admin_account_id,
         actor_telegram_id=admin_telegram_id,
         details={"mission_id": mission_id},
         movements=[(EXTERNAL, None, -amount), (WALLET, account_id, amount)],

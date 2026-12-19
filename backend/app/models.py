@@ -606,6 +606,10 @@ class PaymentIntent(Base):
     received_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     received_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     resolved_by_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # Compte de l'admin qui a décidé (bot ou application).
+    resolved_by_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", name="fk_payment_intents_resolved_by_account"), nullable=True
+    )
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
@@ -693,6 +697,10 @@ class Payout(Base):
     status: Mapped[str] = mapped_column(String(20), default="awaiting_approval", index=True)
     needs_review_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
     decided_by_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # Compte de l'admin qui a validé ou refusé (bot ou application).
+    decided_by_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", name="fk_payouts_decided_by_account"), nullable=True
+    )
     failure_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Dernier envoi de l'ordre à l'agrégateur (réponse reçue ou non). Un
     # versement inconnu de l'agrégateur n'est renvoyé qu'après un délai depuis
@@ -706,7 +714,7 @@ class Payout(Base):
 
 
 MONEY_SWITCHES = ("collections", "payouts")
-MONEY_SWITCH_SOURCES = ("bot", "cli")
+MONEY_SWITCH_SOURCES = ("bot", "cli", "app")
 
 
 class MoneySwitch(Base):
@@ -725,6 +733,10 @@ class MoneySwitch(Base):
     # Admin qui a changé l'interrupteur depuis le bot ; vide depuis la
     # commande serveur (la personne a alors accès à la machine).
     changed_by_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # Compte de l'admin (bot ou application) ; vide depuis la commande serveur.
+    changed_by_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", name="fk_money_switches_changed_by_account"), nullable=True
+    )
     reason: Mapped[str] = mapped_column(Text)
 
 
@@ -742,6 +754,9 @@ class MoneySwitchEvent(Base):
     is_open: Mapped[bool] = mapped_column(Boolean)
     at: Mapped[datetime] = mapped_column(DateTime)
     by_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    by_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", name="fk_money_switch_events_by_account"), nullable=True
+    )
     source: Mapped[str] = mapped_column(String(10))
     reason: Mapped[str] = mapped_column(Text)
 
@@ -761,6 +776,7 @@ DEVICE_PLATFORMS = ("android", "ios")
 # Attest) a confirmé l'app et le téléphone. `unverified` : lecture permise,
 # aucune action d'argent sortante (décision de Ben, 2026-11-07).
 DEVICE_ATTESTATIONS = ("verified", "unverified")
+DEVICE_ATTESTATION_SOURCES = ("apple_app_attest", "google_play_integrity")
 LOGIN_PURPOSES = ("signup", "login")
 LOGIN_DELIVERIES = ("whatsapp", "telegram")
 MAX_CODE_ATTEMPTS = 5
@@ -783,6 +799,12 @@ class Device(Base):
             name="ck_devices_revocation_reason",
         ),
         CheckConstraint("money_unlocked_at >= created_at", name="ck_devices_money_unlock_after_creation"),
+        CheckConstraint(
+            "(attestation = 'verified' AND attested_at IS NOT NULL AND attestation_source IS NOT NULL)"
+            " OR (attestation = 'unverified' AND attested_at IS NULL AND attestation_source IS NULL)",
+            name="ck_devices_attestation_proof",
+        ),
+        CheckConstraint(_in("attestation_source", DEVICE_ATTESTATION_SOURCES), name="ck_devices_attestation_source"),
         UniqueConstraint("key_thumbprint", name="uq_devices_key_thumbprint"),
     )
 
@@ -801,6 +823,10 @@ class Device(Base):
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     revoked_reason: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    # Dernière vérification réussie par Apple ou Google (backend/app/attestation.py) :
+    # elle vaut 30 jours, puis l'app la refait.
+    attested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    attestation_source: Mapped[str | None] = mapped_column(String(24), nullable=True)
     # L'alerte « Nouvel appareil » est une notification (table `notifications`,
     # événement `new_device:<id>`), écrite avec le téléphone.
 
@@ -893,6 +919,25 @@ class LoginFailure(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     phone_e164: Mapped[str] = mapped_column(String(32))
     failed_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class DeviceAttestationChallenge(Base):
+    """Défi à usage unique pour la vérification d'un téléphone par Apple ou
+    Google : seule son empreinte est gardée. Consommé (`used_at`) avant toute
+    vérification, réussie ou non ; un nouveau défi fait tomber l'ancien."""
+
+    __tablename__ = "device_attestation_challenges"
+    __table_args__ = (
+        UniqueConstraint("challenge_hash", name="uq_device_attestation_challenges_hash"),
+        CheckConstraint("expires_at > created_at", name="ck_device_attestation_challenges_expiry"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"), index=True)
+    challenge_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class RequestNonce(Base):
@@ -1524,3 +1569,113 @@ class DevicePushToken(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime)
     disabled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     disabled_reason: Mapped[str | None] = mapped_column(String(60), nullable=True)
+
+
+# ---------------------------------------------------------------------------
+# Console d'équipe (backend/app/console.py, décision de Ben du 12/12/2026) :
+# l'équipe travaille sur l'ordinateur ; elle s'y connecte en scannant un code
+# avec l'app NexisHub d'un admin, et chaque décision qui fait bouger de
+# l'argent est confirmée sur ce téléphone. Aucun secret en clair : seules les
+# empreintes des codes et des jetons sont gardées.
+# ---------------------------------------------------------------------------
+
+CONSOLE_ACTIONS = ("payout_approve", "payout_reject", "dispute_decide", "mismatch_resolve", "switch_open")
+CONSOLE_CONFIRMATION_STATUSES = ("pending", "executing", "done", "failed", "refused", "expired", "cancelled")
+
+
+class ConsoleLogin(Base):
+    """Connexion d'un ordinateur à la console, en attente du téléphone.
+
+    Deux secrets : celui du navigateur (il seul relève la session), et celui
+    du code scanné (le téléphone prouve qu'il l'a lu à l'écran). Valable
+    2 minutes, une seule fois."""
+
+    __tablename__ = "console_logins"
+    __table_args__ = (
+        UniqueConstraint("public_id", name="uq_console_logins_public_id"),
+        CheckConstraint("expires_at > created_at", name="ck_console_logins_expiry"),
+        CheckConstraint(
+            "(approved_at IS NULL AND approved_by_account_id IS NULL AND approved_device_id IS NULL)"
+            " OR (approved_at IS NOT NULL AND approved_by_account_id IS NOT NULL AND approved_device_id IS NOT NULL)",
+            name="ck_console_logins_approval",
+        ),
+        CheckConstraint("approved_at IS NULL OR refused_at IS NULL", name="ck_console_logins_one_answer"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    public_id: Mapped[str] = mapped_column(String(32))
+    browser_secret_hash: Mapped[str] = mapped_column(String(64))
+    phone_code_hash: Mapped[str] = mapped_column(String(64))
+    user_agent: Mapped[str] = mapped_column(String(200))
+    ip_hash: Mapped[str] = mapped_column(String(64), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    scanned_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    approved_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    approved_device_id: Mapped[int | None] = mapped_column(ForeignKey("devices.id"), nullable=True)
+    refused_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ConsoleSession(Base):
+    """Session de la console sur un ordinateur : 8 heures au plus, coupée
+    après une heure sans activité, ou depuis le téléphone qui l'a ouverte.
+    Ce téléphone reçoit les confirmations ; s'il est coupé, ou si la
+    personne n'est plus admin, la session ne vaut plus rien."""
+
+    __tablename__ = "console_sessions"
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_console_sessions_token_hash"),
+        CheckConstraint("expires_at > created_at", name="ck_console_sessions_expiry"),
+        CheckConstraint(
+            "(revoked_at IS NULL AND revoked_reason IS NULL) OR (revoked_at IS NOT NULL AND revoked_reason IS NOT NULL)",
+            name="ck_console_sessions_revocation_reason",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    token_hash: Mapped[str] = mapped_column(String(64))
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"), index=True)
+    login_id: Mapped[int] = mapped_column(ForeignKey("console_logins.id"))
+    user_agent: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_reason: Mapped[str | None] = mapped_column(String(30), nullable=True)
+
+
+class ConsoleConfirmation(Base):
+    """Décision d'argent préparée dans la console, en attente du téléphone.
+
+    Le téléphone relit la décision en base (jamais ce que dit l'ordinateur),
+    l'admin choisit le nombre affiché sur l'ordinateur parmi trois, puis
+    confirme avec Face ID ou l'empreinte. `executing` : prise par le
+    téléphone, avant l'exécution ; une décision n'est exécutée qu'une fois."""
+
+    __tablename__ = "console_confirmations"
+    __table_args__ = (
+        UniqueConstraint("public_id", name="uq_console_confirmations_public_id"),
+        CheckConstraint(_in("action", CONSOLE_ACTIONS), name="ck_console_confirmations_action"),
+        CheckConstraint(_in("status", CONSOLE_CONFIRMATION_STATUSES), name="ck_console_confirmations_status"),
+        CheckConstraint("number BETWEEN 10 AND 99", name="ck_console_confirmations_number"),
+        CheckConstraint("expires_at > created_at", name="ck_console_confirmations_expiry"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    public_id: Mapped[str] = mapped_column(String(32))
+    session_id: Mapped[int] = mapped_column(ForeignKey("console_sessions.id"), index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"), index=True)
+    action: Mapped[str] = mapped_column(String(24))
+    target: Mapped[str] = mapped_column(String(32))
+    params: Mapped[dict] = mapped_column(JSON)
+    number: Mapped[int] = mapped_column(Integer)
+    choices: Mapped[list] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(12))
+    result_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

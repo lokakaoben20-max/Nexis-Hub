@@ -52,6 +52,7 @@ def test_credit_wallet_puts_the_received_amount_on_the_client_wallet_once(db, ga
 
     assert changed and resolved.status == "mismatch_credited"
     assert resolved.resolved_by_telegram_id == ADMIN_ID and resolved.resolved_at is not None
+    assert resolved.resolved_by_account_id == ledger.account_id_for(db, ledger.TELEGRAM, ADMIN_ID)
     assert wallet(db) == Decimal("99.00")
     assert db.get(ledger.BotMission, 1).payment_status in (None, "unpaid")
     # Comme un trop-perçu : retirable seulement après vérification admin.

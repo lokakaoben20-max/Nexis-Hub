@@ -51,7 +51,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.app import app_auth, evenements, ledger, push
+from backend.app import app_auth, attestation, evenements, ledger, push
 from backend.app.app_auth import AuthError
 from backend.app.models import DEVICE_PLATFORMS, AppSession, AuthEvent, ChannelIdentity, Device, RequestNonce
 
@@ -244,9 +244,9 @@ def sign_in(
             platform=platform,
             public_key=public_key,
             key_thumbprint=thumbprint,
-            # Vérification d'intégrité Google / Apple : elle arrive avec l'app
-            # (attestations réelles de vrais téléphones). D'ici là, aucun
-            # appareil n'est « verified » : aucune action d'argent sortante.
+            # Vérification par Apple ou Google : faite ensuite par l'app
+            # (backend/app/attestation.py). D'ici là, aucune action d'argent
+            # sortante depuis ce téléphone.
             attestation="unverified",
             label=(label or "")[:MAX_LABEL] or None,
             app_version=app_version,
@@ -480,7 +480,9 @@ def money_allowed(device: Device, now: datetime) -> str | None:
     Même règle pour l'API et pour l'écran de l'app qui l'explique."""
     if device.revoked_at is not None:
         return "unauthorized"
-    if device.attestation != "verified":
+    if not attestation.is_attested(device, now):
+        # Jamais vérifié, ou vérifié il y a plus de 30 jours : l'app refait la
+        # vérification (backend/app/attestation.py) puis réessaie.
         return "device_not_attested"
     if now < device.money_unlocked_at:
         return "new_device_locked"
@@ -494,13 +496,21 @@ def verify_money_request(db: Session, *, now: datetime | None = None, **request)
     72 heures écoulé."""
     now = now or _utcnow()
     principal = verify_signed_request(db, now=now, **request)
+    require_money_device(db, principal, now=now)
+    return principal
+
+
+def require_money_device(db: Session, principal: AppPrincipal, *, now: datetime | None = None) -> None:
+    """Refus si le téléphone de cette demande signée ne peut pas faire bouger
+    d'argent (voir `money_allowed`). Pour une demande déjà vérifiée dont le
+    corps dit seulement ensuite si elle touche à l'argent."""
+    now = now or _utcnow()
     device = db.get(Device, principal.device_id)
     refusal = money_allowed(device, now)
     if refusal is not None:
         _event(db, "money_request", refusal, account_id=principal.account_id, device_id=principal.device_id, now=now)
         db.commit()
         raise AuthError(refusal, 401 if refusal == "unauthorized" else 403)
-    return principal
 
 
 def purge_request_nonces(db: Session, *, now: datetime | None = None) -> int:

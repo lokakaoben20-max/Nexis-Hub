@@ -11,6 +11,9 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend ./backend
+# Modules partagés que le backend importe : textes, configuration et journaux.
+COPY messages.py nexis_config.py nexis_logs.py ./
+COPY translations ./translations
 
 USER nobody
 EXPOSE 8080

@@ -67,6 +67,8 @@ def money(db, request, now=NOW):
 def verified(db, tokens):
     row = device(db, tokens)
     row.attestation = "verified"
+    row.attested_at = NOW
+    row.attestation_source = "google_play_integrity"
     db.commit()
     return row
 

@@ -29,6 +29,8 @@ enum MissionRoute: Hashable {
     case becomeProvider
     case security
     case portfolio
+    /// Espace équipe (admins NexisHub).
+    case team
     // Espace entreprise.
     case orgCreate
     case orgStatus(Int)
@@ -201,6 +203,7 @@ private struct MissionScreen: View {
         case .legal: LegalView()
         case .becomeProvider: BecomeProviderView()
         case .security: SecuritySettingsView()
+        case .team: TeamView()
         case .portfolio: PortfolioView()
         case .orgCreate: OrgCreateView()
         case .orgStatus(let id): OrgStatusView(orgId: id)

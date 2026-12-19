@@ -14,3 +14,4 @@ psycopg[binary]>=3.1,<4.0
 alembic>=1.13,<2.0
 redis>=5.0,<6.0
 cryptography>=50.0,<51.0
+segno>=1.6,<2.0  # code à scanner de la console d'équipe (backend/app/console_web.py)
