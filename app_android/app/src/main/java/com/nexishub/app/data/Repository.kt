@@ -440,8 +440,13 @@ class DemoRepository(
         )
     }
 
+    /** Captures de la CI : compte sans mission, ou demande sans devis encore. */
+    private var demoNoMissions = false
+    private var demoNoQuotes = false
+
     override suspend fun missions(): List<Mission> =
-        requested[activePhone].orEmpty().map(::festivalView) + if (isSample) sampleMissions.toList() else emptyList()
+        if (demoNoMissions) emptyList()
+        else requested[activePhone].orEmpty().map(::festivalView) + if (isSample) sampleMissions.toList() else emptyList()
 
     // --- Parcours de démonstration (festival) ---
     // Une demande faite dans l'app reçoit seule trois devis, puis, une fois payée,
@@ -720,6 +725,7 @@ class DemoRepository(
         missions().firstOrNull { it.id == id } ?: throw NexisRefusal("mission_not_found")
 
     override suspend fun quotes(missionId: Int): List<Quote> {
+        if (demoNoQuotes) return emptyList()
         if (isFestival(missionId)) {
             val mission = mission(missionId)
             if (mission.status != MissionStatus.PENDING) return festivalQuotes(mission).sortedByDescending { it.rating }
@@ -1116,6 +1122,8 @@ class DemoRepository(
     /** Captures de la CI : l'état de départ d'un écran entreprise. */
     fun demoPreset(capture: String) {
         when (capture) {
+            "missions-empty" -> demoNoMissions = true
+            "quotes-empty" -> demoNoQuotes = true
             "org-accountant" -> setOrgs(demoOrg(OrgRole.ACCOUNTANT))
             "org-worker" -> setOrgs(demoOrg(OrgRole.WORKER))
             "org-pending" -> setOrgs(demoRequest(OrgStatus.REVIEWING))
