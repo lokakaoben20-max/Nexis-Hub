@@ -97,6 +97,8 @@ import com.nexishub.app.data.LegalText
 import com.nexishub.app.data.Mission
 import com.nexishub.app.data.MissionStatus
 import com.nexishub.app.data.Profile
+import com.nexishub.app.ui.Illustration
+import com.nexishub.app.ui.IllustrationImage
 import com.nexishub.app.ui.FlowLoading
 import com.nexishub.app.ui.FlowScaffold
 import com.nexishub.app.ui.InfoNote
@@ -426,6 +428,9 @@ fun HelpScreen() {
         app.t("helpDisputes"), onBack = flow::back,
         bottom = { PrimaryButton(app.t("writeNexis"), { flow.comingSoon = app.t("writeNexis") }, icon = Icons.Rounded.Forum) },
     ) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            IllustrationImage(Illustration.ASSISTANCE_CLIENT, 150.dp)
+        }
         Heading(app.t("helpMyDisputes"))
         disputes?.let { list ->
             if (list.isEmpty()) {

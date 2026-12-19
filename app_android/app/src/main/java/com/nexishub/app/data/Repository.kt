@@ -449,6 +449,7 @@ class DemoRepository(
 
     /** Captures de la CI : compte sans mission, ou demande sans devis encore. */
     private var demoNoMissions = false
+    private var demoNoProviderWork = false
     private var demoNoQuotes = false
 
     override suspend fun missions(): List<Mission> =
@@ -875,7 +876,9 @@ class DemoRepository(
         val securedFrancs = jobs.filter { ProviderStep.FINISHED !in it.steps && it.amount.currency == Currency.CDF }
             .sumOf { it.amount.minorUnits }
         return ProviderHome(inService, listOf("Limete", "Gombe"), Money(120_000, Currency.CDF),
-            Money(securedFrancs, Currency.CDF), requests.toList(), jobs.toList())
+            Money(securedFrancs, Currency.CDF),
+            if (demoNoProviderWork) emptyList() else requests.toList(),
+            if (demoNoProviderWork) emptyList() else jobs.toList())
     }
 
     override suspend fun setInService(value: Boolean) { inService = value }
@@ -1131,6 +1134,7 @@ class DemoRepository(
     fun demoPreset(capture: String) {
         when (capture) {
             "missions-empty" -> demoNoMissions = true
+            "provider-empty" -> demoNoProviderWork = true
             "quotes-empty" -> demoNoQuotes = true
             "org-accountant" -> setOrgs(demoOrg(OrgRole.ACCOUNTANT))
             "org-worker" -> setOrgs(demoOrg(OrgRole.WORKER))

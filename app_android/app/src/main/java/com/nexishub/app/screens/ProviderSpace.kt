@@ -86,6 +86,8 @@ import com.nexishub.app.data.ProviderHome
 import com.nexishub.app.data.ProviderJob
 import com.nexishub.app.data.ProviderRequest
 import com.nexishub.app.data.ProviderStep
+import com.nexishub.app.ui.Illustration
+import com.nexishub.app.ui.IllustrationImage
 import com.nexishub.app.ui.FlowLoading
 import com.nexishub.app.ui.FlowScaffold
 import com.nexishub.app.ui.InfoNote
@@ -336,6 +338,13 @@ fun ProviderMissionsTab() {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (shown == null) return@LazyColumn
+            if (shown.jobs.isEmpty() && shown.requests.isEmpty()) {
+                item {
+                    Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+                        IllustrationImage(Illustration.RIEN_ICI, 170.dp)
+                    }
+                }
+            }
             item { Text(app.t("jobsInProgress"), style = title(17, color = p.ink)) }
             if (shown.jobs.isEmpty()) item { EmptyLine(app.t("noMissions")) }
             items(shown.jobs, key = { "j${it.missionId}" }) { JobCard(it) }

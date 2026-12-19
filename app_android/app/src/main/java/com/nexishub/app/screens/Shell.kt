@@ -165,6 +165,11 @@ fun Shell(start: Capture?) {
     // Captures de la CI : l'espace, la feuille et l'écran de mission demandés.
     LaunchedEffect(Unit) {
         if (start?.provider == true) app.providerSpace = true
+        if (start == Capture.PROVIDER_EMPTY) {
+            // Le changement d'espace ramène à l'accueil : on attend qu'il soit fait.
+            kotlinx.coroutines.delay(600)
+            app.requestedTab = 1
+        }
         MissionRoute.forCapture(app.capture)?.let { flow.path.addAll(it) }
         when (start) {
             Capture.OUTGOING -> captureDraft(app)?.let { app.holdOutgoingForCapture(it) }

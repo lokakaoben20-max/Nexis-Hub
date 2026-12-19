@@ -423,6 +423,7 @@ final class DemoRepository: NexisRepository {
 
     /// Captures de la CI : compte sans mission, ou demande sans devis encore.
     private var demoNoMissions = false
+    private var demoNoProviderWork = false
     private var demoNoQuotes = false
 
     func missions() async throws -> [Mission] {
@@ -800,7 +801,8 @@ final class DemoRepository: NexisRepository {
             .reduce(0) { $0 + $1.amount.minorUnits }
         return ProviderHome(inService: inService, communes: ["Limete", "Gombe"],
                             available: Money(120_000, .cdf), secured: Money(securedFrancs, .cdf),
-                            requests: requests, jobs: jobs)
+                            requests: demoNoProviderWork ? [] : requests,
+                            jobs: demoNoProviderWork ? [] : jobs)
     }
 
     func setInService(_ value: Bool) async throws { inService = value }
@@ -1133,6 +1135,7 @@ final class DemoRepository: NexisRepository {
         }
         switch capture {
         case "missions-empty": demoNoMissions = true
+        case "provider-empty": demoNoProviderWork = true
         case "quotes-empty": demoNoQuotes = true
         case "org-pending": orgs = [demoOrg(role: .representative, status: .reviewing)]
         case "org-correction": orgs = [demoOrg(role: .representative, status: .correction)]

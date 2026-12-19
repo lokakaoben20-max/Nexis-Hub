@@ -346,6 +346,8 @@ struct HelpView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                Illustration.assistanceClient.image(height: 150)
+                    .frame(maxWidth: .infinity)
                 SectionHeader(text: app.t("helpMyDisputes"))
                 if let disputes {
                     if disputes.isEmpty {

@@ -21,6 +21,9 @@ enum class Illustration(@DrawableRes val image: Int) {
     DEMANDE_ENVOYEE(R.drawable.illus_demande_envoyee),
     VERIFICATION_COMPTE(R.drawable.illus_verification_compte),
     EQUIPE(R.drawable.illus_equipe),
+    AUCUN_RESULTAT(R.drawable.illus_aucun_resultat),
+    RIEN_ICI(R.drawable.illus_rien_ici),
+    ASSISTANCE_CLIENT(R.drawable.illus_assistance_client),
 }
 
 @Composable

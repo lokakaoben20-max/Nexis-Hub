@@ -68,6 +68,8 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.foundation.shape.CircleShape
 import com.nexishub.app.data.AppFeature
 import com.nexishub.app.data.CatalogService
+import com.nexishub.app.ui.Illustration
+import com.nexishub.app.ui.IllustrationImage
 import com.nexishub.app.ui.LocalPalette
 import com.nexishub.app.ui.NewBadge
 import com.nexishub.app.ui.Pictogrammes
@@ -175,6 +177,7 @@ private fun ServiceGrid(
     LaunchedEffect(Unit) {
         catalog = attempt { app.repository.serviceCatalog() }.orEmpty()
         if (app.capture == "services-search") query = "fuite"
+        if (app.capture == "services-nomatch") query = "zzzz"
         (app.resumption as? RequestResumption.Kept)?.let { resume(it.request) }
         app.resumption = null
     }
@@ -238,7 +241,12 @@ private fun ServiceGrid(
                     if (canRequest && needle.isEmpty() && kept != null) {
                         KeptCard(kept, onResume = { resume(kept) }, onDelete = { app.keep(null) })
                     }
-                    if (filtered.isEmpty()) Text(app.t("noServiceMatches"), style = body(15, color = p.muted))
+                    if (filtered.isEmpty()) {
+                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            IllustrationImage(Illustration.AUCUN_RESULTAT, 170.dp)
+                            Text(app.t("noServiceMatches"), style = body(15, color = p.muted), textAlign = TextAlign.Center)
+                        }
+                    }
                 }
             }
             items(filtered, key = { it.id }) { item ->
