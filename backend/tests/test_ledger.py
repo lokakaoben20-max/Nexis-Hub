@@ -5,7 +5,7 @@ fichiers de tests rechargent `backend.app.models`, et mélanger deux
 générations de classes dans une même session fausserait les lectures.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -61,12 +61,14 @@ def accepted_quote(db, mission_id=1, amount=100.0, currency="USD", urgent=False,
     quote = db.get(BotQuote, quote_ref)
     provider_account = provider_account or acc(db, PROVIDER_ID)
     if (
-        quote is None or quote.mission_id != mission_id or quote.amount != amount or quote.currency != currency
+        quote is None or quote.mission_id != mission_id or quote.amount != money(amount) or quote.currency != currency
         or quote.provider_account_id != provider_account or quote.status != status
     ):
+        number = (db.query(func.max(BotQuote.quote_number)).filter(BotQuote.mission_id == mission_id).scalar() or 0) + 1
         quote = BotQuote(
             id=None if quote is not None else quote_ref, mission_id=mission_id, provider_telegram_id=PROVIDER_ID,
-            provider_account_id=provider_account, amount=amount, currency=currency, delay_hours=2, status=status,
+            provider_account_id=provider_account, amount=money(amount), currency=currency, delay_hours=2, status=status,
+            quote_number=number, valid_until=datetime.utcnow() + timedelta(hours=72),
         )
         db.add(quote)
     db.commit()
@@ -834,7 +836,7 @@ def test_a_provider_without_telegram_quotes_is_paid_and_rated_by_account(db):
     db.add(MissionAlert(mission_id=mission_id, provider_account_id=business))
     db.commit()
 
-    quote = crud.create_quote(db, mission_id, business, amount=100.0, currency="USD", delay_hours=2)
+    quote = crud.create_quote(db, mission_id, business, lines=[{"description": "Travail complet", "unit_price": "100"}], currency="USD", delay_hours=2)
     assert (quote.provider_account_id, quote.provider_telegram_id) == (business, None)
     crud.accept_quote(db, quote.id, acc(db, CLIENT_ID))
     ledger.fund_mission(db, mission_id, method="mobile_money", client_account_id=acc(db, CLIENT_ID), quote_id=quote.id)
@@ -860,4 +862,4 @@ def test_a_provider_cannot_quote_a_mission_it_ordered_even_without_telegram(db):
     mission.client_account_id = business
     db.commit()
     with pytest.raises(ValueError, match="provider_is_client"):
-        crud.create_quote(db, mission.mission_id, business, amount=10.0, currency="USD", delay_hours=2)
+        crud.create_quote(db, mission.mission_id, business, lines=[{"description": "Travail complet", "unit_price": "10"}], currency="USD", delay_hours=2)

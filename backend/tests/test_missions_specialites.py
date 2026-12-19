@@ -8,6 +8,8 @@ l'est aussi : un filtre trop large enverrait la demande à n'importe qui.
 """
 
 import importlib
+from datetime import datetime, timedelta
+from decimal import Decimal
 import itertools
 
 import pytest
@@ -179,8 +181,9 @@ def test_the_same_creation_key_with_another_specialty_is_refused(api, catalogue)
 
 def _accepted_quote(db, mission_id, provider_account_id, amount=40.0):
     quote = crud.BotQuote(
-        mission_id=mission_id, provider_account_id=provider_account_id, amount=amount,
-        currency="USD", delay_hours=24, status="accepted",
+        mission_id=mission_id, provider_account_id=provider_account_id, amount=Decimal(str(amount)),
+        currency="USD", delay_hours=24, status="accepted", quote_number=1,
+        valid_until=datetime.utcnow() + timedelta(hours=72),
     )
     db.add(quote)
     db.commit()

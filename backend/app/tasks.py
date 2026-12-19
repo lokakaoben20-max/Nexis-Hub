@@ -13,7 +13,8 @@ logger = logging.getLogger(__name__)
 
 
 def check_expired_quotes() -> int:
-    """Devis `pending` depuis plus de 24h → `expired` (crud.expire_stale_quotes)."""
+    """Devis `pending` dont les 72 heures de validité sont passées → `expired`
+    (crud.expire_stale_quotes)."""
     db = SessionLocal()
     try:
         expired = crud.expire_stale_quotes(db)

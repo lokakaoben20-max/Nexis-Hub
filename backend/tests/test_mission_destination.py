@@ -46,7 +46,7 @@ def _destination(test_client, mission_id, actor):
 def _quote(test_client, mission_id, provider):
     response = test_client.post(
         "/api/bot/quotes",
-        json={"mission_id": mission_id, "amount": 50.0, "currency": "USD", "delay_hours": 2},
+        json={"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": 50.0}], "currency": "USD", "delay_hours": 2},
         headers=_as(provider),
     )
     assert response.status_code == 200, response.json()

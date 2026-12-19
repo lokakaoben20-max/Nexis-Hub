@@ -197,7 +197,7 @@ def provider_quote(main, mission_id: int, telegram_id: int = 7, amount: float = 
     from fastapi.testclient import TestClient
 
     headers = {"X-API-Key": TELEGRAM_KEY, "X-Actor-Channel": "telegram", "X-Actor-Id": str(telegram_id)}
-    body = {"mission_id": mission_id, "amount": amount, "currency": currency, "delay_hours": 4, "message": message}
+    body = {"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": amount}], "currency": currency, "delay_hours": 4, "message": message}
     with TestClient(main.app) as api:
         response = api.post("/api/bot/quotes", json=body, headers=headers)
     assert response.status_code == 200, response.json()

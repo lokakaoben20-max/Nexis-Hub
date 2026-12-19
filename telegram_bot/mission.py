@@ -19,6 +19,7 @@ import hashlib
 import html
 import json
 import uuid
+from decimal import Decimal, InvalidOperation
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
@@ -843,8 +844,12 @@ async def devis_montant_recu(message: Message, state: FSMContext):
     lang = await get_language(message.from_user)
     raw_amount = (message.text or "").replace(",", ".").strip()
     try:
-        amount = float(raw_amount)
-    except ValueError:
+        amount = Decimal(raw_amount)
+    except InvalidOperation:
+        await message.answer(get_message("quote_amount_invalid", lang))
+        return
+    if not amount.is_finite() or amount != amount.quantize(Decimal("0.01")):
+        # Au centime près : le serveur refuse un montant plus fin, jamais arrondi.
         await message.answer(get_message("quote_amount_invalid", lang))
         return
 
@@ -852,7 +857,8 @@ async def devis_montant_recu(message: Message, state: FSMContext):
         await message.answer(get_message("quote_amount_positive", lang))
         return
 
-    await state.update_data(quote_amount=amount)
+    # Gardé en texte exact : le devis d'une ligne est envoyé tel quel au serveur.
+    await state.update_data(quote_amount=str(amount.quantize(Decimal("0.01"))))
     await state.set_state(QuoteCreation.currency)
     await message.answer(
         get_message("quote_currency_prompt", lang),
@@ -911,6 +917,7 @@ async def devis_message_recu(message: Message, state: FSMContext):
             data["quote_currency"],
             data["quote_delay_hours"],
             quote_message,
+            line_description=get_message("quote_line_default", provider_lang),
         )
     except BackendUnavailable as error:
         # Devis gardé : le prestataire renvoie son message quand le service répond.

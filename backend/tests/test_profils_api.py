@@ -386,7 +386,7 @@ def test_a_quote_resets_the_declines_in_a_row(api):
     decline(api, mission(api))
     response = api.post(
         "/api/bot/quotes",
-        json={"mission_id": quoted, "amount": 20, "currency": "USD", "delay_hours": 2},
+        json={"mission_id": quoted, "lines": [{"description": "Travail complet", "unit_price": 20}], "currency": "USD", "delay_hours": 2},
         headers=tg(PROVIDER),
     )
     assert response.status_code == 200, response.json()
@@ -399,7 +399,7 @@ def test_decline_refusals(api):
     mission_id = mission(api)
     assert (decline(api, mission_id, 8).status_code, code(decline(api, mission_id, 8))) == (403, "provider_not_alerted")
     assert code(decline(api, 9999)) == "provider_not_alerted"
-    api.post("/api/bot/quotes", json={"mission_id": mission_id, "amount": 20, "currency": "USD", "delay_hours": 2}, headers=tg(PROVIDER))
+    api.post("/api/bot/quotes", json={"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": 20}], "currency": "USD", "delay_hours": 2}, headers=tg(PROVIDER))
     assert code(decline(api, mission_id)) == "already_quoted"
     assert api.get("/api/me/profile", headers=tg(PROVIDER)).json()["provider"]["consecutive_ignored"] == 0
 

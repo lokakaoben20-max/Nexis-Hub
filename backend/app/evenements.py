@@ -255,6 +255,31 @@ def quote_created(db: Session, quote: BotQuote) -> None:
     )
 
 
+def quote_revised(db: Session, quote: BotQuote) -> None:
+    """Le prestataire a corrigé son devis : le client reçoit la nouvelle
+    version, avec ses boutons ; ceux de la version remplacée sont refusés
+    par le backend (`quote_replaced`)."""
+    mission = db.get(BotMission, quote.mission_id)
+    provider = profils.provider_profile(db, quote.provider_account_id)
+    enqueue(
+        db,
+        event_key=f"quote_revised:{quote.id}",
+        account_id=mission.client_account_id,
+        message_key="quote_revised_client",
+        params={
+            "mission_id": mission.mission_id,
+            "quote_number": quote.quote_number,
+            "version": quote.version,
+            "prestataire": (provider.full_name if provider is not None else None) or "—",
+            "amount": float(quote.amount),
+            "currency": quote.currency,
+            "delay": quote.delay_hours,
+            "message": quote.message if quote.message else {"$message": "quote_no_message"},
+        },
+        buttons=quote_buttons(quote.id),
+    )
+
+
 def quote_accepted(db: Session, quote: BotQuote) -> None:
     enqueue(
         db,

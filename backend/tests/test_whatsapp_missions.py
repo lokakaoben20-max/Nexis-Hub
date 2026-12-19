@@ -277,7 +277,7 @@ def test_office_matches_verified_individuals_who_accept_it(api, backend):
     assert mission["place_type"] == "office"
     assert response.json()["alerted_provider_count"] == 1
     assert create_on_whatsapp(api, {**body, "place_type": "house"}).json()["detail"]["code"] == "creation_key_reused"
-    quote = {"mission_id": mission["mission_id"], "amount": 40, "currency": "USD", "delay_hours": 4}
+    quote = {"mission_id": mission["mission_id"], "lines": [{"description": "Travail complet", "unit_price": 40}], "currency": "USD", "delay_hours": 4}
     assert api.post("/api/bot/quotes", headers=as_telegram(8), json=quote).status_code == 403
 
     # Un ancien bouton d'alerte ne donne pas le droit de répondre après le retrait du choix.
@@ -305,7 +305,7 @@ def test_individual_cannot_quote_an_industrial_request_even_with_an_alert(api, b
         db.add(MissionAlert(mission_id=mission_id, provider_account_id=account_of(api, as_telegram(PROVIDER))))
         db.commit()
 
-    quote = {"mission_id": mission_id, "amount": 40, "currency": "USD", "delay_hours": 4}
+    quote = {"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": 40}], "currency": "USD", "delay_hours": 4}
     refused = api.post("/api/bot/quotes", headers=as_telegram(PROVIDER), json=quote)
     assert refused.status_code == 403
     assert refused.json()["detail"]["code"] == "provider_place_not_eligible"
