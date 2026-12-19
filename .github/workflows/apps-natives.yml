@@ -181,7 +181,7 @@ jobs:
             shoot "$screen" light fr
           done
           # Écrans vides avec leurs illustrations, clair et sombre.
-          for screen in missions-empty notifications-empty quotes-empty; do
+          for screen in missions-empty notifications-empty quotes-empty services-nomatch provider-empty help; do
             shoot "$screen" light fr
             shoot "$screen" dark fr
           done

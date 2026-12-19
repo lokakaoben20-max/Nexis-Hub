@@ -61,7 +61,7 @@ struct ShellView: View {
             case "org-switch", "org-profile": tab = .profile
             // Écrans de l'espace entreprise : l'accueil de l'espace les ouvre.
             case let capture? where OrgDemo.spaceCaptures.contains(capture): break
-            case "services", "services-search": app.pickService()
+            case "services", "services-search", "services-nomatch": app.pickService()
             #if DEBUG
             case "outgoing":
                 tab = .missions
@@ -75,6 +75,9 @@ struct ShellView: View {
                 }
             #endif
             case let capture? where MissionRoute.profileCaptures.contains(capture): tab = .profile
+            case "provider-empty":
+                app.providerSpace = true
+                tab = .missions
             case let capture? where MissionRoute.providerCaptures.contains(capture):
                 app.providerSpace = true
             case let capture? where MissionRoute.forCapture(capture) != nil: tab = .missions

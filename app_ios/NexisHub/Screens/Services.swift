@@ -43,8 +43,13 @@ struct ServicePickerView: View {
                         .font(.body(15)).foregroundStyle(Nexis.muted)
                     if canRequest, query.isEmpty, let kept = app.keptRequest { keptCard(kept) }
                     if filtered.isEmpty {
-                        Text(app.t("noServiceMatches"))
-                            .font(.body(15)).foregroundStyle(Nexis.muted)
+                        VStack(spacing: 8) {
+                            Illustration.aucunResultat.image(height: 170)
+                            Text(app.t("noServiceMatches"))
+                                .font(.body(15)).foregroundStyle(Nexis.muted)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
                     }
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(filtered) { item in
@@ -96,6 +101,7 @@ struct ServicePickerView: View {
             .task {
                 catalog = (try? await app.repository.serviceCatalog()) ?? []
                 if app.capture == "services-search" { query = "fuite" }
+                if app.capture == "services-nomatch" { query = "zzzz" }
                 openResumption()
                 await playTours()
             }

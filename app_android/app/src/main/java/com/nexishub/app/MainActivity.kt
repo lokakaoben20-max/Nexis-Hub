@@ -221,6 +221,7 @@ enum class Capture(
     KEPT(true, tab = 0),
     SERVICES_KEPT(true, tab = 0, picker = true),
     SERVICES_SEARCH(true, tab = 0, picker = true),
+    SERVICES_NOMATCH(true, tab = 0, picker = true),
 
     // Écrans de mission (voir MissionRoute.forCapture).
     TRACKING(true, tab = 1),
@@ -240,6 +241,7 @@ enum class Capture(
     MISSIONS_EMPTY(true, tab = 1),
     NOTIFICATIONS_EMPTY(true, tab = 0),
     QUOTES_EMPTY(true, tab = 1),
+    PROVIDER_EMPTY(true, tab = 1, provider = true),
 
     // Écrans du profil.
     INFO(true, tab = 3),
@@ -303,7 +305,7 @@ enum class Capture(
 }
 
 /** Captures dont l'état de départ est réglé par le dépôt de démonstration. */
-private val EMPTY_CAPTURES = setOf("missions-empty", "quotes-empty")
+private val EMPTY_CAPTURES = setOf("missions-empty", "quotes-empty", "provider-empty")
 
 /** La demande laissée en route, dans les réglages privés de l'app. */
 private class PrefsKeptRequestStore(context: Context) : KeptRequestStore {

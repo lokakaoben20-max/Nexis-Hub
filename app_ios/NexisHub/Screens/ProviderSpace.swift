@@ -241,6 +241,10 @@ struct ProviderMissionsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if let home {
+                        if home.jobs.isEmpty && home.requests.isEmpty {
+                            Illustration.rienIci.image(height: 170)
+                                .frame(maxWidth: .infinity).padding(.top, 8)
+                        }
                         Text(app.t("jobsInProgress")).font(.title(17)).foregroundStyle(Nexis.ink)
                         if home.jobs.isEmpty { EmptyLine(text: app.t("noMissions")) }
                         ForEach(home.jobs) { job in JobCard(job: job) }
