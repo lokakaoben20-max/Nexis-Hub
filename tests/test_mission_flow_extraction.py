@@ -98,12 +98,18 @@ class DummyBot:
 class DummyMessageObject:
     def __init__(self):
         self.edited_text = None
+        self.texts = []
+        self.markups = []
 
     async def edit_text(self, text, parse_mode=None, reply_markup=None):
         self.edited_text = text
+        self.texts.append(text)
+        self.markups.append(reply_markup)
 
     async def answer(self, text, parse_mode=None, reply_markup=None):
         self.edited_text = text
+        self.texts.append(text)
+        self.markups.append(reply_markup)
 
     async def edit_reply_markup(self, reply_markup=None):
         self.reply_markup = reply_markup
@@ -136,9 +142,11 @@ class DummyMessage:
         self.video_note = None
         self.bot = bot or DummyBot()
         self.answers = []
+        self.markups = []
 
     async def answer(self, text, parse_mode=None, reply_markup=None):
         self.answers.append(text)
+        self.markups.append(reply_markup)
 
 
 class DummyState:
@@ -249,46 +257,140 @@ def test_mission_is_not_created_while_the_backend_is_down():
     assert state._data["creation_key"] == "demande-test-1", "la demande reste à l'écran pour un nouvel essai"
 
 
-def test_quote_is_recorded_by_the_backend_and_sent_to_the_client(live_backend):
+def _callback_data(markup) -> list[str]:
+    return [button.callback_data for row in markup.inline_keyboard for button in row if button.callback_data]
+
+
+def _quote_until_review(telegram_id, state, lines, currency="quote_currency_usd", delay="3", note="Disponible demain"):
+    """Parcours du prestataire jusqu'à l'écran « Vérifiez votre devis » :
+    devise, puis chaque ligne (description, prix), puis délai et message."""
+    asyncio.run(mission.devis_devise_recue(DummyCallback(telegram_id, data=currency), state))
+    for position, (description, price) in enumerate(lines):
+        if position:
+            asyncio.run(mission.devis_ajouter_ligne(DummyCallback(telegram_id, data="quote_line_add"), state))
+        asyncio.run(mission.devis_ligne_description(DummyMessage(telegram_id, text=description), state))
+        asyncio.run(mission.devis_ligne_prix(DummyMessage(telegram_id, text=price), state))
+    asyncio.run(mission.devis_lignes_terminees(DummyCallback(telegram_id, data="quote_lines_done"), state))
+    asyncio.run(mission.devis_delai_recu(DummyMessage(telegram_id, text=delay), state))
+    review = DummyMessage(telegram_id, text=note)
+    asyncio.run(mission.devis_message_recu(review, state))
+    return review
+
+
+def _start(live_backend, telegram_id, mission_id):
+    state = DummyState()
+    callback = DummyCallback(telegram_id, data=f"provider_accept_{mission_id}")
+    asyncio.run(mission.accepter_mission_prestataire(callback, state))
+    return state, callback
+
+
+def test_a_detailed_quote_is_built_line_by_line_and_computed_by_the_server(live_backend):
     live_backend.client(910, first_name="Cliente")
     mission_id = live_backend.new_mission(910, alert=(911,), service="service_plomberie")
     live_backend.sent.clear()
 
-    bot = DummyBot()
-    message = DummyMessage(telegram_id=911, text="Disponible demain", bot=bot)
-    state = DummyState(data={
-        "quote_mission_id": mission_id,
-        "quote_amount": "50.00",
-        "quote_currency": "USD",
-        "quote_delay_hours": 3,
-    })
+    state, accepted = _start(live_backend, 911, mission_id)
+    assert accepted.message.edited_text == get_message("quote_start_prompt", "fr", mission_id=mission_id)
+    review = _quote_until_review(911, state, [("Main d'œuvre", "40"), ("Câble 2,5 mm", "3 x 5,50")])
 
-    asyncio.run(mission.devis_message_recu(message, state))
+    [text] = review.answers
+    assert "• Main d&#x27;œuvre : <b>40.00 USD</b>" in text, "description échappée pour le HTML de Telegram"
+    assert "• Câble 2,5 mm : 3 × 5.50 = <b>16.50 USD</b>" in text
+    assert "Total payé par le client : <b>56.50 USD</b>" in text
+    assert "Le matériel est à votre charge" in text, "le prestataire est prévenu avant l'envoi"
+    assert "Vous recevrez : <b>" in text
+    assert _callback_data(review.markups[0]) == ["quote_send", "quote_restart", "quote_cancel"]
+    assert live_backend.sent == [], "rien n'est envoyé au client avant « Envoyer »"
+
+    send = DummyCallback(911, data="quote_send")
+    asyncio.run(mission.devis_envoyer(send, state))
 
     from backend.app.models import BotQuote, BotQuoteLine
 
     with live_backend.database.SessionLocal() as session:
         quote = session.query(BotQuote).one()
-        lines = [(line.description, line.quantity, line.unit_price) for line in session.query(BotQuoteLine).all()]
-    assert (quote.mission_id, quote.provider_telegram_id, quote.amount, quote.status) == (mission_id, 911, Decimal("50.00"), "pending")
-    assert lines == [("Travail complet", Decimal("1.00"), Decimal("50.00"))], "une seule ligne, dans la langue du prestataire"
-    assert [chat_id for chat_id, _ in live_backend.sent] == [910], "le client reçoit le devis, par le backend"
+        lines = [(line.description, line.quantity, line.unit_price, line.line_total) for line in session.query(BotQuoteLine).order_by(BotQuoteLine.position)]
+    assert (quote.mission_id, quote.provider_telegram_id, quote.amount, quote.status) == (mission_id, 911, Decimal("56.50"), "pending")
+    assert lines == [
+        ("Main d'œuvre", Decimal("1.00"), Decimal("40.00"), Decimal("40.00")),
+        ("Câble 2,5 mm", Decimal("3.00"), Decimal("5.50"), Decimal("16.50")),
+    ]
+    assert state.cleared is True
+    assert send.message.texts[-1] == get_message("quote_sent", "fr", reference=f"NXH-{mission_id:04d}-D1")
+    assert _callback_data(send.message.markups[-1])[0] == f"quote_revise_{quote.id}"
+
+    [(chat_id, sent)] = live_backend.sent
+    assert chat_id == 910, "le client reçoit le devis, par le backend"
+    assert "• Câble 2,5 mm : 3 × 5.50 = <b>16.50 USD</b>" in sent, "le client voit chaque ligne"
+    assert "Total : <b>56.50 USD</b>" in sent
     buttons = [button["callback_data"] for row in live_backend.markups[0][1]["inline_keyboard"] for button in row]
     assert buttons == [f"quote_accept_{quote.id}", f"quote_reject_{quote.id}"]
-    assert state.cleared is True
+
+
+def test_a_quote_in_francs_has_no_cents(live_backend):
+    live_backend.client(910, first_name="Cliente")
+    mission_id = live_backend.new_mission(910, alert=(911,))
+    state, _ = _start(live_backend, 911, mission_id)
+    asyncio.run(mission.devis_devise_recue(DummyCallback(911, data="quote_currency_cdf"), state))
+    asyncio.run(mission.devis_ligne_description(DummyMessage(911, text="Travail complet"), state))
+
+    refused = DummyMessage(911, text="2,5 x 1001")
+    asyncio.run(mission.devis_ligne_prix(refused, state))
+    assert refused.answers == [get_message("quote_line_price_invalid_cdf", "fr")]
+    assert state._data["quote_lines"] == []
+
+    accepted = DummyMessage(911, text="15 000")
+    asyncio.run(mission.devis_ligne_prix(accepted, state))
+    assert "Total provisoire : <b>15 000 FC</b>" in accepted.answers[0]
+
+
+def test_line_price_is_never_rounded():
+    assert mission.parse_line_price("35", "USD") == (None, Decimal("35"))
+    assert mission.parse_line_price("3 x 12,50", "USD") == (Decimal("3"), Decimal("12.50"))
+    assert mission.parse_line_price("2,5 × 4", "USD") == (Decimal("2.5"), Decimal("4"))
+    for refused in ("35,555", "0", "-3", "abc", "3 x", "x 4", "1e3", "NaN"):
+        assert mission.parse_line_price(refused, "USD") is None, refused
+    assert mission.parse_line_price("12 500", "CDF") == (None, Decimal("12500"))
+    assert mission.parse_line_price("12500,50", "CDF") is None
+
+
+def test_removing_the_last_line_recomputes_the_quote(live_backend):
+    live_backend.client(910, first_name="Cliente")
+    mission_id = live_backend.new_mission(910, alert=(911,))
+    state, _ = _start(live_backend, 911, mission_id)
+    asyncio.run(mission.devis_devise_recue(DummyCallback(911, data="quote_currency_usd"), state))
+    for position, (description, price) in enumerate([("Main d'œuvre", "40"), ("Déplacement", "5")]):
+        if position:
+            asyncio.run(mission.devis_ajouter_ligne(DummyCallback(911, data="quote_line_add"), state))
+        asyncio.run(mission.devis_ligne_description(DummyMessage(911, text=description), state))
+        asyncio.run(mission.devis_ligne_prix(DummyMessage(911, text=price), state))
+
+    remove = DummyCallback(911, data="quote_line_remove")
+    asyncio.run(mission.devis_retirer_ligne(remove, state))
+    assert [line["description"] for line in state._data["quote_lines"]] == ["Main d'œuvre"]
+    assert "Total provisoire : <b>40.00 USD</b>" in remove.message.edited_text
+    assert "Déplacement" not in remove.message.edited_text
+
+
+def test_a_line_is_not_kept_while_the_backend_is_down():
+    state = DummyState(data={"quote_mission_id": 1, "quote_currency": "USD", "quote_lines": [], "quote_line_description": "Main d'œuvre"})
+    message = DummyMessage(911, text="40")
+    asyncio.run(mission.devis_ligne_prix(message, state))
+    assert message.answers == [get_message("service_unavailable", "fr")]
+    assert state._data["quote_lines"] == [], "la ligne attend un nouvel essai, rien n'est gardé sans le serveur"
+    assert state.cleared is False
 
 
 def test_a_provider_who_was_not_alerted_cannot_quote(live_backend):
     live_backend.provider(912, "Pas prévenu", communes=["Limete"])
     mission_id = live_backend.new_mission(910, alert=(911,))
 
-    bot = DummyBot()
-    message = DummyMessage(telegram_id=912, text="-", bot=bot)
-    state = DummyState(data={"quote_mission_id": mission_id, "quote_amount": "50.00", "quote_currency": "USD", "quote_delay_hours": 3})
-    asyncio.run(mission.devis_message_recu(message, state))
+    state = DummyState(data={"quote_mission_id": mission_id, "quote_currency": "USD", "quote_lines": [], "quote_line_description": "Main d'œuvre"})
+    message = DummyMessage(912, text="50")
+    asyncio.run(mission.devis_ligne_prix(message, state))
 
     assert message.answers == [get_message("money_error_provider_not_alerted", "fr")]
-    assert bot.messages == []
+    assert state.cleared is True
     assert live_backend.mission(mission_id).status == "pending"
 
 
@@ -298,20 +400,86 @@ def test_the_quote_shows_the_provider_stats_held_by_the_backend(live_backend):
     mission_id = live_backend.new_mission(930, alert=(931,))
     live_backend.sent.clear()
 
-    bot = DummyBot()
-    message = DummyMessage(telegram_id=931, text="Disponible demain", bot=bot)
-    state = DummyState(data={
-        "quote_mission_id": mission_id, "quote_amount": "50.00",
-        "quote_currency": "USD", "quote_delay_hours": 3,
-    })
-
-    asyncio.run(mission.devis_message_recu(message, state))
+    state, _ = _start(live_backend, 931, mission_id)
+    _quote_until_review(931, state, [("Travail complet", "50")])
+    asyncio.run(mission.devis_envoyer(DummyCallback(931, data="quote_send"), state))
 
     [(_, sent)] = live_backend.sent
     assert "Nom Backend" in sent
     assert "4.8/5" in sent
     assert "12 missions" in sent
     assert "91% de réussite" in sent
+
+
+def test_a_sent_quote_is_corrected_as_a_new_version(live_backend):
+    live_backend.client(910, first_name="Cliente")
+    mission_id = live_backend.new_mission(910, alert=(911,))
+    state, _ = _start(live_backend, 911, mission_id)
+    _quote_until_review(911, state, [("Travail complet", "50")])
+    asyncio.run(mission.devis_envoyer(DummyCallback(911, data="quote_send"), state))
+
+    from backend.app.models import BotQuote
+
+    with live_backend.database.SessionLocal() as session:
+        first_id = session.query(BotQuote).one().id
+    live_backend.sent.clear()
+
+    state = DummyState()
+    revise = DummyCallback(911, data=f"quote_revise_{first_id}")
+    asyncio.run(mission.corriger_devis(revise, state))
+    assert revise.message.edited_text == get_message("quote_revise_prompt", "fr", reference=f"NXH-{mission_id:04d}-D1")
+    _quote_until_review(911, state, [("Main d'œuvre", "40"), ("Pièce", "15")])
+    send = DummyCallback(911, data="quote_send")
+    asyncio.run(mission.devis_envoyer(send, state))
+
+    with live_backend.database.SessionLocal() as session:
+        quotes = {quote.version: (quote.status, quote.amount) for quote in session.query(BotQuote)}
+    assert quotes == {1: ("replaced", Decimal("50.00")), 2: ("pending", Decimal("55.00"))}
+    assert send.message.texts[-1] == get_message("quote_revised_sent", "fr", reference=f"NXH-{mission_id:04d}-D1", version=2)
+    [(chat_id, sent)] = live_backend.sent
+    assert chat_id == 910
+    assert "Devis corrigé" in sent and "• Pièce : <b>15.00 USD</b>" in sent
+
+    # Le bouton de la version remplacée ne corrige plus rien.
+    stale = DummyCallback(911, data=f"quote_revise_{first_id}")
+    asyncio.run(mission.corriger_devis(stale, DummyState()))
+    assert stale.answered == get_message("money_error_quote_not_revisable", "fr")
+
+
+def test_another_provider_cannot_correct_a_quote(live_backend):
+    live_backend.client(910, first_name="Cliente")
+    live_backend.provider(912, "Autre")
+    mission_id = live_backend.new_mission(910, alert=(911, 912))
+    state, _ = _start(live_backend, 911, mission_id)
+    _quote_until_review(911, state, [("Travail complet", "50")])
+    asyncio.run(mission.devis_envoyer(DummyCallback(911, data="quote_send"), state))
+
+    from backend.app.models import BotQuote
+
+    with live_backend.database.SessionLocal() as session:
+        quote_id = session.query(BotQuote).one().id
+    other = DummyCallback(912, data=f"quote_revise_{quote_id}")
+    other_state = DummyState()
+    asyncio.run(mission.corriger_devis(other, other_state))
+    assert other_state._data == {}, "aucun parcours ouvert sur le devis d'un autre"
+
+
+def test_cancelling_sends_nothing(live_backend):
+    live_backend.client(910, first_name="Cliente")
+    mission_id = live_backend.new_mission(910, alert=(911,))
+    live_backend.sent.clear()
+    state, _ = _start(live_backend, 911, mission_id)
+    _quote_until_review(911, state, [("Travail complet", "50")])
+
+    cancel = DummyCallback(911, data="quote_cancel")
+    asyncio.run(mission.devis_annuler(cancel, state))
+    assert cancel.message.texts[-1] == get_message("quote_cancelled", "fr")
+    assert live_backend.sent == []
+    assert live_backend.mission(mission_id).status == "pending"
+
+    stale = DummyCallback(911, data="quote_send")
+    asyncio.run(mission.devis_bouton_perime(stale))
+    assert stale.answered == get_message("quote_session_lost", "fr")
 
 
 def test_provider_skip_is_counted_by_the_backend_once(live_backend):

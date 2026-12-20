@@ -191,13 +191,17 @@ def verified_provider(main, telegram_id: int = 7, service: str = "service_nettoy
     return account_id
 
 
-def provider_quote(main, mission_id: int, telegram_id: int = 7, amount: float = 40, currency: str = "USD", message: str = "Je passe ce soir") -> int:
+def provider_quote(
+    main, mission_id: int, telegram_id: int = 7, amount: float = 40, currency: str = "USD", message: str = "Je passe ce soir",
+    lines: list[dict] | None = None,
+) -> int:
     """Devis du prestataire Telegram sur cette mission (comme le bot). Rend
     son numéro."""
     from fastapi.testclient import TestClient
 
     headers = {"X-API-Key": TELEGRAM_KEY, "X-Actor-Channel": "telegram", "X-Actor-Id": str(telegram_id)}
-    body = {"mission_id": mission_id, "lines": [{"description": "Travail complet", "unit_price": amount}], "currency": currency, "delay_hours": 4, "message": message}
+    lines = lines or [{"description": "Travail complet", "unit_price": amount}]
+    body = {"mission_id": mission_id, "lines": lines, "currency": currency, "delay_hours": 4, "message": message}
     with TestClient(main.app) as api:
         response = api.post("/api/bot/quotes", json=body, headers=headers)
     assert response.status_code == 200, response.json()

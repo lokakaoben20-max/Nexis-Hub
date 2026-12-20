@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
 
+import lignes_devis
 from messages import get_message
 from whatsapp_bot import meta
 from whatsapp_bot.backend import Refused
@@ -52,6 +53,10 @@ def amount_text(amount, currency: str) -> tuple[str, str]:
     if currency == "CDF":
         return f"{value:,.0f}".replace(",", " "), "FC"
     return f"{value:.2f}", currency
+
+
+def _plain(value: str) -> str:
+    return value
 
 
 def handles(choice: str | None, state: dict) -> bool:
@@ -134,7 +139,8 @@ class QuotesFlow:
             if _unpaid(mission):
                 messages.append(await self.conversation.payments.pay_card(message.bsuid, {**quote, "mission_id": mission["mission_id"]}, lang))
         if not accepted:
-            messages += [self._quote_card(quote, lang) for quote in open_quotes]
+            for quote in open_quotes:
+                messages += self._quote_messages(quote, lang)
             if not open_quotes and mission.get("status") in ("pending", "quoted"):
                 messages.append(meta.Text(text("wa_no_quotes_yet", lang)))
         # Demande payée : arrivée, fin, problème, avis (suivi.py).
@@ -142,23 +148,32 @@ class QuotesFlow:
         messages.append(self.conversation._menu(lang, name))
         return messages, {}
 
-    def _quote_card(self, quote: dict, lang: str) -> meta.Buttons:
+    def _quote_messages(self, quote: dict, lang: str) -> list:
+        """La carte du devis (lignes, total, boutons). Si les lignes ne
+        tiennent pas dans une carte à boutons (1 024 caractères), elles partent
+        juste avant, dans un message à part : aucune ligne n'est jamais coupée."""
         amount, currency = amount_text(quote["amount"], quote["currency"])
-        body = text(
-            "wa_quote",
-            lang,
-            provider=_provider(quote),
-            trust=trust_line(quote.get("provider_trust") or {}, lang),
-            amount=amount,
-            currency=currency,
-            delay=quote.get("delay_hours"),
-            message=_cut(quote.get("message") or "—", 400),
+        lines = lignes_devis.lines_text(
+            quote.get("lines") or [], quote["currency"], lang, escape=_plain, bold=lignes_devis.WHATSAPP_BOLD,
         )
+        values = {
+            "reference": quote.get("reference") or reference(quote["mission_id"]),
+            "provider": _provider(quote),
+            "trust": trust_line(quote.get("provider_trust") or {}, lang),
+            "amount": amount,
+            "currency": currency,
+            "delay": quote.get("delay_hours"),
+            "message": _cut(quote.get("message") or "—", 400),
+        }
         buttons = (
             (f"{QUOTE_ACCEPT}{quote['id']}", text("wa_btn_quote_accept", lang)),
             (f"{QUOTE_REJECT}{quote['id']}", text("wa_btn_quote_reject", lang)),
         )
-        return meta.Buttons(body=_cut(body, meta.MAX_INTERACTIVE_BODY), buttons=buttons)
+        body = text("wa_quote", lang, lines_block=f"{lines}\n\n" if lines else "", **values)
+        if len(body) <= meta.MAX_INTERACTIVE_BODY:
+            return [meta.Buttons(body=body, buttons=buttons)]
+        card = text("wa_quote", lang, lines_block="", **values)
+        return [meta.Text(lines), meta.Buttons(body=_cut(card, meta.MAX_INTERACTIVE_BODY), buttons=buttons)]
 
     # --- Décisions ---------------------------------------------------------------------
 

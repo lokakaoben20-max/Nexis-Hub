@@ -547,3 +547,26 @@ def test_every_text_written_by_the_events_exists_in_the_three_languages():
     assert len(cited) > 40
     for lang in ("ln", "en"):
         assert cited <= set(translations[lang]), sorted(cited - set(translations[lang]))
+
+
+# --- Lignes d'un devis dans une notification -------------------------------------------
+
+
+def test_quote_lines_parameter_is_checked_and_escaped():
+    import html
+
+    from backend.app import notifications
+
+    good = {"$quote_lines": {"currency": "USD", "lines": [
+        {"description": "<i>Pièce</i>", "quantity": "1.00", "unit_price": "5.00", "line_total": "5.00"},
+    ]}}
+    notifications._check_param(good)
+    for bad in (
+        {"$quote_lines": {"currency": "USD", "lines": []}},
+        {"$quote_lines": {"currency": "USD", "lines": [{"description": "x", "quantity": 1, "unit_price": "1", "line_total": "1"}]}},
+        {"$quote_lines": {"currency": "USD", "lines": [{"description": "x"}]}},
+        {"$quote_lines": {"lines": []}},
+    ):
+        with pytest.raises(ValueError):
+            notifications._check_param(bad)
+    assert notifications._param(None, good, "fr", html.escape) == "• &lt;i&gt;Pièce&lt;/i&gt; : <b>5.00 USD</b>"

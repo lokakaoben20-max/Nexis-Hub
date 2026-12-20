@@ -92,7 +92,10 @@ valeur simple (échappée pour le HTML de Telegram) ou une valeur typée :
 - ``{"$yes_no": bool}`` : Oui / Non ;
 - ``{"$message": clé}`` : un autre texte traduit ;
 - ``{"$html": texte}`` : texte déjà sûr, écrit par le backend (alertes admin) ;
-- ``{"$trust": {...}}`` : ligne de confiance d'un prestataire.
+- ``{"$trust": {...}}`` : ligne de confiance d'un prestataire ;
+- ``{"$quote_lines": {"currency": devise, "lines": [...]}}`` : lignes d'un
+  devis (description, quantity, unit_price, line_total, montants en texte),
+  mises en forme par `lignes_devis`.
 
 Boutons : lignes de ``{"label": clé de traduction, "action": identifiant}``.
 L'identifiant sert de `callback_data` Telegram et d'identifiant de bouton
@@ -127,6 +130,7 @@ from backend.app.models import (
     Service,
     Specialty,
 )
+import lignes_devis
 from messages import get_message
 
 logger = logging.getLogger("nexis.notifications")
@@ -224,6 +228,19 @@ def _check_content(event_key: str, message_key: str, params: dict, buttons: list
             raise ValueError(f"Pièce jointe invalide : {media!r}")
 
 
+_QUOTE_LINE_KEYS = frozenset({"description", "quantity", "unit_price", "line_total"})
+
+
+def _quote_lines_ok(inner) -> bool:
+    if not isinstance(inner, dict) or set(inner) != {"currency", "lines"} or not isinstance(inner["currency"], str):
+        return False
+    lines = inner["lines"]
+    return isinstance(lines, list) and bool(lines) and all(
+        isinstance(line, dict) and set(line) == _QUOTE_LINE_KEYS and all(isinstance(value, str) for value in line.values())
+        for line in lines
+    )
+
+
 def _check_param(value) -> None:
     if value is None or isinstance(value, (str, int, float, bool)):
         return
@@ -238,6 +255,8 @@ def _check_param(value) -> None:
         if kind == "$yes_no" and isinstance(inner, bool):
             return
         if kind == "$trust" and isinstance(inner, dict):
+            return
+        if kind == "$quote_lines" and _quote_lines_ok(inner):
             return
     raise ValueError(f"Paramètre de notification invalide : {value!r}")
 
@@ -516,6 +535,9 @@ def _param(db: Session, value, lang: str, escape):
             return inner
         if kind == "$trust":
             return escape(trust_line(inner, lang))
+        if kind == "$quote_lines":
+            # Descriptions écrites par le prestataire : échappées pour le canal.
+            return lignes_devis.lines_text(inner["lines"], inner["currency"], lang, escape=escape)
     if value is None:
         return ""
     if isinstance(value, (bool, int, float)):

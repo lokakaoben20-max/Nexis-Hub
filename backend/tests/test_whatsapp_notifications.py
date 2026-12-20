@@ -74,9 +74,14 @@ class Env:
         if params is None:
             params = {
                 "mission_id": 42,
+                "quote_number": 1,
                 "prestataire": "Jean <b>& fils</b>",
                 "trust_line": {"$trust": {"total_missions": 0}},
+                "lines": {"$quote_lines": {"currency": "USD", "lines": [
+                    {"description": "Main d'œuvre *urgente*", "quantity": "1.00", "unit_price": "40.00", "line_total": "40.00"},
+                ]}},
                 "amount": 40.0,
+                "total": "40.00",
                 "currency": "USD",
                 "delay": 4,
                 "message": "Je passe ce soir",
@@ -161,6 +166,7 @@ def test_inside_the_window_the_full_text_leaves_with_its_buttons(env):
     assert all(len(label) <= 20 for _action, label in sent.choices)
     # Gras de Telegram converti, valeur écrite par une personne gardée telle quelle.
     assert "*NXH-0042*" in sent.text and "Jean <b>& fils</b>" in sent.text and "<b>Nouveau" not in sent.text
+    assert "• Main d'œuvre *urgente* : *40.00 USD*" in sent.text and "Total : *40.00 USD*" in sent.text
     assert sent.callback == signed(env.delivery_id(notification_id), 1)
     row = env.row(notification_id)
     assert row.status == "sent" and row.provider_message_id == sent.wamid and not row.template_required

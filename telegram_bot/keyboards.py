@@ -13,6 +13,7 @@ import html
 import os
 
 from aiogram.types import (
+    InlineKeyboardMarkup,
     InputRichBlockParagraph,
     InputRichBlockTable,
     InputRichMessage,
@@ -419,6 +420,33 @@ def clavier_devises_devis():
     builder.button(text="🇨🇩 CDF", callback_data="quote_currency_cdf")
     builder.adjust(2)
     return builder.as_markup()
+
+
+def clavier_lignes_devis(lang: str, can_add: bool):
+    builder = InlineKeyboardBuilder()
+    if can_add:
+        builder.button(text=get_message("quote_btn_add_line", lang), callback_data="quote_line_add")
+    builder.button(text=get_message("quote_btn_remove_last", lang), callback_data="quote_line_remove")
+    builder.button(text=get_message("quote_btn_lines_done", lang), callback_data="quote_lines_done")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def clavier_verification_devis(lang: str):
+    builder = InlineKeyboardBuilder()
+    builder.button(text=get_message("quote_btn_send", lang), callback_data="quote_send")
+    builder.button(text=get_message("quote_btn_restart", lang), callback_data="quote_restart")
+    builder.button(text=get_message("quote_btn_cancel", lang), callback_data="quote_cancel")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def clavier_corriger_devis(quote_id: int, lang: str):
+    """« Corriger ce devis », puis le menu du prestataire."""
+    builder = InlineKeyboardBuilder()
+    builder.button(text=get_message("quote_btn_revise", lang), callback_data=f"quote_revise_{quote_id}")
+    menu = clavier_prestataire(lang)
+    return InlineKeyboardMarkup(inline_keyboard=builder.as_markup().inline_keyboard + menu.inline_keyboard)
 
 
 def clavier_recapitulatif(lang: str = "fr"):

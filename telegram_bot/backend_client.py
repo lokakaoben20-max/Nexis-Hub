@@ -210,26 +210,33 @@ async def get_mission(mission_id: int, telegram_id: int) -> dict:
     return await _money_call("GET", f"/api/bot/missions/{mission_id}", actor=telegram_id)
 
 
+async def preview_quote(mission_id: int, provider_telegram_id: int, lines: list[dict]) -> dict:
+    """Le devis tel que le serveur le calcule (lignes, total, commission,
+    net), sans rien écrire. Le bot n'additionne jamais lui-même."""
+    payload = {"mission_id": mission_id, "lines": lines}
+    return (await _money_call("POST", "/api/bot/quotes/preview", payload, actor=provider_telegram_id, expect="preview"))["preview"]
+
+
 async def create_quote(
-    mission_id: int,
-    provider_telegram_id: int,
-    amount: str,
-    currency: str,
-    delay_hours: int,
-    message: str = "",
-    *,
-    line_description: str,
+    mission_id: int, provider_telegram_id: int, lines: list[dict], currency: str, delay_hours: int, message: str = ""
 ) -> dict:
-    """Devis d'une seule ligne (le parcours Telegram demande un montant) : le
-    serveur calcule le total à partir de la ligne, jamais l'inverse."""
+    """Envoie les lignes ; le serveur calcule chaque ligne et le total."""
     payload = {
         "mission_id": mission_id,
-        "lines": [{"description": line_description, "unit_price": str(amount)}],
+        "lines": lines,
         "currency": currency,
         "delay_hours": delay_hours,
         "message": message,
     }
     return await _money_call("POST", "/api/bot/quotes", payload, actor=provider_telegram_id)
+
+
+async def revise_quote(
+    quote_id: int, provider_telegram_id: int, lines: list[dict], currency: str, delay_hours: int, message: str = ""
+) -> dict:
+    """Nouvelle version d'un devis pas encore accepté ni refusé."""
+    payload = {"lines": lines, "currency": currency, "delay_hours": delay_hours, "message": message}
+    return await _money_call("POST", f"/api/bot/quotes/{quote_id}/revise", payload, actor=provider_telegram_id)
 
 
 async def get_quote(quote_id: int, telegram_id: int) -> dict:
