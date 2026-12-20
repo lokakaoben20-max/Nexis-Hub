@@ -24,6 +24,7 @@ enum class Illustration(@DrawableRes val image: Int) {
     AUCUN_RESULTAT(R.drawable.illus_aucun_resultat),
     RIEN_ICI(R.drawable.illus_rien_ici),
     MISSION_TERMINEE(R.drawable.illus_mission_terminee),
+    AVIS_LAISSE(R.drawable.illus_avis_laisse),
     ASSISTANCE_CLIENT(R.drawable.illus_assistance_client),
 }
 

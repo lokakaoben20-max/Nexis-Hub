@@ -14,6 +14,7 @@ enum Illustration: String {
     case rienIci = "illus_rien_ici"
     case assistanceClient = "illus_assistance_client"
     case missionTerminee = "illus_mission_terminee"
+    case avisLaisse = "illus_avis_laisse"
 
     func image(height: CGFloat = 200) -> some View {
         Image(decorative: rawValue)

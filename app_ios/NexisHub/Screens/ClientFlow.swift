@@ -18,7 +18,9 @@ enum MissionRoute: Hashable {
     case confirm(Int)
     case report(Int)
     /// Fin de mission : après « Oui, c'est fait » (aucun montant affiché).
-    case missionDone
+    case missionDone(Int)
+    /// Avis du client ; `sent` : l'écran de remerciement qui suit l'envoi.
+    case review(Int, sent: Bool)
     case dispute(Int)
     case sendQuote(Int)
     case job(Int)
@@ -58,7 +60,9 @@ enum MissionRoute: Hashable {
         case "pending": return [.pending(mission: 52, quote: 521, via: .mpesa)]
         case "confirm": return [.tracking(49), .confirm(49)]
         case "report": return [.report(51)]
-        case "mission-done": return [.missionDone]
+        case "mission-done": return [.missionDone(33)]
+        case "review": return [.missionDone(33), .review(33, sent: false)]
+        case "review-sent": return [.review(33, sent: true)]
         case "dispute": return [.dispute(47)]
         case "decision": return [.dispute(44)]
         case "request": return [.sendQuote(71)]
@@ -196,7 +200,8 @@ private struct MissionScreen: View {
         case .tracking(let id): TrackingView(missionId: id)
         case .confirm(let id): ConfirmView(missionId: id)
         case .report(let id): ReportView(missionId: id)
-        case .missionDone: MissionDoneView()
+        case .missionDone(let id): MissionDoneView(missionId: id)
+        case .review(let id, let sent): ReviewView(missionId: id, sent: sent)
         case .dispute(let id): DisputeView(missionId: id)
         case .sendQuote(let id): SendQuoteView(missionId: id)
         case .job(let id): ProviderJobView(missionId: id)
@@ -892,7 +897,7 @@ struct ConfirmView: View {
         do {
             _ = try await app.repository.confirmDone(missionId: mission.id)
             app.dataChanged()
-            flow.restart(at: .missionDone)
+            flow.restart(at: .missionDone(mission.id))
         } catch {
             busy = false
             flow.say(app.t("actionFailed"))
@@ -907,6 +912,7 @@ struct ConfirmView: View {
 private struct MissionDoneView: View {
     @Environment(AppModel.self) private var app
     @Environment(MissionFlow.self) private var flow
+    let missionId: Int
 
     var body: some View {
         ScrollView {
@@ -923,13 +929,126 @@ private struct MissionDoneView: View {
             .flowScreen()
         }
         .bottomActions {
+            Button { flow.push(.review(missionId, sent: false)) } label: {
+                Text(app.t("reviewLeave")).font(.body(16, .semibold))
+            }
+            .nxProminentButton()
+            Button { flow.restart(at: nil) } label: {
+                Text(app.t("missionDoneBack")).font(.body(16, .semibold))
+            }
+            .buttonStyle(OutlineButtonStyle())
+        }
+        .flowTitle(app.t("missionDoneTitle"))
+        .navigationBarBackButtonHidden(true)
+    }
+}
+
+// MARK: - Avis du client
+
+/// Les étoiles (1 à 5) et un commentaire facultatif. Le serveur garde un seul
+/// avis par mission ; après l'envoi, l'écran de remerciement remplace celui-ci.
+private struct ReviewView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(MissionFlow.self) private var flow
+    let missionId: Int
+    let sent: Bool
+    @State private var mission: Mission?
+    @State private var rating = 0
+    @State private var text = ""
+    @State private var busy = false
+    @FocusState private var writing: Bool
+
+    private static let maxLength = 500
+
+    var body: some View {
+        Group {
+            if sent { thanks } else if let mission { form(mission) } else { FlowLoading(label: app.t("reviewLeave")) }
+        }
+        .flowTitle(app.t("reviewLeave"))
+        .navigationBarBackButtonHidden(sent)
+        .task(id: app.revision) { if !busy && !sent { mission = try? await app.repository.mission(missionId) } }
+    }
+
+    private func form(_ mission: Mission) -> some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                Text(app.t("reviewTitle", ["name": mission.providerFirstName]))
+                    .font(.title(20)).foregroundStyle(Nexis.ink)
+                Text(app.t("reviewQuestion")).font(.body(15)).foregroundStyle(Nexis.muted)
+                HStack(spacing: 8) {
+                    ForEach(1...5, id: \.self) { star in
+                        Button { rating = star } label: {
+                            Image(systemName: star <= rating ? "star.fill" : "star")
+                                .font(.system(size: 38))
+                                .foregroundStyle(star <= rating ? Color(hex: 0xE3A008) : Nexis.line)
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(app.t("reviewStar", ["count": "\(star)"]))
+                        .accessibilityAddTraits(star == rating ? .isSelected : [])
+                    }
+                }
+                .padding(.vertical, 6)
+                TextField(app.t("reviewHint"), text: $text, axis: .vertical)
+                    .font(.body(15))
+                    .lineLimit(3...6)
+                    .focused($writing)
+                    .padding(14)
+                    .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(writing ? Nexis.brand : Nexis.line, lineWidth: writing ? 2 : 1))
+                    .onChange(of: text) { _, value in
+                        if value.count > Self.maxLength { text = String(value.prefix(Self.maxLength)) }
+                    }
+            }
+            .multilineTextAlignment(.center)
+            .disabled(busy)
+            .flowScreen()
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .bottomActions {
+            Button { Task { await send() } } label: {
+                BusyLabel(text: app.t("reviewSend"), busy: busy)
+            }
+            .nxProminentButton()
+            .disabled(rating == 0 || busy)
+        }
+    }
+
+    private var thanks: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                Illustration.avisLaisse.image(height: 220)
+                Text(app.t("reviewThanksTitle")).font(.title(22)).foregroundStyle(Nexis.ink)
+                Text(app.t("reviewThanksText")).font(.body(15)).foregroundStyle(Nexis.muted)
+                    .lineSpacing(3)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 24)
+            .accessibilityElement(children: .combine)
+            .flowScreen()
+        }
+        .bottomActions {
             Button { flow.restart(at: nil) } label: {
                 Text(app.t("missionDoneBack")).font(.body(16, .semibold))
             }
             .nxProminentButton()
         }
-        .flowTitle(app.t("missionDoneTitle"))
-        .navigationBarBackButtonHidden(true)
+    }
+
+    private func send() async {
+        busy = true
+        writing = false
+        do {
+            _ = try await app.repository.reviewMission(
+                missionId: missionId, rating: rating, comment: text.trimmingCharacters(in: .whitespacesAndNewlines))
+            app.dataChanged()
+            flow.restart(at: .review(missionId, sent: true))
+        } catch {
+            busy = false
+            flow.say(app.t("reviewFailed"))
+        }
     }
 }
 
