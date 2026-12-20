@@ -61,8 +61,10 @@ jobs:
     name: Tests (${{ matrix.base }})
     runs-on: ubuntu-24.04
     # La suite sur Postgres (une base neuve par test) prenait déjà 18 min sur
-    # 20 au 27/11/2026 : marge portée à 30 min. Accélérer la suite reste à faire.
-    timeout-minutes: 30
+    # 20 au 27/11/2026 : marge portée à 30 min. Le 20/12/2026, elle dépassait
+    # 30 min sur feature/mobile-money (job annulé à 92 %, aucun échec) : marge
+    # portée à 45 min. Accélérer la suite reste à faire.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
