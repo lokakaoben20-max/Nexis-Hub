@@ -17,6 +17,8 @@ enum MissionRoute: Hashable {
     case tracking(Int)
     case confirm(Int)
     case report(Int)
+    /// Fin de mission : après « Oui, c'est fait » (aucun montant affiché).
+    case missionDone
     case dispute(Int)
     case sendQuote(Int)
     case job(Int)
@@ -56,6 +58,7 @@ enum MissionRoute: Hashable {
         case "pending": return [.pending(mission: 52, quote: 521, via: .mpesa)]
         case "confirm": return [.tracking(49), .confirm(49)]
         case "report": return [.report(51)]
+        case "mission-done": return [.missionDone]
         case "dispute": return [.dispute(47)]
         case "decision": return [.dispute(44)]
         case "request": return [.sendQuote(71)]
@@ -193,6 +196,7 @@ private struct MissionScreen: View {
         case .tracking(let id): TrackingView(missionId: id)
         case .confirm(let id): ConfirmView(missionId: id)
         case .report(let id): ReportView(missionId: id)
+        case .missionDone: MissionDoneView()
         case .dispute(let id): DisputeView(missionId: id)
         case .sendQuote(let id): SendQuoteView(missionId: id)
         case .job(let id): ProviderJobView(missionId: id)
@@ -888,12 +892,44 @@ struct ConfirmView: View {
         do {
             _ = try await app.repository.confirmDone(missionId: mission.id)
             app.dataChanged()
-            flow.restart(at: nil)
-            flow.say(app.t("confirmedToast", ["name": name]))
+            flow.restart(at: .missionDone)
         } catch {
             busy = false
             flow.say(app.t("actionFailed"))
         }
+    }
+}
+
+// MARK: - Fin de mission
+
+/// Écran qui suit la confirmation du client. Pas de montant : l'illustration
+/// ne doit jamais suggérer un état d'argent, le texte reste sobre.
+private struct MissionDoneView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(MissionFlow.self) private var flow
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                Illustration.missionTerminee.image(height: 220)
+                Text(app.t("missionDoneTitle")).font(.title(22)).foregroundStyle(Nexis.ink)
+                Text(app.t("missionDoneText")).font(.body(15)).foregroundStyle(Nexis.muted)
+                    .lineSpacing(3)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 24)
+            .accessibilityElement(children: .combine)
+            .flowScreen()
+        }
+        .bottomActions {
+            Button { flow.restart(at: nil) } label: {
+                Text(app.t("missionDoneBack")).font(.body(16, .semibold))
+            }
+            .nxProminentButton()
+        }
+        .flowTitle(app.t("missionDoneTitle"))
+        .navigationBarBackButtonHidden(true)
     }
 }
 

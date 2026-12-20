@@ -1024,6 +1024,21 @@
   "fr": "{count} min",
   "ln": "{count} min"
  },
+ "missionDoneBack": {
+  "en": "Back to my missions",
+  "fr": "Retour à mes missions",
+  "ln": "Zonga na misala na ngai"
+ },
+ "missionDoneText": {
+  "en": "Thanks for confirming. You'll find this mission under “Done”.",
+  "fr": "Merci d'avoir confirmé. Vous retrouverez cette mission dans l'onglet « Terminées ».",
+  "ln": "Matondo mpo na bondimi. Okozwa mosala oyo na « Esili »."
+ },
+ "missionDoneTitle": {
+  "en": "Mission complete",
+  "fr": "Mission terminée",
+  "ln": "Mosala esili"
+ },
  "missionOpen": {
   "en": "Open",
   "fr": "Ouvrir",

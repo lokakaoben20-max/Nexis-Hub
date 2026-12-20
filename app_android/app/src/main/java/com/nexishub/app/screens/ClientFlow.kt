@@ -184,6 +184,9 @@ sealed interface MissionRoute {
     data class Tracking(val missionId: Int) : MissionRoute
     data class Confirm(val missionId: Int) : MissionRoute
     data class Report(val missionId: Int) : MissionRoute
+
+    /** Fin de mission : après « Oui, c'est fait » (aucun montant affiché). */
+    data object MissionDone : MissionRoute
     data class DisputeCase(val missionId: Int) : MissionRoute
     data class SendQuote(val missionId: Int) : MissionRoute
     data class Job(val missionId: Int) : MissionRoute
@@ -221,6 +224,7 @@ sealed interface MissionRoute {
             "pending" -> listOf(Pending(52, 521, MobileOperator.MPESA))
             "confirm" -> listOf(Tracking(49), Confirm(49))
             "report" -> listOf(Report(51))
+            "mission-done" -> listOf(MissionDone)
             "dispute" -> listOf(DisputeCase(47))
             "decision" -> listOf(DisputeCase(44))
             "request" -> listOf(SendQuote(71))
@@ -398,6 +402,7 @@ private fun MissionScreen(route: MissionRoute) {
         is MissionRoute.Tracking -> TrackingScreen(route.missionId)
         is MissionRoute.Confirm -> ConfirmScreen(route.missionId)
         is MissionRoute.Report -> ReportScreen(route.missionId)
+        MissionRoute.MissionDone -> MissionDoneScreen()
         is MissionRoute.DisputeCase -> DisputeScreen(route.missionId)
         is MissionRoute.SendQuote -> SendQuoteScreen(route.missionId)
         is MissionRoute.Job -> ProviderJobScreen(route.missionId)
@@ -884,8 +889,7 @@ private fun ConfirmScreen(missionId: Int) {
                     try {
                         app.repository.confirmDone(shown.id)
                         app.dataChanged()
-                        flow.restart(null)
-                        flow.say(app.t("confirmedToast", "name" to name))
+                        flow.restart(MissionRoute.MissionDone)
                     } catch (cancel: CancellationException) {
                         throw cancel
                     } catch (_: Exception) {
@@ -923,6 +927,29 @@ fun AppModel.reasonText(reason: DisputeReason): String = when (reason) {
     DisputeReason.BAD_WORK -> t("reasonBadWork")
     DisputeReason.NO_SHOW -> t("reasonNoShow")
     DisputeReason.OTHER -> t("reasonOther")
+}
+
+/** Écran qui suit la confirmation du client. Pas de montant : l'illustration
+ * ne suggère jamais un état d'argent, le texte reste sobre. */
+@Composable
+private fun MissionDoneScreen() {
+    val app = LocalApp.current
+    val flow = LocalFlow.current
+    val p = LocalPalette.current
+    FlowScaffold(
+        app.t("missionDoneTitle"), onBack = null,
+        bottom = { PrimaryButton(app.t("missionDoneBack"), { flow.restart(null) }) },
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(top = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            IllustrationImage(Illustration.MISSION_TERMINEE, 220.dp)
+            Text(app.t("missionDoneTitle"), style = title(22, color = p.ink), textAlign = TextAlign.Center)
+            Text(app.t("missionDoneText"), style = body(15, color = p.muted), textAlign = TextAlign.Center)
+        }
+    }
 }
 
 private const val REPORT_MAX = 500

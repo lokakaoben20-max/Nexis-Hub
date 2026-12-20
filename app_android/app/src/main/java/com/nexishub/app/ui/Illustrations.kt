@@ -23,6 +23,7 @@ enum class Illustration(@DrawableRes val image: Int) {
     EQUIPE(R.drawable.illus_equipe),
     AUCUN_RESULTAT(R.drawable.illus_aucun_resultat),
     RIEN_ICI(R.drawable.illus_rien_ici),
+    MISSION_TERMINEE(R.drawable.illus_mission_terminee),
     ASSISTANCE_CLIENT(R.drawable.illus_assistance_client),
 }
 
