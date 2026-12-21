@@ -56,6 +56,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Balance
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -186,7 +190,10 @@ sealed interface MissionRoute {
     data class Report(val missionId: Int) : MissionRoute
 
     /** Fin de mission : après « Oui, c'est fait » (aucun montant affiché). */
-    data object MissionDone : MissionRoute
+    data class MissionDone(val missionId: Int) : MissionRoute
+
+    /** Avis du client ; `sent` : l'écran de remerciement qui suit l'envoi. */
+    data class Review(val missionId: Int, val sent: Boolean = false) : MissionRoute
     data class DisputeCase(val missionId: Int) : MissionRoute
     data class SendQuote(val missionId: Int) : MissionRoute
     data class Job(val missionId: Int) : MissionRoute
@@ -224,7 +231,9 @@ sealed interface MissionRoute {
             "pending" -> listOf(Pending(52, 521, MobileOperator.MPESA))
             "confirm" -> listOf(Tracking(49), Confirm(49))
             "report" -> listOf(Report(51))
-            "mission-done" -> listOf(MissionDone)
+            "mission-done" -> listOf(MissionDone(33))
+            "review" -> listOf(MissionDone(33), Review(33))
+            "review-sent" -> listOf(Review(33, sent = true))
             "dispute" -> listOf(DisputeCase(47))
             "decision" -> listOf(DisputeCase(44))
             "request" -> listOf(SendQuote(71))
@@ -402,7 +411,8 @@ private fun MissionScreen(route: MissionRoute) {
         is MissionRoute.Tracking -> TrackingScreen(route.missionId)
         is MissionRoute.Confirm -> ConfirmScreen(route.missionId)
         is MissionRoute.Report -> ReportScreen(route.missionId)
-        MissionRoute.MissionDone -> MissionDoneScreen()
+        is MissionRoute.MissionDone -> MissionDoneScreen(route.missionId)
+        is MissionRoute.Review -> ReviewScreen(route.missionId, route.sent)
         is MissionRoute.DisputeCase -> DisputeScreen(route.missionId)
         is MissionRoute.SendQuote -> SendQuoteScreen(route.missionId)
         is MissionRoute.Job -> ProviderJobScreen(route.missionId)
@@ -889,7 +899,7 @@ private fun ConfirmScreen(missionId: Int) {
                     try {
                         app.repository.confirmDone(shown.id)
                         app.dataChanged()
-                        flow.restart(MissionRoute.MissionDone)
+                        flow.restart(MissionRoute.MissionDone(shown.id))
                     } catch (cancel: CancellationException) {
                         throw cancel
                     } catch (_: Exception) {
@@ -932,13 +942,16 @@ fun AppModel.reasonText(reason: DisputeReason): String = when (reason) {
 /** Écran qui suit la confirmation du client. Pas de montant : l'illustration
  * ne suggère jamais un état d'argent, le texte reste sobre. */
 @Composable
-private fun MissionDoneScreen() {
+private fun MissionDoneScreen(missionId: Int) {
     val app = LocalApp.current
     val flow = LocalFlow.current
     val p = LocalPalette.current
     FlowScaffold(
         app.t("missionDoneTitle"), onBack = null,
-        bottom = { PrimaryButton(app.t("missionDoneBack"), { flow.restart(null) }) },
+        bottom = {
+            PrimaryButton(app.t("reviewLeave"), { flow.push(MissionRoute.Review(missionId)) })
+            OutlineButton(app.t("missionDoneBack"), { flow.restart(null) })
+        },
     ) {
         Column(
             Modifier.fillMaxWidth().padding(top = 24.dp),
@@ -953,6 +966,95 @@ private fun MissionDoneScreen() {
 }
 
 private const val REPORT_MAX = 500
+
+/** Les étoiles (1 à 5) et un commentaire facultatif. Le serveur garde un seul
+ * avis par mission ; après l'envoi, l'écran de remerciement remplace celui-ci. */
+@Composable
+private fun ReviewScreen(missionId: Int, sent: Boolean) {
+    val app = LocalApp.current
+    val flow = LocalFlow.current
+    val p = LocalPalette.current
+    val scope = rememberCoroutineScope()
+    var mission by remember { mutableStateOf<Mission?>(null) }
+    var rating by remember { mutableStateOf(0) }
+    var text by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(app.revision) { if (!busy && !sent) mission = attempt { app.repository.mission(missionId) } }
+    if (sent) {
+        FlowScaffold(
+            app.t("reviewLeave"), onBack = null,
+            bottom = { PrimaryButton(app.t("missionDoneBack"), { flow.restart(null) }) },
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(top = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                IllustrationImage(Illustration.AVIS_LAISSE, 220.dp)
+                Text(app.t("reviewThanksTitle"), style = title(22, color = p.ink), textAlign = TextAlign.Center)
+                Text(app.t("reviewThanksText"), style = body(15, color = p.muted), textAlign = TextAlign.Center)
+            }
+        }
+        return
+    }
+    val shown = mission ?: return FlowLoading(app.t("reviewLeave"))
+    FlowScaffold(
+        app.t("reviewLeave"), onBack = flow::back,
+        bottom = {
+            PrimaryButton(app.t("reviewSend"), {
+                busy = true
+                scope.launch {
+                    try {
+                        app.repository.reviewMission(missionId, rating, text.trim())
+                        app.dataChanged()
+                        flow.restart(MissionRoute.Review(missionId, sent = true))
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        busy = false
+                        flow.say(app.t("reviewFailed"))
+                    }
+                }
+            }, enabled = rating > 0, loading = busy)
+        },
+    ) {
+        Column(
+            Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(app.t("reviewTitle", "name" to shown.providerFirstName), style = title(20, color = p.ink), textAlign = TextAlign.Center)
+            Text(app.t("reviewQuestion"), style = body(15, color = p.muted), textAlign = TextAlign.Center)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+                for (star in 1..5) {
+                    val label = app.t("reviewStar", "count" to star.toString())
+                    Icon(
+                        if (star <= rating) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = label,
+                        tint = if (star <= rating) Color(0xFFE3A008) else p.line,
+                        modifier = Modifier.size(48.dp).padding(4.dp)
+                            .selectable(selected = star == rating, enabled = !busy, role = Role.RadioButton) { rating = star },
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it.take(REPORT_MAX) },
+                enabled = !busy,
+                placeholder = { Text(app.t("reviewHint"), style = body(15, color = p.muted)) },
+                textStyle = body(15, color = p.ink),
+                minLines = 3,
+                maxLines = 6,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Nexis.brand, unfocusedBorderColor = p.line,
+                    focusedContainerColor = p.surface, unfocusedContainerColor = p.surface,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
 
 @Composable
 private fun ReportScreen(missionId: Int) {

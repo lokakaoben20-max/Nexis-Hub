@@ -2990,6 +2990,51 @@
   "fr": "Réessayer",
   "ln": "Meka lisusu"
  },
+ "reviewFailed": {
+  "en": "Your review couldn't be sent. Try again.",
+  "fr": "L'avis n'a pas pu être envoyé. Réessayez.",
+  "ln": "Makanisi etindami te. Meka lisusu."
+ },
+ "reviewHint": {
+  "en": "A comment (optional)",
+  "fr": "Un commentaire (facultatif)",
+  "ln": "Ndimbola moko (esengeli te)"
+ },
+ "reviewLeave": {
+  "en": "Leave a review",
+  "fr": "Laisser un avis",
+  "ln": "Tika makanisi"
+ },
+ "reviewQuestion": {
+  "en": "How did the mission go?",
+  "fr": "Comment s'est passée la mission ?",
+  "ln": "Mosala ekendeki boni ?"
+ },
+ "reviewSend": {
+  "en": "Send my review",
+  "fr": "Envoyer mon avis",
+  "ln": "Tinda makanisi na ngai"
+ },
+ "reviewStar": {
+  "en": "{count} out of 5",
+  "fr": "{count} sur 5",
+  "ln": "{count} na 5"
+ },
+ "reviewThanksText": {
+  "en": "It helps other clients choose a provider.",
+  "fr": "Il aide les autres clients à choisir un prestataire.",
+  "ln": "Esalisi bakiliya mosusu kopona mosali."
+ },
+ "reviewThanksTitle": {
+  "en": "Thanks for your review",
+  "fr": "Merci pour votre avis",
+  "ln": "Matondo mpo na makanisi na yo"
+ },
+ "reviewTitle": {
+  "en": "Your review of {name}",
+  "fr": "Votre avis sur {name}",
+  "ln": "Makanisi na yo na {name}"
+ },
  "reviewsCount": {
   "en": "{count} reviews",
   "fr": "{count} avis",

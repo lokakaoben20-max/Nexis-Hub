@@ -135,6 +135,10 @@ protocol NexisRepository: AnyObject {
     /// Le client confirme que le travail est fait : le serveur verse l'argent
     /// sécurisé au prestataire.
     func confirmDone(missionId: Int) async throws -> Mission
+    /// Le client note la mission terminée, une seule fois : le serveur garde
+    /// l'avis (1 à 5, commentaire facultatif) et recalcule la note du
+    /// prestataire. Refusé si la mission n'est pas terminée ou déjà notée.
+    func reviewMission(missionId: Int, rating: Int, comment: String) async throws -> Mission
     /// Le litige de la mission, s'il y en a un.
     func dispute(missionId: Int) async throws -> Dispute?
     /// Le client signale un problème : le serveur ouvre le litige et bloque
@@ -745,6 +749,17 @@ final class DemoRepository: NexisRepository {
         mission.status = .completed
         mission.payment = .released
         mission.steps[.confirmed] = .now
+        replace(mission)
+        return mission
+    }
+
+    func reviewMission(missionId: Int, rating: Int, comment: String) async throws -> Mission {
+        var mission = try await mission(missionId)
+        guard mission.status == .completed, !mission.rated,
+              (1...5).contains(rating), comment.count <= 500 else {
+            throw NexisRefusal(code: "review_not_allowed")
+        }
+        mission.rated = true
         replace(mission)
         return mission
     }

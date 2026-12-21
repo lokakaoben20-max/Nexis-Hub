@@ -293,6 +293,7 @@ final class ServerRepository: NexisRepository {
     func payAccounts() async throws -> [PayAccount] { throw notYet() }
     func pay(missionId: Int, quoteId: Int, mobileOperator: MobileOperator) async throws -> Mission { throw notYet() }
     func confirmDone(missionId: Int) async throws -> Mission { throw notYet() }
+    func reviewMission(missionId: Int, rating: Int, comment: String) async throws -> Mission { throw notYet() }
     func dispute(missionId: Int) async throws -> Dispute? { throw notYet() }
     func reportProblem(missionId: Int, reason: DisputeReason, text: String) async throws -> Dispute { throw notYet() }
     func providerHome() async throws -> ProviderHome { throw notYet() }

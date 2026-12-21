@@ -180,6 +180,11 @@ interface NexisRepository {
      * sécurisé au prestataire. */
     suspend fun confirmDone(missionId: Int): Mission
 
+    /** Le client note la mission terminée, une seule fois : le serveur garde
+     * l'avis (1 à 5, commentaire facultatif) et recalcule la note du
+     * prestataire. Refusé si la mission n'est pas terminée ou déjà notée. */
+    suspend fun reviewMission(missionId: Int, rating: Int, comment: String): Mission
+
     /** Le litige de la mission, s'il y en a un. */
     suspend fun dispute(missionId: Int): Dispute?
 
@@ -828,6 +833,18 @@ class DemoRepository(
         }
         return replace(mission.copy(status = MissionStatus.COMPLETED, payment = PaymentState.RELEASED,
             steps = mission.steps + (TrackStep.CONFIRMED to Instant.now())))
+    }
+
+    override suspend fun reviewMission(missionId: Int, rating: Int, comment: String): Mission {
+        val mission = mission(missionId)
+        if (mission.status != MissionStatus.COMPLETED || mission.rated || rating !in 1..5 || comment.length > 500) {
+            throw NexisRefusal("review_not_allowed")
+        }
+        val rated = mission.copy(rated = true)
+        val list = requested[activePhone]
+        val index = list?.indexOfFirst { it.id == missionId } ?: -1
+        if (list != null && index >= 0) list[index] = rated
+        return replace(rated)
     }
 
     override suspend fun dispute(missionId: Int): Dispute? = disputes[missionId]
