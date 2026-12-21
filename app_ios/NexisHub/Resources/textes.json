@@ -1314,6 +1314,11 @@
   "fr": "Vous ne recevez pas de nouvelles demandes",
   "ln": "Ozali kozwa bosengi ya sika te"
  },
+ "offlineTitle": {
+  "en": "No connection",
+  "fr": "Pas de connexion",
+  "ln": "Internet ezali te"
+ },
  "ok": {
   "en": "Got it",
   "fr": "Compris",

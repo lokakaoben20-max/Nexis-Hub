@@ -769,6 +769,7 @@
   "notifChannelMissions": "Missions et argent",
   "noNotifications": "Aucune notification pour l'instant. Vous serez prévenu ici des devis, des missions et de votre argent.",
   "notificationsLoadFailed": "Impossible de charger les notifications. Vérifiez votre connexion.",
+  "offlineTitle": "Pas de connexion",
   "notificationUnread": "Non lue",
   "notifWhatTitle": "Ce que NexisHub vous envoie",
   "notifQuotes": "Devis reçus et réponses",
