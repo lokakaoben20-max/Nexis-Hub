@@ -18,16 +18,17 @@ from __future__ import annotations
 
 import html
 from datetime import datetime, timedelta
-from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+import lignes_devis
 from backend.app import ledger, profils
 from backend.app.models import (
     REMOTE_MODE,
     BotMission,
     BotQuote,
+    BotQuoteLine,
     ClientServiceRequest,
     DisputeSettlementOffer,
     MissionMedia,
@@ -54,9 +55,43 @@ def kinshasa_time(value: datetime) -> str:
 def amount_text(amount, currency: str) -> tuple[str, str]:
     """Montant et devise tels qu'affichés : USD avec 2 décimales, francs
     congolais sans décimales (règle de la charte, 2026-11-07)."""
-    if currency == "CDF":
-        return f"{Decimal(str(amount)):,.0f}".replace(",", " "), "FC"
-    return f"{Decimal(str(amount)):.2f}", currency
+    return lignes_devis.amount_text(amount, currency)
+
+
+def quote_lines_param(db: Session, quote: BotQuote) -> dict:
+    """Lignes d'un devis pour une notification, montants exacts en texte."""
+    lines = (
+        db.query(BotQuoteLine).filter(BotQuoteLine.quote_id == quote.id).order_by(BotQuoteLine.position).all()
+    )
+    return {
+        "$quote_lines": {
+            "currency": quote.currency,
+            "lines": [
+                {
+                    "description": line.description,
+                    "quantity": str(line.quantity),
+                    "unit_price": str(line.unit_price),
+                    "line_total": str(line.line_total),
+                }
+                for line in lines
+            ],
+        }
+    }
+
+
+def _quote_params(db: Session, quote: BotQuote, mission: BotMission, provider) -> dict:
+    total, currency = amount_text(quote.amount, quote.currency)
+    return {
+        "mission_id": mission.mission_id,
+        "quote_number": quote.quote_number,
+        "prestataire": (provider.full_name if provider is not None else None) or "—",
+        "lines": quote_lines_param(db, quote),
+        "amount": float(quote.amount),
+        "total": total,
+        "currency": currency,
+        "delay": quote.delay_hours,
+        "message": quote.message if quote.message else {"$message": "quote_no_message"},
+    }
 
 
 def _ref(mission_id: int) -> str:
@@ -242,15 +277,7 @@ def quote_created(db: Session, quote: BotQuote) -> None:
         event_key=f"quote_received:{quote.id}",
         account_id=mission.client_account_id,
         message_key="new_quote_received_client",
-        params={
-            "mission_id": mission.mission_id,
-            "prestataire": (provider.full_name if provider is not None else None) or "—",
-            "trust_line": {"$trust": provider_trust(provider)},
-            "amount": float(quote.amount),
-            "currency": quote.currency,
-            "delay": quote.delay_hours,
-            "message": quote.message if quote.message else {"$message": "quote_no_message"},
-        },
+        params={**_quote_params(db, quote, mission, provider), "trust_line": {"$trust": provider_trust(provider)}},
         buttons=quote_buttons(quote.id),
     )
 
@@ -266,16 +293,7 @@ def quote_revised(db: Session, quote: BotQuote) -> None:
         event_key=f"quote_revised:{quote.id}",
         account_id=mission.client_account_id,
         message_key="quote_revised_client",
-        params={
-            "mission_id": mission.mission_id,
-            "quote_number": quote.quote_number,
-            "version": quote.version,
-            "prestataire": (provider.full_name if provider is not None else None) or "—",
-            "amount": float(quote.amount),
-            "currency": quote.currency,
-            "delay": quote.delay_hours,
-            "message": quote.message if quote.message else {"$message": "quote_no_message"},
-        },
+        params={**_quote_params(db, quote, mission, provider), "version": quote.version},
         buttons=quote_buttons(quote.id),
     )
 

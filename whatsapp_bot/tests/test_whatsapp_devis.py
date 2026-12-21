@@ -223,6 +223,50 @@ def test_quote_screens_respect_whatsapp_limits(bench, lang):
     run(scenario)
 
 
+def test_the_quote_card_shows_each_line(bench):
+    verified_provider(bench.main)
+
+    async def scenario():
+        async with bench:
+            mission_id = await _mission_on_whatsapp(bench)
+            provider_quote(bench.main, mission_id, lines=[
+                {"description": "Main d'œuvre", "unit_price": "40"},
+                {"description": "Câble 2,5 mm", "quantity": "3", "unit_price": "5.50"},
+            ])
+            shown = await bench.tap(f"mis:{mission_id}")
+            [card] = [message for message in shown if message.kind == "button"]
+            assert "• Main d'œuvre : *40.00 USD*" in card.text
+            assert "• Câble 2,5 mm : 3 × 5.50 = *16.50 USD*" in card.text
+            assert "Total : *56.50 USD*" in card.text and f"NXH-{mission_id:04d}-D1" in card.text
+
+    run(scenario)
+
+
+@pytest.mark.parametrize("lang", ["fr", "ln", "en"])
+def test_a_long_quote_sends_its_lines_before_the_card(bench, lang):
+    """30 lignes ne tiennent pas dans une carte à boutons (1 024 caractères) :
+    les lignes partent juste avant, toutes, et la carte garde le total."""
+    verified_provider(bench.main)
+
+    async def scenario():
+        async with bench:
+            await bench.register(language=lang)
+            await _up_to_recap(bench)
+            await bench.tap("m:confirm")
+            mission_id = _mission(bench.main).mission_id
+            lines = [{"description": f"Pièce numéro {n} " + "x" * 100, "unit_price": "1"} for n in range(1, 31)]
+            quote_id = provider_quote(bench.main, mission_id, lines=lines)
+            shown = await bench.tap(f"mis:{mission_id}")
+            index = next(i for i, message in enumerate(shown) if message.kind == "button")
+            card, before = shown[index], shown[index - 1]
+            assert before.kind == "text"
+            assert all(f"Pièce numéro {n} " in before.text for n in range(1, 31)), "aucune ligne n'est perdue"
+            assert "30.00 USD" in card.text and "Pièce numéro" not in card.text
+            assert _choices([card]) == [f"quote_accept_{quote_id}", f"quote_reject_{quote_id}"]
+
+    run(scenario)
+
+
 def test_amounts_are_shown_like_the_backend():
     assert devis.amount_text(40, "USD") == ("40.00", "USD")
     assert devis.amount_text(12500, "CDF") == ("12 500", "FC")
