@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,17 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ListAlt
-import androidx.compose.material.icons.automirrored.rounded.ListAlt
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,28 +33,58 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /** Barre d'onglets de Nexis (choix de Ben du 2026-12-23, maquette
- * « Barre d'onglets NexisHub, version 2 ») : une barre blanche simple avec
- * les icônes de l'app d'avant (Material), pleines dans la teinte de l'espace
- * quand l'onglet est ouvert, au trait gris sinon. Une bulle de verre glisse
- * d'un onglet à l'autre en s'étirant : le bord qui part devant arrive le
- * premier, l'autre suit. Avec « Supprimer les animations », la bulle saute
- * directement sur l'onglet choisi. Même barre sur iPhone
- * (app_ios/NexisHub/Design/Onglets.swift). */
-enum class Onglet(val plein: ImageVector, val trait: ImageVector) {
-    ACCUEIL(Icons.Rounded.Home, Icons.Outlined.Home),
-    MISSIONS(Icons.AutoMirrored.Rounded.ListAlt, Icons.AutoMirrored.Outlined.ListAlt),
-    PORTEFEUILLE(Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
-    PROFIL(Icons.Rounded.AccountCircle, Icons.Outlined.AccountCircle),
+ * « Barre plate NexisHub ») : une barre plate tout en bas, la même que sur
+ * iPhone, avec des icônes pleines dessinées pour Nexis (la maison avec sa
+ * porte, la mallette, le portefeuille, la personne). Marine au repos, dans la
+ * teinte de l'espace quand l'onglet est ouvert, sur une pastille claire qui
+ * glisse et gonfle un instant comme du verre quand on touche. Avec
+ * « Supprimer les animations », rien ne bouge. Même barre sur iPhone
+ * (app_ios/NexisHub/Design/Onglets.swift).
+ *
+ * Chaque icône a trois calques de la grille 24 × 24 : la forme pleine, les
+ * parties évidées (qui laissent voir la pastille), puis les petits points
+ * remis par-dessus. */
+enum class Onglet(dPlein: FloatArray, dCreux: FloatArray, dPoints: FloatArray) {
+    ACCUEIL(
+        floatArrayOf(0f, 12f, 3.4f, 2f, 12.5f, 3.4f, 13f, 3.6f, 13.4f, 3.9f, 1f, 19.5f, 8.9f, 2f, 20.1f, 9.4f, 20.5f, 10.2f, 20.5f, 11f, 1f, 20.5f, 19f, 2f, 20.5f, 20.325f, 19.425f, 21.4f, 18.1f, 21.4f, 1f, 14.5f, 21.4f, 1f, 14.5f, 16.3f, 2f, 14.5f, 14.919f, 13.381f, 13.8f, 12f, 13.8f, 2f, 10.619f, 13.8f, 9.5f, 14.919f, 9.5f, 16.3f, 1f, 9.5f, 21.4f, 1f, 5.9f, 21.4f, 2f, 4.575f, 21.4f, 3.5f, 20.325f, 3.5f, 19f, 1f, 3.5f, 11f, 2f, 3.5f, 10.2f, 3.9f, 9.4f, 4.5f, 8.9f, 1f, 10.6f, 3.9f, 2f, 11f, 3.6f, 11.5f, 3.4f, 12f, 3.4f, 3f),
+        floatArrayOf(),
+        floatArrayOf(),
+    ),
+    MISSIONS(
+        floatArrayOf(0f, 10.1f, 2.6f, 1f, 13.9f, 2.6f, 2f, 14.404f, 2.6f, 14.887f, 2.8f, 15.244f, 3.156f, 2f, 15.6f, 3.513f, 15.8f, 3.996f, 15.8f, 4.5f, 1f, 15.8f, 5.9f, 2f, 15.8f, 6.404f, 15.6f, 6.887f, 15.244f, 7.244f, 2f, 14.887f, 7.6f, 14.404f, 7.8f, 13.9f, 7.8f, 1f, 10.1f, 7.8f, 2f, 9.596f, 7.8f, 9.113f, 7.6f, 8.756f, 7.244f, 2f, 8.4f, 6.887f, 8.2f, 6.404f, 8.2f, 5.9f, 1f, 8.2f, 4.5f, 2f, 8.2f, 3.996f, 8.4f, 3.513f, 8.756f, 3.156f, 2f, 9.113f, 2.8f, 9.596f, 2.6f, 10.1f, 2.6f, 3f, 0f, 5.6f, 6.6f, 1f, 18.4f, 6.6f, 2f, 19.946f, 6.6f, 21.2f, 7.854f, 21.2f, 9.4f, 1f, 21.2f, 17.8f, 2f, 21.2f, 18.543f, 20.905f, 19.255f, 20.38f, 19.78f, 2f, 19.855f, 20.305f, 19.143f, 20.6f, 18.4f, 20.6f, 1f, 5.6f, 20.6f, 2f, 4.857f, 20.6f, 4.145f, 20.305f, 3.62f, 19.78f, 2f, 3.095f, 19.255f, 2.8f, 18.543f, 2.8f, 17.8f, 1f, 2.8f, 9.4f, 2f, 2.8f, 7.854f, 4.054f, 6.6f, 5.6f, 6.6f, 3f),
+        floatArrayOf(0f, 10.8f, 4.4f, 1f, 13.2f, 4.4f, 2f, 13.412f, 4.4f, 13.616f, 4.484f, 13.766f, 4.634f, 2f, 13.916f, 4.784f, 14f, 4.988f, 14f, 5.2f, 1f, 14f, 5.8f, 2f, 14f, 6.012f, 13.916f, 6.216f, 13.766f, 6.366f, 2f, 13.616f, 6.516f, 13.412f, 6.6f, 13.2f, 6.6f, 1f, 10.8f, 6.6f, 2f, 10.588f, 6.6f, 10.384f, 6.516f, 10.234f, 6.366f, 2f, 10.084f, 6.216f, 10f, 6.012f, 10f, 5.8f, 1f, 10f, 5.2f, 2f, 10f, 4.988f, 10.084f, 4.784f, 10.234f, 4.634f, 2f, 10.384f, 4.484f, 10.588f, 4.4f, 10.8f, 4.4f, 3f, 0f, 2.8f, 11.9f, 1f, 10f, 11.9f, 1f, 10f, 13.3f, 1f, 2.8f, 13.3f, 3f, 0f, 14f, 11.9f, 1f, 21.2f, 11.9f, 1f, 21.2f, 13.3f, 1f, 14f, 13.3f, 3f, 0f, 11f, 11f, 1f, 13f, 11f, 2f, 13.552f, 11f, 14f, 11.448f, 14f, 12f, 1f, 14f, 13.2f, 2f, 14f, 13.752f, 13.552f, 14.2f, 13f, 14.2f, 1f, 11f, 14.2f, 2f, 10.448f, 14.2f, 10f, 13.752f, 10f, 13.2f, 1f, 10f, 12f, 2f, 10f, 11.448f, 10.448f, 11f, 11f, 11f, 3f),
+        floatArrayOf(0f, 11.2f, 11.7f, 1f, 12.8f, 11.7f, 2f, 13.076f, 11.7f, 13.3f, 11.924f, 13.3f, 12.2f, 1f, 13.3f, 13f, 2f, 13.3f, 13.276f, 13.076f, 13.5f, 12.8f, 13.5f, 1f, 11.2f, 13.5f, 2f, 10.924f, 13.5f, 10.7f, 13.276f, 10.7f, 13f, 1f, 10.7f, 12.2f, 2f, 10.7f, 11.924f, 10.924f, 11.7f, 11.2f, 11.7f, 3f),
+    ),
+    PORTEFEUILLE(
+        floatArrayOf(0f, 5f, 6.9f, 1f, 15.3f, 3.8f, 2f, 15.778f, 3.647f, 16.297f, 3.701f, 16.734f, 3.947f, 2f, 17.171f, 4.194f, 17.485f, 4.612f, 17.6f, 5.1f, 1f, 18.1f, 6.9f, 3f, 0f, 5.8f, 6.8f, 1f, 18.2f, 6.8f, 2f, 18.996f, 6.8f, 19.759f, 7.116f, 20.321f, 7.679f, 2f, 20.884f, 8.241f, 21.2f, 9.004f, 21.2f, 9.8f, 1f, 21.2f, 18f, 2f, 21.2f, 19.657f, 19.857f, 21f, 18.2f, 21f, 1f, 5.8f, 21f, 2f, 4.143f, 21f, 2.8f, 19.657f, 2.8f, 18f, 1f, 2.8f, 9.8f, 2f, 2.8f, 9.004f, 3.116f, 8.241f, 3.679f, 7.679f, 2f, 4.241f, 7.116f, 5.004f, 6.8f, 5.8f, 6.8f, 3f),
+        floatArrayOf(0f, 16.7f, 11.4f, 1f, 19.3f, 11.4f, 2f, 20.681f, 11.4f, 21.8f, 12.519f, 21.8f, 13.9f, 1f, 21.8f, 13.9f, 2f, 21.8f, 15.281f, 20.681f, 16.4f, 19.3f, 16.4f, 1f, 16.7f, 16.4f, 2f, 15.319f, 16.4f, 14.2f, 15.281f, 14.2f, 13.9f, 1f, 14.2f, 13.9f, 2f, 14.2f, 12.519f, 15.319f, 11.4f, 16.7f, 11.4f, 3f),
+        floatArrayOf(0f, 16.7f, 12.8f, 2f, 16.992f, 12.8f, 17.272f, 12.916f, 17.478f, 13.122f, 2f, 17.684f, 13.328f, 17.8f, 13.608f, 17.8f, 13.9f, 2f, 17.8f, 14.192f, 17.684f, 14.472f, 17.478f, 14.678f, 2f, 17.272f, 14.884f, 16.992f, 15f, 16.7f, 15f, 2f, 16.092f, 15f, 15.6f, 14.508f, 15.6f, 13.9f, 2f, 15.6f, 13.292f, 16.092f, 12.8f, 16.7f, 12.8f, 3f),
+    ),
+    PROFIL(
+        floatArrayOf(0f, 12f, 2.6f, 2f, 17.191f, 2.6f, 21.4f, 6.809f, 21.4f, 12f, 2f, 21.4f, 17.191f, 17.191f, 21.4f, 12f, 21.4f, 2f, 6.809f, 21.4f, 2.6f, 17.191f, 2.6f, 12f, 2f, 2.6f, 6.809f, 6.809f, 2.6f, 12f, 2.6f, 3f),
+        floatArrayOf(0f, 12f, 6.3f, 2f, 13.712f, 6.3f, 15.1f, 7.688f, 15.1f, 9.4f, 2f, 15.1f, 11.112f, 13.712f, 12.5f, 12f, 12.5f, 2f, 10.288f, 12.5f, 8.9f, 11.112f, 8.9f, 9.4f, 2f, 8.9f, 7.688f, 10.288f, 6.3f, 12f, 6.3f, 3f, 0f, 6.6f, 17.9f, 2f, 7.7f, 15.7f, 9.6f, 14.5f, 12f, 14.5f, 2f, 14.4f, 14.5f, 16.3f, 15.7f, 17.4f, 17.9f, 2f, 14.362f, 20.745f, 9.638f, 20.745f, 6.6f, 17.9f, 3f),
+        floatArrayOf(),
+    );
+
+    internal val plein: Path = calque(dPlein)
+    internal val creux: Path = calque(dCreux)
+    internal val points: Path = calque(dPoints)
 }
+
+private fun calque(data: FloatArray): Path = trace(data).apply { fillType = PathFillType.NonZero }
 
 /** Un onglet montré : sa place dans la navigation, son nom, son icône. */
 data class OngletItem(val index: Int, val label: String, val onglet: Onglet)
@@ -85,19 +106,31 @@ fun NexisBarreOnglets(items: List<OngletItem>, selected: Int, tint: Color, onSel
             val fast = spring<Float>(dampingRatio = 0.72f, stiffness = 700f)
             val slow = spring<Float>(dampingRatio = 0.6f, stiffness = 260f)
             val left by animateFloatAsState(
-                w * pos + 4f, if (reduceMotion) snap<Float>() else if (movingRight) slow else fast, label = "bulle-gauche",
+                w * pos + 6f, if (reduceMotion) snap<Float>() else if (movingRight) slow else fast, label = "bulle-gauche",
             )
             val right by animateFloatAsState(
-                w * (pos + 1) - 4f, if (reduceMotion) snap<Float>() else if (movingRight) fast else slow, label = "bulle-droite",
+                w * (pos + 1) - 6f, if (reduceMotion) snap<Float>() else if (movingRight) fast else slow, label = "bulle-droite",
             )
-            LaunchedEffect(pos) { previous = pos }
-            val shape = RoundedCornerShape(percent = 50)
+            // La pastille gonfle un instant comme du verre, puis se pose.
+            val gonfle = remember { Animatable(0f) }
+            LaunchedEffect(pos) {
+                val from = previous
+                previous = pos
+                if (!reduceMotion && pos != from) {
+                    gonfle.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 900f))
+                    gonfle.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 320f))
+                }
+            }
+            val dark = p == NexisPalette.Dark
+            val shape = RoundedCornerShape(24.dp)
             Box(
-                Modifier.offset(x = left.dp, y = 4.dp).width((right - left).coerceAtLeast(0f).dp).height(58.dp)
-                    .shadow(8.dp, shape, ambientColor = tint, spotColor = tint.copy(alpha = 0.45f))
-                    .background(p.surface, shape)
-                    .background(tint.copy(alpha = 0.10f), shape)
-                    .border(1.dp, Color.White.copy(alpha = if (p == NexisPalette.Dark) 0.14f else 0.9f), shape),
+                Modifier.offset(x = left.dp, y = 3.dp).width((right - left).coerceAtLeast(0f).dp).height(60.dp)
+                    .graphicsLayer {
+                        scaleX = 1f + 0.12f * gonfle.value
+                        scaleY = 1f + 0.2f * gonfle.value
+                    }
+                    .background(tint.copy(alpha = (if (dark) 0.18f else 0.10f) + 0.06f * gonfle.value), shape)
+                    .border(1.dp, Color.White.copy(alpha = if (dark) 0f else 0.9f * gonfle.value), shape),
             )
             Row(Modifier.fillMaxSize()) {
                 items.forEach { item ->
@@ -111,7 +144,7 @@ fun NexisBarreOnglets(items: List<OngletItem>, selected: Int, tint: Color, onSel
                         OngletIcone(item.onglet, on, tint)
                         Text(
                             item.label,
-                            style = body(12, if (on) FontWeight.Bold else FontWeight.Medium, if (on) tint else p.muted),
+                            style = body(12, FontWeight.SemiBold, if (on) tint else p.ink),
                             maxLines = 1,
                         )
                     }
@@ -130,14 +163,23 @@ fun OngletIcone(onglet: Onglet, on: Boolean, tint: Color) {
     val pop = remember { Animatable(1f) }
     LaunchedEffect(on) {
         if (on && !reduceMotion) {
-            pop.snapTo(0.75f)
+            pop.snapTo(0.85f)
             pop.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 520f))
         }
     }
-    Icon(
-        if (on) onglet.plein else onglet.trait,
-        contentDescription = null,
-        tint = if (on) tint else p.muted,
-        modifier = Modifier.size(26.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value },
-    )
+    val couleur = if (on) tint else p.ink
+    Canvas(
+        Modifier.size(27.dp).graphicsLayer {
+            scaleX = pop.value
+            scaleY = pop.value
+            compositingStrategy = CompositingStrategy.Offscreen
+        },
+    ) {
+        val k = size.width / 24f
+        scale(k, k, pivot = Offset.Zero) {
+            drawPath(onglet.plein, couleur)
+            drawPath(onglet.creux, Color.Black, blendMode = BlendMode.Clear)
+            drawPath(onglet.points, couleur)
+        }
+    }
 }

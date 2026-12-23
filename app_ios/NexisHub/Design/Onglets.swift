@@ -1,23 +1,33 @@
 import SwiftUI
 
 /// Barre d'onglets de Nexis (choix de Ben du 2026-12-23, maquette
-/// « Barre d'onglets NexisHub, version 2 ») : une barre blanche simple avec
-/// les icônes de l'app d'avant (SF Symbols), pleines dans la teinte de
-/// l'espace quand l'onglet est ouvert, au trait gris sinon. Une bulle de verre
-/// glisse d'un onglet à l'autre en s'étirant, comme la barre Liquid Glass de
-/// l'iPhone : le bord qui part devant arrive le premier, l'autre suit. Elle
-/// remplace la barre du système. Avec « Réduire les animations », la bulle
-/// saute directement sur l'onglet choisi. Même barre sur Android (ui/Onglets.kt).
+/// « Barre plate NexisHub ») : une barre plate tout en bas, la même que sur
+/// Android, avec des icônes pleines dessinées pour Nexis (la maison avec sa
+/// porte, la mallette, le portefeuille, la personne). Marine au repos, dans
+/// la teinte de l'espace quand l'onglet est ouvert, sur une pastille claire
+/// qui glisse et gonfle un instant comme du verre quand on touche. Elle
+/// remplace la barre du système. Avec « Réduire les animations », rien ne
+/// bouge. Même barre sur Android (ui/Onglets.kt).
 enum Onglet {
     case accueil, missions, portefeuille, profil
 
-    /// Le symbole de l'onglet fermé ; l'onglet ouvert prend sa version pleine.
-    var symbole: String {
+    /// Tracés de la grille 24 × 24 (0 = départ, 1 = ligne, 2 = courbe,
+    /// 3 = fermeture) : la forme pleine, les parties évidées (porte de la
+    /// mallette, fermoir, tête…), puis les petits points remis par-dessus.
+    var calques: (plein: [Double], creux: [Double], points: [Double]) {
         switch self {
-        case .accueil: return "house"
-        case .missions: return "list.bullet.clipboard"
-        case .portefeuille: return "wallet.bifold"
-        case .profil: return "person.crop.circle"
+        case .accueil: return ([0, 12, 3.4, 2, 12.5, 3.4, 13, 3.6, 13.4, 3.9, 1, 19.5, 8.9, 2, 20.1, 9.4, 20.5, 10.2, 20.5, 11, 1, 20.5, 19, 2, 20.5, 20.325, 19.425, 21.4, 18.1, 21.4, 1, 14.5, 21.4, 1, 14.5, 16.3, 2, 14.5, 14.919, 13.381, 13.8, 12, 13.8, 2, 10.619, 13.8, 9.5, 14.919, 9.5, 16.3, 1, 9.5, 21.4, 1, 5.9, 21.4, 2, 4.575, 21.4, 3.5, 20.325, 3.5, 19, 1, 3.5, 11, 2, 3.5, 10.2, 3.9, 9.4, 4.5, 8.9, 1, 10.6, 3.9, 2, 11, 3.6, 11.5, 3.4, 12, 3.4, 3],
+                           [],
+                           [])
+        case .missions: return ([0, 10.1, 2.6, 1, 13.9, 2.6, 2, 14.404, 2.6, 14.887, 2.8, 15.244, 3.156, 2, 15.6, 3.513, 15.8, 3.996, 15.8, 4.5, 1, 15.8, 5.9, 2, 15.8, 6.404, 15.6, 6.887, 15.244, 7.244, 2, 14.887, 7.6, 14.404, 7.8, 13.9, 7.8, 1, 10.1, 7.8, 2, 9.596, 7.8, 9.113, 7.6, 8.756, 7.244, 2, 8.4, 6.887, 8.2, 6.404, 8.2, 5.9, 1, 8.2, 4.5, 2, 8.2, 3.996, 8.4, 3.513, 8.756, 3.156, 2, 9.113, 2.8, 9.596, 2.6, 10.1, 2.6, 3, 0, 5.6, 6.6, 1, 18.4, 6.6, 2, 19.946, 6.6, 21.2, 7.854, 21.2, 9.4, 1, 21.2, 17.8, 2, 21.2, 18.543, 20.905, 19.255, 20.38, 19.78, 2, 19.855, 20.305, 19.143, 20.6, 18.4, 20.6, 1, 5.6, 20.6, 2, 4.857, 20.6, 4.145, 20.305, 3.62, 19.78, 2, 3.095, 19.255, 2.8, 18.543, 2.8, 17.8, 1, 2.8, 9.4, 2, 2.8, 7.854, 4.054, 6.6, 5.6, 6.6, 3],
+                           [0, 10.8, 4.4, 1, 13.2, 4.4, 2, 13.412, 4.4, 13.616, 4.484, 13.766, 4.634, 2, 13.916, 4.784, 14, 4.988, 14, 5.2, 1, 14, 5.8, 2, 14, 6.012, 13.916, 6.216, 13.766, 6.366, 2, 13.616, 6.516, 13.412, 6.6, 13.2, 6.6, 1, 10.8, 6.6, 2, 10.588, 6.6, 10.384, 6.516, 10.234, 6.366, 2, 10.084, 6.216, 10, 6.012, 10, 5.8, 1, 10, 5.2, 2, 10, 4.988, 10.084, 4.784, 10.234, 4.634, 2, 10.384, 4.484, 10.588, 4.4, 10.8, 4.4, 3, 0, 2.8, 11.9, 1, 10, 11.9, 1, 10, 13.3, 1, 2.8, 13.3, 3, 0, 14, 11.9, 1, 21.2, 11.9, 1, 21.2, 13.3, 1, 14, 13.3, 3, 0, 11, 11, 1, 13, 11, 2, 13.552, 11, 14, 11.448, 14, 12, 1, 14, 13.2, 2, 14, 13.752, 13.552, 14.2, 13, 14.2, 1, 11, 14.2, 2, 10.448, 14.2, 10, 13.752, 10, 13.2, 1, 10, 12, 2, 10, 11.448, 10.448, 11, 11, 11, 3],
+                           [0, 11.2, 11.7, 1, 12.8, 11.7, 2, 13.076, 11.7, 13.3, 11.924, 13.3, 12.2, 1, 13.3, 13, 2, 13.3, 13.276, 13.076, 13.5, 12.8, 13.5, 1, 11.2, 13.5, 2, 10.924, 13.5, 10.7, 13.276, 10.7, 13, 1, 10.7, 12.2, 2, 10.7, 11.924, 10.924, 11.7, 11.2, 11.7, 3])
+        case .portefeuille: return ([0, 5, 6.9, 1, 15.3, 3.8, 2, 15.778, 3.647, 16.297, 3.701, 16.734, 3.947, 2, 17.171, 4.194, 17.485, 4.612, 17.6, 5.1, 1, 18.1, 6.9, 3, 0, 5.8, 6.8, 1, 18.2, 6.8, 2, 18.996, 6.8, 19.759, 7.116, 20.321, 7.679, 2, 20.884, 8.241, 21.2, 9.004, 21.2, 9.8, 1, 21.2, 18, 2, 21.2, 19.657, 19.857, 21, 18.2, 21, 1, 5.8, 21, 2, 4.143, 21, 2.8, 19.657, 2.8, 18, 1, 2.8, 9.8, 2, 2.8, 9.004, 3.116, 8.241, 3.679, 7.679, 2, 4.241, 7.116, 5.004, 6.8, 5.8, 6.8, 3],
+                           [0, 16.7, 11.4, 1, 19.3, 11.4, 2, 20.681, 11.4, 21.8, 12.519, 21.8, 13.9, 1, 21.8, 13.9, 2, 21.8, 15.281, 20.681, 16.4, 19.3, 16.4, 1, 16.7, 16.4, 2, 15.319, 16.4, 14.2, 15.281, 14.2, 13.9, 1, 14.2, 13.9, 2, 14.2, 12.519, 15.319, 11.4, 16.7, 11.4, 3],
+                           [0, 16.7, 12.8, 2, 16.992, 12.8, 17.272, 12.916, 17.478, 13.122, 2, 17.684, 13.328, 17.8, 13.608, 17.8, 13.9, 2, 17.8, 14.192, 17.684, 14.472, 17.478, 14.678, 2, 17.272, 14.884, 16.992, 15, 16.7, 15, 2, 16.092, 15, 15.6, 14.508, 15.6, 13.9, 2, 15.6, 13.292, 16.092, 12.8, 16.7, 12.8, 3])
+        case .profil: return ([0, 12, 2.6, 2, 17.191, 2.6, 21.4, 6.809, 21.4, 12, 2, 21.4, 17.191, 17.191, 21.4, 12, 21.4, 2, 6.809, 21.4, 2.6, 17.191, 2.6, 12, 2, 2.6, 6.809, 6.809, 2.6, 12, 2.6, 3],
+                           [0, 12, 6.3, 2, 13.712, 6.3, 15.1, 7.688, 15.1, 9.4, 2, 15.1, 11.112, 13.712, 12.5, 12, 12.5, 2, 10.288, 12.5, 8.9, 11.112, 8.9, 9.4, 2, 8.9, 7.688, 10.288, 6.3, 12, 6.3, 3, 0, 6.6, 17.9, 2, 7.7, 15.7, 9.6, 14.5, 12, 14.5, 2, 14.4, 14.5, 16.3, 15.7, 17.4, 17.9, 2, 14.362, 20.745, 9.638, 20.745, 6.6, 17.9, 3],
+                           [])
         }
     }
 }
@@ -29,8 +39,8 @@ struct NexisTabItem: Identifiable {
     var id: AppTab { tab }
 }
 
-/// L'icône d'un onglet : pleine quand il est ouvert, au trait sinon, avec un
-/// petit rebond quand on l'ouvre.
+/// L'icône d'un onglet, avec un petit rebond quand on l'ouvre. Les parties
+/// évidées laissent voir la pastille derrière.
 struct OngletIcone: View {
     let onglet: Onglet
     let on: Bool
@@ -39,16 +49,21 @@ struct OngletIcone: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Image(systemName: on ? onglet.symbole + ".fill" : onglet.symbole)
-            .font(.system(size: 21, weight: on ? .semibold : .regular))
-            .foregroundStyle(on ? tint : Nexis.muted)
-            .frame(width: 28, height: 26)
+        let c = onglet.calques
+        let couleur = on ? tint : Nexis.ink
+        ZStack {
+            BulleForme(data: c.plein).fill(couleur)
+            BulleForme(data: c.creux).fill(Color.black).blendMode(.destinationOut)
+            BulleForme(data: c.points).fill(couleur)
+        }
+        .compositingGroup()
+        .frame(width: 27, height: 27)
         .keyframeAnimator(initialValue: 1.0, trigger: pops) { content, scale in
             content.scaleEffect(scale)
         } keyframes: { _ in
             KeyframeTrack(\Double.self) {
-                CubicKeyframe(0.75, duration: 0.08)
-                SpringKeyframe(1.18, duration: 0.18)
+                CubicKeyframe(0.85, duration: 0.08)
+                SpringKeyframe(1.12, duration: 0.18)
                 SpringKeyframe(1.0, duration: 0.22)
             }
         }
@@ -67,6 +82,8 @@ struct NexisTabBar: View {
     /// Bords gauche et droit de la bulle de verre.
     @State private var left: CGFloat = 0
     @State private var right: CGFloat = 0
+    /// Vrai pendant le petit gonflement de la pastille.
+    @State private var pressed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -74,8 +91,8 @@ struct NexisTabBar: View {
             let width = geo.size.width / CGFloat(max(items.count, 1))
             ZStack(alignment: .topLeading) {
                 lens
-                    .frame(width: max(right - left, 0), height: 58)
-                    .offset(x: left, y: 4)
+                    .frame(width: max(right - left, 0), height: 60)
+                    .offset(x: left, y: 3)
                 HStack(spacing: 0) {
                     ForEach(items) { item in
                         button(item, width: width)
@@ -95,12 +112,15 @@ struct NexisTabBar: View {
         .overlay(alignment: .top) { Rectangle().fill(Nexis.line).frame(height: 0.5) }
     }
 
+    /// La pastille de l'onglet ouvert : bleu clair, elle gonfle un instant
+    /// comme du verre quand on touche un onglet, puis se pose.
     private var lens: some View {
-        Capsule()
-            .fill(tint.opacity(0.10))
-            .nxGlass(tint: tint.opacity(0.08), in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.white.opacity(scheme == .dark ? 0.14 : 0.9), lineWidth: 1))
-            .shadow(color: tint.opacity(0.18), radius: 8, y: 4)
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        return shape
+            .fill(tint.opacity(pressed ? 0.16 : (scheme == .dark ? 0.18 : 0.10)))
+            .overlay(shape.strokeBorder(Color.white.opacity(pressed && scheme != .dark ? 0.9 : 0), lineWidth: 1))
+            .shadow(color: tint.opacity(pressed ? 0.22 : 0), radius: 10, y: 6)
+            .scaleEffect(x: pressed ? 1.12 : 1, y: pressed ? 1.2 : 1)
             .allowsHitTesting(false)
     }
 
@@ -112,8 +132,8 @@ struct NexisTabBar: View {
             VStack(spacing: 4) {
                 OngletIcone(onglet: item.onglet, on: on, tint: tint)
                 Text(item.title)
-                    .font(.body(12, on ? .bold : .medium, relativeTo: .caption2))
-                    .foregroundStyle(on ? tint : Nexis.muted)
+                    .font(.body(12, .semibold, relativeTo: .caption2))
+                    .foregroundStyle(on ? tint : Nexis.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -126,7 +146,7 @@ struct NexisTabBar: View {
     }
 
     private func edges(_ index: Int, _ width: CGFloat) -> (CGFloat, CGFloat) {
-        (CGFloat(index) * width + 4, CGFloat(index + 1) * width - 4)
+        (CGFloat(index) * width + 6, CGFloat(index + 1) * width - 6)
     }
 
     private func snap(_ width: CGFloat) {
@@ -152,6 +172,11 @@ struct NexisTabBar: View {
         } else {
             withAnimation(fast) { left = l }
             withAnimation(slow) { right = r }
+        }
+        // La pastille gonfle un instant comme du verre, puis se pose.
+        withAnimation(.spring(response: 0.18, dampingFraction: 0.6)) { pressed = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.55)) { pressed = false }
         }
     }
 }
