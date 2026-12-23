@@ -304,7 +304,7 @@ fun Shell(start: Capture?) {
             containerColor = p.bg,
             bottomBar = {
                 // La barre prend la couleur du profil ouvert : bleu client,
-                // vert prestataire, marine entreprise.
+                // le même bleu pour le prestataire, marine entreprise.
                 NexisBarreOnglets(
                     items.filter { shown(it.index) }, tab, tint = app.currentSpace.tint(),
                     // Deux touchers sur le Profil : « Changer de profil », comme sur Facebook.

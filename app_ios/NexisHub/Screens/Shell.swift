@@ -189,7 +189,7 @@ struct ShellView: View {
     private var spaceTint: Color? { app.orgSpaceId == nil ? nil : Nexis.orgTint }
 
     /// La barre d'onglets prend la couleur du profil ouvert : bleu client,
-    /// vert prestataire, marine entreprise.
+    /// le même bleu pour le prestataire, marine entreprise.
     private var barTint: Color {
         app.currentSpace == .client ? Nexis.brand : app.currentSpace.tint
     }

@@ -84,7 +84,7 @@ import com.nexishub.app.ui.title
 // toucher sur l'onglet Profil ouvrent la même fenêtre « Changer de profil ».
 // On choisit un profil, un écran de passage montre son avatar, puis l'app
 // arrive dans ce profil avec la barre d'onglets à sa couleur : bleu pour le
-// client, vert pour le prestataire, marine pour l'entreprise. Maquette
+// client et le prestataire, marine pour l'entreprise. Maquette
 // « Changer de profil NexisHub ».
 
 /** Relit les profils de la personne : son compte, son espace prestataire,
@@ -116,10 +116,10 @@ fun orgInitials(name: String): String =
 @Composable
 fun ProfileSpace.tint(): Color {
     val p = LocalPalette.current
-    val dark = p == NexisPalette.Dark
     return when (this) {
         ProfileSpace.Client -> p.accent
-        ProfileSpace.Provider -> if (dark) Color(0xFF4CC47F) else Nexis.ok
+        // Le bleu du client (choix de Ben du 2026-12-23).
+        ProfileSpace.Provider -> p.accent
         is ProfileSpace.Org -> p.ink
     }
 }
@@ -128,7 +128,7 @@ fun ProfileSpace.tint(): Color {
 val ProfileSpace.fill: Brush
     get() = when (this) {
         ProfileSpace.Client -> Nexis.brandGradient
-        ProfileSpace.Provider -> Brush.linearGradient(listOf(Color(0xFF27A35C), Color(0xFF17733F)))
+        ProfileSpace.Provider -> Nexis.brandGradient
         is ProfileSpace.Org -> Nexis.orgGradient
     }
 

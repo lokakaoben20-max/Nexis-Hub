@@ -6,7 +6,7 @@ import SwiftUI
 // toucher sur l'onglet Profil ouvrent la même fenêtre « Changer de profil ».
 // On choisit un profil, un écran de passage montre son avatar, puis l'app
 // arrive dans ce profil avec la barre d'onglets à sa couleur : bleu pour le
-// client, vert pour le prestataire, marine pour l'entreprise. Maquette
+// client et le prestataire, marine pour l'entreprise. Maquette
 // « Changer de profil NexisHub ».
 
 /// Un profil de la personne.
@@ -243,7 +243,7 @@ struct ProfileSwitchSheet: View {
                         .lineLimit(1)
                     Text(subtitle(item))
                         .font(.body(13, relativeTo: .footnote))
-                        .foregroundStyle(item.newCount > 0 && !current ? Nexis.ok : Nexis.muted)
+                        .foregroundStyle(item.newCount > 0 && !current ? Nexis.accent : Nexis.muted)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
