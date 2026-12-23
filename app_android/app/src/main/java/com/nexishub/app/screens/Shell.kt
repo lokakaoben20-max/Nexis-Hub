@@ -417,7 +417,7 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
     var loaded by remember { mutableStateOf(false) }
     var showDone by rememberSaveable { mutableStateOf(false) }
     var notifications by remember { mutableStateOf(NotificationPage.EMPTY) }
-    var showNotifications by remember { mutableStateOf(app.capture == "notifications-empty") }
+    var showNotifications by remember { mutableStateOf(app.capture == "notifications-empty" || app.capture == "notifications-offline") }
     LiveRefresh {
         profile = attempt { app.repository.profile() } ?: profile
         if (app.has(AppFeature.MONEY)) wallet = attempt { app.repository.wallet() } ?: wallet
@@ -685,6 +685,8 @@ private fun NotificationsSheet(page: NotificationPage, onChange: (NotificationPa
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    // Échec dû à l'absence de réseau (et non à un refus du serveur).
+    var offline by remember { mutableStateOf(false) }
     // `page` peut changer pendant un appel : on lit toujours la dernière.
     val current by rememberUpdatedState(page)
 
@@ -693,9 +695,11 @@ private fun NotificationsSheet(page: NotificationPage, onChange: (NotificationPa
         try {
             onChange(app.repository.notifications())
             failed = false
+            offline = false
         } catch (error: NexisRefusal) {
             // Hors ligne : on garde ce qui est montré, avec « Réessayer ».
             failed = true
+            offline = error.code == "offline"
         } finally {
             loading = false
         }
@@ -734,8 +738,8 @@ private fun NotificationsSheet(page: NotificationPage, onChange: (NotificationPa
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    IllustrationImage(Illustration.AUCUNE_NOTIFICATION, 200.dp)
-                    Text(app.t("notifications"), style = title(20, color = p.ink), textAlign = TextAlign.Center)
+                    IllustrationImage(if (offline) Illustration.PAS_DE_CONNEXION else Illustration.AUCUNE_NOTIFICATION, 200.dp)
+                    Text(app.t(if (offline) "offlineTitle" else "notifications"), style = title(20, color = p.ink), textAlign = TextAlign.Center)
                     Text(
                         app.t(if (failed) "notificationsLoadFailed" else "noNotifications"),
                         style = body(16, color = p.muted), textAlign = TextAlign.Center,

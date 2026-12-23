@@ -65,7 +65,7 @@ struct HomeView: View {
                     .accessibilityLabel(app.t("navProfile"))
                 }
             }
-            .onAppear { if app.capture == "notifications-empty" { showingNotifications = true } }
+            .onAppear { if app.capture == "notifications-empty" || app.capture == "notifications-offline" { showingNotifications = true } }
             .navigationDestination(isPresented: $showingNotifications) {
                 NotificationsView(page: $notifications)
             }
@@ -333,6 +333,8 @@ struct NotificationsView: View {
     @Binding var page: NotificationPage
     @State private var loading = false
     @State private var failed = false
+    /// Échec dû à l'absence de réseau (et non à un refus du serveur).
+    @State private var offline = false
 
     var body: some View {
         Group {
@@ -340,8 +342,8 @@ struct NotificationsView: View {
                 ProgressView()
             } else if page.items.isEmpty {
                 VStack(spacing: 8) {
-                    Illustration.aucuneNotification.image(height: 200)
-                    Text(app.t("notifications")).font(.title(20)).foregroundStyle(Nexis.ink)
+                    (offline ? Illustration.pasDeConnexion : Illustration.aucuneNotification).image(height: 200)
+                    Text(app.t(offline ? "offlineTitle" : "notifications")).font(.title(20)).foregroundStyle(Nexis.ink)
                     Text(app.t(failed ? "notificationsLoadFailed" : "noNotifications"))
                         .font(.body(15)).foregroundStyle(Nexis.muted)
                     if failed {
@@ -388,9 +390,11 @@ struct NotificationsView: View {
         do {
             page = try await app.repository.notifications(before: nil)
             failed = false
+            offline = false
         } catch {
             // Hors ligne : on garde ce qui est montré, avec « Réessayer ».
             failed = true
+            offline = (error as? NexisRefusal)?.code == "offline"
         }
     }
 

@@ -460,6 +460,9 @@ class DemoRepository(
     private var demoNoProviderWork = false
     private var demoNoQuotes = false
 
+    /** Capture « notifications-offline » : le réseau manque. */
+    private var demoOffline = false
+
     override suspend fun missions(): List<Mission> =
         if (demoNoMissions) emptyList()
         else requested[activePhone].orEmpty().map(::festivalView) + if (isSample) sampleMissions.toList() else emptyList()
@@ -538,7 +541,10 @@ class DemoRepository(
     }
 
     /** Démonstration : aucune notification (la cloche vient du serveur). */
-    override suspend fun notifications(before: Int?): NotificationPage = NotificationPage.EMPTY
+    override suspend fun notifications(before: Int?): NotificationPage {
+        if (demoOffline) throw NexisRefusal("offline")
+        return NotificationPage.EMPTY
+    }
 
     override suspend fun markNotificationRead(id: Int): AppNotification = throw NexisRefusal("notification_not_found")
 
@@ -1156,6 +1162,7 @@ class DemoRepository(
             "missions-empty" -> demoNoMissions = true
             "provider-empty" -> demoNoProviderWork = true
             "quotes-empty" -> demoNoQuotes = true
+            "notifications-offline" -> demoOffline = true
             "org-accountant" -> setOrgs(demoOrg(OrgRole.ACCOUNTANT))
             "org-worker" -> setOrgs(demoOrg(OrgRole.WORKER))
             "org-pending" -> setOrgs(demoRequest(OrgStatus.REVIEWING))

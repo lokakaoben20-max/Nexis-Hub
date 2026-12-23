@@ -431,6 +431,8 @@ final class DemoRepository: NexisRepository {
     private var demoNoMissions = false
     private var demoNoProviderWork = false
     private var demoNoQuotes = false
+    /// Capture « notifications-offline » : le réseau manque.
+    private var demoOffline = false
 
     func missions() async throws -> [Mission] {
         if demoNoMissions { return [] }
@@ -438,7 +440,10 @@ final class DemoRepository: NexisRepository {
     }
 
     /// Démonstration : aucune notification (la cloche vient du serveur).
-    func notifications(before: Int?) async throws -> NotificationPage { .empty }
+    func notifications(before: Int?) async throws -> NotificationPage {
+        if demoOffline { throw NexisRefusal(code: "offline") }
+        return .empty
+    }
 
     func markNotificationRead(id: Int) async throws -> AppNotification {
         throw NexisRefusal(code: "notification_not_found")
@@ -1154,6 +1159,7 @@ final class DemoRepository: NexisRepository {
         case "missions-empty": demoNoMissions = true
         case "provider-empty": demoNoProviderWork = true
         case "quotes-empty": demoNoQuotes = true
+        case "notifications-offline": demoOffline = true
         case "org-pending": orgs = [demoOrg(role: .representative, status: .reviewing)]
         case "org-correction": orgs = [demoOrg(role: .representative, status: .correction)]
         case "org-approved": orgs = [demoOrg(role: .representative, status: .open, numbers: false)]

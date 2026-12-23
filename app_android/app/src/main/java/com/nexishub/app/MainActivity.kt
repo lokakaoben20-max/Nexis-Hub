@@ -237,6 +237,7 @@ enum class Capture(
     // Écrans vides (illustrations) : aucune mission, aucune notification, demande sans devis.
     MISSIONS_EMPTY(true, tab = 1),
     NOTIFICATIONS_EMPTY(true, tab = 0),
+    NOTIFICATIONS_OFFLINE(true, tab = 0),
     QUOTES_EMPTY(true, tab = 1),
     PROVIDER_EMPTY(true, tab = 1, provider = true),
 
@@ -302,7 +303,7 @@ enum class Capture(
 }
 
 /** Captures dont l'état de départ est réglé par le dépôt de démonstration. */
-private val EMPTY_CAPTURES = setOf("missions-empty", "quotes-empty", "provider-empty")
+private val EMPTY_CAPTURES = setOf("missions-empty", "quotes-empty", "provider-empty", "notifications-offline")
 
 /** La demande laissée en route, dans les réglages privés de l'app. */
 private class PrefsKeptRequestStore(context: Context) : KeptRequestStore {
