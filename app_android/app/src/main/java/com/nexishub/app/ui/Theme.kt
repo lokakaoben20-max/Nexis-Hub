@@ -117,7 +117,8 @@ private val typography = Typography().let { base ->
 }
 
 private val shapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
+    // Champs de saisie aux coins de 14, comme les maquettes Nexis.
+    extraSmall = RoundedCornerShape(14.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(22.dp),

@@ -185,24 +185,19 @@ private struct RequestServiceButton: View {
                 // Le plus « Bulle de verre » tourne d'un demi-tour au toucher.
                 if symbol == "plus" {
                     BulleAnimee(joue: plusTaps) { t in
-                        BulleIcone(bulle: .plus, t: t, size: 17, style: Nexis.accent)
+                        BulleIcone(bulle: .plus, t: t, size: 17, style: Color.white)
                     }
                 } else {
                     Image(systemName: symbol)
                 }
             }
-                .font(.body(15, .semibold, relativeTo: .subheadline))
-                .foregroundStyle(Nexis.accent)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
-                .frame(height: 48)
-                .contentShape(Capsule())
                 .contentTransition(.opacity)
         }
-        .buttonStyle(.plain)
-        .nxGlass(interactive: true, in: Capsule())
-        .shadow(color: Nexis.navy.opacity(0.10), radius: 10, y: 4)
+        // Le bouton principal Nexis, bleu et en relief (maquette « Les pièces
+        // de l'app NexisHub »).
+        .buttonStyle(NexisButtonStyle(kind: .primary))
         .animation(.snappy, value: app.keptRequest?.serviceId)
     }
 

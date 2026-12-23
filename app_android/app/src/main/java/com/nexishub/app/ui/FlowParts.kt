@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -43,11 +44,8 @@ import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
@@ -474,22 +472,34 @@ fun FlowScaffold(
     Scaffold(
         containerColor = p.bg,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(heading, style = body(17, FontWeight.SemiBold, p.ink), maxLines = 1)
+            // Barre plate de Nexis, la même que celle des onglets : fond plein,
+            // trait fin, retour dans un carré bleu clair (maquette « Les pièces
+            // de l'app NexisHub »). Le retour d'Android reste.
+            Column(Modifier.fillMaxWidth().background(p.surface).statusBarsPadding()) {
+                Row(
+                    Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (onBack != null) {
+                        Box(
+                            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(p.soft)
+                                .clickable(role = Role.Button, onClickLabel = app.t("back"), onClick = onBack)
+                                .semantics { contentDescription = app.t("back") },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = p.ink, modifier = Modifier.size(22.dp))
+                        }
+                    } else {
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(heading, style = title(18, color = p.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (subtitle != null) Text(subtitle, style = body(12, color = p.muted), maxLines = 1)
                     }
-                },
-                navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = app.t("back"), tint = p.ink)
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = p.bg, scrolledContainerColor = p.surface),
-            )
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = p.line)
+            }
         },
         bottomBar = {
             if (bottom != null) {
