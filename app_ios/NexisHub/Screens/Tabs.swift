@@ -207,8 +207,8 @@ struct ProfileView: View {
                                            : app.providerSpace ? "spaceProvider" : "clientBadge"))
                                     .font(.body(12, .semibold, relativeTo: .caption1))
                                     .foregroundStyle(Nexis.softInk)
-                                    .padding(.horizontal, 10).padding(.vertical, 3)
-                                    .background(Nexis.soft, in: Capsule())
+                                    .padding(.horizontal, 10).padding(.vertical, 4)
+                                    .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                             }
                         }
                         .padding(.vertical, 6)
@@ -234,8 +234,9 @@ struct ProfileView: View {
                         Text("Lingála").tag("ln")
                         Text("English").tag("en")
                     } label: {
-                        Label { Text(app.t("language")).font(.body(16)) } icon: {
-                            Image(systemName: "globe")
+                        HStack(spacing: 12) {
+                            NexisRowIcon(symbol: "globe")
+                            Text(app.t("language")).font(.body(16, .semibold))
                         }
                     }
                     if app.has(.notifications) {
@@ -363,23 +364,22 @@ struct ProfileView: View {
                 rowLabel(symbol, title, subtitle)
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color(light: 0xC4CAD4, dark: 0x4A5A75))
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Nexis.ink)
             }
             .contentShape(Rectangle())
         }
     }
 
     private func rowLabel(_ symbol: String, _ title: String, _ subtitle: String?) -> some View {
-        Label {
+        HStack(spacing: 12) {
+            NexisRowIcon(symbol: symbol)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body(16)).foregroundStyle(Nexis.ink)
+                Text(title).font(.body(16, .semibold)).foregroundStyle(Nexis.ink)
                 if let subtitle {
                     Text(subtitle).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
                 }
             }
-        } icon: {
-            Image(systemName: symbol).foregroundStyle(Nexis.accent)
         }
     }
 }

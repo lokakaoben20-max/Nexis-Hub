@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -578,5 +579,62 @@ fun <T> NexisChoix(options: List<Pair<T, String>>, selected: T, onSelect: (T) ->
                 }
             }
         }
+    }
+}
+
+// Lignes de liste
+
+/** Icône d'une ligne de liste Nexis : pleine et marine, dans un petit carré
+ * bleu clair (maquette « Les pièces de l'app NexisHub »). */
+@Composable
+fun NexisRowIcon(icon: ImageVector) {
+    val p = LocalPalette.current
+    Box(Modifier.size(40.dp).background(p.soft, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = p.ink, modifier = Modifier.size(21.dp))
+    }
+}
+
+// Interrupteur
+
+/** Interrupteur Nexis, le même sur iPhone et Android : carré aux coins doux,
+ * bleu Nexis quand il est ouvert. Sans onCheckedChange, c'est la ligne qui
+ * le porte qui réagit au toucher. */
+@Composable
+fun NexisSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: Color = Nexis.brand,
+) {
+    val reduceMotion = rememberReduceMotion()
+    val x by animateFloatAsState(
+        if (checked) 1f else 0f,
+        if (reduceMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.65f, stiffness = 600f),
+        label = "interrupteur",
+    )
+    val track = if (checked) tint else pick(0xFFD5DCE7, 0xFF2D3D5A)
+    Box(
+        modifier.size(width = 54.dp, height = 32.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
+            .clip(RoundedCornerShape(11.dp)).background(track)
+            .then(
+                if (onCheckedChange != null) {
+                    Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+                } else Modifier,
+            )
+            .padding(4.dp),
+    ) {
+        Box(
+            Modifier.offset(x = 22.dp * x).size(24.dp)
+                .drawBehind {
+                    drawRoundRect(
+                        Color(0x2E021937),
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, 2.dp.toPx()),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()),
+                    )
+                }
+                .background(Color.White, RoundedCornerShape(8.dp)),
+        )
     }
 }

@@ -43,8 +43,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SelectableDates
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -83,6 +81,7 @@ import com.nexishub.app.data.ProviderHome
 import com.nexishub.app.data.ProviderJob
 import com.nexishub.app.data.ProviderRequest
 import com.nexishub.app.data.ProviderStep
+import com.nexishub.app.ui.NexisSwitch
 import com.nexishub.app.ui.NexisChoix
 import com.nexishub.app.ui.Illustration
 import com.nexishub.app.ui.IllustrationImage
@@ -234,7 +233,7 @@ fun ProviderHomeTab(onTab: (Int) -> Unit) {
                             style = body(13, color = p.muted),
                         )
                     }
-                    Switch(
+                    NexisSwitch(
                         checked = shown.inService,
                         enabled = !saving,
                         onCheckedChange = { value ->
@@ -252,7 +251,7 @@ fun ProviderHomeTab(onTab: (Int) -> Unit) {
                                 }
                             }
                         },
-                        colors = SwitchDefaults.colors(checkedTrackColor = Nexis.ok),
+                        tint = Nexis.ok,
                         modifier = Modifier.semantics { contentDescription = app.t("inService") },
                     )
                 }
@@ -640,11 +639,11 @@ fun ProviderJobScreen(missionId: Int) {
                     Text(app.t("shareLocation"), style = body(15, FontWeight.Bold, p.ink))
                     Text(app.t("shareLocationSub", "name" to name), style = body(13, color = p.muted))
                 }
-                Switch(
+                NexisSwitch(
                     checked = shown.sharing,
                     enabled = !busy,
                     onCheckedChange = { value -> perform { repo.setSharing(missionId, value) } },
-                    colors = SwitchDefaults.colors(checkedTrackColor = Nexis.ok),
+                    tint = Nexis.ok,
                     modifier = Modifier.semantics { contentDescription = app.t("shareLocation") },
                 )
             }

@@ -20,6 +20,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Help
+import androidx.compose.material.icons.rounded.Business
+import androidx.compose.material.icons.rounded.AddBusiness
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Work
+import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
@@ -106,6 +115,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nexishub.app.AppModel
 import com.nexishub.app.ui.NexisChoix
+import com.nexishub.app.ui.NexisRowIcon
 import com.nexishub.app.ui.Illustration
 import com.nexishub.app.ui.IllustrationImage
 import com.nexishub.app.ui.rememberReduceMotion
@@ -1043,7 +1053,7 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
                                     },
                                 ),
                                 style = body(12, FontWeight.SemiBold, p.softInk),
-                                modifier = Modifier.background(p.soft, CircleShape).padding(horizontal = 10.dp, vertical = 3.dp),
+                                modifier = Modifier.background(p.soft, RoundedCornerShape(9.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
                             )
                         }
                     }
@@ -1056,12 +1066,12 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
             item {
                 SettingsGroup(p, buildList {
                     if (app.has(AppFeature.NOTIFICATIONS)) {
-                        add(SettingsRow(app.t("notifications"), app.t("notificationsSub")) { flow.push(MissionRoute.NotificationSettings) })
+                        add(SettingsRow(app.t("notifications"), app.t("notificationsSub"), icon = Icons.Rounded.Notifications) { flow.push(MissionRoute.NotificationSettings) })
                     }
-                    add(SettingsRow(app.t("myDevices"), app.plural("devicesCount", devicesCount)) { flow.push(MissionRoute.Devices) })
-                    add(SettingsRow(app.t("securityRow"), app.t("securityRowSub")) { flow.push(MissionRoute.Security) })
+                    add(SettingsRow(app.t("myDevices"), app.plural("devicesCount", devicesCount), icon = Icons.Rounded.PhoneAndroid) { flow.push(MissionRoute.Devices) })
+                    add(SettingsRow(app.t("securityRow"), app.t("securityRowSub"), icon = Icons.Rounded.Shield) { flow.push(MissionRoute.Security) })
                     if (app.has(AppFeature.HELP)) {
-                        add(SettingsRow(app.t("helpDisputes"), app.t("helpDisputesSub")) { flow.push(MissionRoute.Help) })
+                        add(SettingsRow(app.t("helpDisputes"), app.t("helpDisputesSub"), icon = Icons.AutoMirrored.Rounded.Help) { flow.push(MissionRoute.Help) })
                     }
                 })
             }
@@ -1069,7 +1079,7 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
                 // Admins NexisHub seulement : la console d'équipe et ses confirmations.
                 item {
                     SettingsGroup(p, listOf(
-                        SettingsRow(app.t("teamSpace"), app.t("teamSpaceSub")) { flow.push(MissionRoute.Team) },
+                        SettingsRow(app.t("teamSpace"), app.t("teamSpaceSub"), icon = Icons.Rounded.AdminPanelSettings) { flow.push(MissionRoute.Team) },
                     ))
                 }
             }
@@ -1078,14 +1088,14 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
             } else if (profile != null && profile?.providerStatus == null) {
                 item {
                     SettingsGroup(p, listOf(
-                        SettingsRow(app.t("becomeProvider"), app.t("becomeProviderSub")) { flow.push(MissionRoute.BecomeProvider) },
+                        SettingsRow(app.t("becomeProvider"), app.t("becomeProviderSub"), icon = Icons.Rounded.Work) { flow.push(MissionRoute.BecomeProvider) },
                     ))
                 }
             } else if (profile != null) {
                 // Preuves de réalisations : vues seulement par l'équipe.
                 item {
                     SettingsGroup(p, listOf(
-                        SettingsRow(app.t("myWorks"), app.t(if (worksAsked) "worksAskedShort" else "myWorksSub")) {
+                        SettingsRow(app.t("myWorks"), app.t(if (worksAsked) "worksAskedShort" else "myWorksSub"), icon = Icons.Rounded.PhotoLibrary) {
                             flow.push(MissionRoute.Works)
                         },
                     ))
@@ -1096,18 +1106,18 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
                     // Une demande en cours, l'espace à changer, et la création d'un nouvel espace.
                     SettingsGroup(p, buildList {
                         orgs.filter { !it.isOpen }.forEach { org ->
-                            add(SettingsRow(org.shortName, app.t(if (org.status == OrgStatus.CORRECTION) "orgFixTitle" else "orgTimeReview")) {
+                            add(SettingsRow(org.shortName, app.t(if (org.status == OrgStatus.CORRECTION) "orgFixTitle" else "orgTimeReview"), icon = Icons.Rounded.Business) {
                                 flow.push(MissionRoute.OrgStatus(org.id))
                             })
                         }
-                        if (hasOrgs) add(SettingsRow(app.t("orgSwitchRow"), app.t("orgSwitchRowSub")) { switching = true })
-                        add(SettingsRow(app.t("orgCreateRow"), app.t("orgCreateRowSub")) { flow.push(MissionRoute.OrgCreate) })
+                        if (hasOrgs) add(SettingsRow(app.t("orgSwitchRow"), app.t("orgSwitchRowSub"), icon = Icons.Rounded.SwapHoriz) { switching = true })
+                        add(SettingsRow(app.t("orgCreateRow"), app.t("orgCreateRowSub"), icon = Icons.Rounded.AddBusiness) { flow.push(MissionRoute.OrgCreate) })
                     })
                 }
             }
             item {
                 SettingsGroup(p, listOf(
-                    SettingsRow(app.t("aboutRow"), app.t("aboutRowSub")) { flow.push(MissionRoute.About) },
+                    SettingsRow(app.t("aboutRow"), app.t("aboutRowSub"), icon = Icons.Rounded.Info) { flow.push(MissionRoute.About) },
                 ))
             }
             item { ProfileSpacePicker(switching) { switching = false } }
@@ -1125,22 +1135,24 @@ private fun ProfileSpacePicker(show: Boolean, onDismiss: () -> Unit) {
     if (show) SpacePickerSheet(onDismiss)
 }
 
-private class SettingsRow(val heading: String, val sub: String?, val onOpen: () -> Unit)
+private class SettingsRow(val heading: String, val sub: String?, val icon: ImageVector? = null, val onOpen: () -> Unit)
 
 @Composable
 private fun SettingsGroup(p: NexisPalette, rows: List<SettingsRow>) {
     Column(Modifier.fillMaxWidth().nexisCard(p)) {
         rows.forEachIndexed { index, row ->
+            // Ligne Nexis : icône pleine dans un carré bleu clair, flèche marine.
             ListItem(
-                headlineContent = { Text(row.heading, style = body(16, color = p.ink)) },
+                leadingContent = row.icon?.let { icon -> { NexisRowIcon(icon) } },
+                headlineContent = { Text(row.heading, style = body(16, FontWeight.SemiBold, p.ink)) },
                 supportingContent = row.sub?.let { sub -> { Text(sub, style = body(13, color = p.muted)) } },
                 trailingContent = {
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = p.muted)
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = p.ink)
                 },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.clickable(role = Role.Button, onClick = row.onOpen),
             )
-            if (index < rows.lastIndex) HorizontalDivider(Modifier.padding(start = 16.dp), color = p.line)
+            if (index < rows.lastIndex) HorizontalDivider(color = p.line)
         }
     }
 }

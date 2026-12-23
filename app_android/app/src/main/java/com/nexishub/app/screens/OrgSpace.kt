@@ -47,7 +47,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -88,6 +87,7 @@ import com.nexishub.app.data.OrgRole
 import com.nexishub.app.data.Organization
 import com.nexishub.app.data.Profile
 import com.nexishub.app.data.WithdrawNumber
+import com.nexishub.app.ui.NexisSwitch
 import com.nexishub.app.ui.NexisChoix
 import com.nexishub.app.ui.ChoiceRow
 import com.nexishub.app.ui.FlowLoading
@@ -787,7 +787,7 @@ fun OrgMemberScreen(orgId: Int, memberId: Int) {
                     if (right.isEditable) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(app.rightText(right), style = body(15, FontWeight.Medium, p.ink), modifier = Modifier.weight(1f))
-                            Switch(
+                            NexisSwitch(
                                 checked = right in rights, enabled = editable && !busy,
                                 onCheckedChange = { on -> rights = if (on) rights + right else rights - right },
                             )

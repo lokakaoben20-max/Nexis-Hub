@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // Pièces communes aux écrans de mission (suivi, devis, paiement, litige,
 // espace prestataire). Mêmes couleurs que l'app Flutter (ui/common.dart,
@@ -624,5 +625,69 @@ struct NexisChoix<T: Hashable>: View {
         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7), value: index)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
+    }
+}
+
+// MARK: - Lignes de liste
+
+/// Icône d'une ligne de liste Nexis : pleine et marine, dans un petit carré
+/// bleu clair (maquette « Les pièces de l'app NexisHub »).
+struct NexisRowIcon: View {
+    let symbol: String
+
+    var body: some View {
+        // La version pleine du symbole quand elle existe.
+        let full = UIImage(systemName: symbol + ".fill") != nil ? symbol + ".fill" : symbol
+        Image(systemName: full)
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(Nexis.ink)
+            .frame(width: 40, height: 40)
+            .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Interrupteur
+
+/// Interrupteur Nexis, le même sur iPhone et Android : carré aux coins doux,
+/// bleu Nexis quand il est ouvert.
+struct NexisToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        NexisToggleBody(configuration: configuration)
+    }
+}
+
+private struct NexisToggleBody: View {
+    let configuration: ToggleStyleConfiguration
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let on = configuration.isOn
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(spacing: 12) {
+                configuration.label
+                Spacer(minLength: 8)
+                ZStack(alignment: on ? .trailing : .leading) {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(on ? Nexis.brand : Color(light: 0xD5DCE7, dark: 0x2D3D5A))
+                        .frame(width: 54, height: 32)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.white)
+                        .frame(width: 24, height: 24)
+                        .shadow(color: Nexis.navy.opacity(0.18), radius: 0, y: 2)
+                        .padding(4)
+                }
+                .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.65), value: on)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(isEnabled ? 1 : 0.5)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+        }
     }
 }

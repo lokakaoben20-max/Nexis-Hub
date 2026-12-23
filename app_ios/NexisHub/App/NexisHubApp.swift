@@ -70,6 +70,8 @@ struct NexisHubApp: App {
                 .environment(app)
                 .environment(\.locale, app.locale)
                 .tint(Nexis.accent)
+                // Interrupteurs Nexis partout (maquette « Les pièces de l'app NexisHub »).
+                .toggleStyle(NexisToggleStyle())
         }
     }
 }
