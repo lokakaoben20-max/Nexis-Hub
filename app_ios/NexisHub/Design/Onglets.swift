@@ -39,38 +39,121 @@ struct NexisTabItem: Identifiable {
     var id: AppTab { tab }
 }
 
-/// L'icône d'un onglet, avec un petit rebond quand on l'ouvre. Les parties
-/// évidées laissent voir la pastille derrière.
+/// Le geste de chaque icône quand on ouvre son onglet (choix de Ben du
+/// 2026-12-23, maquette « Changements NexisHub ») : la porte de la maison
+/// s'ouvre, la poignée de la mallette se lève, un billet sort du
+/// portefeuille, la tête fait oui. Les parties qui bougent sont des
+/// sous-tracés des calques, repérés par leur rang.
+struct GesteOnglet {
+    var pleinMobile: Set<Int> = []
+    var creuxMobile: Set<Int> = []
+    /// Montée de la partie mobile, en unités de la grille 24 × 24.
+    var montee: Double = 0
+    /// Rotation de la partie mobile, en degrés, autour de `pivot`.
+    var angle: Double = 0
+    var pivot = UnitPoint.center
+    /// La maison : une porte qui apparaît puis s'ouvre.
+    var porte = false
+}
+
+extension Onglet {
+    var geste: GesteOnglet {
+        switch self {
+        case .accueil: return GesteOnglet(porte: true)
+        case .missions: return GesteOnglet(pleinMobile: [0], creuxMobile: [0], montee: 2.2)
+        case .portefeuille: return GesteOnglet(pleinMobile: [0], montee: 3, angle: -8, pivot: UnitPoint(x: 5 / 24, y: 6.9 / 24))
+        case .profil: return GesteOnglet(creuxMobile: [0], montee: 1.7)
+        }
+    }
+
+    /// La porte de la maison, dans l'ouverture du calque.
+    static let porte: [Double] = [0, 9.5, 21.4, 1, 9.5, 16.3, 2, 9.5, 14.919, 10.619, 13.8, 12, 13.8,
+                                  2, 13.381, 13.8, 14.5, 14.919, 14.5, 16.3, 1, 14.5, 21.4, 3]
+}
+
+/// Découpe un tracé en sous-tracés (chacun finit par une fermeture).
+func sousTraces(_ data: [Double]) -> [[Double]] {
+    var parts: [[Double]] = []
+    var current: [Double] = []
+    var i = 0
+    while i < data.count {
+        let op = Int(data[i])
+        let n = op == 2 ? 7 : op == 3 ? 1 : 3
+        current.append(contentsOf: data[i ..< min(i + n, data.count)])
+        i += n
+        if op == 3 { parts.append(current); current = [] }
+    }
+    if !current.isEmpty { parts.append(current) }
+    return parts
+}
+
+/// Les sous-tracés d'un calque gardés (`mobile` vrai) ou laissés (faux).
+private func choisir(_ data: [Double], _ rangs: Set<Int>, mobile: Bool) -> [Double] {
+    sousTraces(data).enumerated().filter { rangs.contains($0.offset) == mobile }.flatMap(\.element)
+}
+
+/// Les valeurs du geste : le rebond de l'icône et l'avancée du geste.
+private struct ValeursGeste {
+    var scale = 1.0
+    var phase = 1.0
+}
+
+/// L'icône d'un onglet : un petit rebond et son geste quand on l'ouvre. Les
+/// parties évidées laissent voir la pastille derrière.
 struct OngletIcone: View {
     let onglet: Onglet
     let on: Bool
     let tint: Color
-    @State private var pops = 0
+    @State private var gestes = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let c = onglet.calques
         let couleur = on ? tint : Nexis.ink
-        ZStack {
-            BulleForme(data: c.plein).fill(couleur)
-            BulleForme(data: c.creux).fill(Color.black).blendMode(.destinationOut)
-            BulleForme(data: c.points).fill(couleur)
-        }
-        .compositingGroup()
-        .frame(width: 27, height: 27)
-        .keyframeAnimator(initialValue: 1.0, trigger: pops) { content, scale in
-            content.scaleEffect(scale)
+        KeyframeAnimator(initialValue: ValeursGeste(), trigger: gestes) { v in
+            dessin(couleur, phase: v.phase)
+                .scaleEffect(v.scale)
         } keyframes: { _ in
-            KeyframeTrack(\Double.self) {
+            KeyframeTrack(\.scale) {
                 CubicKeyframe(0.85, duration: 0.08)
                 SpringKeyframe(1.12, duration: 0.18)
                 SpringKeyframe(1.0, duration: 0.22)
             }
+            KeyframeTrack(\.phase) {
+                LinearKeyframe(0, duration: 0.01)
+                CubicKeyframe(1, duration: 0.8)
+            }
         }
+        .frame(width: 27, height: 27)
         .onChange(of: on) { _, now in
-            if now && !reduceMotion { pops += 1 }
+            if now && !reduceMotion { gestes += 1 }
         }
         .accessibilityHidden(true)
+    }
+
+    private func dessin(_ couleur: Color, phase: Double) -> some View {
+        let c = onglet.calques
+        let g = onglet.geste
+        let k = 27.0 / 24
+        let lift = sin(.pi * phase)
+        // La porte apparaît, pivote sur son bord gauche, puis s'efface.
+        let porteVue = phase < 0.25 ? phase / 0.25 : phase > 0.85 ? max(0, (1 - phase) / 0.15) : 1
+        let porteLargeur = phase < 0.25 ? 1 : max(0.1, 1 - (phase - 0.25) / 0.55 * 0.9)
+        return ZStack {
+            BulleForme(data: choisir(c.plein, g.pleinMobile, mobile: false)).fill(couleur)
+            BulleForme(data: choisir(c.plein, g.pleinMobile, mobile: true)).fill(couleur)
+                .rotationEffect(.degrees(g.angle * lift), anchor: g.pivot)
+                .offset(y: -g.montee * lift * k)
+            BulleForme(data: choisir(c.creux, g.creuxMobile, mobile: false)).fill(Color.black).blendMode(.destinationOut)
+            BulleForme(data: choisir(c.creux, g.creuxMobile, mobile: true)).fill(Color.black).blendMode(.destinationOut)
+                .offset(y: -g.montee * lift * k)
+            BulleForme(data: c.points).fill(couleur)
+            if g.porte {
+                BulleForme(data: Onglet.porte).fill(couleur)
+                    .opacity(porteVue)
+                    .scaleEffect(x: porteLargeur, y: 1, anchor: UnitPoint(x: 9.5 / 24, y: 0.5))
+            }
+        }
+        .compositingGroup()
     }
 }
 

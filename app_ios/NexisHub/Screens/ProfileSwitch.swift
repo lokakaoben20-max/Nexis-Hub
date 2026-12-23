@@ -339,12 +339,16 @@ struct ProfileSwitchCard: View {
 /// ouvre la fenêtre des profils quand la personne en a plusieurs.
 struct ProfileSwitchAvatar: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.nexisOrgSpace) private var org
 
     var body: some View {
         Group {
             if app.profileSpaces.count > 1, let item = app.currentSpaceItem {
                 Button { app.switchingProfile = true } label: {
                     ProfileSpaceAvatar(item: item, size: 34)
+                        // Sur la barre marine de l'entreprise, un bord blanc le détache.
+                        .overlay(RoundedRectangle(cornerRadius: 34 * 0.32, style: .continuous)
+                            .strokeBorder(Color.white.opacity(org ? 0.85 : 0), lineWidth: 2))
                         .overlay(alignment: .topTrailing) {
                             if app.otherSpacesNews > 0 {
                                 Circle().fill(Nexis.newBadge)

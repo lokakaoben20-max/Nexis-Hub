@@ -228,6 +228,7 @@ struct QuickAction: View {
     let symbol: String
     let label: String
     let action: () -> Void
+    @Environment(\.nexisOrgSpace) private var org
     /// Change à chaque toucher : la bulle rejoue son geste.
     @State private var taps = 0
 
@@ -241,11 +242,20 @@ struct QuickAction: View {
                 // « Bulle de verre » (choix de Ben du 2026-12-23) : la bulle
                 // rebondit, un reflet passe, l'icône fait son geste.
                 BulleAnimee(joue: taps) { t in
-                    icon(t)
-                        .frame(width: 54, height: 54)
-                        .modifier(BulleReflet(t: t, shape: shape))
-                        .nxGlass(tint: Nexis.brand.opacity(0.10), interactive: true, in: shape)
-                        .modifier(BulleGelee(t: t))
+                    if org {
+                        // Espace entreprise : carré marine en relief, icône blanche.
+                        icon(t)
+                            .frame(width: 54, height: 54)
+                            .background(Nexis.orgGradient, in: shape)
+                            .background(shape.fill(Color.black).offset(y: 3))
+                            .modifier(BulleGelee(t: t))
+                    } else {
+                        icon(t)
+                            .frame(width: 54, height: 54)
+                            .modifier(BulleReflet(t: t, shape: shape))
+                            .nxGlass(tint: Nexis.brand.opacity(0.10), interactive: true, in: shape)
+                            .modifier(BulleGelee(t: t))
+                    }
                 }
                 Text(label)
                     .font(.body(12, .medium, relativeTo: .caption1))
@@ -263,11 +273,15 @@ struct QuickAction: View {
     @ViewBuilder
     private func icon(_ t: Double) -> some View {
         if let bulle = Bulle(symbol: symbol) {
-            BulleIcone(bulle: bulle, t: t, size: 24)
+            if org {
+                BulleIcone(bulle: bulle, t: t, size: 24, style: Color.white)
+            } else {
+                BulleIcone(bulle: bulle, t: t, size: 24)
+            }
         } else {
             Image(systemName: symbol)
                 .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(Nexis.accent)
+                .foregroundStyle(org ? Color.white : Nexis.accent)
         }
     }
 }
@@ -518,6 +532,7 @@ private struct CurrencySwitch: View {
 private struct GreetingHeader<Trailing: View>: ViewModifier {
     let title: String
     @ViewBuilder var trailing: Trailing
+    @Environment(\.nexisOrgSpace) private var org
 
     func body(content: Content) -> some View {
         content
@@ -532,7 +547,7 @@ private struct GreetingHeader<Trailing: View>: ViewModifier {
                 HStack(spacing: 10) {
                     Text(title)
                         .font(.title(20, .semibold, relativeTo: .title2))
-                        .foregroundStyle(Nexis.ink)
+                        .foregroundStyle(org ? Color.white : Nexis.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .accessibilityAddTraits(.isHeader)
@@ -541,8 +556,17 @@ private struct GreetingHeader<Trailing: View>: ViewModifier {
                 }
                 .padding(.horizontal, 16)
                 .frame(height: 60)
-                .background(Nexis.surface.ignoresSafeArea(edges: .top))
-                .overlay(alignment: .bottom) { Rectangle().fill(Nexis.line).frame(height: 0.5) }
+                // Espace entreprise : la barre prend le marine du portefeuille
+                // de l'entreprise, sous la barre d'état.
+                .background {
+                    if org {
+                        Nexis.orgGradient
+                            .background(Nexis.surface.ignoresSafeArea(edges: .top))
+                    } else {
+                        Nexis.surface.ignoresSafeArea(edges: .top)
+                    }
+                }
+                .overlay(alignment: .bottom) { Rectangle().fill(org ? Color.clear : Nexis.line).frame(height: 0.5) }
             }
     }
 }

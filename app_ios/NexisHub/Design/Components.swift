@@ -55,6 +55,7 @@ struct NexisButtonStyle: ButtonStyle {
 
     var kind: Kind = .primary
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.nexisOrgSpace) private var org
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -82,6 +83,8 @@ struct NexisButtonStyle: ButtonStyle {
         }
         switch kind {
         case .primary:
+            // Dans l'espace entreprise : le marine du portefeuille.
+            if org { return (Color(hex: 0x0E3A78), Color(hex: 0x021937), .white, .clear) }
             return (Nexis.brand, Color(hex: 0x0645B8), .white, .clear)
         case .secondary:
             return (Nexis.surface, Nexis.ink, Nexis.ink, Nexis.ink)

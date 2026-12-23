@@ -594,6 +594,7 @@ struct NexisChoix<T: Hashable>: View {
     @Binding var selection: T
     let options: [(T, String)]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.nexisOrgSpace) private var org
 
     init(_ label: String, selection: Binding<T>, options: [(T, String)]) {
         self.label = label
@@ -607,9 +608,9 @@ struct NexisChoix<T: Hashable>: View {
             let w = (geo.size.width - 8) / CGFloat(max(options.count, 1))
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(Nexis.brand)
+                    .fill(org ? Color(hex: 0x0E3A78) : Nexis.brand)
                     .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(Color(hex: 0x0645B8)).offset(y: 3))
+                        .fill(org ? Nexis.navy : Color(hex: 0x0645B8)).offset(y: 3))
                     .frame(width: w, height: 40)
                     .offset(x: 4 + CGFloat(index) * w)
                 HStack(spacing: 0) {
@@ -646,15 +647,17 @@ struct NexisChoix<T: Hashable>: View {
 /// bleu clair (maquette « Les pièces de l'app NexisHub »).
 struct NexisRowIcon: View {
     let symbol: String
+    @Environment(\.nexisOrgSpace) private var org
 
     var body: some View {
         // La version pleine du symbole quand elle existe.
         let full = UIImage(systemName: symbol + ".fill") != nil ? symbol + ".fill" : symbol
         Image(systemName: full)
             .font(.system(size: 18, weight: .semibold))
-            .foregroundStyle(Nexis.ink)
+            .foregroundStyle(org ? Color.white : Nexis.ink)
             .frame(width: 40, height: 40)
-            .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(org ? AnyShapeStyle(Nexis.orgGradient) : AnyShapeStyle(Nexis.soft),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .accessibilityHidden(true)
     }
 }

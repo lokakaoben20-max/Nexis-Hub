@@ -1305,9 +1305,9 @@
   "ln": "Nazali na mosala te"
  },
  "offServiceHint": {
-  "en": "Turn on “On duty” to get requests from clients.",
-  "fr": "Active « En service » pour recevoir les demandes des clients.",
-  "ln": "Fungola « Nazali na mosala » mpo na kozwa bosengi ya basombi."
+  "en": "Tap “Off duty” at the top to receive requests again.",
+  "fr": "Touchez « Hors service » en haut pour recevoir à nouveau les demandes.",
+  "ln": "Simba « Hors service » na likolo mpo na kozwa basenga lisusu."
  },
  "offServiceSub": {
   "en": "You don't get new requests",
@@ -2590,6 +2590,16 @@
   "fr": "Passage à votre profil {kind}",
   "ln": "Tozali kokende na profil na yo ya {kind}"
  },
+ "profileStatHeld": {
+  "en": "{amount} held safe right now",
+  "fr": "{amount} sécurisés en ce moment",
+  "ln": "{amount} ebatelami sikoyo"
+ },
+ "profileStatWallet": {
+  "en": "Available",
+  "fr": "Disponible",
+  "ln": "Ezali"
+ },
  "profileSwitchHint": {
   "en": "Tap to switch profile",
   "fr": "Touchez pour changer de profil",
@@ -2599,6 +2609,11 @@
   "en": "Switch profile",
   "fr": "Changer de profil",
   "ln": "Kobongola profil"
+ },
+ "profileVerified": {
+  "en": "Verified",
+  "fr": "Vérifié",
+  "ln": "Endimami"
  },
  "protectAdvice": {
   "en": "Don't use your Mobile Money PIN or your date of birth. Never give it to anyone, not even NexisHub.",
@@ -2744,6 +2759,11 @@
   "en": "Get it by {channel} instead",
   "fr": "Recevoir plutôt par {channel}",
   "ln": "Kozwa na {channel} na esika"
+ },
+ "receiveRequests": {
+  "en": "Receive requests",
+  "fr": "Recevoir des demandes",
+  "ln": "Kozwa basenga"
  },
  "recentMovements": {
   "en": "Latest movements",
@@ -3345,6 +3365,46 @@
   "fr": "Envoyer le devis",
   "ln": "Tinda devis"
  },
+ "serviceInSettings": {
+  "en": "Change in settings",
+  "fr": "Changer dans les réglages",
+  "ln": "Kobongola na ba réglages"
+ },
+ "servicePauseHour": {
+  "en": "One-hour break",
+  "fr": "Pause d'une heure",
+  "ln": "Pause ya ngonga moko"
+ },
+ "servicePauseHourSub": {
+  "en": "Requests come back at {time}",
+  "fr": "Les demandes reprennent à {time}",
+  "ln": "Basenga ekozongela na {time}"
+ },
+ "servicePauseMorning": {
+  "en": "Break until tomorrow morning",
+  "fr": "Pause jusqu'à demain matin",
+  "ln": "Pause tii lobi na tongo"
+ },
+ "servicePauseMorningSub": {
+  "en": "Back at {time}",
+  "fr": "Reprise à {time}",
+  "ln": "Kozongela na {time}"
+ },
+ "servicePausedSub": {
+  "en": "Clients can't see you for now.",
+  "fr": "Les clients ne vous voient pas pour le moment.",
+  "ln": "Basombi bamonaka yo te sikoyo."
+ },
+ "servicePausedTitle": {
+  "en": "You're on a break",
+  "fr": "Vous êtes en pause",
+  "ln": "Ozali na pause"
+ },
+ "servicePausedUntil": {
+  "en": "On break · {time}",
+  "fr": "En pause · {time}",
+  "ln": "Pause · {time}"
+ },
  "serviceRequestDemo": {
   "en": "This is a test request.",
   "fr": "Cette demande est une simulation.",
@@ -3375,10 +3435,35 @@
   "fr": "Retrouvez-la dans vos missions, sous « En attente de devis ».",
   "ln": "Okokuta yango na Misala na ngai, na kati ya misala oyo ezali kozela devis."
  },
+ "serviceResume": {
+  "en": "Start again now",
+  "fr": "Reprendre maintenant",
+  "ln": "Kozongela sikoyo"
+ },
+ "serviceResumeSub": {
+  "en": "Requests arrive right away",
+  "fr": "Les demandes arrivent tout de suite",
+  "ln": "Basenga ekoya noki"
+ },
+ "serviceStop": {
+  "en": "Stop receiving requests",
+  "fr": "Ne plus recevoir de demandes",
+  "ln": "Kozwa lisusu basenga te"
+ },
+ "serviceStopSub": {
+  "en": "Until you start again",
+  "fr": "Jusqu'à ce que vous repreniez",
+  "ln": "Tii okozongela"
+ },
  "servicesComingSoon": {
   "en": "Soon you will be able to request these services right in the app. Meanwhile, use NexisHub on Telegram or WhatsApp.",
   "fr": "Bientôt, vous pourrez demander ces services directement dans l'app. En attendant, utilisez NexisHub sur Telegram ou WhatsApp.",
   "ln": "Na mwa ntango moke, okoki kosenga misala oyo mpenza na kati ya app. Sikoyo, salela NexisHub na Telegram to WhatsApp."
+ },
+ "settingsTitle": {
+  "en": "Settings",
+  "fr": "Réglages",
+  "ln": "Ba réglages"
  },
  "settleHint": {
   "en": "You can still sort it out with {name}. If you both agree, say so here and we close the dispute.",

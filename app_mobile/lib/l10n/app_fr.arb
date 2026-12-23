@@ -410,7 +410,7 @@
     }
   },
   "offServiceSub": "Vous ne recevez pas de nouvelles demandes",
-  "offServiceHint": "Active « En service » pour recevoir les demandes des clients.",
+  "offServiceHint": "Touchez « Hors service » en haut pour recevoir à nouveau les demandes.",
   "andList": "{head} et {last}",
   "@andList": {
     "placeholders": {
@@ -1671,5 +1671,50 @@
       }
     }
   },
-  "profileSwitchHint": "Touchez pour changer de profil"
+  "profileSwitchHint": "Touchez pour changer de profil",
+  "servicePausedTitle": "Vous êtes en pause",
+  "servicePausedSub": "Les clients ne vous voient pas pour le moment.",
+  "servicePauseHour": "Pause d'une heure",
+  "servicePauseHourSub": "Les demandes reprennent à {time}",
+  "@servicePauseHourSub": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "servicePauseMorning": "Pause jusqu'à demain matin",
+  "servicePauseMorningSub": "Reprise à {time}",
+  "@servicePauseMorningSub": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceStop": "Ne plus recevoir de demandes",
+  "serviceStopSub": "Jusqu'à ce que vous repreniez",
+  "serviceResume": "Reprendre maintenant",
+  "serviceResumeSub": "Les demandes arrivent tout de suite",
+  "serviceInSettings": "Changer dans les réglages",
+  "servicePausedUntil": "En pause · {time}",
+  "@servicePausedUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "receiveRequests": "Recevoir des demandes",
+  "settingsTitle": "Réglages",
+  "profileVerified": "Vérifié",
+  "profileStatWallet": "Disponible",
+  "profileStatHeld": "{amount} sécurisés en ce moment",
+  "@profileStatHeld": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  }
 }

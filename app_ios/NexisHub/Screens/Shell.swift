@@ -91,6 +91,7 @@ struct ShellView: View {
         // L'espace entreprise a sa teinte, sa carte marine et son profil :
         // on sent qu'on n'est plus dans son compte personnel.
         .tint(spaceTint)
+        .environment(\.nexisOrgSpace, app.orgSpaceId != nil)
         .onAppear {
             switch app.capture {
             case "missions", "missions-empty": tab = .missions

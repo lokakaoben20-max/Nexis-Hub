@@ -330,7 +330,14 @@ fun ProfileSwitchAvatar() {
             .semantics { contentDescription = app.t("profileSwitchTitle") },
         contentAlignment = Alignment.Center,
     ) {
-        ProfileSpaceAvatar(item, 34.dp)
+        Box(
+            // Sur la barre marine de l'entreprise, un bord blanc le détache.
+            if (com.nexishub.app.ui.LocalOrgSpace.current) {
+                Modifier.border(2.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(34.dp * 0.32f))
+            } else {
+                Modifier
+            },
+        ) { ProfileSpaceAvatar(item, 34.dp) }
         if (app.otherSpacesNews > 0) {
             Box(
                 Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 2.dp).size(12.dp)

@@ -105,6 +105,14 @@ class AppModel(
     /** « Créer un espace entreprise » touché dans la fenêtre des profils. */
     var orgCreateRequested by mutableStateOf(false)
 
+    /** Fenêtre « Réglages » du Profil ouverte (roue en haut du Profil, ou
+     * « Changer dans les réglages » depuis le signe « En service »). */
+    var settingsOpen by mutableStateOf(false)
+
+    /** Fin d'une pause du prestataire (« Pause d'une heure », « jusqu'à
+     * demain matin ») : les demandes reprennent à cette heure. */
+    var servicePausedUntil by mutableStateOf<Instant?>(null)
+
     /** Le profil ouvert. */
     val currentSpace: ProfileSpace
         get() = orgSpaceId?.let { ProfileSpace.Org(it) } ?: if (providerSpace) ProfileSpace.Provider else ProfileSpace.Client

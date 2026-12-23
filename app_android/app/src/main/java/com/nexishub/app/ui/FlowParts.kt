@@ -557,6 +557,7 @@ fun CenteredHeading(heading: String, text: String, badge: @Composable () -> Unit
 @Composable
 fun <T> NexisChoix(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     val p = LocalPalette.current
+    val org = LocalOrgSpace.current
     val reduceMotion = rememberReduceMotion()
     val index = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
     val position by animateFloatAsState(
@@ -573,12 +574,12 @@ fun <T> NexisChoix(options: List<Pair<T, String>>, selected: T, onSelect: (T) ->
             Modifier.offset(x = w * position).width(w).height(40.dp)
                 .drawBehind {
                     drawRoundRect(
-                        Color(0xFF0645B8),
+                        if (org) Nexis.navy else Color(0xFF0645B8),
                         topLeft = androidx.compose.ui.geometry.Offset(0f, 3.dp.toPx()),
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(11.dp.toPx()),
                     )
                 }
-                .background(Nexis.brand, shape),
+                .background(if (org) Color(0xFF0E3A78) else Nexis.brand, shape),
         )
         Row(Modifier.fillMaxSize()) {
             options.forEachIndexed { i, (value, label) ->
@@ -601,8 +602,15 @@ fun <T> NexisChoix(options: List<Pair<T, String>>, selected: T, onSelect: (T) ->
 @Composable
 fun NexisRowIcon(icon: ImageVector) {
     val p = LocalPalette.current
-    Box(Modifier.size(40.dp).background(p.soft, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = null, tint = p.ink, modifier = Modifier.size(21.dp))
+    val org = LocalOrgSpace.current
+    Box(
+        Modifier.size(40.dp).then(
+            if (org) Modifier.background(Nexis.orgGradient, RoundedCornerShape(12.dp))
+            else Modifier.background(p.soft, RoundedCornerShape(12.dp)),
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = if (org) Color.White else p.ink, modifier = Modifier.size(21.dp))
     }
 }
 

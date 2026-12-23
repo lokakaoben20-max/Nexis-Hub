@@ -209,52 +209,30 @@ fun ProviderHomeTab(onTab: (Int) -> Unit) {
     var profile by remember { mutableStateOf<Profile?>(null) }
     var saving by remember { mutableStateOf(false) }
     LaunchedEffect(app.revision) {
+        app.resumeServiceIfPauseEnded()
         home = attempt { app.repository.providerHome() }
         profile = attempt { app.repository.profile() }
     }
     val greeting = profile?.let {
         app.t(if (LocalTime.now().hour < 12) "helloHome" else "eveningHome", "name" to it.firstName)
     } ?: "NexisHub"
-    TabScaffold(greeting, actions = { ProfileSwitchAvatar() }, flat = true) { padding ->
+    var pausing by remember { mutableStateOf(false) }
+    // Le signe « En service » à la place de l'interrupteur (choix de Ben du
+    // 2026-12-23) : il ouvre la fenêtre de pause.
+    TabScaffold(
+        greeting,
+        actions = {
+            home?.let { ServiceSign(it.inService) { pausing = true } }
+            ProfileSwitchAvatar()
+        },
+        flat = true,
+    ) { padding ->
         val shown = home
         LazyColumn(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = padding.calculateTopPadding(), bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (shown == null) return@LazyColumn
-            item {
-                Row(Modifier.fillMaxWidth().nexisCard(p).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(9.dp).background(if (shown.inService) Nexis.ok else Color(0xFFC9D0DB), CircleShape))
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(app.t(if (shown.inService) "inService" else "offService"), style = body(15, FontWeight.Bold, p.ink))
-                        Text(
-                            if (shown.inService) app.t("inServiceSub", "communes" to app.communesList(shown.communes)) else app.t("offServiceSub"),
-                            style = body(13, color = p.muted),
-                        )
-                    }
-                    NexisSwitch(
-                        checked = shown.inService,
-                        enabled = !saving,
-                        onCheckedChange = { value ->
-                            saving = true
-                            scope.launch {
-                                try {
-                                    app.repository.setInService(value)
-                                    app.dataChanged()
-                                } catch (cancel: CancellationException) {
-                                    throw cancel
-                                } catch (_: Exception) {
-                                    flow.say(app.t("actionFailed"))
-                                } finally {
-                                    saving = false
-                                }
-                            }
-                        },
-                        tint = Nexis.ok,
-                        modifier = Modifier.semantics { contentDescription = app.t("inService") },
-                    )
-                }
-            }
             item { ProviderMoneyCard(shown) }
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -272,6 +250,17 @@ fun ProviderHomeTab(onTab: (Int) -> Unit) {
                 items(shown.jobs, key = { "j${it.missionId}" }) { JobCard(it) }
             }
         }
+    }
+    if (pausing) {
+        ServicePauseSheet(
+            inService = home?.inService ?: true,
+            communes = home?.communes.orEmpty(),
+            onDismiss = { pausing = false },
+            onSettings = {
+                app.requestedTab = 3
+                app.settingsOpen = true
+            },
+        )
     }
 }
 

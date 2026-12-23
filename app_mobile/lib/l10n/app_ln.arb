@@ -177,7 +177,7 @@
   "offService": "Nazali na mosala te",
   "inServiceSub": "Ozali kozwa bosengi ya {communes}",
   "offServiceSub": "Ozali kozwa bosengi ya sika te",
-  "offServiceHint": "Fungola « Nazali na mosala » mpo na kozwa bosengi ya basombi.",
+  "offServiceHint": "Simba « Hors service » na likolo mpo na kozwa basenga lisusu.",
   "andList": "{head} mpe {last}",
   "securedUntilConfirm": "{amount} ebatelami, ekopesama soki mosombi andimi",
   "newRequests": "Bosengi ya sika",
@@ -928,5 +928,50 @@
       }
     }
   },
-  "profileSwitchHint": "Simba mpo na kobongola profil"
+  "profileSwitchHint": "Simba mpo na kobongola profil",
+  "servicePausedTitle": "Ozali na pause",
+  "servicePausedSub": "Basombi bamonaka yo te sikoyo.",
+  "servicePauseHour": "Pause ya ngonga moko",
+  "servicePauseHourSub": "Basenga ekozongela na {time}",
+  "@servicePauseHourSub": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "servicePauseMorning": "Pause tii lobi na tongo",
+  "servicePauseMorningSub": "Kozongela na {time}",
+  "@servicePauseMorningSub": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceStop": "Kozwa lisusu basenga te",
+  "serviceStopSub": "Tii okozongela",
+  "serviceResume": "Kozongela sikoyo",
+  "serviceResumeSub": "Basenga ekoya noki",
+  "serviceInSettings": "Kobongola na ba réglages",
+  "servicePausedUntil": "Pause · {time}",
+  "@servicePausedUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "receiveRequests": "Kozwa basenga",
+  "settingsTitle": "Ba réglages",
+  "profileVerified": "Endimami",
+  "profileStatWallet": "Ezali",
+  "profileStatHeld": "{amount} ebatelami sikoyo",
+  "@profileStatHeld": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  }
 }

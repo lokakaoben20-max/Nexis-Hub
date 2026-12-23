@@ -236,6 +236,8 @@ fun NexisButton(
     val (fill, lip, text) = when {
         kind == NexisButtonKind.LOADING -> Triple(Nexis.brand, Color(0xFF0645B8), Color.White)
         !enabled -> Triple(pick(0xFFE6EBF2, 0xFF1E2B42), pick(0xFFCED6E1, 0xFF16223A), pick(0xFF98A2B3, 0xFF6B7A93))
+        // Dans l'espace entreprise : le marine du portefeuille.
+        kind == NexisButtonKind.PRIMARY && LocalOrgSpace.current -> Triple(Color(0xFF0E3A78), Nexis.navy, Color.White)
         kind == NexisButtonKind.PRIMARY -> Triple(Nexis.brand, Color(0xFF0645B8), Color.White)
         kind == NexisButtonKind.DANGER -> Triple(Color(0xFFE5484D), Color(0xFFB3262B), Color.White)
         else -> Triple(p.surface, ink, ink)

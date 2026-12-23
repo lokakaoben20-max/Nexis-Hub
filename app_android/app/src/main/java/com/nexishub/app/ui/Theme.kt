@@ -77,6 +77,11 @@ data class NexisPalette(
 
 val LocalPalette = staticCompositionLocalOf { NexisPalette.Light }
 
+/** Vrai dans l'espace entreprise : barres, carrés d'action, boutons et icônes
+ * prennent le marine du portefeuille de l'entreprise (choix de Ben du
+ * 2026-12-23, maquette « Changements NexisHub »). */
+val LocalOrgSpace = androidx.compose.runtime.compositionLocalOf { false }
+
 /** Unbounded et Inter sont des polices variables : chaque graisse pose la
  * valeur de son axe « wght », comme l'app Flutter (fontVariations). */
 @OptIn(ExperimentalTextApi::class)

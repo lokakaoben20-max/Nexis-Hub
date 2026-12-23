@@ -69,6 +69,20 @@ final class AppModel {
     var profileToast: String?
     /// « Créer un espace entreprise » touché dans la fenêtre des profils.
     var orgCreateRequested = false
+    /// Fenêtre « Réglages » du Profil ouverte (roue en haut du Profil, ou
+    /// « Changer dans les réglages » depuis le signe « En service »).
+    var settingsOpen = false
+    /// Fin d'une pause du prestataire (« Pause d'une heure », « jusqu'à
+    /// demain matin ») : gardée sur ce téléphone, les demandes reprennent
+    /// à cette heure.
+    private(set) var servicePausedUntil: Date?
+    private let pauseDefaults: UserDefaults
+
+    func setServicePause(until date: Date?) {
+        servicePausedUntil = date
+        if let date { pauseDefaults.set(date, forKey: "servicePausedUntil") }
+        else { pauseDefaults.removeObject(forKey: "servicePausedUntil") }
+    }
 
     /// Feuille « Demander un service » ouverte, et ce qu'elle doit reprendre.
     var pickingService = false
@@ -94,6 +108,8 @@ final class AppModel {
         self.texts = texts
         self.undoSeconds = undoSeconds
         keptStore = KeptRequestStore(defaults: defaults)
+        pauseDefaults = defaults
+        servicePausedUntil = defaults.object(forKey: "servicePausedUntil") as? Date
         keptRequest = keptStore.load()
         let device = Locale.preferredLanguages.first.map { String($0.prefix(2)) }
         self.language = language ?? (device.flatMap { Self.languages.contains($0) ? $0 : nil } ?? "fr")

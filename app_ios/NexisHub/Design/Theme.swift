@@ -48,6 +48,20 @@ enum Nexis {
     static let tileLine = Color(light: 0xDCE4F2, dark: 0x22314B)
 }
 
+/// Vrai dans l'espace entreprise : barres, carrés d'action, boutons et
+/// icônes prennent le marine du portefeuille de l'entreprise (choix de Ben
+/// du 2026-12-23, maquette « Changements NexisHub »).
+private struct NexisOrgSpaceKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var nexisOrgSpace: Bool {
+        get { self[NexisOrgSpaceKey.self] }
+        set { self[NexisOrgSpaceKey.self] = newValue }
+    }
+}
+
 extension Color {
     init(hex: UInt32, opacity: Double = 1) {
         self.init(.sRGB,

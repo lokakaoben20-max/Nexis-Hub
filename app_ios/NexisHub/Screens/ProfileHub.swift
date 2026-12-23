@@ -1,0 +1,416 @@
+import SwiftUI
+
+// MARK: - Signe « En service » (choix de Ben du 2026-12-23)
+//
+// L'interrupteur quitte l'accueil du prestataire : un point vert en haut dit
+// qu'il reçoit les demandes. Il le touche pour faire une pause (une heure,
+// jusqu'à demain matin) ou arrêter ; l'interrupteur se retrouve dans les
+// réglages du Profil. Maquette « Changements NexisHub ».
+
+extension AppModel {
+    /// Met le prestataire en service ou en pause, jusqu'à `until` s'il y a
+    /// une fin. Le serveur ne garde que « en service » ou non : la fin de la
+    /// pause reste sur ce téléphone.
+    func setService(_ on: Bool, until: Date? = nil) async {
+        do {
+            try await repository.setInService(on)
+            setServicePause(until: on ? nil : until)
+            dataChanged()
+        } catch {}
+    }
+
+    /// Une pause arrivée à sa fin : les demandes reprennent.
+    func resumeServiceIfPauseEnded() async {
+        guard let end = servicePausedUntil, end <= .now else { return }
+        await setService(true)
+    }
+
+    /// « 0 h 15 » ou « 12:15 AM », à la façon du téléphone.
+    func clock(_ date: Date) -> String {
+        date.formatted(.dateTime.hour().minute().locale(Locale(identifier: language == "en" ? "en_US" : "fr_FR")))
+    }
+
+    /// Demain à 7 h.
+    var tomorrowMorning: Date {
+        let calendar = Calendar.current
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: .now)) ?? .now
+        return calendar.date(bySettingHour: 7, minute: 0, second: 0, of: tomorrow) ?? tomorrow
+    }
+}
+
+/// Le signe de la barre du haut : un point vert qui bat doucement en
+/// service, orange pendant une pause, gris hors service.
+struct ServiceSign: View {
+    @Environment(AppModel.self) private var app
+    let inService: Bool
+    let action: () -> Void
+    @State private var beat = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 10, height: 10)
+                    .background {
+                        if inService && !reduceMotion {
+                            Circle().stroke(Nexis.ok.opacity(beat ? 0 : 0.5), lineWidth: 6)
+                                .scaleEffect(beat ? 2.2 : 1)
+                        }
+                    }
+                Text(label)
+                    .font(.body(13, .semibold, relativeTo: .footnote))
+                    .foregroundStyle(Nexis.ink)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Nexis.line, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { beat = true }
+        }
+    }
+
+    private var dotColor: Color {
+        if inService { return Nexis.ok }
+        return app.servicePausedUntil != nil ? Nexis.wait : Color(hex: 0xA9B3C2)
+    }
+
+    private var label: String {
+        if inService { return app.t("inService") }
+        if let end = app.servicePausedUntil { return app.t("servicePausedUntil", ["time": app.clock(end)]) }
+        return app.t("offService")
+    }
+}
+
+/// La fenêtre du signe : pause, arrêt, reprise, et le lien vers les réglages.
+struct ServicePauseSheet: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    let inService: Bool
+    let communes: [String]
+    let onSettings: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(app.t(inService ? "inService" : "servicePausedTitle"))
+                .font(.title(18, .semibold, relativeTo: .title3))
+                .foregroundStyle(Nexis.ink)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 22)
+            Text(inService ? app.t("inServiceSub", ["communes": app.communesList(communes)]) : app.t("servicePausedSub"))
+                .font(.body(14)).foregroundStyle(Nexis.muted)
+            if inService {
+                let inOneHour = Date.now.addingTimeInterval(3600)
+                option("pause.fill", app.t("servicePauseHour"),
+                       app.t("servicePauseHourSub", ["time": app.clock(inOneHour)])) {
+                    await app.setService(false, until: inOneHour)
+                }
+                option("moon.fill", app.t("servicePauseMorning"),
+                       app.t("servicePauseMorningSub", ["time": app.clock(app.tomorrowMorning)])) {
+                    await app.setService(false, until: app.tomorrowMorning)
+                }
+                option("xmark", app.t("serviceStop"), app.t("serviceStopSub"), danger: true) {
+                    await app.setService(false)
+                }
+            } else {
+                option("play.fill", app.t("serviceResume"), app.t("serviceResumeSub")) {
+                    await app.setService(true)
+                }
+            }
+            Button {
+                dismiss()
+                onSettings()
+            } label: {
+                Text(app.t("serviceInSettings"))
+                    .font(.body(15, .semibold))
+                    .foregroundStyle(Nexis.accent)
+                    .padding(.vertical, 8)
+            }
+            .buttonStyle(.plain)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Nexis.bg)
+        .presentationDetents([.height(inService ? 420 : 300)])
+        .nexisSheet()
+        .presentationBackground(Nexis.bg)
+    }
+
+    private func option(_ symbol: String, _ title: String, _ subtitle: String, danger: Bool = false,
+                        run: @escaping () async -> Void) -> some View {
+        Button {
+            dismiss()
+            Task { await run() }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(danger ? Nexis.danger : Nexis.ink)
+                    .frame(width: 40, height: 40)
+                    .background(danger ? Nexis.danger.opacity(0.1) : Nexis.soft,
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.body(15, .semibold)).foregroundStyle(danger ? Nexis.danger : Nexis.ink)
+                    Text(subtitle).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Nexis.line, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Profil sur le modèle de la capture de Ben (2026-12-23)
+
+/// Le haut du Profil : grand avatar avec l'appareil photo, nom, commune,
+/// étiquettes, puis « Changer de profil » et « Modifier ».
+struct ProfileHero: View {
+    @Environment(AppModel.self) private var app
+    let profile: Profile
+    let onEdit: () -> Void
+    let onPhoto: () -> Void
+
+    private var canSwitch: Bool { app.profileSpaces.count > 1 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 16) {
+                Button(action: onPhoto) {
+                    avatar
+                        .overlay(alignment: .bottomTrailing) {
+                            Image(systemName: "camera.fill")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(Nexis.accent)
+                                .frame(width: 30, height: 30)
+                                .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(Nexis.line, lineWidth: 2))
+                                .offset(x: 6, y: 6)
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(app.t("myInfo"))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(profile.firstName) \(profile.lastName)")
+                        .font(.title(19)).foregroundStyle(Nexis.ink)
+                    Text(profile.commune).font(.body(14)).foregroundStyle(Nexis.muted)
+                    HStack(spacing: 6) {
+                        tag(badge, Nexis.accent, Nexis.soft)
+                        if profile.isIdentityVerified {
+                            tag(app.t("profileVerified"), Nexis.ok, Nexis.ok.opacity(0.12))
+                        }
+                    }
+                    .padding(.top, 2)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 10) {
+                if canSwitch {
+                    Button { app.switchingProfile = true } label: {
+                        Label(app.t("profileSwitchTitle"), systemImage: "arrow.left.arrow.right")
+                            .font(.body(15, .bold))
+                            .foregroundStyle(Nexis.accent)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(alignment: .topTrailing) {
+                                if app.otherSpacesNews > 0 { NewsDot(count: app.otherSpacesNews).offset(x: 6, y: -6) }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button(action: onEdit) {
+                    Text(app.t("editProfile"))
+                        .font(.body(15, .bold))
+                        .foregroundStyle(Nexis.ink)
+                        .frame(maxWidth: canSwitch ? 130 : .infinity, minHeight: 50)
+                        .background(Color(light: 0xEDF0F5, dark: 0x1D2A42),
+                                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.vertical, 8)
+        .task { await app.loadProfileSpaces() }
+    }
+
+    private var avatar: some View {
+        Group {
+            if let image = app.photo("me") {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Text(profile.initials)
+                    .font(.title(28, .semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(app.currentSpace.fill)
+            }
+        }
+        .frame(width: 84, height: 84)
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+
+    private var badge: String {
+        if profile.providerStatus == .pending { return app.t("providerPending") }
+        return app.t(app.providerSpace ? "spaceProvider" : "clientBadge")
+    }
+
+    private func tag(_ text: String, _ ink: Color, _ fill: Color) -> some View {
+        Text(text)
+            .font(.body(12, .semibold, relativeTo: .caption1))
+            .foregroundStyle(ink)
+            .padding(.horizontal, 9).padding(.vertical, 3)
+            .background(fill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+    }
+}
+
+/// Les chiffres du Profil : les missions, l'argent disponible et sécurisé.
+struct ProfileStats: View {
+    @Environment(AppModel.self) private var app
+    @State private var missions: [Mission]?
+    @State private var wallet: Wallet?
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                if app.has(.requests) {
+                    stat(app.t("navMissions"), "\(missions?.count ?? 0)", Nexis.soft, Nexis.accent)
+                }
+                if app.has(.money), let available = wallet?.available[app.walletCurrency] {
+                    stat(app.t("profileStatWallet"), app.amountsHidden ? "•••" : app.money(available),
+                         Color(light: 0xF3F6FB, dark: 0x16233B), Nexis.ink)
+                }
+            }
+            if app.has(.money), let secured = wallet?.secured[app.walletCurrency], !secured.isZero {
+                Text(app.t("profileStatHeld", ["amount": app.amountsHidden ? "•••" : app.money(secured)]))
+                    .font(.body(14, .bold))
+                    .foregroundStyle(Color(light: 0x9A5B00, dark: 0xF2C36B))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Color(light: 0xFFF6E5, dark: 0x2E2412),
+                                in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+        }
+        .task(id: app.revision) {
+            if app.has(.requests) { missions = try? await app.repository.missions() }
+            if app.has(.money) { wallet = try? await app.repository.wallet() }
+        }
+    }
+
+    private func stat(_ title: String, _ value: String, _ fill: Color, _ ink: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+            Text(value).font(.title(20, .semibold)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+/// Les réglages du Profil (la roue en haut) : recevoir des demandes, la
+/// langue, les notifications, les appareils, le code et la sécurité.
+struct ProfileSettingsSheet: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    let isProvider: Bool
+    let devicesCount: Int
+    let open: (MissionRoute) -> Void
+    @State private var inService: Bool?
+
+    var body: some View {
+        @Bindable var app = app
+        VStack(alignment: .leading, spacing: 14) {
+            Text(app.t("settingsTitle"))
+                .font(.title(19, .semibold, relativeTo: .title3))
+                .foregroundStyle(Nexis.ink)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 22)
+            VStack(spacing: 0) {
+                if isProvider, app.has(.provider) {
+                    HStack(spacing: 12) {
+                        NexisRowIcon(symbol: "dot.radiowaves.left.and.right")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(app.t("receiveRequests")).font(.body(16, .semibold)).foregroundStyle(Nexis.ink)
+                            Text(app.t("spaceProvider")).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+                        }
+                        Spacer(minLength: 8)
+                        Toggle(app.t("receiveRequests"), isOn: Binding(
+                            get: { inService ?? true },
+                            set: { value in inService = value; Task { await app.setService(value) } }))
+                            .labelsHidden()
+                    }
+                    .padding(14)
+                    divider
+                }
+                HStack(spacing: 12) {
+                    NexisRowIcon(symbol: "globe")
+                    Text(app.t("language")).font(.body(16, .semibold)).foregroundStyle(Nexis.ink)
+                    Spacer(minLength: 8)
+                    Picker(app.t("language"), selection: $app.language) {
+                        Text("Français").tag("fr")
+                        Text("Lingála").tag("ln")
+                        Text("English").tag("en")
+                    }
+                    .tint(Nexis.muted)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                if app.has(.notifications) {
+                    divider
+                    row("bell.badge", app.t("notifications"), app.t("notificationsSub"), .notificationSettings)
+                }
+                divider
+                row("iphone", app.t("myDevices"), app.plural("devicesCount", count: devicesCount), .devices)
+                divider
+                row("lock.shield", app.t("securityRow"), app.t("securityRowSub"), .security)
+            }
+            .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Nexis.line, lineWidth: 1))
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Nexis.bg)
+        .presentationDetents([.medium, .large])
+        .nexisSheet()
+        .presentationBackground(Nexis.bg)
+        .task {
+            if isProvider && app.has(.provider) {
+                inService = (try? await app.repository.providerHome())?.inService
+            }
+        }
+    }
+
+    private var divider: some View { Divider().overlay(Nexis.line).padding(.leading, 66) }
+
+    private func row(_ symbol: String, _ title: String, _ subtitle: String, _ route: MissionRoute) -> some View {
+        Button {
+            dismiss()
+            open(route)
+        } label: {
+            HStack(spacing: 12) {
+                NexisRowIcon(symbol: symbol)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.body(16, .semibold)).foregroundStyle(Nexis.ink)
+                    Text(subtitle).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Nexis.ink)
+            }
+            .padding(14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
