@@ -29,6 +29,7 @@ from backend.app import (
     idempotency,
     interrupteurs,
     ledger,
+    maintenance,
     mobile_money,
     notifications,
     notify_whatsapp,
@@ -260,10 +261,37 @@ def enforce_terms(
             raise HTTPException(status_code=error.http_status, detail=error.detail()) from error
 
 
+def enforce_service_open(
+    service_channel: str = Depends(verify_service_key),
+    x_actor_channel: str | None = Header(default=None),
+    x_actor_id: str | None = Header(default=None),
+) -> None:
+    """Mode maintenance (backend/app/maintenance.py) : service coupé, toute
+    demande des bots est refusée, 503 `maintenance`, que le canal montre
+    dans la langue de la personne. Sauf pour un admin de NexisHub sur
+    Telegram, qui garde tous ses outils (dont `/rouvrir service`). Les
+    retours des opérateurs de paiement et /health ne passent pas par ce
+    router : ils restent ouverts."""
+    with SessionLocal() as db:
+        if maintenance.is_running(db):
+            return
+        if (
+            service_channel == ledger.TELEGRAM
+            and x_actor_channel == ledger.TELEGRAM
+            and x_actor_id
+            and x_actor_id.isdigit()
+            and admins.is_admin_telegram(db, x_actor_id)
+        ):
+            return
+    raise HTTPException(status_code=503, detail={"code": maintenance.MAINTENANCE_CODE})
+
+
 # Toutes les routes /api/* passent par ce router protégé. /health reste sur
 # `app` directement, sans authentification, pour rester utilisable par un
 # outil de supervision externe.
-router = APIRouter(dependencies=[Depends(verify_service_key), Depends(enforce_terms)])
+router = APIRouter(
+    dependencies=[Depends(verify_service_key), Depends(enforce_service_open), Depends(enforce_terms)]
+)
 
 
 # Canaux dont le backend sait résoudre l'identité d'un acteur déclaré par

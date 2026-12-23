@@ -33,8 +33,12 @@ extension AppModel {
         case .mismatch(let toWallet, let client, let missionId, _, _, _):
             if toWallet || missionId == nil { return t("teamMismatchWallet", ["name": client]) }
             return t("teamMismatchPay", ["mission": Self.missionLabel(missionId ?? 0)])
-        case .switchOpen(let collections, _):
-            return t(collections ? "teamSwitchOpenCollections" : "teamSwitchOpenPayouts")
+        case .switchOpen(let name, _):
+            switch name {
+            case .collections: return t("teamSwitchOpenCollections")
+            case .payouts: return t("teamSwitchOpenPayouts")
+            case .service: return t("teamSwitchOpenService")
+            }
         case .unavailable:
             return t("teamUnavailable")
         }

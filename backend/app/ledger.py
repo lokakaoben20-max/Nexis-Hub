@@ -106,6 +106,14 @@ FEES = "fees"  # frais facturés par l'agrégateur
 PLATFORM = "platform"
 
 
+def _maintenance():
+    """Mode maintenance (backend/app/maintenance.py). Import tardif : il lit
+    ce module."""
+    from backend.app import maintenance
+
+    return maintenance
+
+
 def _events():
     """Notifications des événements (backend/app/evenements.py), écrites dans
     la transaction de l'opération. Import tardif : evenements lit ce module."""
@@ -831,8 +839,10 @@ def confirm_completion(db: Session, mission_id: int, client_account_id: int) -> 
 def auto_release(db: Session, mission_id: int, now: datetime | None = None) -> BotMission:
     """Libération automatique : seulement une mission en attente de
     confirmation dont l'échéance `release_after` est passée, donc jamais une
-    mission en litige. Sans échéance enregistrée, rien n'est versé."""
+    mission en litige. Sans échéance enregistrée, rien n'est versé. Rien
+    pendant une maintenance (`maintenance.hold_running`)."""
     now = now or _utcnow()
+    _maintenance().hold_running(db)
     mission = _lock_mission(db, mission_id)
     _require_open_escrow(db, mission)
     if mission.status != "awaiting_confirmation" or mission.release_after is None or mission.release_after > now:
@@ -1063,8 +1073,10 @@ def execute_dispute_decision(db: Session, decision_id: int, now: datetime | None
     """Exécute une première décision non contestée dont le délai de
     contestation est passé (tâche du planificateur). Tout est revérifié sous
     le verrou de la mission : une contestation arrivée juste avant gagne, et
-    une décision déjà exécutée ne l'est jamais deux fois."""
+    une décision déjà exécutée ne l'est jamais deux fois. Rien pendant une
+    maintenance : les parties ne peuvent pas contester."""
     now = now or _utcnow()
+    _maintenance().hold_running(db)
     row = db.get(DisputeDecision, decision_id)
     if row is None:
         raise MoneyError("decision_not_found", 404)
@@ -1366,8 +1378,10 @@ def decline_dispute_settlement(
 def expire_dispute_settlement(db: Session, offer_id: int, now: datetime | None = None) -> bool:
     """Note expirée une proposition restée sans réponse après son échéance
     (tâche du planificateur). Vrai seulement pour celle qui vient d'être
-    notée, pour ne prévenir le client qu'une fois."""
+    notée, pour ne prévenir le client qu'une fois. Rien pendant une
+    maintenance : le prestataire ne peut pas répondre."""
     now = now or _utcnow()
+    _maintenance().hold_running(db)
     offer = db.get(DisputeSettlementOffer, offer_id)
     if offer is None:
         return False

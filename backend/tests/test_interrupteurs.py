@@ -42,7 +42,9 @@ def reopen(db, name, reason="vérifié avec l'agrégateur", by=ADMIN_ID):
 
 def test_both_flows_are_open_until_an_admin_cuts_one(db):
     assert interrupteurs.is_open(db, COLLECTIONS) and interrupteurs.is_open(db, PAYOUTS)
-    assert [item["is_open"] for item in interrupteurs.state(db)] == [True, True]
+    assert [(item["name"], item["is_open"]) for item in interrupteurs.state(db)] == [
+        ("collections", True), ("payouts", True), ("service", True)
+    ]
 
 
 def test_cut_collections_send_no_new_payment_request(db, gateway):

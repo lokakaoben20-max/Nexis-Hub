@@ -885,6 +885,7 @@
   "teamMismatchPay": "Pay mission {mission} with this money?",
   "teamSwitchOpenCollections": "Reopen collections?",
   "teamSwitchOpenPayouts": "Reopen payouts?",
+  "teamSwitchOpenService": "Take NexisHub out of maintenance?",
   "teamRowSend": "Send",
   "teamRowTo": "To",
   "teamRowFrom": "From",

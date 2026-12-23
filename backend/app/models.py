@@ -779,18 +779,22 @@ class Payout(Base):
 
 
 MONEY_SWITCHES = ("collections", "payouts")
+# Mode maintenance (`backend.app.maintenance`) : coupé, les bots et l'app
+# répondent « en maintenance » et les délais des clients sont suspendus.
+SERVICE_SWITCH = "service"
+SWITCHES = MONEY_SWITCHES + (SERVICE_SWITCH,)
 MONEY_SWITCH_SOURCES = ("bot", "cli", "app")
 
 
 class MoneySwitch(Base):
-    """Interrupteur d'arrêt d'un flux Mobile Money (`backend.app.interrupteurs`) :
-    `collections` (encaissements) ou `payouts` (versements). Une ligne par
-    interrupteur, créée au premier changement ; sans ligne, le flux est
-    ouvert. Seul `interrupteurs.switch` l'écrit, avec une ligne de journal
-    dans la même transaction."""
+    """Interrupteur d'arrêt (`backend.app.interrupteurs`) : `collections`
+    (encaissements), `payouts` (versements) ou `service` (mode maintenance).
+    Une ligne par interrupteur ; sans ligne, il est ouvert (la ligne
+    `service` est créée ouverte par sa migration). Seul `interrupteurs.switch`
+    l'écrit, avec une ligne de journal dans la même transaction."""
 
     __tablename__ = "money_switches"
-    __table_args__ = (CheckConstraint(_in("name", MONEY_SWITCHES), name="ck_money_switches_name"),)
+    __table_args__ = (CheckConstraint(_in("name", SWITCHES), name="ck_money_switches_name"),)
 
     name: Mapped[str] = mapped_column(String(20), primary_key=True)
     is_open: Mapped[bool] = mapped_column(Boolean)
@@ -810,7 +814,7 @@ class MoneySwitchEvent(Base):
 
     __tablename__ = "money_switch_events"
     __table_args__ = (
-        CheckConstraint(_in("name", MONEY_SWITCHES), name="ck_money_switch_events_name"),
+        CheckConstraint(_in("name", SWITCHES), name="ck_money_switch_events_name"),
         CheckConstraint(_in("source", MONEY_SWITCH_SOURCES), name="ck_money_switch_events_source"),
     )
 

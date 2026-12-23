@@ -696,8 +696,9 @@ private struct ConfirmationsBody: Decodable {
                                  received: serverMoney(intent.receivedAmount, intent.receivedCurrency ?? intent.currency),
                                  from: [intent.operator, intent.phone].compactMap { $0 }.joined(separator: " "))
             case "switch_open":
-                guard let name = self.switch else { return .unavailable }
-                return .switchOpen(collections: name == "collections", reason: reason ?? "")
+                // Un interrupteur inconnu de cette version : rien à confirmer à l'aveugle.
+                guard let name = self.switch.flatMap(SwitchName.init(rawValue:)) else { return .unavailable }
+                return .switchOpen(name, reason: reason ?? "")
             default:
                 return .unavailable
             }
