@@ -127,6 +127,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.animation.animateColorAsState
+import com.nexishub.app.data.ProfileSpace
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.key
@@ -202,6 +208,11 @@ fun Shell(start: Capture?) {
             else -> Unit
         }
         if (start?.picker == true) app.pickService()
+        if (start == Capture.PROFILE_SWITCH) app.switchingProfile = true
+        if (start == Capture.PROFILE_PASS) {
+            app.loadProfileSpaces()
+            app.profilePassing = app.profileSpaces.firstOrNull { it.space == ProfileSpace.Provider } ?: app.profileSpaces.firstOrNull()
+        }
     }
     // Notifications push : le serveur a le jeton de ce téléphone tant que la
     // personne est connectée et que le téléphone les affiche ; vérifié à
@@ -292,7 +303,14 @@ fun Shell(start: Capture?) {
         Scaffold(
             containerColor = p.bg,
             bottomBar = {
-                NexisBarreOnglets(items.filter { shown(it.index) }, tab, tint = p.accent, onSelect = { tab = it })
+                // La barre prend la couleur du profil ouvert : bleu client,
+                // vert prestataire, marine entreprise.
+                NexisBarreOnglets(
+                    items.filter { shown(it.index) }, tab, tint = app.currentSpace.tint(),
+                    // Deux touchers sur le Profil : « Changer de profil », comme sur Facebook.
+                    onDoubleTap = { if (it == 3 && app.profileSpaces.size > 1) app.switchingProfile = true },
+                    onSelect = { tab = it },
+                )
             },
             floatingActionButton = {
                 if (showFab) {
@@ -348,6 +366,36 @@ fun Shell(start: Capture?) {
                     else -> ProfileTab(onComingSoon = { comingSoon = it })
                 }
             }
+        }
+    }
+    // « Changer de profil » : la même fenêtre depuis la carte du Profil,
+    // l'avatar des accueils et le double toucher sur l'onglet Profil.
+    ProfileSwitchSheet()
+    // Les profils de la personne, pour l'avatar, le point rouge et le double toucher.
+    LaunchedEffect(app.revision) { app.loadProfileSpaces() }
+    LaunchedEffect(app.orgCreateRequested) {
+        if (!app.orgCreateRequested) return@LaunchedEffect
+        // « Créer un espace entreprise » se fait depuis le Profil du compte.
+        if (app.orgSpaceId != null || app.providerSpace) {
+            app.openClientSpace()
+            kotlinx.coroutines.delay(80)
+        }
+        tab = 3
+    }
+    AnimatedVisibility(app.profilePassing != null, enter = fadeIn(), exit = fadeOut()) {
+        var shownItem by remember { mutableStateOf(app.profilePassing) }
+        app.profilePassing?.let { shownItem = it }
+        shownItem?.let { ProfilePassScreen(it) }
+    }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        AnimatedVisibility(
+            app.profileToast != null,
+            enter = slideInVertically { -it } + fadeIn(),
+            exit = slideOutVertically { -it } + fadeOut(),
+        ) {
+            var shownToast by remember { mutableStateOf(app.profileToast.orEmpty()) }
+            app.profileToast?.let { shownToast = it }
+            ProfileToast(shownToast, app.currentSpace.tint())
         }
     }
     if (app.pickingService) {
@@ -501,12 +549,21 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
                     }
                 }
             }
-            // Le rond du profil (initiales tant qu'il n'y a pas de photo) mène à l'onglet Profil.
+            // Le rond du profil (initiales tant qu'il n'y a pas de photo) ouvre
+            // « Changer de profil » quand la personne en a plusieurs, le Profil sinon.
             profile?.let { me ->
+                LaunchedEffect(app.revision) { app.loadProfileSpaces() }
+                val canSwitch = app.profileSpaces.size > 1
                 IconButton(
-                    onClick = { onTab(3) },
-                    modifier = Modifier.padding(end = 8.dp).semantics { contentDescription = app.t("navProfile") },
-                ) { InitialsAvatar(me.initials, size = 34.dp) }
+                    onClick = { if (canSwitch) app.switchingProfile = true else onTab(3) },
+                    modifier = Modifier.padding(end = 8.dp).semantics {
+                        contentDescription = app.t(if (canSwitch) "profileSwitchTitle" else "navProfile")
+                    },
+                ) {
+                    BadgedBox(badge = { if (app.otherSpacesNews > 0) Badge(containerColor = Nexis.newBadge) }) {
+                        InitialsAvatar(me.initials, size = 34.dp)
+                    }
+                }
             }
         },
     ) { padding ->
@@ -1015,7 +1072,6 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
     var devicesCount by remember { mutableStateOf(1) }
     var worksAsked by remember { mutableStateOf(false) }
     var orgs by remember { mutableStateOf(emptyList<Organization>()) }
-    var switching by remember { mutableStateOf(false) }
     var team by remember { mutableStateOf(false) }
     val hasOrgs = orgs.any { it.isOpen }
     LaunchedEffect(app.revision) {
@@ -1025,44 +1081,23 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
         team = attempt { app.repository.isTeamMember() } ?: team
         if (app.has(AppFeature.PROVIDER)) worksAsked = attempt { app.repository.portfolioRequest() } != null
     }
+    LaunchedEffect(app.orgCreateRequested) {
+        if (!app.orgCreateRequested) return@LaunchedEffect
+        app.orgCreateRequested = false
+        flow.push(MissionRoute.OrgCreate)
+    }
     TabScaffold(app.t("navProfile"), actions = { LanguageMenu() }) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = padding.calculateTopPadding(), bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             profile?.let { me ->
-                item {
-                    Row(Modifier.fillMaxWidth().nexisCard(p).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        // Démonstration : un appui long remet le parcours à zéro.
-                        Box(Modifier.pointerInput(Unit) {
-                            detectTapGestures(onLongPress = {
-                                (app.repository as? DemoRepository)?.resetDemo()
-                                app.dataChanged()
-                            })
-                        }) { InitialsAvatar(me.initials) }
-                        Spacer(Modifier.width(16.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("${me.firstName} ${me.lastName}", style = title(19, color = p.ink))
-                            Text("+243 ${DrcPhone.parse(me.phone).formatted} · ${me.commune}", style = body(14, color = p.muted))
-                            Text(
-                                app.t(
-                                    when {
-                                        me.providerStatus == ProviderStatus.PENDING -> "providerPending"
-                                        app.providerSpace -> "spaceProvider"
-                                        else -> "clientBadge"
-                                    },
-                                ),
-                                style = body(12, FontWeight.SemiBold, p.softInk),
-                                modifier = Modifier.background(p.soft, RoundedCornerShape(9.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
-                }
+                // La carte ouvre « Changer de profil » (façon Facebook).
+                item { ProfileSwitchCard(me) }
             }
             if (profile?.providerStatus == ProviderStatus.PENDING) {
                 item { InfoNote(app.t("providerPendingHint"), icon = Icons.Rounded.HourglassTop) }
             }
-            if (profile?.isProvider == true) item { SpaceSwitch() }
             item {
                 SettingsGroup(p, buildList {
                     if (app.has(AppFeature.NOTIFICATIONS)) {
@@ -1110,7 +1145,7 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
                                 flow.push(MissionRoute.OrgStatus(org.id))
                             })
                         }
-                        if (hasOrgs) add(SettingsRow(app.t("orgSwitchRow"), app.t("orgSwitchRowSub"), icon = Icons.Rounded.SwapHoriz) { switching = true })
+                        if (hasOrgs) add(SettingsRow(app.t("orgSwitchRow"), app.t("orgSwitchRowSub"), icon = Icons.Rounded.SwapHoriz) { app.switchingProfile = true })
                         add(SettingsRow(app.t("orgCreateRow"), app.t("orgCreateRowSub"), icon = Icons.Rounded.AddBusiness) { flow.push(MissionRoute.OrgCreate) })
                     })
                 }
@@ -1120,7 +1155,6 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
                     SettingsRow(app.t("aboutRow"), app.t("aboutRowSub"), icon = Icons.Rounded.Info) { flow.push(MissionRoute.About) },
                 ))
             }
-            item { ProfileSpacePicker(switching) { switching = false } }
             item {
                 TextButton(onClick = { app.signOut() }, modifier = Modifier.fillMaxWidth()) {
                     Text(app.t("signOut"), style = body(16, FontWeight.SemiBold, Nexis.danger))
@@ -1128,11 +1162,6 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
             }
         }
     }
-}
-
-@Composable
-private fun ProfileSpacePicker(show: Boolean, onDismiss: () -> Unit) {
-    if (show) SpacePickerSheet(onDismiss)
 }
 
 private class SettingsRow(val heading: String, val sub: String?, val icon: ImageVector? = null, val onOpen: () -> Unit)

@@ -79,6 +79,9 @@ struct NexisTabBar: View {
     @Binding var tab: AppTab
     let items: [NexisTabItem]
     let tint: Color
+    /// Deux touchers rapides sur un onglet (le Profil ouvre « Changer de profil »).
+    var onDoubleTap: ((AppTab) -> Void)? = nil
+    @State private var lastTap: (tab: AppTab, at: Date)? = nil
     /// Bords gauche et droit de la bulle de verre.
     @State private var left: CGFloat = 0
     @State private var right: CGFloat = 0
@@ -127,6 +130,13 @@ struct NexisTabBar: View {
     private func button(_ item: NexisTabItem, width: CGFloat) -> some View {
         let on = item.tab == tab
         return Button {
+            let now = Date.now
+            if let last = lastTap, last.tab == item.tab, now.timeIntervalSince(last.at) < 0.4 {
+                lastTap = nil
+                onDoubleTap?(item.tab)
+            } else {
+                lastTap = (item.tab, now)
+            }
             tab = item.tab
         } label: {
             VStack(spacing: 4) {

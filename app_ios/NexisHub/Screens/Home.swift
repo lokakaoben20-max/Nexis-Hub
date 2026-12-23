@@ -56,13 +56,26 @@ struct HomeView: View {
                         showingNotifications = true
                     }
                 }
-                // Le rond du profil (initiales tant qu'il n'y a pas de photo).
+                // Le rond du profil (initiales tant qu'il n'y a pas de photo) :
+                // il ouvre « Changer de profil » quand la personne en a
+                // plusieurs, le Profil sinon.
                 if let profile {
-                    Button { onTab(.profile) } label: {
+                    Button {
+                        if app.profileSpaces.count > 1 { app.switchingProfile = true } else { onTab(.profile) }
+                    } label: {
                         InitialsAvatar(initials: profile.initials, size: 38, photoKey: "me")
+                            .overlay(alignment: .topTrailing) {
+                                if app.otherSpacesNews > 0 {
+                                    Circle().fill(Nexis.newBadge)
+                                        .frame(width: 12, height: 12)
+                                        .overlay(Circle().strokeBorder(Nexis.surface, lineWidth: 2))
+                                        .offset(x: 2, y: -2)
+                                }
+                            }
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(app.t("navProfile"))
+                    .accessibilityLabel(app.t(app.profileSpaces.count > 1 ? "profileSwitchTitle" : "navProfile"))
+                    .task { await app.loadProfileSpaces() }
                 }
             }
             .onAppear { if app.capture == "notifications-empty" || app.capture == "notifications-offline" { showingNotifications = true } }

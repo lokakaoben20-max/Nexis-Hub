@@ -23,6 +23,11 @@ enum Nexis {
     static let orgGradient = LinearGradient(
         colors: [Color(hex: 0x0E3A78), Color(hex: 0x021937)], startPoint: .topLeading, endPoint: .bottomTrailing)
 
+    /// Profil prestataire : vert, pour qu'on sente qu'on travaille.
+    static let providerTint = Color(light: 0x1E8A4C, dark: 0x4CC47F)
+    static let providerGradient = LinearGradient(
+        colors: [Color(hex: 0x27A35C), Color(hex: 0x17733F)], startPoint: .topLeading, endPoint: .bottomTrailing)
+
     static let brandGradient = LinearGradient(
         colors: [gradientStart, gradientEnd], startPoint: .topLeading, endPoint: .bottomTrailing)
     static let heroGradient = LinearGradient(

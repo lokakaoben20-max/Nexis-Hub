@@ -208,6 +208,9 @@ enum class Capture(
     MISSIONS(true, tab = 1),
     WALLET(true, tab = 2),
     PROFILE(true, tab = 3),
+    // Changer de profil : la fenêtre des profils, puis l'écran de passage.
+    PROFILE_SWITCH(true, tab = 3),
+    PROFILE_PASS(true, tab = 3),
     SERVICES(true, tab = 0, picker = true),
 
     // Demande qui part (« Annuler »), demande gardée et recherche par spécialité.

@@ -1324,6 +1324,11 @@
   "fr": "Compris",
   "ln": "Nayoki"
  },
+ "oneMoment": {
+  "en": "One moment…",
+  "fr": "Un instant…",
+  "ln": "Zela moke…"
+ },
  "optional": {
   "en": "optional",
   "fr": "facultatif",
@@ -2550,6 +2555,51 @@
   "fr": "Montant demandé au client",
   "ln": "Mbongo osengi na mosombi"
  },
+ "profileKindClient": {
+  "en": "client",
+  "fr": "client",
+  "ln": "mosombi"
+ },
+ "profileKindOrg": {
+  "en": "business",
+  "fr": "entreprise",
+  "ln": "kompani"
+ },
+ "profileKindProvider": {
+  "en": "provider",
+  "fr": "prestataire",
+  "ln": "mosali"
+ },
+ "profileNewMission": {
+  "en": "1 new mission",
+  "fr": "1 nouvelle mission",
+  "ln": "Mosala 1 ya sika"
+ },
+ "profileNewMissions": {
+  "en": "{count} new missions",
+  "fr": "{count} nouvelles missions",
+  "ln": "Misala {count} ya sika"
+ },
+ "profileNow": {
+  "en": "You're in your {kind} profile",
+  "fr": "Vous êtes dans votre profil {kind}",
+  "ln": "Ozali na profil na yo ya {kind}"
+ },
+ "profilePassing": {
+  "en": "Switching to your {kind} profile",
+  "fr": "Passage à votre profil {kind}",
+  "ln": "Tozali kokende na profil na yo ya {kind}"
+ },
+ "profileSwitchHint": {
+  "en": "Tap to switch profile",
+  "fr": "Touchez pour changer de profil",
+  "ln": "Simba mpo na kobongola profil"
+ },
+ "profileSwitchTitle": {
+  "en": "Switch profile",
+  "fr": "Changer de profil",
+  "ln": "Kobongola profil"
+ },
  "protectAdvice": {
   "en": "Don't use your Mobile Money PIN or your date of birth. Never give it to anyone, not even NexisHub.",
   "fr": "N'utilisez pas votre code secret Mobile Money ni votre date de naissance. Ne le donnez à personne, même pas à NexisHub.",
@@ -3464,6 +3514,11 @@
   "en": "Client",
   "fr": "Client",
   "ln": "Mosombi"
+ },
+ "spaceOrg": {
+  "en": "Business",
+  "fr": "Entreprise",
+  "ln": "Kompani"
  },
  "spaceProvider": {
   "en": "Provider",

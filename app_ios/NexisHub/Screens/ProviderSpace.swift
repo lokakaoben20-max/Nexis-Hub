@@ -106,7 +106,7 @@ struct ProviderHomeView: View {
                 if let home { content(home) } else { FlowLoading(label: app.t("spaceProvider")) }
             }
             .background(Nexis.bg)
-            .greetingHeader(greeting)
+            .greetingHeader(greeting) { ProfileSwitchAvatar() }
             .missionDestinations()
         }
         .missionFlow(flow, tab: .home)
@@ -131,7 +131,6 @@ struct ProviderHomeView: View {
     private func content(_ home: ProviderHome) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                SpaceSwitch()
                 HStack(spacing: 12) {
                     Circle().fill(home.inService ? Nexis.ok : Color(hex: 0xC9D0DB)).frame(width: 9, height: 9)
                     VStack(alignment: .leading, spacing: 2) {

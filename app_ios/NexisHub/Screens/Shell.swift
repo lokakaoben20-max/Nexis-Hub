@@ -78,7 +78,11 @@ struct ShellView: View {
                                     .allowsHitTesting(false)
                             )
                     }
-                    NexisTabBar(tab: $tab, items: tabItems, tint: spaceTint ?? Nexis.brand)
+                    NexisTabBar(tab: $tab, items: tabItems, tint: barTint) { tapped in
+                        // Deux touchers sur le Profil : « Changer de profil »,
+                        // comme sur Facebook.
+                        if tapped == .profile && app.profileSpaces.count > 1 { app.switchingProfile = true }
+                    }
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -95,7 +99,13 @@ struct ShellView: View {
             case "org-accountant": tab = .wallet
             case "org-worker", "org-assign": tab = .missions
             case "org-space-profile": tab = .profile
-            case "org-switch", "org-profile": tab = .profile
+            case "org-switch", "org-profile", "profile-switch": tab = .profile
+            case "profile-pass":
+                tab = .profile
+                Task { @MainActor in
+                    await app.loadProfileSpaces()
+                    app.profilePassing = app.profileSpaces.first { $0.space == .provider } ?? app.profileSpaces.first
+                }
             // Écrans de l'espace entreprise : l'accueil de l'espace les ouvre.
             case let capture? where OrgDemo.spaceCaptures.contains(capture): break
             case "services", "services-search", "services-nomatch": app.pickService()
@@ -133,6 +143,37 @@ struct ShellView: View {
             tab = requested
             app.requestedTab = nil
         }
+        // « Changer de profil » : la même fenêtre depuis la carte du Profil,
+        // l'avatar des accueils et le double toucher sur l'onglet Profil.
+        .sheet(isPresented: $app.switchingProfile) { ProfileSwitchSheet() }
+        // Les profils de la personne, pour l'avatar, le point rouge et le double toucher.
+        .task(id: app.revision) { await app.loadProfileSpaces() }
+        .overlay {
+            if let passing = app.profilePassing {
+                ProfilePassView(item: passing)
+                    .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .top) {
+            if let toast = app.profileToast {
+                ProfileToastView(text: toast, tint: barTint)
+                    .padding(.top, 6)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.22), value: app.profilePassing)
+        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: app.profileToast)
+        .onChange(of: app.orgCreateRequested) { _, requested in
+            guard requested else { return }
+            // « Créer un espace entreprise » se fait depuis le Profil du compte.
+            Task { @MainActor in
+                if app.orgSpaceId != nil || app.providerSpace {
+                    app.openClientSpace()
+                    try? await Task.sleep(for: .milliseconds(80))
+                }
+                tab = .profile
+            }
+        }
         .sheet(isPresented: $app.pickingService) {
             ServicePickerView(onRequested: {
                 app.pickingService = false
@@ -146,6 +187,12 @@ struct ShellView: View {
 
     /// Marine dans l'espace entreprise ; sinon la teinte de l'app.
     private var spaceTint: Color? { app.orgSpaceId == nil ? nil : Nexis.orgTint }
+
+    /// La barre d'onglets prend la couleur du profil ouvert : bleu client,
+    /// vert prestataire, marine entreprise.
+    private var barTint: Color {
+        app.currentSpace == .client ? Nexis.brand : app.currentSpace.tint
+    }
 
     /// Vrai quand le bouton au-dessus de la barre porte « Demander un
     /// service » : c'est toujours le cas avec la barre Nexis.

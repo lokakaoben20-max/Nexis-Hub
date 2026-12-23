@@ -215,13 +215,12 @@ fun ProviderHomeTab(onTab: (Int) -> Unit) {
     val greeting = profile?.let {
         app.t(if (LocalTime.now().hour < 12) "helloHome" else "eveningHome", "name" to it.firstName)
     } ?: "NexisHub"
-    TabScaffold(greeting, flat = true) { padding ->
+    TabScaffold(greeting, actions = { ProfileSwitchAvatar() }, flat = true) { padding ->
         val shown = home
         LazyColumn(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = padding.calculateTopPadding(), bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item { SpaceSwitch() }
             if (shown == null) return@LazyColumn
             item {
                 Row(Modifier.fillMaxWidth().nexisCard(p).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {

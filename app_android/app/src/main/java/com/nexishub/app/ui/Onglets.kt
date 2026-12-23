@@ -1,5 +1,6 @@
 package com.nexishub.app.ui
 
+import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -29,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -90,9 +92,17 @@ private fun calque(data: FloatArray): Path = trace(data).apply { fillType = Path
 data class OngletItem(val index: Int, val label: String, val onglet: Onglet)
 
 @Composable
-fun NexisBarreOnglets(items: List<OngletItem>, selected: Int, tint: Color, onSelect: (Int) -> Unit) {
+fun NexisBarreOnglets(
+    items: List<OngletItem>,
+    selected: Int,
+    tint: Color,
+    /** Deux touchers rapides sur un onglet (le Profil ouvre « Changer de profil »). */
+    onDoubleTap: (Int) -> Unit = {},
+    onSelect: (Int) -> Unit,
+) {
     val p = LocalPalette.current
     val reduceMotion = rememberReduceMotion()
+    var lastTap by remember { mutableStateOf(-1 to 0L) }
     Column(Modifier.fillMaxWidth().background(p.surface)) {
         HorizontalDivider(thickness = 0.5.dp, color = p.line)
         BoxWithConstraints(
@@ -137,7 +147,16 @@ fun NexisBarreOnglets(items: List<OngletItem>, selected: Int, tint: Color, onSel
                     val on = item.index == selected
                     Column(
                         Modifier.weight(1f).fillMaxHeight()
-                            .selectable(selected = on, role = Role.Tab) { onSelect(item.index) },
+                            .selectable(selected = on, role = Role.Tab) {
+                                val now = SystemClock.uptimeMillis()
+                                if (lastTap.first == item.index && now - lastTap.second < 400) {
+                                    lastTap = -1 to 0L
+                                    onDoubleTap(item.index)
+                                } else {
+                                    lastTap = item.index to now
+                                }
+                                onSelect(item.index)
+                            },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                     ) {

@@ -58,6 +58,18 @@ final class AppModel {
     /// Change quand des données changent : les écrans relisent alors le dépôt.
     private(set) var revision = 0
 
+    /// Fenêtre « Changer de profil » ouverte (carte du Profil, avatar de
+    /// l'accueil, double toucher sur l'onglet Profil).
+    var switchingProfile = false
+    /// Les profils de la personne : client, prestataire, entreprises.
+    var profileSpaces: [ProfileSpaceItem] = []
+    /// Profil vers lequel on passe : l'écran de passage le montre.
+    var profilePassing: ProfileSpaceItem?
+    /// « Vous êtes dans votre profil … », en haut de l'écran après le passage.
+    var profileToast: String?
+    /// « Créer un espace entreprise » touché dans la fenêtre des profils.
+    var orgCreateRequested = false
+
     /// Feuille « Demander un service » ouverte, et ce qu'elle doit reprendre.
     var pickingService = false
     var resumption: RequestResumption?

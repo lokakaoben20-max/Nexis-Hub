@@ -182,7 +182,6 @@ struct ProfileView: View {
     @State private var worksAsked = false
     @State private var orgs: [Organization] = []
     @State private var invites: [OrgInvitation] = []
-    @State private var switching = false
     @State private var team = false
     @State private var flow = MissionFlow()
 
@@ -192,37 +191,12 @@ struct ProfileView: View {
             List {
                 if let profile {
                     Section {
-                        HStack(spacing: 16) {
-                            Button { flow.push(.profileInfo) } label: {
-                                InitialsAvatar(initials: profile.initials, photoKey: "me")
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(app.t("myInfo"))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("\(profile.firstName) \(profile.lastName)")
-                                    .font(.title(19)).foregroundStyle(Nexis.ink)
-                                Text("+243 \(DrcPhone.parse(profile.phone).formatted) · \(profile.commune)")
-                                    .font(.body(14)).foregroundStyle(Nexis.muted)
-                                Text(app.t(profile.providerStatus == .pending ? "providerPending"
-                                           : app.providerSpace ? "spaceProvider" : "clientBadge"))
-                                    .font(.body(12, .semibold, relativeTo: .caption1))
-                                    .foregroundStyle(Nexis.softInk)
-                                    .padding(.horizontal, 10).padding(.vertical, 4)
-                                    .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            }
-                        }
-                        .padding(.vertical, 6)
+                        // La carte ouvre « Changer de profil » (façon Facebook).
+                        ProfileSwitchCard(profile: profile) { flow.push(.profileInfo) }
                     }
                     if profile.providerStatus == .pending {
                         Section {
                             InfoNote(text: app.t("providerPendingHint"), systemImage: "hourglass")
-                                .listRowBackground(Color.clear)
-                                .listRowInsets(EdgeInsets())
-                        }
-                    }
-                    if profile.isProvider {
-                        Section {
-                            SpaceSwitch()
                                 .listRowBackground(Color.clear)
                                 .listRowInsets(EdgeInsets())
                         }
@@ -305,9 +279,13 @@ struct ProfileView: View {
             }
         }
         .missionFlow(flow, tab: .profile)
-        .sheet(isPresented: $switching) { SpacePickerSheet() }
+        .onChange(of: app.orgCreateRequested, initial: true) { _, requested in
+            guard requested else { return }
+            app.orgCreateRequested = false
+            flow.path = [.orgCreate]
+        }
         .onAppear {
-            if app.capture == "org-switch" { switching = true }
+            if app.capture == "org-switch" || app.capture == "profile-switch" { app.switchingProfile = true }
             if let capture = app.capture, MissionRoute.profileCaptures.contains(capture), flow.path.isEmpty,
                let routes = MissionRoute.forCapture(capture) {
                 flow.path = routes
@@ -342,7 +320,7 @@ struct ProfileView: View {
                 }
             }
             if orgs.contains(where: \.isOpen) {
-                Button { switching = true } label: {
+                Button { app.switchingProfile = true } label: {
                     HStack {
                         rowLabel("arrow.left.arrow.right", app.t("orgSwitchRow"), app.t("orgSwitchRowSub"))
                         Spacer()

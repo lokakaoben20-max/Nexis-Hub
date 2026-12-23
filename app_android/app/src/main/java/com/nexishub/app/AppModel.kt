@@ -18,6 +18,8 @@ import com.nexishub.app.data.Money
 import com.nexishub.app.data.NexisRefusal
 import com.nexishub.app.data.NexisRepository
 import com.nexishub.app.data.OutgoingRequest
+import com.nexishub.app.data.ProfileSpace
+import com.nexishub.app.data.ProfileSpaceItem
 import com.nexishub.app.data.RequestResumption
 import com.nexishub.app.data.ServiceRequestDraft
 import com.nexishub.app.data.Texts
@@ -85,6 +87,53 @@ class AppModel(
     fun openOrgSpace(id: Int) {
         providerSpace = false
         orgSpaceId = id
+    }
+
+    /** Fenêtre « Changer de profil » ouverte (carte du Profil, avatar de
+     * l'accueil, double toucher sur l'onglet Profil). */
+    var switchingProfile by mutableStateOf(false)
+
+    /** Les profils de la personne : client, prestataire, entreprises. */
+    var profileSpaces by mutableStateOf(emptyList<ProfileSpaceItem>())
+
+    /** Profil vers lequel on passe : l'écran de passage le montre. */
+    var profilePassing by mutableStateOf<ProfileSpaceItem?>(null)
+
+    /** « Vous êtes dans votre profil … », en haut de l'écran après le passage. */
+    var profileToast by mutableStateOf<String?>(null)
+
+    /** « Créer un espace entreprise » touché dans la fenêtre des profils. */
+    var orgCreateRequested by mutableStateOf(false)
+
+    /** Le profil ouvert. */
+    val currentSpace: ProfileSpace
+        get() = orgSpaceId?.let { ProfileSpace.Org(it) } ?: if (providerSpace) ProfileSpace.Provider else ProfileSpace.Client
+
+    /** Nouveautés des profils qui ne sont pas ouverts : le point rouge. */
+    val otherSpacesNews: Int
+        get() = profileSpaces.filter { it.space != currentSpace }.sumOf { it.newCount }
+
+    /** Passe à un profil : la fenêtre se ferme, l'écran de passage montre
+     * l'avatar, l'app change de profil, puis un mot confirme où l'on est. */
+    fun switchProfile(item: ProfileSpaceItem) {
+        switchingProfile = false
+        if (item.space == currentSpace) return
+        requests.launch {
+            delay(320)
+            profilePassing = item
+            delay(850)
+            when (val space = item.space) {
+                ProfileSpace.Client -> openClientSpace()
+                ProfileSpace.Provider -> openProviderSpace()
+                is ProfileSpace.Org -> openOrgSpace(space.id)
+            }
+            delay(450)
+            profilePassing = null
+            val toast = t("profileNow", "kind" to t(item.space.kindKey))
+            profileToast = toast
+            delay(2_400)
+            if (profileToast == toast) profileToast = null
+        }
     }
 
     /** Onglet demandé par un écran (« Voir mon portefeuille ») ; le cadre
