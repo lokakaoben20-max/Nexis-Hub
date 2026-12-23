@@ -262,8 +262,11 @@ def test_bots_get_maintenance_except_admins_payments_and_health(monkeypatch, bac
     refused = bots.get("/api/me/profile", headers=_as(42))
     assert refused.status_code == 503
     assert refused.json() == {"detail": {"code": "maintenance"}}
-    # Même sans personne nommée (lecture du catalogue au démarrage du bot).
-    assert bots.get("/api/services").json() == {"detail": {"code": "maintenance"}}
+    # Les bots lisent l'état du service et le catalogue pour démarrer et
+    # répondre « en maintenance » dans la langue de la personne.
+    assert bots.get("/api/service-status").json() == {"status": "ok", "maintenance": True}
+    assert bots.get("/api/services").status_code == 200
+    assert bots.get("/api/me/missions?role=client", headers=_as(42)).status_code == 503
 
     # L'admin garde ses outils, dont la réouverture depuis Telegram.
     assert bots.get("/api/bot/admin/money-switches", headers=_as(ADMIN_ID)).status_code == 200
@@ -272,6 +275,7 @@ def test_bots_get_maintenance_except_admins_payments_and_health(monkeypatch, bac
     )
     assert reopened.status_code == 200 and reopened.json()["changed"]
     assert bots.get("/api/me/profile", headers=_as(42)).status_code == 200
+    assert bots.get("/api/service-status").json()["maintenance"] is False
 
     with database.SessionLocal() as db:
         cut(db)

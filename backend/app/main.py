@@ -261,7 +261,19 @@ def enforce_terms(
             raise HTTPException(status_code=error.http_status, detail=error.detail()) from error
 
 
+_MAINTENANCE_EXEMPT = "__nexis_maintenance_exempt__"
+
+
+def maintenance_exempt(endpoint):
+    """Route ouverte pendant la maintenance : lectures sans personne ni
+    argent dont les canaux ont besoin pour démarrer et dire « en
+    maintenance » (catalogue, état du service)."""
+    setattr(endpoint, _MAINTENANCE_EXEMPT, True)
+    return endpoint
+
+
 def enforce_service_open(
+    request: Request,
     service_channel: str = Depends(verify_service_key),
     x_actor_channel: str | None = Header(default=None),
     x_actor_id: str | None = Header(default=None),
@@ -272,6 +284,8 @@ def enforce_service_open(
     Telegram, qui garde tous ses outils (dont `/rouvrir service`). Les
     retours des opérateurs de paiement et /health ne passent pas par ce
     router : ils restent ouverts."""
+    if getattr(request.scope.get("endpoint"), _MAINTENANCE_EXEMPT, False):
+        return
     with SessionLocal() as db:
         if maintenance.is_running(db):
             return
@@ -2860,8 +2874,21 @@ def telegram_person_language(telegram_id: int):
         return {"status": "ok", "language": profils.language_of(db, account_id) if account_id is not None else None}
 
 
+@router.get("/api/service-status")
+@terms_exempt
+@maintenance_exempt
+@open_to(ledger.TELEGRAM, ledger.WHATSAPP)
+def service_status():
+    """NexisHub est-il en maintenance (backend/app/maintenance.py) ? Lu par
+    les bots et la Mini App pour répondre « en maintenance » avant toute
+    action, dans la langue de la personne."""
+    with SessionLocal() as db:
+        return {"status": "ok", "maintenance": not maintenance.is_running(db)}
+
+
 @router.get("/api/services")
 @terms_exempt
+@maintenance_exempt
 @open_to(ledger.TELEGRAM, ledger.WHATSAPP)
 def list_services():
     """Catalogue actif et communes servies, dans l'ordre d'affichage. Les
