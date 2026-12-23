@@ -51,7 +51,7 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.app import evenements, ledger, profils, specialties
+from backend.app import evenements, ledger, maintenance, profils, specialties
 from backend.app.models import (
     DIAGNOSTIC_MIN_FEE_USD,
     ON_SITE_MODE,
@@ -532,6 +532,9 @@ def lapse(db: Session, mission_id: int, now: datetime | None = None) -> bool:
     le verrou ; une mission déjà réglée autrement n'est pas touchée. Écrit et
     valide ; rend True si cet appel y a mis fin."""
     now = now or _utcnow()
+    # En tout premier, avant le verrou de la mission : rien pendant une
+    # maintenance, l'échéance sera repoussée à la réouverture.
+    maintenance.hold_running(db)
     mission = _lock_mission(db, mission_id)
     row = booking(db, mission_id)
     db.refresh(row) if row is not None else None
@@ -553,7 +556,9 @@ def lapse(db: Session, mission_id: int, now: datetime | None = None) -> bool:
 
 def expire_offers(db: Session, now: datetime) -> int:
     """Range en `expired` les offres restées sans réponse au-delà de leur
-    validité (le choix refuse déjà une offre périmée)."""
+    validité (le choix refuse déjà une offre périmée). Rien pendant une
+    maintenance."""
+    maintenance.hold_running(db)
     stale = list(
         db.scalars(
             select(DiagnosticOffer)

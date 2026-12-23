@@ -62,7 +62,14 @@ def close_diagnostic_deadlines(now: datetime | None = None) -> dict:
     now = now or ledger._utcnow()
     db = SessionLocal()
     try:
-        expired = diagnostic.expire_offers(db, now)
+        if _paused_by_maintenance(db, "diagnostics-echeances"):
+            return {"offers_expired": 0, "diagnostics_lapsed": 0}
+        try:
+            expired = diagnostic.expire_offers(db, now)
+        except ledger.MoneyError as error:  # maintenance commencée entre-temps
+            db.rollback()
+            logger.info("Offres de diagnostic non expirées : %s", error.code)
+            return {"offers_expired": 0, "diagnostics_lapsed": 0}
         lapsed = 0
         for mission_id in diagnostic.find_lapsed(db, now):
             try:

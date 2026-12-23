@@ -18,7 +18,7 @@ existe une offre, une réservation ou un choix enregistré (elle ne détruit
 jamais une donnée).
 
 Revision ID: d1a9c0e5b7f3
-Revises: a7b8c9d0e1f2
+Revises: b8c9d0e1f2a3
 Create Date: 2026-12-23
 """
 
@@ -28,7 +28,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "d1a9c0e5b7f3"
-down_revision: Union[str, Sequence[str], None] = "a7b8c9d0e1f2"
+down_revision: Union[str, Sequence[str], None] = "b8c9d0e1f2a3"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

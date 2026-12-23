@@ -566,3 +566,33 @@ def test_after_the_diagnostic_the_client_may_stop(api, backend, catalogue, mode)
         assert notice(db, f"diagnostic_stopped:{mission_id}", provider_account).message_key == "diagnostic_stopped_provider"
         assert ledger.mission_operation(db, mission_id, ledger.FUNDING) is None
     assert api.get(f"/api/bot/missions/{mission_id}/destination", headers=tg(11)).status_code != 200
+
+
+def test_maintenance_holds_then_pushes_the_diagnostic_deadlines(api, backend, catalogue, monkeypatch):
+    from backend.app import interrupteurs
+
+    mission_id, _ = _booked(api)
+    provider(api, 12, ALL)
+    waiting = ask(api, "fuites")
+    pending = offer(api, waiting, 12).json()["offer"]["id"]
+    cut_at = ledger._utcnow()
+    clock = {"now": cut_at}
+    monkeypatch.setattr(interrupteurs, "_utcnow", lambda: clock["now"])
+    tasks = importlib.import_module("backend.app.tasks")
+    with backend.database.SessionLocal() as db:
+        deadline = db.get(MissionDiagnostic, mission_id).deadline_at
+        valid_until = db.get(DiagnosticOffer, pending).valid_until
+        interrupteurs.switch(db, interrupteurs.SERVICE, open=False, reason="mise à jour", source="cli")
+        with pytest.raises(ledger.MoneyError) as refused:
+            diagnostic.lapse(db, mission_id, deadline + timedelta(hours=1))
+        assert refused.value.code == "maintenance"
+        db.rollback()
+    late = deadline + timedelta(days=5)
+    assert tasks.close_diagnostic_deadlines(late) == {"offers_expired": 0, "diagnostics_lapsed": 0}
+    with backend.database.SessionLocal() as db:
+        clock["now"] = cut_at + timedelta(hours=3)
+        interrupteurs.switch(db, interrupteurs.SERVICE, open=True, reason="fini", source="cli")
+        db.expire_all()
+        assert db.get(MissionDiagnostic, mission_id).deadline_at == deadline + timedelta(hours=3)
+        assert db.get(DiagnosticOffer, pending).valid_until == valid_until + timedelta(hours=3)
+        assert db.get(BotMission, mission_id).status == "diagnostic_booked"
