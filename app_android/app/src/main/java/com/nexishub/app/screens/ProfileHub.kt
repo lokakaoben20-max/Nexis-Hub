@@ -79,6 +79,7 @@ import com.nexishub.app.ui.NexisPalette
 import com.nexishub.app.ui.NexisRowIcon
 import com.nexishub.app.ui.NexisSwitch
 import com.nexishub.app.ui.body
+import com.nexishub.app.ui.clock
 import com.nexishub.app.ui.nexisCard
 import com.nexishub.app.ui.title
 import java.time.Instant
@@ -110,19 +111,6 @@ suspend fun AppModel.setService(on: Boolean, until: Instant? = null) {
 suspend fun AppModel.resumeServiceIfPauseEnded() {
     val end = servicePausedUntil ?: return
     if (!end.isAfter(Instant.now())) setService(true)
-}
-
-/** « 9 h », « 8 h 41 » ; en anglais « 9 am », « 8:41 am » (comme sur iPhone). */
-fun AppModel.clock(at: Instant): String {
-    val time = at.atZone(ZoneId.systemDefault())
-    val hour = time.hour
-    val mm = "%02d".format(time.minute)
-    if (language == "en") {
-        val h = if (hour % 12 == 0) 12 else hour % 12
-        val suffix = if (hour < 12) "am" else "pm"
-        return if (time.minute == 0) "$h $suffix" else "$h:$mm $suffix"
-    }
-    return if (time.minute == 0) "$hour h" else "$hour h $mm"
 }
 
 /** Demain à 7 h. */
