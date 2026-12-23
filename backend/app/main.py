@@ -2884,12 +2884,22 @@ def telegram_person_language(telegram_id: int):
 @terms_exempt
 @maintenance_exempt
 @open_to(ledger.TELEGRAM, ledger.WHATSAPP)
-def service_status():
+def service_status(
+    service_channel: str = Depends(verify_service_key),
+    x_actor_channel: str | None = Header(default=None),
+    x_actor_id: str | None = Header(default=None),
+):
     """NexisHub est-il en maintenance (backend/app/maintenance.py) ? Lu par
     les bots et la Mini App pour répondre « en maintenance » avant toute
-    action, dans la langue de la personne."""
+    action. Avec une personne nommée (en-têtes d'acteur), aussi sa langue
+    (`null` si inconnue), pour le lui dire dans sa langue."""
     with SessionLocal() as db:
-        return {"status": "ok", "maintenance": not maintenance.is_running(db)}
+        body = {"status": "ok", "maintenance": not maintenance.is_running(db)}
+        if x_actor_channel is not None or x_actor_id is not None:
+            actor = current_actor(service_channel, x_actor_channel, x_actor_id)
+            account_id = ledger.account_id_for(db, actor.channel, actor.external_id)
+            body["language"] = profils.language_of(db, account_id) if account_id is not None else None
+        return body
 
 
 @router.get("/api/services")

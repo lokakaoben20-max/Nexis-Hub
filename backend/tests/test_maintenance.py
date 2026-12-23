@@ -265,6 +265,8 @@ def test_bots_get_maintenance_except_admins_payments_and_health(monkeypatch, bac
     # Les bots lisent l'état du service et le catalogue pour démarrer et
     # répondre « en maintenance » dans la langue de la personne.
     assert bots.get("/api/service-status").json() == {"status": "ok", "maintenance": True}
+    assert bots.get("/api/service-status", headers=_as(42)).json()["language"] == "fr"
+    assert bots.get("/api/service-status", headers=_as(43)).json()["language"] is None
     assert bots.get("/api/services").status_code == 200
     assert bots.get("/api/bot/telegram/42/language").json()["language"] in ("fr", "ln", "en")
     assert bots.get("/api/me/missions?role=client", headers=_as(42)).status_code == 503
