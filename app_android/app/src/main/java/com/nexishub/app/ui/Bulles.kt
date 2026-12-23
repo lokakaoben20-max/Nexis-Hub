@@ -108,7 +108,7 @@ internal fun kf(t: Float, vararg points: Float): Float {
     return points[points.size - 1]
 }
 
-private fun trace(data: FloatArray): Path {
+internal fun trace(data: FloatArray): Path {
     val path = Path()
     var i = 0
     while (i < data.size) {

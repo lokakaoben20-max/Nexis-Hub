@@ -148,6 +148,9 @@ import com.nexishub.app.ui.InfoNote
 import com.nexishub.app.ui.ComingSoonContent
 import com.nexishub.app.ui.InitialsAvatar
 import com.nexishub.app.ui.Bulle
+import com.nexishub.app.ui.NexisBarreOnglets
+import com.nexishub.app.ui.Onglet
+import com.nexishub.app.ui.OngletItem
 import com.nexishub.app.ui.BulleIcone
 import com.nexishub.app.ui.bulleGelee
 import com.nexishub.app.ui.bulleReflet
@@ -267,30 +270,19 @@ fun Shell(start: Capture?) {
         }
     }
 
+    // Barre Nexis (choix de Ben du 2026-12-23) : icônes pleines ou au trait,
+    // et une bulle de verre qui glisse d'un onglet à l'autre (ui/Onglets.kt).
     val items = listOf(
-        Triple(app.t("navHome"), Icons.Rounded.Home, Icons.Outlined.Home),
-        Triple(app.t("navMissions"), Icons.AutoMirrored.Rounded.ListAlt, Icons.AutoMirrored.Rounded.ListAlt),
-        Triple(app.t("navWallet"), Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
-        Triple(app.t("navProfile"), Icons.Rounded.AccountCircle, Icons.Outlined.AccountCircle),
+        OngletItem(0, app.t("navHome"), Onglet.ACCUEIL),
+        OngletItem(1, app.t("navMissions"), Onglet.MISSIONS),
+        OngletItem(2, app.t("navWallet"), Onglet.PORTEFEUILLE),
+        OngletItem(3, app.t("navProfile"), Onglet.PROFIL),
     )
     MissionFlowHost(flow) {
         Scaffold(
             containerColor = p.bg,
             bottomBar = {
-                NavigationBar(containerColor = p.surface) {
-                    items.forEachIndexed { index, (label, selected, idle) ->
-                        if (shown(index)) NavigationBarItem(
-                            selected = tab == index,
-                            onClick = { tab = index },
-                            icon = { Icon(if (tab == index) selected else idle, contentDescription = null) },
-                            label = { Text(label, style = body(12, if (tab == index) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = p.accent, selectedTextColor = p.accent,
-                                indicatorColor = p.soft, unselectedIconColor = p.muted, unselectedTextColor = p.muted,
-                            ),
-                        )
-                    }
-                }
+                NexisBarreOnglets(items.filter { shown(it.index) }, tab, tint = p.accent, onSelect = { tab = it })
             },
             floatingActionButton = {
                 if (showFab) {
