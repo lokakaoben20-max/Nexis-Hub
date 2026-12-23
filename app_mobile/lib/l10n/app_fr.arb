@@ -1639,5 +1639,37 @@
   "teamRowShare": "Part du prestataire",
   "teamRowAsked": "Demandé",
   "teamRowReceived": "Reçu",
-  "teamRowMission": "Mission"
+  "teamRowMission": "Mission",
+  "profileSwitchTitle": "Changer de profil",
+  "profilePassing": "Passage à votre profil {kind}",
+  "@profilePassing": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "profileNow": "Vous êtes dans votre profil {kind}",
+  "@profileNow": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "oneMoment": "Un instant…",
+  "profileKindClient": "client",
+  "profileKindProvider": "prestataire",
+  "profileKindOrg": "entreprise",
+  "spaceOrg": "Entreprise",
+  "profileNewMission": "1 nouvelle mission",
+  "profileNewMissions": "{count} nouvelles missions",
+  "@profileNewMissions": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "profileSwitchHint": "Touchez pour changer de profil"
 }

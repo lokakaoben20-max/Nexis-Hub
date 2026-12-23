@@ -896,5 +896,37 @@
   "teamRowShare": "Eteni ya mosali",
   "teamRowAsked": "Esengami",
   "teamRowReceived": "Ezwami",
-  "teamRowMission": "Mission"
+  "teamRowMission": "Mission",
+  "profileSwitchTitle": "Kobongola profil",
+  "profilePassing": "Tozali kokende na profil na yo ya {kind}",
+  "@profilePassing": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "profileNow": "Ozali na profil na yo ya {kind}",
+  "@profileNow": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "oneMoment": "Zela moke…",
+  "profileKindClient": "mosombi",
+  "profileKindProvider": "mosali",
+  "profileKindOrg": "kompani",
+  "spaceOrg": "Kompani",
+  "profileNewMission": "Mosala 1 ya sika",
+  "profileNewMissions": "Misala {count} ya sika",
+  "@profileNewMissions": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "profileSwitchHint": "Simba mpo na kobongola profil"
 }
