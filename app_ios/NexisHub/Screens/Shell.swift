@@ -120,6 +120,7 @@ struct ShellView: View {
 private struct RequestServiceAccessory: ViewModifier {
     @Environment(AppModel.self) private var app
     let tab: AppTab
+    @State private var plusTaps = 0
 
     /// Côté prestataire, rien à demander ; dans un écran de mission (paiement,
     /// suivi…), l'accessoire se range avec la barre d'onglets.
@@ -147,6 +148,7 @@ private struct RequestServiceAccessory: ViewModifier {
 
     private var button: some View {
         Button {
+            plusTaps += 1
             if let kept = app.keptRequest, app.has(.requests) {
                 app.pickService(resuming: .kept(kept))
             } else {
@@ -155,7 +157,18 @@ private struct RequestServiceAccessory: ViewModifier {
         } label: {
             // Sans demandes branchées, l'accessoire ouvre seulement le catalogue ;
             // une demande laissée en route se reprend d'ici.
-            Label(title, systemImage: symbol)
+            Label {
+                Text(title)
+            } icon: {
+                // Le plus « Bulle de verre » tourne d'un demi-tour au toucher.
+                if symbol == "plus" {
+                    BulleAnimee(joue: plusTaps) { t in
+                        BulleIcone(bulle: .plus, t: t, size: 17, style: Nexis.accent)
+                    }
+                } else {
+                    Image(systemName: symbol)
+                }
+            }
                 .font(.body(15, .semibold, relativeTo: .subheadline))
                 .foregroundStyle(Nexis.accent)
                 .lineLimit(1)

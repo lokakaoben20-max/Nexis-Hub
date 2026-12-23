@@ -219,16 +219,25 @@ struct QuickAction: View {
     let symbol: String
     let label: String
     let action: () -> Void
+    /// Change à chaque toucher : la bulle rejoue son geste.
+    @State private var taps = 0
 
     var body: some View {
-        Button(action: action) {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        Button {
+            taps += 1
+            action()
+        } label: {
             VStack(spacing: 8) {
-                Image(systemName: symbol)
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(Nexis.accent)
-                    .frame(width: 54, height: 54)
-                    .nxGlass(tint: Nexis.brand.opacity(0.10), interactive: true,
-                             in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                // « Bulle de verre » (choix de Ben du 2026-12-23) : la bulle
+                // rebondit, un reflet passe, l'icône fait son geste.
+                BulleAnimee(joue: taps) { t in
+                    icon(t)
+                        .frame(width: 54, height: 54)
+                        .modifier(BulleReflet(t: t, shape: shape))
+                        .nxGlass(tint: Nexis.brand.opacity(0.10), interactive: true, in: shape)
+                        .modifier(BulleGelee(t: t))
+                }
                 Text(label)
                     .font(.body(12, .medium, relativeTo: .caption1))
                     .foregroundStyle(Nexis.ink)
@@ -240,6 +249,17 @@ struct QuickAction: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+    }
+
+    @ViewBuilder
+    private func icon(_ t: Double) -> some View {
+        if let bulle = Bulle(symbol: symbol) {
+            BulleIcone(bulle: bulle, t: t, size: 24)
+        } else {
+            Image(systemName: symbol)
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(Nexis.accent)
+        }
     }
 }
 
@@ -523,22 +543,40 @@ struct HeaderIconButton: View {
     let label: String
     var dot = false
     let action: () -> Void
+    /// Change à chaque toucher : l'icône rejoue son geste.
+    @State private var taps = 0
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Nexis.ink)
-                .frame(width: 40, height: 40)
-                .background(Nexis.surface, in: Circle())
-                .overlay(Circle().strokeBorder(Nexis.line, lineWidth: 0.5))
-                .overlay(alignment: .topTrailing) {
-                    if dot {
-                        Circle().fill(Nexis.danger).frame(width: 9, height: 9).offset(x: -8, y: 8)
+        Button {
+            taps += 1
+            action()
+        } label: {
+            // La cloche sonne seule tant qu'il reste une notification non lue
+            // (choix de Ben du 2026-12-23) ; le plus tourne au toucher.
+            BulleAnimee(joue: taps, sonne: dot && Bulle(symbol: systemImage) == .cloche) { t in
+                icon(t)
+                    .frame(width: 40, height: 40)
+                    .background(Nexis.surface, in: Circle())
+                    .overlay(Circle().strokeBorder(Nexis.line, lineWidth: 0.5))
+                    .overlay(alignment: .topTrailing) {
+                        if dot {
+                            Circle().fill(Nexis.danger).frame(width: 9, height: 9).offset(x: -8, y: 8)
+                        }
                     }
-                }
+            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+    }
+
+    @ViewBuilder
+    private func icon(_ t: Double) -> some View {
+        if let bulle = Bulle(symbol: systemImage) {
+            BulleIcone(bulle: bulle, t: t, size: 21)
+        } else {
+            Image(systemName: systemImage)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Nexis.ink)
+        }
     }
 }

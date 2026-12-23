@@ -147,6 +147,12 @@ import com.nexishub.app.data.Wallet
 import com.nexishub.app.ui.InfoNote
 import com.nexishub.app.ui.ComingSoonContent
 import com.nexishub.app.ui.InitialsAvatar
+import com.nexishub.app.ui.Bulle
+import com.nexishub.app.ui.BulleIcone
+import com.nexishub.app.ui.bulleGelee
+import com.nexishub.app.ui.bulleReflet
+import com.nexishub.app.ui.rememberGeste
+import androidx.compose.ui.graphics.SolidColor
 import com.nexishub.app.ui.LocalPalette
 import com.nexishub.app.ui.Nexis
 import com.nexishub.app.ui.NexisPalette
@@ -290,14 +296,21 @@ fun Shell(start: Capture?) {
                 if (showFab) {
                     val label = kept?.let { app.t("reqResumeKept", "service" to it.serviceName(app.language)) }
                         ?: app.t("requestService")
+                    var plusTaps by remember { mutableIntStateOf(0) }
+                    val plusT by rememberGeste(plusTaps)
                     ExtendedFloatingActionButton(
-                        onClick = { app.pickService(kept?.let { RequestResumption.Kept(it) }) },
+                        onClick = { plusTaps++; app.pickService(kept?.let { RequestResumption.Kept(it) }) },
                         expanded = fabOpen || kept != null,
                         icon = {
-                            Icon(
-                                if (kept != null) Icons.AutoMirrored.Rounded.Redo else Icons.Rounded.Add,
-                                contentDescription = if (fabOpen || kept != null) null else label,
-                            )
+                            if (kept != null) {
+                                Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = null)
+                            } else {
+                                // Le plus « Bulle de verre » tourne d'un demi-tour au toucher.
+                                BulleIcone(
+                                    Bulle.PLUS, plusT, size = 24.dp, brush = SolidColor(Color.White),
+                                    modifier = if (fabOpen) Modifier else Modifier.semantics { contentDescription = label },
+                                )
+                            }
                         },
                         text = { Text(label, style = body(15, FontWeight.SemiBold), maxLines = 1) },
                         containerColor = Nexis.brand,
@@ -437,11 +450,18 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
     TabScaffold(
         greeting,
         actions = {
-            // La cloche : un point rouge quand une notification n'a pas été lue.
+            // La cloche : un point rouge quand une notification n'a pas été lue,
+            // et elle sonne seule tant qu'il en reste (choix de Ben du 2026-12-23).
             if (app.has(AppFeature.BELL)) {
-                IconButton(onClick = { showNotifications = true }) {
-                    BadgedBox(badge = { if (notifications.unreadCount > 0) Badge(containerColor = Nexis.danger) }) {
-                        Icon(Icons.Outlined.Notifications, contentDescription = app.t("notifications"), tint = p.ink)
+                var bellTaps by remember { mutableIntStateOf(0) }
+                val unread = notifications.unreadCount > 0
+                val bellT by rememberGeste(bellTaps, sonne = unread)
+                IconButton(
+                    onClick = { bellTaps++; showNotifications = true },
+                    modifier = Modifier.semantics { contentDescription = app.t("notifications") },
+                ) {
+                    BadgedBox(badge = { if (unread) Badge(containerColor = Nexis.danger) }) {
+                        BulleIcone(Bulle.CLOCHE, bellT, size = 24.dp)
                     }
                 }
             }
@@ -462,10 +482,10 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
                 item { WalletCard(wallet) }
                 item {
                     Row(Modifier.fillMaxWidth()) {
-                        QuickAction(Icons.Rounded.Apps, app.t("actionServices"), onPick)
-                        QuickAction(Icons.Rounded.Upload, app.t("actionWithdraw")) { onComingSoon(app.t("actionWithdraw")) }
-                        QuickAction(Icons.Rounded.History, app.t("actionHistory")) { onTab(2) }
-                        QuickAction(Icons.Rounded.MoreHoriz, app.t("actionMore")) { onComingSoon(app.t("actionMore")) }
+                        QuickAction(Bulle.SERVICES, app.t("actionServices"), onPick)
+                        QuickAction(Bulle.RETRAIT, app.t("actionWithdraw")) { onComingSoon(app.t("actionWithdraw")) }
+                        QuickAction(Bulle.HISTORIQUE, app.t("actionHistory")) { onTab(2) }
+                        QuickAction(Bulle.PLUS_ACTIONS, app.t("actionMore")) { onComingSoon(app.t("actionMore")) }
                     }
                 }
             }
@@ -556,6 +576,31 @@ private fun OngoingDoneSwitch(showDone: Boolean, onChange: (Boolean) -> Unit) {
                 label = { Text(label, style = body(14, FontWeight.SemiBold)) },
             )
         }
+    }
+}
+
+/** Action rapide « Bulle de verre » : la bulle rebondit, un reflet passe et
+ * l'icône fait son geste au toucher (maquette du 2026-12-23). */
+@Composable
+fun androidx.compose.foundation.layout.RowScope.QuickAction(bulle: Bulle, label: String, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    var taps by remember { mutableIntStateOf(0) }
+    val t by rememberGeste(taps)
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+            .clickable(role = Role.Button, onClickLabel = label) { taps++; onClick() }
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier.size(54.dp).bulleGelee(t).clip(shape).background(p.soft, shape).bulleReflet(t),
+            contentAlignment = Alignment.Center,
+        ) {
+            BulleIcone(bulle, t, size = 24.dp)
+        }
+        Text(label, style = body(12, FontWeight.Medium, p.ink), textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 

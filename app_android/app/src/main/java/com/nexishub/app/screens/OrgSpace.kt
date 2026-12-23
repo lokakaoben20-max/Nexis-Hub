@@ -96,6 +96,7 @@ import com.nexishub.app.ui.FlowLoading
 import com.nexishub.app.ui.FlowScaffold
 import com.nexishub.app.ui.InfoNote
 import com.nexishub.app.ui.InitialsAvatar
+import com.nexishub.app.ui.Bulle
 import com.nexishub.app.ui.LocalPalette
 import com.nexishub.app.ui.MissionRow
 import com.nexishub.app.ui.Nexis
@@ -297,15 +298,15 @@ fun OrgHomeTab(orgId: Int, onTab: (Int) -> Unit) {
                 item { WalletCard(shown.wallet, org = true, caption = app.t("orgAvailableCaption")) }
                 item {
                     Row(Modifier.fillMaxWidth()) {
-                        QuickAction(Icons.Rounded.Apps, app.t("actionServices")) { flow.comingSoon = app.t("actionServices") }
+                        QuickAction(Bulle.SERVICES, app.t("actionServices")) { flow.comingSoon = app.t("actionServices") }
                         if (shown.myRole.can(OrgRight.WITHDRAW)) {
-                            QuickAction(Icons.Rounded.Upload, app.t("actionWithdraw")) { flow.push(MissionRoute.OrgWithdraw(shown.id)) }
+                            QuickAction(Bulle.RETRAIT, app.t("actionWithdraw")) { flow.push(MissionRoute.OrgWithdraw(shown.id)) }
                         }
-                        QuickAction(Icons.Rounded.History, app.t("actionHistory")) { onTab(2) }
+                        QuickAction(Bulle.HISTORIQUE, app.t("actionHistory")) { onTab(2) }
                         if (shown.can(OrgRight.SEE_TEAM)) {
                             QuickAction(Icons.Rounded.Group, app.t("orgQuickTeam")) { flow.push(MissionRoute.OrgTeam(shown.id)) }
                         }
-                        QuickAction(Icons.Rounded.MoreHoriz, app.t("actionMore")) { flow.comingSoon = app.t("actionMore") }
+                        QuickAction(Bulle.PLUS_ACTIONS, app.t("actionMore")) { flow.comingSoon = app.t("actionMore") }
                     }
                 }
             } else {
