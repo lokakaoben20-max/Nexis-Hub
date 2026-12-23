@@ -839,25 +839,8 @@ struct SignupView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
         }
-        .sheet(isPresented: $readingTerms) {
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(app.t("termsVersion", ["date": termsDate]))
-                            .font(.body(13)).foregroundStyle(Nexis.muted)
-                        Text(app.t("signupDemoTerms")).font(.body(16)).foregroundStyle(Nexis.ink)
-                    }
-                    .padding(20)
-                }
-                .navigationTitle(app.t("legalTerms"))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(app.t("close")) { readingTerms = false }
-                    }
-                }
-            }
-        }
+        // Les CGU en vigueur (ou leur projet dans l'aperçu), comme dans le profil.
+        .sheet(isPresented: $readingTerms) { LegalReader(key: .cgu) }
     }
 
     /// Ligne « Prénom · Grâce » : le libellé à gauche, la valeur à côté.

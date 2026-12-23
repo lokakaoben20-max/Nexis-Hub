@@ -94,6 +94,13 @@ android {
         buildConfig = true
     }
 
+    // Textes juridiques en projet (docs/juridique), lus par l'aperçu tant
+    // qu'aucune version n'est publiée sur le serveur : une seule source,
+    // la même que celle qu'on publie avec backend.app.conditions.
+    sourceSets {
+        getByName("main") { assets.srcDir("../../docs/juridique") }
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
     }

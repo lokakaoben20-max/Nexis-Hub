@@ -288,6 +288,8 @@ class DemoRepository(
     private val now: Instant = Instant.now(),
     /** Horloge du parcours de démonstration (remplaçable dans les tests). */
     private val clock: () -> Instant = { Instant.now() },
+    /** Textes juridiques en projet (docs/juridique), montrés par l'aperçu. */
+    private val legalDrafts: Map<LegalDocumentKey, String> = emptyMap(),
 ) : NexisRepository {
     private companion object {
         const val SAMPLE_PHONE = "+243812345412"
@@ -669,7 +671,8 @@ class DemoRepository(
         }
     }
 
-    /** Aperçu : aucune version n'est publiée, donc pas de texte. */
+    /** Aperçu : aucune version n'est publiée ; le projet de texte s'il y en
+     * a un (docs/juridique), sinon l'écran dit que c'est une démonstration. */
     override suspend fun legalText(key: LegalDocumentKey): LegalText =
         LegalText(
             key,
@@ -678,7 +681,7 @@ class DemoRepository(
                 LegalDocumentKey.PROVIDER_TERMS -> providerTermsVersion
                 LegalDocumentKey.ORG_TERMS -> orgTermsVersion
             },
-            null,
+            legalDrafts[key],
         )
 
     private var chosenServices: List<String> = emptyList()

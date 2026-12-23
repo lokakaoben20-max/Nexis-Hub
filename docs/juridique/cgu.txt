@@ -1,0 +1,262 @@
+CONDITIONS GÉNÉRALES D'UTILISATION DE NEXISHUB
+
+Version de travail du 23 décembre 2026. Ce texte attend la relecture d'un juriste avant sa publication.
+
+Préambule
+
+NexisHub est un service qui met en relation, à Kinshasa, des personnes qui ont besoin d'un service (les clients) avec des personnes vérifiées qui proposent ce service (les prestataires). NexisHub garde le paiement du client en sécurité jusqu'à la fin de la mission, puis le verse au prestataire.
+
+Les présentes conditions générales d'utilisation (les « Conditions ») fixent les règles que chacun accepte en utilisant NexisHub. Elles sont rédigées pour être comprises de tous. En cas de doute, la personne peut contacter NexisHub (article 34).
+
+TITRE I. DISPOSITIONS GÉNÉRALES
+
+Article 1. Objet
+
+Les Conditions régissent l'accès à NexisHub et son utilisation, quel que soit le canal utilisé, notamment l'application mobile (Android et iPhone), le bot Telegram, la Mini App et WhatsApp.
+
+Elles s'appliquent à tous les utilisateurs. Les prestataires acceptent en plus les Conditions des prestataires, et les entreprises les Conditions entreprises. En cas de contradiction, le document propre au prestataire ou à l'entreprise l'emporte pour ce qui le concerne.
+
+Article 2. Définitions
+
+Dans les Conditions, les mots suivants ont le sens indiqué.
+
+- Utilisateur. Toute personne qui a un compte NexisHub, qu'elle soit cliente, prestataire ou les deux.
+- Client. L'utilisateur qui demande un service.
+- Prestataire. L'utilisateur dont le profil a été vérifié et accepté par l'équipe NexisHub et qui réalise des services.
+- Mission. Le service demandé par un client, depuis sa demande jusqu'à son règlement.
+- Devis. Le prix proposé par un prestataire pour une mission.
+- Paiement sécurisé. Le montant payé par le client, gardé par NexisHub pendant la mission et versé seulement selon les présentes Conditions.
+- Portefeuille. Le solde NexisHub d'un utilisateur, unique pour tous ses canaux et ses rôles.
+- Équipe NexisHub. Les personnes habilitées par NexisHub à vérifier les prestataires, traiter les litiges et valider les retraits.
+
+Article 3. Éditeur de NexisHub
+
+NexisHub est édité par [DÉNOMINATION SOCIALE], [FORME JURIDIQUE] au capital de [MONTANT], immatriculée au Registre du Commerce et du Crédit Mobilier de Kinshasa sous le numéro [RCCM], identification nationale [ID. NAT.], numéro impôt [NIF], dont le siège est situé [ADRESSE], Kinshasa, République Démocratique du Congo (ci-après « NexisHub »).
+
+Article 4. Acceptation et modification des Conditions
+
+L'utilisateur accepte les Conditions en cochant la case prévue à cet effet lors de son inscription. Sans cette acceptation, le compte n'est pas créé.
+
+NexisHub peut modifier les Conditions. Chaque version porte une date. La nouvelle version est annoncée avant son entrée en vigueur et l'utilisateur doit l'accepter avant toute nouvelle action, par exemple créer une mission, accepter un devis ou envoyer un devis.
+
+Un utilisateur qui n'accepte pas une nouvelle version garde toujours le droit de lire ses informations, de terminer les missions déjà engagées, de suivre ses litiges et de retirer son propre argent. Il peut aussi demander la fermeture de son compte (article 27).
+
+NexisHub conserve la version exacte de chaque texte accepté, avec la date et le canal de l'acceptation.
+
+TITRE II. LE COMPTE NEXISHUB
+
+Article 5. Ouverture du compte
+
+Pour ouvrir un compte, la personne doit être âgée d'au moins dix-huit ans et avoir la capacité de contracter. Elle fournit un numéro de téléphone qu'elle prouve posséder au moyen d'un code reçu sur ce numéro, ainsi que des informations exactes et à jour.
+
+Les informations facultatives demandées par NexisHub restent facultatives. Leur absence n'empêche pas d'utiliser le service.
+
+Article 6. Un seul compte pour tous les canaux
+
+Chaque personne n'a qu'un seul compte NexisHub. Elle peut y relier plusieurs canaux (application, Telegram, WhatsApp). Ses rôles, sa langue, ses missions et son portefeuille sont les mêmes sur tous les canaux.
+
+Il est interdit de créer plusieurs comptes, d'utiliser le compte d'une autre personne ou de céder son compte.
+
+Article 7. Sécurité du compte
+
+L'utilisateur garde secrets ses codes d'accès et protège les appareils reliés à son compte. Il peut consulter la liste de ses appareils et en retirer un à tout moment.
+
+Pour protéger l'argent des utilisateurs, un appareil nouvellement ajouté à un compte existant ne peut faire sortir de l'argent du portefeuille qu'après un délai de soixante-douze heures. Certaines opérations sensibles peuvent demander une vérification supplémentaire, par exemple la confirmation depuis un appareil déjà connu.
+
+L'utilisateur prévient NexisHub sans attendre s'il pense que son compte est utilisé par quelqu'un d'autre.
+
+TITRE III. LE SERVICE NEXISHUB
+
+Article 8. Rôle de NexisHub
+
+NexisHub est un intermédiaire. Il met en relation clients et prestataires, garde le paiement en sécurité et aide à régler les problèmes.
+
+Le contrat de service est conclu directement entre le client et le prestataire lorsque le client accepte un devis. NexisHub n'est ni l'employeur ni le mandataire du prestataire, et il n'exécute pas lui-même les services. Le prestataire travaille de manière indépendante et reste responsable de la qualité de son travail et du respect des règles qui s'appliquent à son métier.
+
+Article 9. Zone et services proposés
+
+NexisHub fonctionne aujourd'hui dans la ville de Kinshasa. Le lieu d'une mission doit se trouver dans la zone servie.
+
+Les services proposés figurent dans le catalogue de NexisHub. Un client peut aussi décrire un besoin qui n'y figure pas ; NexisHub examine alors la demande sans garantir qu'elle pourra être satisfaite.
+
+Article 10. Prestataires vérifiés
+
+Avant d'accepter un prestataire, l'équipe NexisHub vérifie son identité au moyen d'une pièce d'identité et d'une courte vidéo prise en direct, ainsi que les services et communes qu'il propose. Les preuves de travaux ou diplômes qu'il fournit peuvent aussi être examinées. Aucun outil automatique ne valide ni ne refuse un prestataire ; la décision appartient à l'équipe NexisHub.
+
+Cette vérification réduit les risques sans les supprimer. Elle ne constitue pas une garantie de la qualité du travail du prestataire.
+
+TITRE IV. LE DÉROULEMENT D'UNE MISSION
+
+Article 11. Demande de service
+
+Le client décrit son besoin, choisit le service et la commune, et indique le lieu exact de la mission avec un repère. Il peut ajouter des photos ou des messages vocaux.
+
+Les prestataires concernés sont prévenus. Le lieu exact n'est jamais montré aux prestataires à ce stade ; ils ne voient que la commune.
+
+Tant qu'aucun devis n'a été payé, le client peut renoncer à sa demande sans frais.
+
+Article 12. Devis
+
+Les prestataires prévenus peuvent envoyer un devis. Le prix est fixé librement par le prestataire. Le client choisit librement le devis qu'il accepte ; il n'est jamais obligé d'en accepter un.
+
+Un seul devis est accepté par mission. Les autres devis sont alors refusés automatiquement. Un devis accepté ne peut plus être retiré par le client.
+
+Pour certains services, des frais de visite peuvent être demandés avant le devis définitif. Leur montant est toujours affiché avant que le client s'engage.
+
+Article 13. Paiement sécurisé
+
+Le client paie le montant du devis accepté, par Mobile Money ou avec son portefeuille. Le montant payé est celui du devis enregistré par NexisHub ; aucun autre montant ne peut être imposé au client.
+
+Un paiement par Mobile Money n'est considéré comme reçu que lorsque l'opérateur ou l'intermédiaire de paiement l'a confirmé à NexisHub. Une mission n'est jamais payée deux fois. Si un même paiement est reçu en trop, le surplus est porté au crédit du portefeuille du client.
+
+Dès le paiement, l'argent est gardé par NexisHub. Ni le client ni le prestataire ne peuvent le déplacer seuls tant que la mission n'est pas terminée ou réglée selon les présentes Conditions.
+
+Article 14. Lieu de la mission et arrivée du prestataire
+
+Une fois la mission payée, le prestataire choisi peut voir le lieu exact pour s'y rendre. Il n'y a plus accès après la mission ou en cas de litige.
+
+La mission commence seulement quand l'arrivée du prestataire est confirmée, soit par le client dans NexisHub, soit par le code de présence que le client donne au prestataire sur place. Le client vérifie la photo et le prénom affichés. Si la personne qui se présente n'est pas le prestataire attendu, le client le signale ; un litige est alors ouvert et l'argent reste bloqué.
+
+Le client ne communique le code de présence qu'au prestataire présent devant lui.
+
+Article 15. Fin de la mission et versement au prestataire
+
+Le prestataire indique dans NexisHub que la mission est terminée. Le client confirme alors que le travail est fait, ou signale un problème.
+
+L'argent est versé au portefeuille du prestataire, déduction faite de la commission de NexisHub, dans l'un des cas suivants.
+
+- Le client confirme que la mission est terminée.
+- Le client n'a rien signalé dans les quarante-huit heures qui suivent la fin de mission déclarée par le prestataire.
+- Une décision ou un arrangement prévu au titre VI l'ordonne.
+
+Article 16. Avis
+
+Après la mission, le client et le prestataire peuvent laisser un avis. Un avis doit être sincère, porter sur la mission réalisée et rester respectueux. NexisHub peut retirer un avis injurieux, mensonger ou sans rapport avec la mission.
+
+TITRE V. ARGENT, COMMISSION ET PORTEFEUILLE
+
+Article 17. Prix et commission
+
+Le prix d'une mission est celui du devis accepté. Le client ne paie rien de plus à NexisHub pour la mise en relation.
+
+NexisHub perçoit une commission sur chaque mission payée, déduite du montant versé au prestataire. Elle est de dix pour cent du devis, et de quinze pour cent pour une mission urgente. Les frais d'encaissement Mobile Money sont à la charge de NexisHub.
+
+Les montants sont exprimés en dollars américains ou en francs congolais, selon la devise du devis.
+
+Article 18. Portefeuille NexisHub
+
+Chaque utilisateur dispose d'un portefeuille unique. Il reçoit notamment les sommes versées au prestataire, les remboursements et les paiements reçus en trop. Le client peut l'utiliser pour payer d'autres missions.
+
+Le portefeuille n'est pas un compte bancaire. Il ne produit aucun intérêt. Chaque mouvement est enregistré et consultable dans l'historique.
+
+Article 19. Retraits
+
+L'utilisateur peut retirer l'argent disponible de son portefeuille vers son numéro Mobile Money vérifié. Un montant minimum de retrait s'applique, et les frais facturés par l'intermédiaire de paiement pour le retrait sont déduits du montant versé. Le minimum et les frais sont affichés avant la confirmation.
+
+Les retraits peuvent être soumis à la validation de l'équipe NexisHub. Un retrait refusé ou qui échoue est rendu intégralement au portefeuille.
+
+L'argent reçu à titre de remboursement peut servir à payer d'autres missions. Son retrait vers Mobile Money n'est possible qu'après vérification par l'équipe NexisHub.
+
+L'argent d'une mission en cours ou en litige ne fait pas partie du portefeuille et ne peut pas être retiré.
+
+Article 20. Paiement en dehors de NexisHub
+
+Les missions trouvées grâce à NexisHub sont acceptées et payées dans NexisHub. Le client n'accepte et ne paie un devis que dans NexisHub, et le prestataire ne demande aucun paiement en dehors.
+
+Une somme payée en dehors de NexisHub n'est pas protégée par le paiement sécurisé et ne peut pas faire l'objet d'un litige traité par NexisHub. Le fait de proposer ou de demander un tel paiement peut entraîner la suspension du compte.
+
+TITRE VI. PROBLÈMES ET LITIGES
+
+Article 21. Signaler un problème
+
+Le client peut signaler un problème depuis le paiement de la mission jusqu'à son règlement. Le signalement ouvre un litige. L'argent est aussitôt bloqué et personne ne peut y toucher. L'équipe NexisHub examine le dossier avec les deux parties.
+
+Un litige ne peut plus être ouvert une fois l'argent versé ou remboursé.
+
+Article 22. Arrangement entre le client et le prestataire
+
+Tant que NexisHub n'a pas pris de décision, le client peut proposer un arrangement au prestataire. Il peut lui proposer de repasser pour terminer ou corriger le travail, d'être payé en entier, de rembourser le client en entier, ou de partager le montant.
+
+Le prestataire a quarante-huit heures pour accepter ou refuser. Sans réponse, la proposition expire. Un arrangement accepté est exécuté aussitôt et ne peut plus être contesté.
+
+Article 23. Décision de NexisHub et contestation
+
+À défaut d'arrangement, l'équipe NexisHub décide de rembourser le client, de payer le prestataire, ou de partager le montant. Lorsque le montant est partagé, la commission de NexisHub est réduite dans la même proportion.
+
+La décision est communiquée aux deux parties. L'un comme l'autre peut la contester une seule fois, en donnant ses raisons, dans les trois jours qui suivent. Le dossier est alors revu par une autre personne de l'équipe NexisHub que celle qui a pris la première décision. Cette révision est définitive.
+
+Sans contestation, la décision est exécutée à la fin du délai de trois jours. Pendant tout ce temps, l'argent reste bloqué. Aucun argent ne bouge sans une décision prise par une personne de l'équipe NexisHub ou sans l'accord des deux parties.
+
+Cette procédure ne prive aucune partie de son droit de saisir les juridictions compétentes (article 32).
+
+TITRE VII. OBLIGATIONS ET RESPONSABILITÉS
+
+Article 24. Engagements de l'utilisateur
+
+L'utilisateur s'engage à utiliser NexisHub de bonne foi, à fournir des informations exactes, à respecter les autres utilisateurs et à respecter les lois en vigueur en République Démocratique du Congo.
+
+Le client décrit son besoin honnêtement, assure un accès normal au lieu de la mission et se comporte avec respect envers le prestataire. Le prestataire réalise le travail convenu avec soin, dans le respect du devis accepté et des règles de son métier.
+
+Article 25. Comportements interdits
+
+Il est notamment interdit de
+- fournir de fausses informations ou se faire passer pour une autre personne ;
+- utiliser NexisHub pour un service illégal, dangereux ou contraire aux bonnes mœurs ;
+- harceler, menacer, insulter ou discriminer un autre utilisateur ;
+- proposer ou demander un paiement en dehors de NexisHub pour une mission trouvée sur NexisHub ;
+- tenter de contourner les règles de sécurité, d'accéder au compte d'autrui ou de perturber le fonctionnement du service ;
+- utiliser les informations d'un autre utilisateur, notamment son numéro ou son adresse, à d'autres fins que la mission.
+
+Article 26. Responsabilité de NexisHub
+
+NexisHub met en œuvre les moyens raisonnables pour assurer le bon fonctionnement du service, la vérification des prestataires et la sécurité de l'argent qui lui est confié. Il répond des sommes qu'il garde au titre du paiement sécurisé.
+
+NexisHub n'est pas partie au contrat de service conclu entre le client et le prestataire. Il ne répond pas de l'exécution du service par le prestataire, sous réserve de la procédure de litige du titre VI et des dispositions légales impératives.
+
+Le service peut être interrompu pour maintenance ou en raison d'une panne d'un opérateur, d'un intermédiaire de paiement ou d'un réseau. En cas de doute sur une opération d'argent, NexisHub préfère la refuser ou la suspendre plutôt que risquer un mauvais mouvement d'argent.
+
+Article 27. Suspension et fermeture du compte
+
+En cas de manquement aux Conditions, de fraude ou de risque pour d'autres utilisateurs, NexisHub peut suspendre un compte ou un profil de prestataire, après avoir informé l'utilisateur du motif, sauf urgence. L'utilisateur peut contester la suspension en contactant NexisHub.
+
+L'utilisateur peut demander à tout moment la fermeture de son compte. Les missions en cours et les litiges sont d'abord menés à leur terme, et l'argent disponible reste retirable. Une suspension ne prive jamais l'utilisateur de l'argent qui lui revient, sauf décision de justice ou obligation légale.
+
+TITRE VIII. DONNÉES PERSONNELLES ET PROPRIÉTÉ INTELLECTUELLE
+
+Article 28. Données personnelles
+
+NexisHub traite les données personnelles des utilisateurs pour fournir le service, sécuriser les comptes et l'argent, vérifier les prestataires, traiter les litiges et respecter ses obligations légales, conformément à l'Ordonnance-loi n° 23/010 du 13 mars 2023 portant Code du numérique.
+
+Les pièces d'identité et vidéos des prestataires ne sont vues que par l'équipe NexisHub et ne sont jamais montrées aux clients. Le lieu exact d'une mission n'est montré qu'au prestataire choisi, et seulement pendant la mission payée.
+
+La Politique de confidentialité de NexisHub précise les données traitées, leur durée de conservation et les droits de chacun, notamment le droit d'accès, de rectification et d'effacement.
+
+Article 29. Communications
+
+NexisHub envoie à l'utilisateur, sur ses canaux reliés, les messages nécessaires au service, par exemple les nouveaux devis, les paiements, l'arrivée du prestataire ou les décisions de litige. L'utilisateur peut régler les notifications qui ne sont pas indispensables au suivi de ses missions et de son argent.
+
+Article 30. Propriété intellectuelle
+
+Le nom NexisHub, son logo, ses textes, ses pictogrammes et ses logiciels appartiennent à NexisHub ou à ses partenaires. Ils ne peuvent pas être reproduits ni utilisés sans autorisation.
+
+L'utilisateur reste propriétaire des photos et textes qu'il publie. Il autorise NexisHub à les afficher dans le service pour les besoins des missions et, pour le prestataire, de son profil.
+
+TITRE IX. DISPOSITIONS FINALES
+
+Article 31. Preuve
+
+Les enregistrements de NexisHub, notamment les acceptations, devis, confirmations d'arrivée, paiements et décisions, font foi entre les parties, sauf preuve contraire.
+
+Article 32. Droit applicable et règlement des différends
+
+Les Conditions sont soumises au droit de la République Démocratique du Congo et, le cas échéant, aux Actes uniformes de l'OHADA.
+
+En cas de différend avec NexisHub, l'utilisateur le contacte d'abord pour chercher une solution amiable. Les parties peuvent aussi recourir à une médiation, conformément à l'Acte uniforme OHADA relatif à la médiation. À défaut d'accord, le différend est porté devant les juridictions compétentes de Kinshasa.
+
+Article 33. Langue
+
+Les Conditions sont rédigées en français. Des traductions peuvent être proposées, notamment en lingala et en anglais. En cas de différence, la version française fait foi.
+
+Article 34. Contact
+
+Pour toute question, réclamation ou demande sur ses données, l'utilisateur peut contacter NexisHub depuis la rubrique Aide de l'application, ou à l'adresse [ADRESSE ÉLECTRONIQUE], ou au [NUMÉRO DE TÉLÉPHONE].

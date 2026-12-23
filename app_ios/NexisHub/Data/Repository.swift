@@ -259,7 +259,24 @@ final class DemoRepository: NexisRepository {
     private var requested: [String: [Mission]] = [:]
     private var nextRequestId = 1000
 
-    init(now: Date = .now) { self.now = now }
+    /// Textes juridiques en projet (docs/juridique), montrés par l'aperçu.
+    private let legalDrafts: [LegalDocumentKey: String]
+
+    init(now: Date = .now, legalDrafts: [LegalDocumentKey: String] = DemoRepository.bundledLegalDrafts()) {
+        self.now = now
+        self.legalDrafts = legalDrafts
+    }
+
+    /// Projets joints au paquet de l'app (docs/juridique, voir project.yml).
+    nonisolated static func bundledLegalDrafts(_ bundle: Bundle = .main) -> [LegalDocumentKey: String] {
+        let files: [LegalDocumentKey: String] = [.cgu: "cgu"]
+        return files.reduce(into: [:]) { drafts, entry in
+            if let url = bundle.url(forResource: entry.value, withExtension: "txt"),
+               let text = try? String(contentsOf: url, encoding: .utf8) {
+                drafts[entry.key] = text
+            }
+        }
+    }
 
     /// Démonstration : tout est montré, avec des données fictives.
     let features = Set(AppFeature.allCases)
@@ -596,7 +613,8 @@ final class DemoRepository: NexisRepository {
 
     private var providerTermsAcceptedAt: Date?
 
-    /// Aperçu : aucune version n'est publiée, donc pas de texte.
+    /// Aperçu : aucune version n'est publiée ; le projet de texte s'il y en a
+    /// un (docs/juridique), sinon l'écran dit que c'est une démonstration.
     func legalText(_ key: LegalDocumentKey) async throws -> LegalText {
         LegalText(key: key, version: {
             switch key {
@@ -604,7 +622,7 @@ final class DemoRepository: NexisRepository {
             case .providerTerms: return providerTermsVersion
             case .orgTerms: return orgTermsVersion
             }
-        }(), text: nil)
+        }(), text: legalDrafts[key])
     }
 
     private var chosenServices: [String] = []

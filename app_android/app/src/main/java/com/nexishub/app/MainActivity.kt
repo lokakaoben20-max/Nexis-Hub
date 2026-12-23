@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexishub.app.data.AndroidBiometrics
 import com.nexishub.app.data.AppSecurity
 import com.nexishub.app.data.DemoRepository
+import com.nexishub.app.data.LegalDocumentKey
 import com.nexishub.app.data.DeviceVerification
 import com.nexishub.app.data.PlayIntegrityTokens
 import com.nexishub.app.data.KeystoreCodeVault
@@ -59,6 +60,12 @@ import kotlinx.coroutines.delay
 
 /** FragmentActivity : l'invite d'empreinte d'Android (BiometricPrompt) en a besoin. */
 class MainActivity : FragmentActivity() {
+    /** Projets de textes juridiques joints à l'app (docs/juridique). */
+    private fun legalDrafts(): Map<LegalDocumentKey, String> =
+        mapOf(LegalDocumentKey.CGU to "cgu.txt").mapNotNull { (key, file) ->
+            runCatching { assets.open(file).bufferedReader().use { it.readText() } }.getOrNull()?.let { key to it }
+        }.toMap()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         enableEdgeToEdge()
@@ -80,7 +87,7 @@ class MainActivity : FragmentActivity() {
         // Un seul client du serveur pour toute l'app (NexisApplication) : le
         // service des notifications s'en sert aussi.
         val api = if (capture == null) (application as NexisApplication).api else null
-        val demo = if (api == null) DemoRepository() else null
+        val demo = if (api == null) DemoRepository(legalDrafts = legalDrafts()) else null
         val language = intent.getStringExtra("language") ?: AppModel.defaultLanguage()
         lateinit var app: AppModel
         val repository = api?.let {
@@ -247,6 +254,7 @@ enum class Capture(
     ALERTS(true, tab = 3),
     HELP(true, tab = 3),
     LEGAL(true, tab = 3),
+    LEGAL_CGU(true, tab = 3),
     BECOME(true, tab = 3),
 
     // Étape « Pièce d'identité », figée sans caméra (voir IdentityDemo).

@@ -26,6 +26,11 @@ targets:
       - path: NexisHub
         excludes:
           - "Resources/Fonts/*.txt"
+      # Textes juridiques en projet, lus par l'aperçu tant qu'aucune version
+      # n'est publiée sur le serveur : la même source que celle qu'on publie
+      # avec backend.app.conditions.
+      - path: ../docs/juridique/cgu.txt
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nexishub.app

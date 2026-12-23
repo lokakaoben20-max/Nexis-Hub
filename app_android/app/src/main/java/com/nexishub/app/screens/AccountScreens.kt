@@ -57,6 +57,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -91,9 +92,11 @@ import com.nexishub.app.data.AppDevice
 import com.nexishub.app.data.CatalogService
 import com.nexishub.app.data.DevicePlatform
 import com.nexishub.app.data.DrcPhone
+import com.nexishub.app.data.LegalBlock
 import com.nexishub.app.data.LegalDocument
 import com.nexishub.app.data.LegalDocumentKey
 import com.nexishub.app.data.LegalText
+import com.nexishub.app.data.legalBlocks
 import com.nexishub.app.data.Mission
 import com.nexishub.app.data.MissionStatus
 import com.nexishub.app.data.Profile
@@ -491,7 +494,8 @@ fun LegalScreen() {
     val flow = LocalFlow.current
     val p = LocalPalette.current
     var documents by remember { mutableStateOf<List<LegalDocument>?>(null) }
-    var reading by remember { mutableStateOf<LegalDocumentKey?>(null) }
+    // Capture de la CI « legal-cgu » : la lecture des CGU est déjà ouverte.
+    var reading by remember { mutableStateOf(if (app.capture == "legal-cgu") LegalDocumentKey.CGU else null) }
     LaunchedEffect(app.revision) { documents = attempt { app.repository.legalDocuments() } }
     val shown = documents ?: return FlowLoading(app.t("legalTerms"))
     FlowScaffold(app.t("legalTerms"), onBack = flow::back) {
@@ -517,8 +521,9 @@ fun LegalScreen() {
     reading?.let { key -> LegalReader(key) { reading = null } }
 }
 
-/** Le texte exact de la version en vigueur. Tant qu'aucune version n'est
- * publiée (aperçu), l'écran le dit. */
+/** Le texte exact de la version en vigueur, mis en forme (titres, articles,
+ * listes) sans rien y changer. Tant qu'aucune version n'est publiée et
+ * qu'aucun projet n'est joint (aperçu), l'écran le dit. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LegalReader(key: LegalDocumentKey, onClose: () -> Unit) {
@@ -526,7 +531,12 @@ fun LegalReader(key: LegalDocumentKey, onClose: () -> Unit) {
     val p = LocalPalette.current
     var text by remember { mutableStateOf<LegalText?>(null) }
     LaunchedEffect(key) { text = attempt { app.repository.legalText(key) } }
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = p.surface) {
+    val blocks = remember(text) { text?.text?.let(::legalBlocks).orEmpty() }
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = p.surface,
+    ) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -534,9 +544,38 @@ fun LegalReader(key: LegalDocumentKey, onClose: () -> Unit) {
             Text(app.legalTitle(key), style = title(18, color = p.ink), modifier = Modifier.semantics { heading() })
             text?.let {
                 Text(app.t("termsVersion", "date" to app.longDate(it.version)), style = body(13, color = p.muted))
-                Text(it.text ?: app.t("signupDemoTerms"), style = body(16, color = p.ink))
+                if (blocks.isEmpty()) {
+                    Text(it.text ?: app.t("signupDemoTerms"), style = body(16, color = p.ink))
+                } else {
+                    LegalBody(blocks)
+                }
             }
             TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) { Text(app.t("close")) }
+        }
+    }
+}
+
+/** Le corps d'un texte juridique. Le titre du document n'est pas répété :
+ * l'en-tête de la feuille le donne déjà. */
+@Composable
+private fun LegalBody(blocks: List<LegalBlock>) {
+    val p = LocalPalette.current
+    blocks.forEach { block ->
+        when (block) {
+            is LegalBlock.Title -> Unit
+            is LegalBlock.Part -> Text(
+                block.text, style = body(13, FontWeight.Bold, p.accent),
+                modifier = Modifier.padding(top = 14.dp).semantics { heading() },
+            )
+            is LegalBlock.Heading -> Text(
+                block.text, style = body(16, FontWeight.Bold, p.ink),
+                modifier = Modifier.padding(top = 4.dp).semantics { heading() },
+            )
+            is LegalBlock.Paragraph -> Text(block.text, style = body(15, color = p.ink))
+            is LegalBlock.Item -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("•", style = body(15, FontWeight.Bold, p.accent))
+                Text(block.text, style = body(15, color = p.ink), modifier = Modifier.weight(1f))
+            }
         }
     }
 }
