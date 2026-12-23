@@ -64,10 +64,19 @@ struct ShellView: View {
         // l'écran a toute la place.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !app.openFlowTabs.contains(tab) {
-                VStack(spacing: 10) {
+                VStack(spacing: 0) {
                     if !app.providerSpace && app.orgSpaceId == nil {
+                        // Le fond s'éclaircit vers le haut : ce qui défile dessous
+                        // s'efface au lieu de passer derrière le bouton.
                         RequestServiceButton()
                             .padding(.horizontal, 16)
+                            .padding(.top, 18)
+                            .padding(.bottom, 10)
+                            .background(
+                                LinearGradient(colors: [Nexis.bg.opacity(0), Nexis.bg, Nexis.bg],
+                                               startPoint: .top, endPoint: .bottom)
+                                    .allowsHitTesting(false)
+                            )
                     }
                     NexisTabBar(tab: $tab, items: tabItems, tint: spaceTint ?? Nexis.brand)
                 }

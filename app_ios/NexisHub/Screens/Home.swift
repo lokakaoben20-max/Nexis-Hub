@@ -510,6 +510,8 @@ private struct GreetingHeader<Trailing: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            // Un peu d'air entre la barre et la première carte.
+            .contentMargins(.top, 14, for: .scrollContent)
             .navigationTitle(title)
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {

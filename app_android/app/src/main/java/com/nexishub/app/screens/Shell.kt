@@ -422,8 +422,10 @@ fun TabScaffold(
                 }
             },
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
-            content = content,
-        )
+        ) { inner ->
+            // Un peu d'air entre la barre et la première carte.
+            content(PaddingValues(top = inner.calculateTopPadding() + 14.dp, bottom = inner.calculateBottomPadding()))
+        }
         return
     }
     Scaffold(
