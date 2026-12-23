@@ -333,7 +333,7 @@ struct OrgMissionsView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Nexis.bg)
-            .navigationTitle(app.t(all ? "orgMissionsTitle" : "myMissions"))
+            .greetingHeader(app.t(all ? "orgMissionsTitle" : "myMissions"))
             .sheet(item: $assigning) { mission in
                 if let org { OrgAssignSheet(org: org, mission: mission) }
             }
@@ -558,7 +558,7 @@ struct OrgWalletView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Nexis.bg)
-            .navigationTitle(app.t("navWallet"))
+            .greetingHeader(app.t("navWallet"))
             .missionDestinations()
         }
         .missionFlow(flow, tab: .wallet)
@@ -1221,7 +1221,7 @@ struct OrgProfileView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Nexis.bg)
-            .navigationTitle(app.t("orgProfileCompany"))
+            .greetingHeader(app.t("orgProfileCompany"))
             .missionDestinations()
             .task(id: app.revision) { org = try? await app.repository.organization(id: orgId) }
         }

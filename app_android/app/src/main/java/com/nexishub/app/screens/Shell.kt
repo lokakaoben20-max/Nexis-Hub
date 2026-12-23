@@ -390,15 +390,16 @@ private suspend fun captureDraft(app: AppModel): ServiceRequestDraft? {
     )
 }
 
-/** Grand titre en Unbounded qui se replie au défilement. Les accueils ont
- * à la place une barre plate (flat), assortie à la barre d'onglets du bas
- * (choix de Ben du 2026-12-23, maquette « Barre du haut NexisHub »). */
+/** Barre plate du haut de chaque onglet, assortie à la barre d'onglets du
+ * bas (choix de Ben du 2026-12-23 : maquette « Barre du haut NexisHub », puis
+ * « sur tous les onglets »). flat = false garde l'ancien grand titre en
+ * Unbounded qui se replie au défilement. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TabScaffold(
     heading: String,
     actions: @Composable () -> Unit = {},
-    flat: Boolean = false,
+    flat: Boolean = true,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val p = LocalPalette.current

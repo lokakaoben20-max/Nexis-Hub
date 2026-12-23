@@ -257,7 +257,7 @@ struct ProviderMissionsView: View {
                 .padding(.bottom, 24)
             }
             .background(Nexis.bg)
-            .navigationTitle(app.t("myMissions"))
+            .greetingHeader(app.t("myMissions"))
             .missionDestinations()
         }
         .missionFlow(flow, tab: .missions)

@@ -54,7 +54,7 @@ struct MissionsView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Nexis.bg)
-            .navigationTitle(app.t("myMissions"))
+            .greetingHeader(app.t("myMissions"))
             .missionDestinations()
             .animation(.snappy, value: list.map(\.id))
             .animation(.snappy, value: app.outgoing)
@@ -120,7 +120,7 @@ struct WalletView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Nexis.bg)
-            .navigationTitle(app.t("navWallet"))
+            .greetingHeader(app.t("navWallet"))
             .task(id: app.revision) {
                 wallet = (try? await app.repository.wallet()) ?? .empty
                 movements = (try? await app.repository.movements()) ?? []
@@ -285,7 +285,7 @@ struct ProfileView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Nexis.bg)
-            .navigationTitle(app.t("navProfile"))
+            .greetingHeader(app.t("navProfile"))
             .missionDestinations()
             .task(id: app.revision) {
                 profile = try? await app.repository.profile()

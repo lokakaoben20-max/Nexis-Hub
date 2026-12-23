@@ -501,8 +501,9 @@ private struct CurrencySwitch: View {
     }
 }
 
-/// Barre du haut des accueils, plate : la salutation à gauche, toujours à la
-/// même place, et les boutons à droite. Elle remplace le grand titre d'iOS, qui
+/// Barre du haut des onglets, plate (choix de Ben du 2026-12-23, sur tous
+/// les onglets) : le titre ou la salutation à gauche, toujours à la même
+/// place, et les boutons à droite. Elle remplace le grand titre d'iOS, qui
 /// se centre quand on fait défiler.
 private struct GreetingHeader<Trailing: View>: ViewModifier {
     let title: String
