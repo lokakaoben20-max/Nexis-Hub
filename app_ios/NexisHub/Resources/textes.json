@@ -1014,6 +1014,21 @@
    "other": "Code ezali malamu te. Komeka {count} etikali."
   }
  },
+ "maintenanceBanner": {
+  "en": "NexisHub is under maintenance. Your money is safe; please try again a little later.",
+  "fr": "NexisHub est en maintenance. Votre argent est en sécurité ; réessayez un peu plus tard.",
+  "ln": "NexisHub ezali na misala ya kobongisa. Mbongo na yo ezali na libateli ; meká lisusu nsima ya mwa ntango."
+ },
+ "maintenanceText": {
+  "en": "NexisHub is under maintenance. Your money and your requests are safe, and your deadlines will be extended. Please try again a little later.",
+  "fr": "NexisHub est en maintenance. Votre argent et vos demandes sont en sécurité, et vos délais seront prolongés. Réessayez un peu plus tard.",
+  "ln": "NexisHub ezali na misala ya kobongisa. Mbongo na yo mpe masengi na yo ezali na libateli, mpe bantango na yo ekobakisama. Meká lisusu nsima ya mwa ntango."
+ },
+ "maintenanceTitle": {
+  "en": "Maintenance in progress",
+  "fr": "Maintenance en cours",
+  "ln": "Misala ya kobongisa ezali kosalema"
+ },
  "messageLabel": {
   "en": "Message",
   "fr": "Écrire",

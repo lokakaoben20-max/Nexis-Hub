@@ -526,6 +526,11 @@ private fun OrgAssignSheet(org: Organization, mission: Mission, onDismiss: () ->
 
 @Composable
 fun OrgWalletTab(orgId: Int) {
+    MoneyScreen { OrgWalletTabContent(orgId) }
+}
+
+@Composable
+private fun OrgWalletTabContent(orgId: Int) {
     val app = LocalApp.current
     val flow = LocalFlow.current
     val p = LocalPalette.current
@@ -825,6 +830,11 @@ fun OrgMemberScreen(orgId: Int, memberId: Int) {
 
 @Composable
 fun OrgNumbersScreen(orgId: Int) {
+    MoneyScreen { OrgNumbersScreenContent(orgId) }
+}
+
+@Composable
+private fun OrgNumbersScreenContent(orgId: Int) {
     val app = LocalApp.current
     val flow = LocalFlow.current
     val p = LocalPalette.current
@@ -871,6 +881,11 @@ fun OrgNumbersScreen(orgId: Int) {
  * confirmer avec le code ou l'empreinte. Le numéro attend 72 h. */
 @Composable
 fun OrgNumberAddScreen(orgId: Int) {
+    MoneyScreen { OrgNumberAddScreenContent(orgId) }
+}
+
+@Composable
+private fun OrgNumberAddScreenContent(orgId: Int) {
     val app = LocalApp.current
     val flow = LocalFlow.current
     val scope = rememberCoroutineScope()
@@ -931,6 +946,11 @@ fun OrgNumberAddScreen(orgId: Int) {
 
 @Composable
 fun OrgWithdrawScreen(orgId: Int) {
+    MoneyScreen { OrgWithdrawScreenContent(orgId) }
+}
+
+@Composable
+private fun OrgWithdrawScreenContent(orgId: Int) {
     val app = LocalApp.current
     val flow = LocalFlow.current
     val p = LocalPalette.current

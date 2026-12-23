@@ -59,6 +59,56 @@ final class ServerRepositoryTests: XCTestCase {
         XCTAssertEqual(repo.features, [.bell])
     }
 
+    func testMaintenanceIsReadFromTheConfigAndAMaintenanceRefusalIsReported() async throws {
+        FakeServer.on("GET", "/api/app/v1/config", status: 200,
+                      json: #"{"min_version": "1.0.0", "channels": [], "maintenance": true}"#)
+        let under = try await repo.serviceInMaintenance()
+        XCTAssertTrue(under)
+
+        var reported = 0
+        api.onMaintenance = { reported += 1 }
+        FakeServer.on("GET", "/api/app/v1/catalog", status: 503, json: #"{"detail": {"code": "maintenance"}}"#)
+        do {
+            _ = try await repo.serviceCatalog()
+            XCTFail("refus attendu")
+        } catch let refusal as NexisRefusal {
+            XCTAssertEqual(refusal.code, "maintenance")
+        }
+        XCTAssertEqual(reported, 1)
+    }
+
+    func testAnOlderServerWithoutMaintenanceMeansOpen() async throws {
+        FakeServer.prepared()
+        let under = try await repo.serviceInMaintenance()
+        XCTAssertFalse(under)
+    }
+
+    /// Un admin connecté n'est jamais couvert : il doit pouvoir confirmer la
+    /// réouverture (« Sortir NexisHub de la maintenance ? ») sur ce téléphone.
+    func testMaintenanceCoversEveryoneButASignedInAdmin() async throws {
+        vault.save(FakeServer.session)
+        FakeServer.on("GET", "/api/app/v1/config", status: 200,
+                      json: #"{"min_version": "1.0.0", "channels": [], "maintenance": true}"#)
+        FakeServer.on("GET", "/api/app/v1/me", status: 503, json: #"{"detail": {"code": "maintenance"}}"#)
+        let app = AppModel(repository: repo, security: AppSecurity(vault: MemoryCodeVault()))
+        app.signedIn = true
+        await app.checkService()
+        XCTAssertTrue(app.maintenance)
+        XCTAssertTrue(app.maintenanceCovers)
+        app.moneyScreenAppeared()
+        XCTAssertFalse(app.maintenanceCovers, "un écran d'argent garde sa place, avec un bandeau")
+        app.moneyScreenGone()
+
+        FakeServer.on("GET", "/api/app/v1/me", status: 200, json: #"{"admin": true}"#)
+        await app.checkService()
+        XCTAssertFalse(app.maintenance)
+
+        FakeServer.on("GET", "/api/app/v1/config", status: 200,
+                      json: #"{"min_version": "1.0.0", "channels": [], "maintenance": false}"#)
+        await app.checkService()
+        XCTAssertFalse(app.maintenance)
+    }
+
     func testTheCatalogCarriesThePublishedSpecialtiesTheAppCanRequest() async throws {
         FakeServer.prepared()
         try await repo.prepare()

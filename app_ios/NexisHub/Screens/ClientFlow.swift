@@ -440,7 +440,9 @@ struct QuotesView: View {
     /// Monte quand un devis arrive pendant que l'écran est ouvert.
     @State private var arrivals = 0
 
-    var body: some View {
+    var body: some View { moneyContent.moneyScreen() }
+
+    @ViewBuilder private var moneyContent: some View {
         Group {
             if let mission {
                 ScrollView {
@@ -656,7 +658,9 @@ struct PayView: View {
     @State private var accounts: [PayAccount] = []
     @State private var picked: MobileOperator?
 
-    var body: some View {
+    var body: some View { moneyContent.moneyScreen() }
+
+    @ViewBuilder private var moneyContent: some View {
         Group {
             if let mission, let quote { content(mission, quote) } else { FlowLoading(label: app.t("payTitle")) }
         }
@@ -745,7 +749,9 @@ struct PaymentPendingView: View {
     @State private var pulse = false
     @State private var sentAt = Date.now
 
-    var body: some View {
+    var body: some View { moneyContent.moneyScreen() }
+
+    @ViewBuilder private var moneyContent: some View {
         ScrollView {
             VStack(spacing: 16) {
                 ZStack {
@@ -822,7 +828,9 @@ struct ConfirmView: View {
     @State private var mission: Mission?
     @State private var busy = false
 
-    var body: some View {
+    var body: some View { moneyContent.moneyScreen() }
+
+    @ViewBuilder private var moneyContent: some View {
         Group {
             if let mission { content(mission) } else { FlowLoading(label: app.t("confirmAction")) }
         }
@@ -1160,7 +1168,9 @@ struct DisputeView: View {
     @State private var dispute: Dispute?
     @State private var loaded = false
 
-    var body: some View {
+    var body: some View { moneyContent.moneyScreen() }
+
+    @ViewBuilder private var moneyContent: some View {
         Group {
             if let mission, loaded {
                 if let dispute {

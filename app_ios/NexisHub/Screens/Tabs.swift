@@ -98,7 +98,9 @@ struct WalletView: View {
     @State private var wallet: Wallet = .empty
     @State private var movements: [Movement] = []
 
-    var body: some View {
+    var body: some View { moneyContent.moneyScreen() }
+
+    @ViewBuilder private var moneyContent: some View {
         NavigationStack {
             List {
                 Section {

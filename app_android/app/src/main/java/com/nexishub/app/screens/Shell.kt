@@ -869,6 +869,11 @@ private fun EmptyMissions(height: androidx.compose.ui.unit.Dp) {
 
 @Composable
 private fun WalletTab() {
+    MoneyScreen { WalletTabContent() }
+}
+
+@Composable
+private fun WalletTabContent() {
     val app = LocalApp.current
     val p = LocalPalette.current
     var wallet by remember { mutableStateOf(Wallet.EMPTY) }
