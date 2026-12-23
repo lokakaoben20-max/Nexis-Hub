@@ -25,11 +25,6 @@ extension AppModel {
         await setService(true)
     }
 
-    /// « 0 h 15 » ou « 12:15 AM », à la façon du téléphone.
-    func clock(_ date: Date) -> String {
-        date.formatted(.dateTime.hour().minute().locale(Locale(identifier: language == "en" ? "en_US" : "fr_FR")))
-    }
-
     /// Demain à 7 h.
     var tomorrowMorning: Date {
         let calendar = Calendar.current
