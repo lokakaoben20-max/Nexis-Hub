@@ -348,10 +348,10 @@ struct ComingSoonView: View {
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "hammer.fill")
-                .font(.system(size: 30, weight: .semibold))
-                .foregroundStyle(Nexis.accent)
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(Nexis.ink)
                 .frame(width: 64, height: 64)
-                .nxGlass(tint: Nexis.brand.opacity(0.12), in: Circle())
+                .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             Text(title).font(.title(20)).foregroundStyle(Nexis.ink)
             Text(app.t("comingSoonText"))
                 .font(.body(15)).foregroundStyle(Nexis.muted)
@@ -362,6 +362,7 @@ struct ComingSoonView: View {
         }
         .padding(24)
         .presentationDetents([.medium])
+        .nexisSheet()
     }
 }
 
@@ -388,6 +389,15 @@ struct InitialsAvatar: View {
                 .background(Nexis.brandGradient, in: Circle())
                 .accessibilityHidden(true)
         }
+    }
+}
+
+extension View {
+    /// Fenêtre du bas Nexis (maquette « Les pièces de l'app NexisHub ») :
+    /// grands coins arrondis et poignée, la même que sur Android.
+    func nexisSheet() -> some View {
+        presentationCornerRadius(28)
+            .presentationDragIndicator(.visible)
     }
 }
 

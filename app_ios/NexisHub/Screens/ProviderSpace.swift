@@ -471,6 +471,7 @@ struct SendQuoteView: View {
                 }
         }
         .presentationDetents([.large])
+        .nexisSheet()
     }
 
     private func send(_ parsed: Money) async {

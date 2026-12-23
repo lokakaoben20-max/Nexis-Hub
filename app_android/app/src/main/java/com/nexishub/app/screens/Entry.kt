@@ -108,6 +108,7 @@ import com.nexishub.app.data.CodeChannel
 import com.nexishub.app.data.DrcPhone
 import com.nexishub.app.ui.LocalPalette
 import com.nexishub.app.ui.Nexis
+import com.nexishub.app.ui.NexisMessage
 import com.nexishub.app.ui.PrimaryButton
 import com.nexishub.app.ui.body
 import com.nexishub.app.ui.nexisCard
@@ -744,12 +745,7 @@ private fun CodeScreen(step: EntryStep.Code, onBack: () -> Unit, onSignup: () ->
             }
         }
         notice?.let {
-            Text(
-                it, style = body(15, FontWeight.Medium, Color.White),
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp, start = 24.dp, end = 24.dp)
-                    .background(Nexis.navy.copy(alpha = 0.94f), CircleShape).padding(horizontal = 18.dp, vertical = 12.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-            )
+            NexisMessage(it, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp))
         }
     }
     if (noAccount) {

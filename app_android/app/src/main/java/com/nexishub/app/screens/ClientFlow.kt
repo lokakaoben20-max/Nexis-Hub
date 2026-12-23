@@ -88,6 +88,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -141,6 +142,7 @@ import com.nexishub.app.ui.IllustrationImage
 import com.nexishub.app.ui.InfoNote
 import com.nexishub.app.ui.LocalPalette
 import com.nexishub.app.ui.Nexis
+import com.nexishub.app.ui.NexisMessage
 import com.nexishub.app.ui.NoteKind
 import com.nexishub.app.ui.OperatorBadge
 import com.nexishub.app.ui.OutlineButton
@@ -360,19 +362,14 @@ fun MissionFlowHost(flow: MissionFlow, tabs: @Composable () -> Unit) {
             }
             AnimatedVisibility(
                 visible = flow.toast != null,
-                enter = slideInVertically { it } + fadeIn(),
+                // Le message court monte avec un petit rebond.
+                enter = slideInVertically(spring(dampingRatio = 0.62f, stiffness = 500f)) { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp),
             ) {
-                Text(
-                    flow.toast.orEmpty(),
-                    style = body(15, FontWeight.Medium, Color.White),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 24.dp)
-                        .background(Nexis.navy.copy(alpha = 0.94f), CircleShape)
-                        .padding(horizontal = 18.dp, vertical = 12.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                )
+                var shown by remember { mutableStateOf(flow.toast.orEmpty()) }
+                flow.toast?.let { shown = it }
+                NexisMessage(shown)
             }
         }
     }

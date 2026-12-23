@@ -107,6 +107,7 @@ struct ServicePickerView: View {
             }
         }
         .presentationDetents([.large])
+        .nexisSheet()
     }
 
     /// La première fois, chaque carré fait un tour de ses objets, l'un après

@@ -360,6 +360,7 @@ private struct OrgAssignSheet: View {
             .onAppear { picked = Set(org.assignments[mission.id] ?? []) }
         }
         .presentationDetents([.large])
+        .nexisSheet()
     }
 
     private func row(_ member: OrgMember) -> some View {

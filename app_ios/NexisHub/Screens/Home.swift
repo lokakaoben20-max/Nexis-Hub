@@ -345,6 +345,7 @@ struct WalletCard: View {
             }
             .padding(24)
             .presentationDetents([.medium])
+            .nexisSheet()
         }
     }
 

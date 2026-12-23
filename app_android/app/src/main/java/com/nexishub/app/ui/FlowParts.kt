@@ -59,7 +59,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -646,5 +648,24 @@ fun NexisSwitch(
                 }
                 .background(Color.White, RoundedCornerShape(8.dp)),
         )
+    }
+}
+
+/** Message court Nexis (maquette « Les pièces de l'app NexisHub ») : un
+ * bandeau marine avec la coche, le même sur iPhone. */
+@Composable
+fun NexisMessage(text: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier.padding(horizontal = 24.dp)
+            .background(Nexis.navy, RoundedCornerShape(14.dp))
+            .padding(start = 10.dp, end = 16.dp, top = 11.dp, bottom = 11.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(22.dp).background(Nexis.brand, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+        }
+        Text(text, style = body(15, FontWeight.SemiBold, Color.White))
     }
 }

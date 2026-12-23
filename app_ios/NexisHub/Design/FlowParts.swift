@@ -561,15 +561,27 @@ struct Toast: View {
     let text: String
 
     var body: some View {
-        Text(text)
-            .font(.body(14.5, .medium))
-            .foregroundStyle(.white)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
-            .background(Nexis.navy, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .padding(.horizontal, 24)
-            .accessibilityAddTraits(.isStaticText)
+        // Bandeau marine avec la coche Nexis, le même sur Android
+        // (maquette « Les pièces de l'app NexisHub », message court).
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark")
+                .font(.system(size: 11, weight: .heavy))
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(Nexis.brand, in: Circle())
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.body(14.5, .semibold))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.leading)
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 16)
+        .padding(.vertical, 11)
+        .background(Nexis.navy, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+        .padding(.horizontal, 24)
+        .accessibilityElement(children: .combine)
     }
 }
 
