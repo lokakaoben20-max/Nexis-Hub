@@ -1,0 +1,150 @@
+CONDITIONS DES PRESTATAIRES DE NEXISHUB
+
+Version de travail du 23 décembre 2026. Ce texte attend la relecture d'un juriste avant sa publication.
+
+Préambule
+
+Les présentes conditions des prestataires (les « Conditions des prestataires ») complètent les conditions générales d'utilisation de NexisHub (les « CGU »). Elles fixent les règles propres aux personnes qui proposent leurs services sur NexisHub. Le prestataire accepte les deux textes. Les mots définis dans les CGU gardent ici le même sens.
+
+TITRE I. DISPOSITIONS GÉNÉRALES
+
+Article 1. Objet
+
+Les Conditions des prestataires précisent comment une personne devient prestataire, reçoit et réalise des missions, est payée et peut voir son profil suspendu. En cas de contradiction avec les CGU, les Conditions des prestataires l'emportent pour ce qui concerne le prestataire.
+
+Article 2. Statut du prestataire
+
+Le prestataire exerce son activité de manière indépendante. Il n'est ni salarié, ni mandataire, ni agent de NexisHub, et aucun lien de subordination n'existe entre eux. Il choisit librement les missions auxquelles il répond et le prix qu'il demande.
+
+Il lui appartient de respecter les obligations liées à son activité, notamment ses obligations fiscales et sociales et, le cas échéant, son immatriculation ou les autorisations exigées pour son métier.
+
+TITRE II. DEVENIR PRESTATAIRE
+
+Article 3. Demande
+
+Pour devenir prestataire, l'utilisateur envoie une demande depuis NexisHub. Il y indique les services qu'il propose et les communes où il se déplace, et il fournit les éléments suivants.
+- Une pièce d'identité valide, carte d'électeur, permis de conduire ou passeport, photographiée en direct, recto et verso pour une carte.
+- Une courte vidéo de son visage, prise en direct et sans le son, pendant laquelle il fait les mouvements de tête demandés à l'écran.
+- S'il le souhaite, des preuves de ses réalisations, par exemple des photos de travaux déjà faits, des diplômes ou des attestations.
+
+La pièce d'identité et la vidéo ne peuvent pas être choisies dans la galerie du téléphone. L'application aide seulement à cadrer la carte et à vérifier les mouvements de tête ; cette aide fonctionne sur le téléphone et ne décide de rien.
+
+Article 4. Vérification par l'équipe NexisHub
+
+Chaque demande est examinée par une personne de l'équipe NexisHub. Aucun outil automatique ne valide ni ne refuse un prestataire. L'équipe peut demander des éléments supplémentaires.
+
+En cas de refus, le motif est communiqué au demandeur, qui peut envoyer une nouvelle demande. Pendant la vérification, les preuves de réalisations ne peuvent pas être modifiées, sauf à la demande de l'équipe.
+
+Article 5. Exactitude et mise à jour
+
+Le prestataire fournit des informations exactes et les tient à jour. L'ajout d'un service, d'une commune ou d'une preuve de réalisation est examiné par l'équipe NexisHub avant d'être visible des clients.
+
+Fournir une fausse pièce d'identité, la pièce d'une autre personne ou de fausses preuves de réalisations est un manquement grave (article 18).
+
+TITRE III. RECEVOIR ET RÉALISER DES MISSIONS
+
+Article 6. Disponibilité et demandes reçues
+
+Le prestataire indique s'il est disponible. Lorsqu'il l'est, il peut être prévenu des demandes qui correspondent à ses services et à ses communes. Il peut se mettre hors ligne à tout moment. Être prévenu d'une demande ne l'oblige pas à y répondre.
+
+Le prestataire doit avoir accepté la version en vigueur des Conditions des prestataires pour être prévenu de nouvelles demandes.
+
+Article 7. Devis
+
+Le prestataire fixe librement le prix de son devis. Le devis indique le prix total demandé au client pour la mission décrite. Le prestataire ne peut pas envoyer de devis sur sa propre demande.
+
+Une fois le devis accepté et payé, le prestataire ne peut pas exiger un prix plus élevé. Si la mission réelle se révèle différente de la demande, il en parle avec le client dans NexisHub ; le client reste libre d'accepter ou non.
+
+Pour une mission urgente, la commission de NexisHub est plus élevée (article 11). Le prestataire en est informé avant d'envoyer son devis.
+
+Article 8. Déplacement et arrivée
+
+Une fois la mission payée, le prestataire voit le lieu exact de la mission. Il l'utilise seulement pour s'y rendre et ne le communique à personne.
+
+Sur place, l'arrivée est confirmée soit par le client dans NexisHub, soit par le code de présence que le client donne au prestataire. Le prestataire ne demande jamais ce code avant d'être réellement devant le client, et ne tente pas de le deviner. Après plusieurs codes faux, la saisie du code est bloquée et l'équipe NexisHub est prévenue.
+
+Le prestataire se présente lui-même. La personne qui vient doit être celle dont la photo et le prénom sont montrés au client.
+
+Article 9. Réalisation de la mission
+
+Le prestataire réalise la mission avec soin, dans le respect du devis accepté, des règles de son métier et des règles de sécurité. Il se comporte avec respect envers le client, ses proches et ses biens.
+
+Le prestataire réalise lui-même la mission. Il ne la confie pas à une autre personne sans l'accord du client.
+
+Le prestataire qui ne peut plus venir prévient le client et NexisHub sans attendre.
+
+Article 10. Fin de la mission
+
+Le prestataire déclare la mission terminée dans NexisHub seulement quand le travail convenu est fait. Le client dispose alors de quarante-huit heures pour confirmer ou signaler un problème. Sans réponse du client, le montant est versé au prestataire à la fin de ce délai.
+
+Déclarer terminée une mission qui ne l'est pas est un manquement grave (article 18).
+
+TITRE IV. RÉMUNÉRATION
+
+Article 11. Commission
+
+NexisHub perçoit une commission sur chaque mission payée. Elle est de dix pour cent du devis, et de quinze pour cent pour une mission urgente. Elle est déduite du montant versé au prestataire. Les frais d'encaissement Mobile Money sont à la charge de NexisHub.
+
+Article 12. Versement au portefeuille
+
+Le montant du devis, déduction faite de la commission, est versé au portefeuille du prestataire lorsque le client confirme la fin de la mission, à l'expiration du délai de quarante-huit heures, ou selon l'arrangement ou la décision prévus en cas de litige.
+
+Article 13. Retraits
+
+Le prestataire peut retirer l'argent disponible de son portefeuille vers son numéro Mobile Money vérifié, tant que son profil est vérifié. Un montant minimum de retrait s'applique, et les frais de l'intermédiaire de paiement pour le retrait sont déduits du montant versé. Le minimum et les frais sont affichés avant la confirmation.
+
+Les retraits peuvent être soumis à la validation de l'équipe NexisHub. Un retrait refusé ou qui échoue est rendu intégralement au portefeuille. Un téléphone nouvellement ajouté au compte ne peut demander de retrait qu'après soixante-douze heures.
+
+Article 14. Paiement en dehors de NexisHub
+
+Le prestataire ne demande ni n'accepte aucun paiement en dehors de NexisHub pour une mission trouvée grâce à NexisHub, ni pour une nouvelle mission auprès d'un client rencontré par NexisHub. Il ne communique pas ses coordonnées de paiement au client.
+
+Un tel paiement n'est pas protégé par NexisHub et constitue un manquement grave (article 18).
+
+TITRE V. LITIGES
+
+Article 15. Litiges
+
+Lorsqu'un client signale un problème, l'argent de la mission est bloqué et le prestataire n'a plus accès au lieu exact. Le prestataire est prévenu et peut donner sa version des faits à l'équipe NexisHub.
+
+Le prestataire peut accepter ou refuser, dans les quarante-huit heures, l'arrangement proposé par le client. Il peut contester une fois, dans les trois jours, la décision de l'équipe NexisHub, selon les règles des CGU.
+
+TITRE VI. RÉPUTATION ET CONTENUS
+
+Article 16. Avis et statistiques
+
+Les avis des clients et les statistiques du prestataire, par exemple le nombre de missions réalisées, sont calculés à partir des missions faites dans NexisHub. Le prestataire ne peut ni acheter, ni échanger, ni faire écrire de faux avis.
+
+Article 17. Photos de réalisations et diplômes
+
+Les photos de travaux sont montrées aux clients, avec la phrase du prestataire, seulement après l'accord de l'équipe NexisHub, service par service. Un service modifié repasse par l'équipe.
+
+Les diplômes et attestations sont vus par l'équipe NexisHub seulement. Le client voit la mention « Diplôme vérifié par NexisHub », jamais le document.
+
+Le prestataire n'envoie que des photos de travaux qu'il a réellement réalisés. Il veille à ce qu'elles ne montrent ni le visage, ni l'adresse, ni les biens personnels d'un client sans son accord.
+
+TITRE VII. MANQUEMENTS
+
+Article 18. Manquements graves
+
+Constituent notamment des manquements graves les faits suivants.
+- Fournir de faux documents ou se faire remplacer par une autre personne.
+- Demander ou accepter un paiement en dehors de NexisHub.
+- Déclarer terminée une mission qui ne l'est pas.
+- Se servir du lieu ou des informations d'un client pour un autre but que la mission.
+- Faire preuve de violence, de menace, de harcèlement ou de discrimination.
+- Ne pas venir de manière répétée à des missions payées, sans prévenir.
+
+Article 19. Suspension et retrait du profil
+
+En cas de manquement, NexisHub peut suspendre le profil du prestataire ou le retirer, après l'avoir informé du motif, sauf urgence. Le prestataire peut contester cette décision en contactant NexisHub. Une suspension ne prive jamais le prestataire de l'argent qui lui revient pour les missions déjà réalisées, sauf décision de justice ou obligation légale.
+
+TITRE VIII. DISPOSITIONS FINALES
+
+Article 20. Arrêt de l'activité
+
+Le prestataire peut à tout moment cesser de proposer ses services. Les missions en cours et les litiges sont d'abord menés à leur terme. Son compte client reste ouvert, sauf s'il demande aussi sa fermeture.
+
+Article 21. Renvoi aux CGU
+
+Pour tout ce que ces Conditions des prestataires ne prévoient pas, notamment les données personnelles, le droit applicable, le règlement des différends et le contact, les CGU s'appliquent.

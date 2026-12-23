@@ -485,6 +485,7 @@ fun AppModel.legalTitle(key: LegalDocumentKey): String = when (key) {
     LegalDocumentKey.CGU -> t("legalCgu")
     LegalDocumentKey.PROVIDER_TERMS -> t("legalProviderTerms")
     LegalDocumentKey.ORG_TERMS -> t("orgTermsTitle")
+    LegalDocumentKey.PRIVACY -> t("legalPrivacy")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -494,8 +495,18 @@ fun LegalScreen() {
     val flow = LocalFlow.current
     val p = LocalPalette.current
     var documents by remember { mutableStateOf<List<LegalDocument>?>(null) }
-    // Capture de la CI « legal-cgu » : la lecture des CGU est déjà ouverte.
-    var reading by remember { mutableStateOf(if (app.capture == "legal-cgu") LegalDocumentKey.CGU else null) }
+    // Captures de la CI « legal-cgu », « legal-provider » et « legal-privacy » :
+    // la lecture du document est déjà ouverte.
+    var reading by remember {
+        mutableStateOf(
+            when (app.capture) {
+                "legal-cgu" -> LegalDocumentKey.CGU
+                "legal-provider" -> LegalDocumentKey.PROVIDER_TERMS
+                "legal-privacy" -> LegalDocumentKey.PRIVACY
+                else -> null
+            },
+        )
+    }
     LaunchedEffect(app.revision) { documents = attempt { app.repository.legalDocuments() } }
     val shown = documents ?: return FlowLoading(app.t("legalTerms"))
     FlowScaffold(app.t("legalTerms"), onBack = flow::back) {
@@ -515,6 +526,13 @@ fun LegalScreen() {
                         Text(app.t("legalRead"), style = body(15, FontWeight.SemiBold, p.accent))
                     }
                 }
+            }
+        }
+        // La politique de confidentialité se lit, elle ne se coche pas.
+        Row(Modifier.fillMaxWidth().nexisCard(p).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(app.t("legalPrivacy"), style = body(15, FontWeight.Bold, p.ink), modifier = Modifier.weight(1f))
+            TextButton(onClick = { reading = LegalDocumentKey.PRIVACY }) {
+                Text(app.t("legalRead"), style = body(15, FontWeight.SemiBold, p.accent))
             }
         }
     }

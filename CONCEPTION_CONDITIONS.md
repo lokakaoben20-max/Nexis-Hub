@@ -53,6 +53,22 @@ laissait tout passer tant qu'aucun texte n'était publié ; celle-ci bloque.
    la version en vigueur des conditions des prestataires
    (`profils.eligible_providers`). Se rendre « disponible » l'exige aussi.
 
+## Politique de confidentialité : publiée, jamais cochée
+
+`politique_confidentialite` (migration `c9d0e1f2a3b4`) se publie et se
+versionne comme les autres documents, mais elle n'est exigée pour aucun rôle
+et ne peut pas être cochée (`invalid_terms`) : aucune règle d'accès n'en
+dépend. Les apps la lisent par `GET /legal/documents/politique_confidentialite`
+(écran « Conditions d'utilisation » et « À propos »), et la page publique
+`/conditions/politique_confidentialite/{version}` sert d'adresse pour les
+boutiques d'applications.
+
+Projets en attente du juriste, source unique jointe à l'aperçu des apps :
+`docs/juridique/cgu.txt`, `conditions_prestataires.txt` et
+`politique_confidentialite.txt`. L'app reconnaît dans ce texte brut le
+titre, les parties (« TITRE I. »), les intitulés (« Article 1. Objet »), les
+paragraphes et les listes (« - ») pour l'afficher lisiblement.
+
 ## Données (migration `a9b0c1d2e3f4`, tables neuves et vides)
 
 - `legal_document_versions` : `document_key`, `version`, `language`, `text`
@@ -126,6 +142,7 @@ quand elle sera construite, portera la case comme les routes du bot
 python -m alembic upgrade head
 python -m backend.app.conditions publier cgu 2026-11-20 chemin\cgu.md
 python -m backend.app.conditions publier conditions_prestataires 2026-11-20 chemin\prestataires.md
+python -m backend.app.conditions publier politique_confidentialite 2026-11-20 chemin\politique_confidentialite.txt
 python -m backend.app.conditions liste
 ```
 

@@ -37,19 +37,23 @@ final class LegalBlocksTests: XCTestCase {
         XCTAssertEqual(LegalBlock.parse("  \n\n "), [])
     }
 
-    /// Le projet de CGU joint au paquet de l'app (docs/juridique/cgu.txt).
-    func testTheDraftTermsAreInTheAppBundleWithTheirArticlesInOrder() throws {
+    /// Les projets joints au paquet de l'app (docs/juridique) : CGU,
+    /// conditions des prestataires et politique de confidentialité.
+    func testTheDraftTextsAreInTheAppBundleWithTheirArticlesInOrder() throws {
         let drafts = DemoRepository.bundledLegalDrafts(Bundle(for: NexisHub.AppModel.self))
-        let text = try XCTUnwrap(drafts[.cgu])
-        let blocks = LegalBlock.parse(text)
-        guard case .title = blocks.first else { return XCTFail("titre attendu") }
-        let articles = blocks.compactMap { block -> String? in
-            if case let .heading(text) = block, text.hasPrefix("Article ") { return text }
-            return nil
+        for key in [LegalDocumentKey.cgu, .providerTerms, .privacy] {
+            let text = try XCTUnwrap(drafts[key], key.rawValue)
+            let blocks = LegalBlock.parse(text)
+            guard case .title = blocks.first else { return XCTFail("titre attendu pour \(key.rawValue)") }
+            let articles = blocks.compactMap { block -> String? in
+                if case let .heading(text) = block, text.hasPrefix("Article ") { return text }
+                return nil
+            }
+            XCTAssertGreaterThanOrEqual(articles.count, 10, key.rawValue)
+            XCTAssertEqual(articles.map { String($0.prefix { $0 != "." }) }, (1...articles.count).map { "Article \($0)" },
+                           key.rawValue)
+            XCTAssertFalse(text.contains("—"), key.rawValue)
         }
-        XCTAssertGreaterThanOrEqual(articles.count, 30)
-        XCTAssertEqual(articles.map { String($0.prefix { $0 != "." }) }, (1...articles.count).map { "Article \($0)" })
-        XCTAssertFalse(text.contains("—"))
     }
 
     @MainActor

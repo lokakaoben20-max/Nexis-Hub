@@ -680,6 +680,7 @@ class DemoRepository(
                 LegalDocumentKey.CGU -> signupTermsVersion
                 LegalDocumentKey.PROVIDER_TERMS -> providerTermsVersion
                 LegalDocumentKey.ORG_TERMS -> orgTermsVersion
+                LegalDocumentKey.PRIVACY -> signupTermsVersion
             },
             legalDrafts[key],
         )

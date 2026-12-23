@@ -55,15 +55,18 @@ class LegalBlocksTest {
         assertEquals(emptyList<LegalBlock>(), legalBlocks("  \n\n "))
     }
 
-    /** Le projet de CGU joint à l'aperçu (docs/juridique/cgu.txt). */
+    /** Les projets joints à l'aperçu (docs/juridique) : CGU, conditions des
+     * prestataires et politique de confidentialité. */
     @Test
-    fun theDraftTermsHaveTheirArticlesInOrder() {
-        val blocks = legalBlocks(File("../../docs/juridique/cgu.txt").readText())
-        assertTrue(blocks.first() is LegalBlock.Title)
-        val articles = blocks.filterIsInstance<LegalBlock.Heading>().map { it.text }.filter { it.startsWith("Article ") }
-        assertEquals((1..articles.size).map { "Article $it" }, articles.map { it.substringBefore('.') })
-        assertTrue(articles.size >= 30)
-        assertTrue(blocks.none { '—' in it.text })
+    fun theDraftTextsHaveTheirArticlesInOrder() {
+        for (file in listOf("cgu.txt", "conditions_prestataires.txt", "politique_confidentialite.txt")) {
+            val blocks = legalBlocks(File("../../docs/juridique/$file").readText())
+            assertTrue(file, blocks.first() is LegalBlock.Title)
+            val articles = blocks.filterIsInstance<LegalBlock.Heading>().map { it.text }.filter { it.startsWith("Article ") }
+            assertEquals(file, (1..articles.size).map { "Article $it" }, articles.map { it.substringBefore('.') })
+            assertTrue(file, articles.size >= 10)
+            assertTrue(file, blocks.none { '—' in it.text })
+        }
     }
 
     @Test

@@ -419,6 +419,7 @@ extension AppModel {
         case .cgu: return t("legalCgu")
         case .providerTerms: return t("legalProviderTerms")
         case .orgTerms: return t("orgTermsTitle")
+        case .privacy: return t("legalPrivacy")
         }
     }
 }
@@ -453,6 +454,14 @@ struct LegalView: View {
                             }
                             .nxCard(padding: 14)
                         }
+                        // La politique de confidentialité se lit, elle ne se coche pas.
+                        HStack {
+                            Text(app.t("legalPrivacy")).font(.body(15.5, .bold)).foregroundStyle(Nexis.ink)
+                            Spacer()
+                            Button(app.t("legalRead")) { reading = .privacy }
+                                .font(.body(15, .semibold)).tint(Nexis.accent)
+                        }
+                        .nxCard(padding: 14)
                     }
                     .flowScreen()
                 }
@@ -463,10 +472,13 @@ struct LegalView: View {
         .flowTitle(app.t("legalTerms"))
         .task(id: app.revision) {
             documents = try? await app.repository.legalDocuments()
-            // Capture de la CI « legal-cgu » : la lecture des CGU est déjà ouverte.
-            if app.capture == "legal-cgu", !openedForCapture {
+            // Captures de la CI « legal-cgu », « legal-provider » et
+            // « legal-privacy » : la lecture du document est déjà ouverte.
+            let captured: [String: LegalDocumentKey] = ["legal-cgu": .cgu, "legal-provider": .providerTerms,
+                                                        "legal-privacy": .privacy]
+            if let capture = app.capture, let key = captured[capture], !openedForCapture {
                 openedForCapture = true
-                reading = .cgu
+                reading = key
             }
         }
         .sheet(item: Binding(get: { reading.map(LegalReading.init) }, set: { reading = $0?.key })) { item in

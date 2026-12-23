@@ -41,6 +41,8 @@ enum LegalDocumentKey: String, Hashable, CaseIterable {
     case cgu
     case providerTerms = "conditions_prestataires"
     case orgTerms = "conditions_entreprises"
+    /// Se lit seulement : personne ne la coche.
+    case privacy = "politique_confidentialite"
 }
 
 /// Un document en vigueur, et quand la personne l'a accepté.

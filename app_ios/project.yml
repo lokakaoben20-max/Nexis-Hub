@@ -31,6 +31,10 @@ targets:
       # avec backend.app.conditions.
       - path: ../docs/juridique/cgu.txt
         buildPhase: resources
+      - path: ../docs/juridique/conditions_prestataires.txt
+        buildPhase: resources
+      - path: ../docs/juridique/politique_confidentialite.txt
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nexishub.app

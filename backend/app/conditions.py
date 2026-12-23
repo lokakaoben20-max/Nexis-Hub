@@ -38,6 +38,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app.models import (
+    ACCEPTED_LEGAL_DOCUMENTS,
+    INFORMATION_LEGAL_DOCUMENTS,
     LEGAL_DOCUMENTS,
     LEGAL_ROLES,
     LEGAL_SURFACES,
@@ -50,6 +52,8 @@ logger = logging.getLogger(__name__)
 
 CGU = "cgu"
 PROVIDER_TERMS = "conditions_prestataires"
+# À lire, jamais à cocher : aucune règle d'accès n'en dépend.
+PRIVACY_POLICY = "politique_confidentialite"
 CLIENT = "client"
 PROVIDER = "provider"
 # Ordre d'affichage : les CGU d'abord.
@@ -58,7 +62,8 @@ REQUIRED_DOCUMENTS = {
     PROVIDER: (CGU, PROVIDER_TERMS),
 }
 assert set(REQUIRED_DOCUMENTS) == set(LEGAL_ROLES)
-assert {key for keys in REQUIRED_DOCUMENTS.values() for key in keys} == set(LEGAL_DOCUMENTS)
+assert {key for keys in REQUIRED_DOCUMENTS.values() for key in keys} == set(ACCEPTED_LEGAL_DOCUMENTS)
+assert INFORMATION_LEGAL_DOCUMENTS == (PRIVACY_POLICY,)
 
 LANGUAGES = ("fr", "ln", "en")
 # Court, sans espace ni « : » : la version voyage dans les boutons Telegram
@@ -324,7 +329,7 @@ def accept(
         raise ConditionsError("invalid_surface", 422)
     if language not in LANGUAGES:
         raise ConditionsError("invalid_language", 422)
-    if not isinstance(documents, (list, tuple)) or not documents or len(documents) > len(LEGAL_DOCUMENTS):
+    if not isinstance(documents, (list, tuple)) or not documents or len(documents) > len(ACCEPTED_LEGAL_DOCUMENTS):
         raise ConditionsError("invalid_terms", 422)
     targets = []
     seen = set()
@@ -420,9 +425,12 @@ def main(argv: list[str] | None = None) -> int:
             ).all()
             for row in rows:
                 print(f"{row.document_key} {row.version} en vigueur le {row.effective_at:%d/%m/%Y %H:%M} UTC  sha256={row.text_sha256[:12]}…")
-            for key in LEGAL_DOCUMENTS:
+            for key in ACCEPTED_LEGAL_DOCUMENTS:
                 if current_version(db, key) is None:
                     print(f"Aucune version en vigueur pour {key} : aucune inscription ne peut aboutir.")
+            for key in INFORMATION_LEGAL_DOCUMENTS:
+                if current_version(db, key) is None:
+                    print(f"Aucune version en vigueur pour {key} : l'app ne peut pas l'afficher.")
             return 0
         try:
             text = Path(args.fichier).read_text(encoding="utf-8")

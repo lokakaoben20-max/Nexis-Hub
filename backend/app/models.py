@@ -1436,7 +1436,12 @@ class IdempotencyKey(Base):
 
 # --- Conditions d'utilisation (backend/app/conditions.py) -------------------
 
-LEGAL_DOCUMENTS = ("cgu", "conditions_prestataires")
+# Documents à accepter (case à cocher), puis documents à lire seulement :
+# la politique de confidentialité est publiée et versionnée comme les autres,
+# mais personne ne la coche.
+ACCEPTED_LEGAL_DOCUMENTS = ("cgu", "conditions_prestataires")
+INFORMATION_LEGAL_DOCUMENTS = ("politique_confidentialite",)
+LEGAL_DOCUMENTS = ACCEPTED_LEGAL_DOCUMENTS + INFORMATION_LEGAL_DOCUMENTS
 LEGAL_ROLES = ("client", "provider")
 # D'où la personne a coché la case : le bot Telegram, la Mini App (même clé
 # de service que le bot), WhatsApp ou l'application.
@@ -1444,8 +1449,8 @@ LEGAL_SURFACES = ("telegram_bot", "mini_app", "whatsapp", "app")
 
 
 class LegalDocumentVersion(Base):
-    """Une version publiée d'un document à accepter (CGU, conditions des
-    prestataires). Publiée par `python -m backend.app.conditions publier`,
+    """Une version publiée d'un document juridique : à accepter (CGU,
+    conditions des prestataires) ou à lire (politique de confidentialité). Publiée par `python -m backend.app.conditions publier`,
     jamais par l'API. **Jamais modifiée ni effacée** : un texte corrigé est
     une nouvelle version. Le texte exact est gardé avec son empreinte, pour
     prouver ce que la personne a accepté.

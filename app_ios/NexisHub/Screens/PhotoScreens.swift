@@ -158,6 +158,7 @@ struct PhotoEditView: View {
 struct AboutView: View {
     @Environment(AppModel.self) private var app
     @Environment(MissionFlow.self) private var flow
+    @State private var readingPrivacy = false
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -186,7 +187,7 @@ struct AboutView: View {
                         linkRow("doc.text", app.t("legalTerms"))
                     }
                     Divider().padding(.leading, 52)
-                    Button { flow.comingSoon = SheetTitle(app.t("legalPrivacy")) } label: {
+                    Button { readingPrivacy = true } label: {
                         linkRow("hand.raised", app.t("legalPrivacy"))
                     }
                 }
@@ -195,6 +196,7 @@ struct AboutView: View {
             .flowScreen()
         }
         .flowTitle(app.t("aboutRow"))
+        .sheet(isPresented: $readingPrivacy) { LegalReader(key: .privacy) }
     }
 
     private func linkRow(_ symbol: String, _ title: String) -> some View {

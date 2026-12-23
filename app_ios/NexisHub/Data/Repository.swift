@@ -269,7 +269,9 @@ final class DemoRepository: NexisRepository {
 
     /// Projets joints au paquet de l'app (docs/juridique, voir project.yml).
     nonisolated static func bundledLegalDrafts(_ bundle: Bundle = .main) -> [LegalDocumentKey: String] {
-        let files: [LegalDocumentKey: String] = [.cgu: "cgu"]
+        let files: [LegalDocumentKey: String] = [
+            .cgu: "cgu", .providerTerms: "conditions_prestataires", .privacy: "politique_confidentialite",
+        ]
         return files.reduce(into: [:]) { drafts, entry in
             if let url = bundle.url(forResource: entry.value, withExtension: "txt"),
                let text = try? String(contentsOf: url, encoding: .utf8) {
@@ -621,6 +623,7 @@ final class DemoRepository: NexisRepository {
             case .cgu: return signupTermsVersion
             case .providerTerms: return providerTermsVersion
             case .orgTerms: return orgTermsVersion
+            case .privacy: return signupTermsVersion
             }
         }(), text: legalDrafts[key])
     }

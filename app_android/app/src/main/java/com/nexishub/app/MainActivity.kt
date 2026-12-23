@@ -62,7 +62,11 @@ import kotlinx.coroutines.delay
 class MainActivity : FragmentActivity() {
     /** Projets de textes juridiques joints à l'app (docs/juridique). */
     private fun legalDrafts(): Map<LegalDocumentKey, String> =
-        mapOf(LegalDocumentKey.CGU to "cgu.txt").mapNotNull { (key, file) ->
+        mapOf(
+            LegalDocumentKey.CGU to "cgu.txt",
+            LegalDocumentKey.PROVIDER_TERMS to "conditions_prestataires.txt",
+            LegalDocumentKey.PRIVACY to "politique_confidentialite.txt",
+        ).mapNotNull { (key, file) ->
             runCatching { assets.open(file).bufferedReader().use { it.readText() } }.getOrNull()?.let { key to it }
         }.toMap()
 
@@ -255,6 +259,8 @@ enum class Capture(
     HELP(true, tab = 3),
     LEGAL(true, tab = 3),
     LEGAL_CGU(true, tab = 3),
+    LEGAL_PROVIDER(true, tab = 3),
+    LEGAL_PRIVACY(true, tab = 3),
     BECOME(true, tab = 3),
 
     // Étape « Pièce d'identité », figée sans caméra (voir IdentityDemo).

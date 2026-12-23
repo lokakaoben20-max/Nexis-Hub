@@ -344,6 +344,34 @@ def test_the_database_refuses_an_unknown_document(db):
     db.rollback()
 
 
+# --- Politique de confidentialité : publiée, lue, jamais cochée -----------------
+
+
+def test_the_privacy_policy_is_published_and_read_but_never_required_nor_accepted(db):
+    publish_both(db)
+    policy = publish(db, conditions.PRIVACY_POLICY, "v1", text="Politique de confidentialité")
+    assert conditions.current_version(db, conditions.PRIVACY_POLICY, NOW).id == policy.id
+    person = account(db, 1)
+    # Elle n'est jamais demandée : ni à l'inscription, ni pour un rôle.
+    for role in (conditions.CLIENT, conditions.PROVIDER):
+        assert conditions.PRIVACY_POLICY not in [item["document_key"] for item in conditions.missing(db, person, role, NOW)]
+    # Et personne ne peut la cocher : rien n'est enregistré.
+    for role in (conditions.CLIENT, conditions.PROVIDER):
+        with pytest.raises(conditions.ConditionsError) as refused:
+            accept(db, person, role, ("cgu", "v1"), (conditions.PRIVACY_POLICY, "v1"))
+        assert refused.value.code == "invalid_terms"
+    db.rollback()
+    assert db.scalars(select(LegalAcceptance)).all() == []
+
+
+def test_without_a_published_privacy_policy_signup_still_works(db):
+    publish_both(db)
+    person = account(db, 2)
+    accept(db, person, conditions.CLIENT, ("cgu", "v1"))
+    assert conditions.missing(db, person, conditions.CLIENT, NOW) == []
+    assert conditions.current_version(db, conditions.PRIVACY_POLICY, NOW) is None
+
+
 # --- Prestataires proposés aux missions -------------------------------------------
 
 
@@ -377,6 +405,7 @@ def test_the_command_publishes_a_file_and_refuses_it_twice(db, backend_db_url, m
     out = capsys.readouterr().out
     assert "cgu 2026-11-20" in out
     assert "Aucune version en vigueur pour conditions_prestataires" in out
+    assert "Aucune version en vigueur pour politique_confidentialite : l'app ne peut pas l'afficher." in out
     db.expire_all()
     row = db.scalar(select(LegalDocumentVersion).where(LegalDocumentVersion.version == "2026-11-20"))
     assert row.text == "Conditions générales — mosala na bosembo"

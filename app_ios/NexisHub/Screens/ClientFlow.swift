@@ -71,7 +71,7 @@ enum MissionRoute: Hashable {
         case "devices": return [.devices]
         case "alerts": return [.notificationSettings]
         case "help": return [.help]
-        case "legal", "legal-cgu": return [.legal]
+        case "legal", "legal-cgu", "legal-provider", "legal-privacy": return [.legal]
         case "become", PortfolioDemo.step: return [.becomeProvider]
         case PortfolioDemo.profile, PortfolioDemo.locked: return [.portfolio]
         case let capture? where IdentityDemo.captures.contains(capture): return [.becomeProvider]
@@ -98,7 +98,7 @@ enum MissionRoute: Hashable {
     static let providerCaptures: Set<String> = ["provider", "request", "job"]
 
     /// Captures qui se font depuis l'onglet Profil.
-    static let profileCaptures: Set<String> = Set(["info", "devices", "alerts", "help", "legal", "legal-cgu", "become",
+    static let profileCaptures: Set<String> = Set(["info", "devices", "alerts", "help", "legal", "legal-cgu", "legal-provider", "legal-privacy", "become",
                                                    "photo", "about",
                                                    PortfolioDemo.step, PortfolioDemo.profile, PortfolioDemo.locked,
                                                    "security"])

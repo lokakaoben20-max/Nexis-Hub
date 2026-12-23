@@ -242,7 +242,7 @@ sealed interface MissionRoute {
             "devices" -> listOf(Devices)
             "alerts" -> listOf(NotificationSettings)
             "help" -> listOf(Help)
-            "legal", "legal-cgu" -> listOf(Legal)
+            "legal", "legal-cgu", "legal-provider", "legal-privacy" -> listOf(Legal)
             "become", PortfolioDemo.STEP -> listOf(BecomeProvider)
             PortfolioDemo.PROFILE, PortfolioDemo.LOCKED -> listOf(Works)
             in IdentityDemo.codes -> listOf(BecomeProvider)
