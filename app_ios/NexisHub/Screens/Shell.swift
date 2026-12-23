@@ -100,7 +100,7 @@ struct ShellView: View {
             case "org-accountant": tab = .wallet
             case "org-worker", "org-assign": tab = .missions
             case "org-space-profile": tab = .profile
-            case "org-switch", "org-profile", "profile-switch": tab = .profile
+            case "org-switch", "org-profile", "profile-switch", "profile-settings": tab = .profile
             case "profile-pass":
                 tab = .profile
                 Task { @MainActor in
