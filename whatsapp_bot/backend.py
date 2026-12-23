@@ -15,10 +15,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 
 import httpx
 
 TIMEOUT_SECONDS = 10.0
+# État du service (mode maintenance) gardé quelques secondes : une seule
+# lecture pour une rafale de messages.
+SERVICE_STATUS_TTL = 10.0
 # Connexion à l'app : le backend envoie le code à Meta avant de répondre
 # (jusqu'à 15 s chez lui).
 APP_LOGIN_TIMEOUT_SECONDS = 25.0
@@ -41,6 +45,8 @@ class Backend:
         self._base_url = base_url.rstrip("/")
         self._api_key = api_key
         self._transport = transport
+        self._status_at: float | None = None
+        self._maintenance = False
 
     def _headers(self, bsuid: str | None, idempotency_key: str | None) -> dict:
         headers = {"X-API-Key": self._api_key}
@@ -81,6 +87,33 @@ class Backend:
         if not isinstance(answer, dict) or answer.get("status") != "ok":
             raise BackendUnavailable("unexpected_answer")
         return answer
+
+    async def under_maintenance(self, *, now: float | None = None) -> bool:
+        """NexisHub est-il en maintenance (backend/app/maintenance.py) ? Lu
+        au plus une fois toutes les `SERVICE_STATUS_TTL` secondes. Pas de
+        réponse claire : faux, la demande suivante échoue alors proprement,
+        et un refus `maintenance` du backend reste traduit."""
+        now = time.monotonic() if now is None else now
+        if self._status_at is not None and now - self._status_at < SERVICE_STATUS_TTL:
+            return self._maintenance
+        try:
+            answer = await self._call("GET", "/api/service-status", None, timeout=5.0)
+        except (BackendUnavailable, Refused):
+            return False
+        if not isinstance(answer.get("maintenance"), bool):
+            return False
+        self._status_at, self._maintenance = now, answer["maintenance"]
+        return self._maintenance
+
+    async def language_during_maintenance(self, bsuid: str) -> str | None:
+        """Langue de la personne, lue même pendant la maintenance (la
+        personne n'a pas toujours son étape en cours). None si inconnue."""
+        try:
+            answer = await self._call("GET", "/api/service-status", bsuid, timeout=5.0)
+        except (BackendUnavailable, Refused):
+            return None
+        language = answer.get("language")
+        return language if language in ("fr", "ln", "en") else None
 
     async def profile(self, bsuid: str) -> dict:
         return await self._call("GET", "/api/me/profile", bsuid)
