@@ -29,6 +29,7 @@ from backend.app import (
     idempotency,
     interrupteurs,
     ledger,
+    maintenance,
     mobile_money,
     notifications,
     notify_whatsapp,
@@ -260,10 +261,53 @@ def enforce_terms(
             raise HTTPException(status_code=error.http_status, detail=error.detail()) from error
 
 
+_MAINTENANCE_EXEMPT = "__nexis_maintenance_exempt__"
+
+
+def maintenance_exempt(endpoint):
+    """Route ouverte pendant la maintenance : lectures sans argent dont les
+    canaux ont besoin pour démarrer et dire « en maintenance » dans la bonne
+    langue (catalogue, état du service, langue d'une personne), et retours
+    de Meta (statuts des notifications, événements du compte, heure d'un
+    message), qui ne sont pas des actions des personnes."""
+    setattr(endpoint, _MAINTENANCE_EXEMPT, True)
+    return endpoint
+
+
+def enforce_service_open(
+    request: Request,
+    service_channel: str = Depends(verify_service_key),
+    x_actor_channel: str | None = Header(default=None),
+    x_actor_id: str | None = Header(default=None),
+) -> None:
+    """Mode maintenance (backend/app/maintenance.py) : service coupé, toute
+    demande des bots est refusée, 503 `maintenance`, que le canal montre
+    dans la langue de la personne. Sauf pour un admin de NexisHub sur
+    Telegram, qui garde tous ses outils (dont `/rouvrir service`). Les
+    retours des opérateurs de paiement et /health ne passent pas par ce
+    router : ils restent ouverts."""
+    if getattr(request.scope.get("endpoint"), _MAINTENANCE_EXEMPT, False):
+        return
+    with SessionLocal() as db:
+        if maintenance.is_running(db):
+            return
+        if (
+            service_channel == ledger.TELEGRAM
+            and x_actor_channel == ledger.TELEGRAM
+            and x_actor_id
+            and x_actor_id.isdigit()
+            and admins.is_admin_telegram(db, x_actor_id)
+        ):
+            return
+    raise HTTPException(status_code=503, detail={"code": maintenance.MAINTENANCE_CODE})
+
+
 # Toutes les routes /api/* passent par ce router protégé. /health reste sur
 # `app` directement, sans authentification, pour rester utilisable par un
 # outil de supervision externe.
-router = APIRouter(dependencies=[Depends(verify_service_key), Depends(enforce_terms)])
+router = APIRouter(
+    dependencies=[Depends(verify_service_key), Depends(enforce_service_open), Depends(enforce_terms)]
+)
 
 
 # Canaux dont le backend sait résoudre l'identité d'un acteur déclaré par
@@ -1105,6 +1149,7 @@ class WhatsAppSeenPayload(BaseModel):
 
 @router.post("/api/whatsapp/seen")
 @terms_exempt
+@maintenance_exempt
 @open_to(ledger.WHATSAPP)
 @idempotent
 def whatsapp_seen(
@@ -1153,6 +1198,7 @@ class WhatsAppStatusPayload(BaseModel):
 
 @router.post("/api/whatsapp/statuses")
 @terms_exempt
+@maintenance_exempt
 @open_to(ledger.WHATSAPP)
 @idempotent
 def whatsapp_status(
@@ -1202,6 +1248,7 @@ class WhatsAppMetaEventPayload(BaseModel):
 
 @router.post("/api/whatsapp/meta-events")
 @terms_exempt
+@maintenance_exempt
 @open_to(ledger.WHATSAPP)
 @idempotent
 def whatsapp_meta_event(
@@ -2823,6 +2870,7 @@ def list_my_service_requests(actor: Actor = Depends(current_actor)):
 
 @router.get("/api/bot/telegram/{telegram_id}/language")
 @terms_exempt
+@maintenance_exempt
 def telegram_person_language(telegram_id: int):
     """Langue dans laquelle le bot écrit à cette personne (alerte de mission,
     notification à l'autre partie). Rien d'autre de son profil. Personne
@@ -2832,8 +2880,31 @@ def telegram_person_language(telegram_id: int):
         return {"status": "ok", "language": profils.language_of(db, account_id) if account_id is not None else None}
 
 
+@router.get("/api/service-status")
+@terms_exempt
+@maintenance_exempt
+@open_to(ledger.TELEGRAM, ledger.WHATSAPP)
+def service_status(
+    service_channel: str = Depends(verify_service_key),
+    x_actor_channel: str | None = Header(default=None),
+    x_actor_id: str | None = Header(default=None),
+):
+    """NexisHub est-il en maintenance (backend/app/maintenance.py) ? Lu par
+    les bots et la Mini App pour répondre « en maintenance » avant toute
+    action. Avec une personne nommée (en-têtes d'acteur), aussi sa langue
+    (`null` si inconnue), pour le lui dire dans sa langue."""
+    with SessionLocal() as db:
+        body = {"status": "ok", "maintenance": not maintenance.is_running(db)}
+        if x_actor_channel is not None or x_actor_id is not None:
+            actor = current_actor(service_channel, x_actor_channel, x_actor_id)
+            account_id = ledger.account_id_for(db, actor.channel, actor.external_id)
+            body["language"] = profils.language_of(db, account_id) if account_id is not None else None
+        return body
+
+
 @router.get("/api/services")
 @terms_exempt
+@maintenance_exempt
 @open_to(ledger.TELEGRAM, ledger.WHATSAPP)
 def list_services():
     """Catalogue actif et communes servies, dans l'ordre d'affichage. Les

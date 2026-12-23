@@ -925,13 +925,18 @@ def money_switch_changed(
     source: str,
     reason: str,
     changed_at: datetime,
+    details: str | None = None,
 ) -> None:
-    """Flux d'argent coupé ou rouvert : les autres admins sont prévenus (tous,
-    si le changement vient du serveur)."""
+    """Interrupteur coupé ou rouvert : les autres admins sont prévenus (tous,
+    si le changement vient du serveur). `details` : délais prolongés à la
+    fin d'une maintenance."""
     who = f"l'admin (compte {admin_account_id})" if admin_account_id is not None else f"le serveur ({html.escape(source)})"
     enqueue_admins(
         db,
         event_key=f"admin_money_switch:{label.lower()}:{changed_at:%Y%m%d%H%M%S%f}",
-        params=admin_text(f"{'🟢' if opened else '⛔'} {html.escape(label)} {html.escape(state_text)} par {who} : {html.escape(reason)}"),
+        params=admin_text(
+            f"{'🟢' if opened else '⛔'} {html.escape(label)} {html.escape(state_text)} par {who} : {html.escape(reason)}"
+            + (f"\n{html.escape(details)}" if details else "")
+        ),
         except_account_id=admin_account_id,
     )

@@ -251,4 +251,4 @@ def test_the_admin_lists_open_disputes_and_payment_mismatches(client, env, admin
 
     assert disputes.status_code == 200 and disputes.json() == {"disputes": []}
     assert mismatches.status_code == 200 and mismatches.json() == {"intents": []}
-    assert {s["name"] for s in switches.json()["switches"]} == {"collections", "payouts"}
+    assert {s["name"] for s in switches.json()["switches"]} == {"collections", "payouts", "service"}

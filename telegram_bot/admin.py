@@ -153,13 +153,19 @@ async def cmd_couper_app(message: Message):
     await message.answer(f"📵 Téléphones de l'application coupés : <b>{body['revoked']}</b>.", parse_mode="HTML")
 
 
-# --- Interrupteurs d'arrêt Mobile Money (backend/app/interrupteurs.py) ---------------
+# --- Interrupteurs d'arrêt (backend/app/interrupteurs.py) ---------------------------
 
-SWITCH_NAMES = {"encaissements": "collections", "versements": "payouts"}
-SWITCH_LABELS = {"collections": "Encaissements", "payouts": "Versements"}
+SWITCH_NAMES = {"encaissements": "collections", "versements": "payouts", "service": "service"}
+SWITCH_LABELS = {"collections": "Encaissements", "payouts": "Versements", "service": "Service"}
+# (ouvert, coupé, rouvert) : « Encaissements coupés », « Service coupé ».
+SWITCH_STATES = {
+    "collections": ("ouverts", "coupés", "rouverts"),
+    "payouts": ("ouverts", "coupés", "rouverts"),
+    "service": ("ouvert", "coupé (maintenance)", "rouvert"),
+}
 SWITCH_USAGE = (
-    "Couper : /couper encaissements <raison> (ou versements)\n"
-    "Rouvrir : /rouvrir encaissements <raison> (ou versements)"
+    "Couper : /couper encaissements <raison> (ou versements, ou service pour la maintenance)\n"
+    "Rouvrir : /rouvrir encaissements <raison> (ou versements, ou service)"
 )
 SWITCH_REFUSALS = {
     "reason_required": "Une raison est obligatoire (500 caractères au plus).",
@@ -168,14 +174,15 @@ SWITCH_REFUSALS = {
 
 
 def switches_text(switches: list[dict]) -> str:
-    lines = ["🛑 <b>Interrupteurs Mobile Money</b>"]
+    lines = ["🛑 <b>Interrupteurs</b>"]
     for item in switches:
         label = SWITCH_LABELS.get(item["name"], item["name"])
+        opened, closed, _ = SWITCH_STATES.get(item["name"], ("ouvert", "coupé", "rouvert"))
         if item["is_open"]:
-            lines.append(f"🟢 {label} : ouverts")
+            lines.append(f"🟢 {label} : {opened}")
         else:
             since = (item.get("changed_at") or "")[:16].replace("T", " ")
-            lines.append(f"⛔ {label} : <b>coupés</b> depuis le {since} UTC ({html.escape(item.get('reason') or '')})")
+            lines.append(f"⛔ {label} : <b>{closed}</b> depuis le {since} UTC ({html.escape(item.get('reason') or '')})")
     lines += ["", html.escape(SWITCH_USAGE)]
     return "\n".join(lines)
 
@@ -210,8 +217,9 @@ async def admin_switches(callback: CallbackQuery):
 
 @router.message(Command("couper", "rouvrir"))
 async def cmd_couper_rouvrir(message: Message):
-    """`/couper encaissements <raison>`, `/rouvrir versements <raison>` : coupe
-    ou rouvre un flux Mobile Money sans redéployer. Le backend revérifie que
+    """`/couper encaissements <raison>`, `/rouvrir versements <raison>`,
+    `/couper service <raison>` (maintenance) : coupe ou rouvre sans
+    redéployer. Le backend revérifie que
     l'auteur est admin et garde la raison au journal ; les autres admins sont
     prévenus."""
     if refusal := await _access_refusal(message.from_user.id):
@@ -233,11 +241,11 @@ async def cmd_couper_rouvrir(message: Message):
         # Rien n'a changé. Depuis le serveur : python -m backend.app.interrupteurs.
         await message.answer(
             "Backend injoignable : rien n'a changé. Depuis le serveur : "
-            "python -m backend.app.interrupteurs couper|rouvrir encaissements|versements --raison \"...\""
+            "python -m backend.app.interrupteurs couper|rouvrir encaissements|versements|service --raison \"...\""
         )
         return
     label = SWITCH_LABELS[name]
-    state_text = "rouverts" if command == "rouvrir" else "coupés"
+    state_text = SWITCH_STATES[name][2 if command == "rouvrir" else 1]
     if not body["changed"]:
         await message.answer(f"{label} déjà {state_text} : rien n'a changé.")
         return

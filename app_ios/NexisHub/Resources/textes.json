@@ -3825,6 +3825,11 @@
   "fr": "Rouvrir les versements ?",
   "ln": "Kofungola lisusu kotinda mbongo ?"
  },
+ "teamSwitchOpenService": {
+  "en": "Take NexisHub out of maintenance?",
+  "fr": "Sortir NexisHub de la maintenance ?",
+  "ln": "Kozongisa NexisHub na mosala ?"
+ },
  "teamUnavailable": {
   "en": "This decision is no longer possible: the item has changed.",
   "fr": "Cette décision n'est plus possible : l'élément a changé.",

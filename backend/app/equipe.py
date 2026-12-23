@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from backend.app import crud, fichiers, interrupteurs, ledger, mobile_money, profils
 from backend.app.models import (
-    MONEY_SWITCHES,
+    SWITCHES,
     BotMission,
     ClientProfile,
     ClientServiceRequest,
@@ -268,7 +268,7 @@ def describe(db: Session, action: str, target: str, params: dict, viewer_account
             raise DecisionRefused("payment_intent_not_found", 404)
         return {"intent": mismatch_view(db, intent), "decision": params["decision"]}
     if action == SWITCH_OPEN:
-        if target not in MONEY_SWITCHES:
+        if target not in SWITCHES:
             raise DecisionRefused("unknown_switch", 404)
         return {"switch": target, "reason": params["reason"]}
     raise DecisionRefused("unknown_action", 422)

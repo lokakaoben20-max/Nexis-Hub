@@ -847,7 +847,14 @@ def expire_stale_quotes(db: Session, now: datetime | None = None) -> list[BotQuo
     Si un devis expiré était le dernier devis actif d'une mission `quoted`, la
     mission repasse à `pending` pour rester matchable — sinon elle resterait
     coincée sur `quoted` sans plus aucun devis vivant.
+
+    Rien pendant une maintenance (`maintenance.hold_running` lève
+    `maintenance`) : le client ne peut pas accepter, son délai est repoussé
+    à la réouverture.
     """
+    from backend.app import maintenance
+
+    maintenance.hold_running(db)
     stale_quotes = (
         db.query(BotQuote)
         .filter(BotQuote.status == "pending", BotQuote.valid_until <= (now or datetime.utcnow()))
