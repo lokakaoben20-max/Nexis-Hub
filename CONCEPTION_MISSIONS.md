@@ -197,7 +197,12 @@ Décisions de Ben du 11 et du 23 décembre 2026. Règles : `backend/app/diagnost
 - **Fin sans diagnostic.** Pas fait 24 heures après le choix : la demande est
   close (`cancelled`, tâche `diagnostics-echeances`, toutes les 10 minutes).
   Sur place, le client annule tant que le prestataire n'a pas dit « je suis
-  arrivé » (`POST /api/bot/missions/{id}/diagnostic/cancel`). « Ce n'est pas
+  arrivé » (`POST /api/bot/missions/{id}/diagnostic/cancel`). La même route
+  sert au client qui ne poursuit pas une fois le diagnostic fait (sur place
+  ou à distance), tant qu'aucun devis n'est payé : devis ouverts refusés,
+  demande close, prestataire prévenu (`client_stopped`). Une mission
+  réservée ne reprend plus d'offre d'un autre prestataire, et seuls le
+  client, l'équipe et le prestataire du diagnostic lisent le constat. « Ce n'est pas
   lui » pendant un diagnostic offert : demande close, équipe prévenue, pas de
   litige (aucun argent n'a bougé).
 - **Diagnostic payant** : refusé par le serveur (`diagnostic_paid_unavailable`)

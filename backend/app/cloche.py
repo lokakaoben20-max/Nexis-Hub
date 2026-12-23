@@ -65,6 +65,7 @@ APP_TEXTS: dict[str, str | None] = {
     "diagnostic_booked_provider_remote": "diagnostic_booked",
     "diagnostic_offer_rejected_provider": "diagnostic_offer_rejected",
     "diagnostic_cancelled_provider": "diagnostic_cancelled",
+    "diagnostic_stopped_provider": "diagnostic_stopped",
     "diagnostic_lapsed_client": "diagnostic_lapsed",
     "diagnostic_lapsed_provider": "diagnostic_lapsed",
     "presence_confirmed_diagnostic_client": "diagnostic_started",

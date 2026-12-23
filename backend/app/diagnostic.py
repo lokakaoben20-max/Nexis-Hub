@@ -240,7 +240,9 @@ def create_offer(db: Session, mission_id: int, provider_account_id: int) -> Diag
         raise DiagnosticRefused("provider_is_client")
     if not _was_alerted(db, mission_id, provider_account_id):
         raise DiagnosticRefused("provider_not_alerted", 403)
-    if mission.status not in OFFERABLE_STATUSES:
+    if mission.status not in OFFERABLE_STATUSES or booking(db, mission_id) is not None:
+        # Une mission réservée une fois ne reprend plus d'offre, même chiffrée
+        # ensuite (`quoted`) : seul le prestataire du diagnostic continue.
         raise DiagnosticRefused("mission_not_open")
     if mission_policy(db, mission) == NONE:
         raise DiagnosticRefused("diagnostic_not_offered_for_mission")
@@ -285,7 +287,8 @@ def _offer_for_client(db: Session, offer_id: int, client_account_id: int) -> tup
         return None
     mission = db.get(BotMission, offer.mission_id)
     if mission is None or mission.client_account_id != client_account_id:
-        raise DiagnosticRefused("not_mission_client", 403)
+        # Comme un numéro inconnu : on ne confirme pas qu'une offre existe.
+        return None
     mission = _lock_mission(db, offer.mission_id)
     db.refresh(offer)
     return offer, mission
@@ -311,7 +314,7 @@ def decide_accept_offer(db: Session, offer_id: int, client_account_id: int) -> D
         return offer
     now = _utcnow()
     _require_offer_open(offer, now)
-    if mission.status not in OFFERABLE_STATUSES:
+    if mission.status not in OFFERABLE_STATUSES or booking(db, mission.mission_id) is not None:
         raise DiagnosticRefused("mission_not_open")
     if offer.fee > ledger.ZERO:
         raise DiagnosticRefused("diagnostic_paid_unavailable")
@@ -448,16 +451,43 @@ def _end(db: Session, mission: BotMission, row: MissionDiagnostic, reason: str, 
     mission.status_changed_at = now
 
 
+AFTER_DIAGNOSIS = {DIAGNOSING, "quoted"}
+
+
+def _client_may_stop(db: Session, mission: BotMission, row: MissionDiagnostic) -> bool:
+    """Le client arrête la demande : sur place avant « je suis arrivé », ou,
+    sur place comme à distance, une fois le diagnostic fait et tant qu'aucun
+    devis n'est payé (il ne poursuit pas, Ben 11/12)."""
+    if row.ended_at is not None:
+        return False
+    if is_done(row):
+        return mission.status in AFTER_DIAGNOSIS
+    if row.mode != ON_SITE_MODE or mission.status != BOOKED or row.started_at is not None:
+        # À distance, seule l'échéance de 24 heures met fin au diagnostic.
+        return False
+    presence = db.get(MissionPresence, mission.mission_id)
+    return presence is None or presence.arrival_declared_at is None
+
+
 def cancel_by_client(db: Session, mission_id: int, client_account_id: int) -> BotMission:
-    """Sur place, le client annule le diagnostic tant que le prestataire n'a
-    pas dit « je suis arrivé ». Écrit sans valider. Rejoué : même mission."""
+    """Le client arrête la demande pendant ou après le diagnostic
+    (`_client_may_stop`). Écrit sans valider. Rejoué : même mission."""
     mission = _lock_mission(db, mission_id)
     if mission.client_account_id != client_account_id:
         raise DiagnosticRefused("not_mission_client", 403)
     row = booking(db, mission_id)
     if row is None:
         raise DiagnosticRefused("diagnostic_not_booked")
-    if row.end_reason == "client_cancelled":
+    if row.end_reason in ("client_cancelled", "client_stopped"):
+        return mission
+    if row.ended_at is None and is_done(row):
+        if mission.status not in AFTER_DIAGNOSIS:
+            raise DiagnosticRefused("diagnostic_not_cancellable")
+        for quote in db.scalars(select(BotQuote).where(BotQuote.mission_id == mission_id, BotQuote.status == "pending")):
+            quote.status = "rejected"
+        _end(db, mission, row, "client_stopped", _utcnow())
+        evenements.diagnostic_stopped(db, mission)
+        db.flush()
         return mission
     if row.ended_at is not None or mission.status != BOOKED or row.started_at is not None:
         raise DiagnosticRefused("diagnostic_not_cancellable")
@@ -556,17 +586,16 @@ def offer_view(db: Session, offer: DiagnosticOffer) -> dict:
     }
 
 
-def mission_view(db: Session, mission: BotMission, role: str | None) -> dict:
+def mission_view(db: Session, mission: BotMission, role: str | None, viewer_account_id: int | None = None) -> dict:
     """Le diagnostic d'une mission tel que le voit `role` (client, provider,
     admin) : ce que la spécialité demande, la réservation, et pour le client
     et l'admin les offres reçues."""
     row = booking(db, mission.mission_id)
     view = {"policy": mission_policy(db, mission), "booking": None}
-    if row is not None:
-        cancellable = False
-        if row.ended_at is None and row.mode == ON_SITE_MODE and row.started_at is None and mission.status == BOOKED:
-            presence = db.get(MissionPresence, mission.mission_id)
-            cancellable = presence is None or presence.arrival_declared_at is None
+    # Le constat et la réservation ne regardent que le client, l'équipe et le
+    # prestataire du diagnostic, jamais les autres prestataires prévenus.
+    if row is not None and (role in ("client", "admin") or (role == "provider" and viewer_account_id == row.provider_account_id)):
+        cancellable = _client_may_stop(db, mission, row)
         view["booking"] = {
             "offer_id": row.offer_id,
             "provider_account_id": row.provider_account_id,

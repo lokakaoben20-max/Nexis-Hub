@@ -210,7 +210,7 @@ class MissionPresence(Base):
 # prévenu à une demande qui demande un diagnostic. `fee` = 0 : offert.
 DIAGNOSTIC_OFFER_STATUSES = ("pending", "accepted", "rejected", "expired")
 # Fin d'une réservation de diagnostic avant qu'il soit fait.
-DIAGNOSTIC_END_REASONS = ("client_cancelled", "lapsed", "wrong_person")
+DIAGNOSTIC_END_REASONS = ("client_cancelled", "client_stopped", "lapsed", "wrong_person")
 
 
 class DiagnosticOffer(Base):
@@ -272,10 +272,12 @@ class MissionDiagnostic(Base):
         CheckConstraint(
             f"end_reason IS NULL OR {_in('end_reason', DIAGNOSTIC_END_REASONS)}", name="ck_mission_diagnostics_end_reason"
         ),
-        # Un diagnostic fait ne prend plus fin ; un diagnostic sur place n'a
+        # Un diagnostic fait ne prend fin que si le client ne poursuit pas
+        # (`client_stopped`, seulement après lui) ; un diagnostic sur place n'a
         # pas de rapport sans présence, un diagnostic à distance pas de présence.
         CheckConstraint(
-            "ended_at IS NULL OR (started_at IS NULL AND reported_at IS NULL)", name="ck_mission_diagnostics_end_before_done"
+            "(ended_at IS NULL OR end_reason = 'client_stopped' OR (started_at IS NULL AND reported_at IS NULL))"
+            " AND (end_reason IS NULL OR end_reason <> 'client_stopped' OR started_at IS NOT NULL OR reported_at IS NOT NULL)", name="ck_mission_diagnostics_end_before_done"
         ),
         CheckConstraint("mode = 'sur_place' OR started_at IS NULL", name="ck_mission_diagnostics_remote_no_presence"),
         CheckConstraint(

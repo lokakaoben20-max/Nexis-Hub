@@ -516,3 +516,53 @@ def test_a_rejected_offer_tells_its_provider(api, backend, catalogue):
     assert code(accept(api, offer_id)) == "diagnostic_offer_not_open"
     with backend.database.SessionLocal() as db:
         assert notice(db, f"diagnostic_offer_rejected:{offer_id}", account).message_key == "diagnostic_offer_rejected_provider"
+
+
+def test_once_booked_no_other_provider_offers_or_reads_the_findings(api, backend, catalogue):
+    provider(api, 11, ALL)
+    provider(api, 12, ALL)
+    mission_id = ask(api, "fuites", mode="a_distance")
+    offer_id = offer(api, mission_id, 11).json()["offer"]["id"]
+    assert accept(api, offer_id).status_code == 200
+    assert quote(api, mission_id, 11, findings=FINDINGS).status_code == 200
+    # Chiffrée (`quoted`), la mission reste au prestataire du diagnostic.
+    late = offer(api, mission_id, 12)
+    assert (late.status_code, code(late)) == (409, "mission_not_open")
+    assert mission_view(api, mission_id, actor=12)["diagnostic"]["booking"] is None
+    assert mission_view(api, mission_id, actor=11)["diagnostic"]["booking"]["findings"] == FINDINGS
+    assert mission_view(api, mission_id)["diagnostic"]["booking"]["findings"] == FINDINGS
+
+
+def test_an_offer_of_another_client_does_not_exist(api, catalogue):
+    provider(api, 11, ALL)
+    mission_id = ask(api, "fuites")
+    offer_id = offer(api, mission_id, 11).json()["offer"]["id"]
+    ask(api, "fuites", client=77)  # un autre client, avec sa propre demande
+    for path in ("accept", "reject"):
+        stranger = api.post(f"/api/bot/diagnostic-offers/{offer_id}/{path}", headers=tg(77))
+        missing = api.post(f"/api/bot/diagnostic-offers/{offer_id + 1000}/{path}", headers=tg(77))
+        assert stranger.status_code == missing.status_code == 404, (stranger.text, missing.text)
+        assert code(stranger) == code(missing)
+
+
+@pytest.mark.parametrize("mode", ["a_distance", "sur_place"])
+def test_after_the_diagnostic_the_client_may_stop(api, backend, catalogue, mode):
+    mission_id, provider_account = _booked(api, mode=mode)
+    if mode == "sur_place":
+        with backend.database.SessionLocal() as db:
+            presence.declare_arrival(db, mission_id, provider_account)
+            presence.confirm_by_client(db, mission_id, ledger.account_id_for(db, ledger.TELEGRAM, CLIENT))
+        assert mission_view(api, mission_id)["mission"]["status"] == "diagnosing"
+        assert mission_view(api, mission_id)["diagnostic"]["booking"]["client_can_cancel"] is True
+    assert quote(api, mission_id, 11, findings=FINDINGS).status_code == 200
+    assert mission_view(api, mission_id)["diagnostic"]["booking"]["client_can_cancel"] is True
+    for _ in range(2):  # rejoué : même réponse
+        stopped = api.post(f"/api/bot/missions/{mission_id}/diagnostic/cancel", headers=tg(CLIENT))
+        assert stopped.status_code == 200, stopped.text
+        assert stopped.json()["mission"]["status"] == "cancelled"
+    with backend.database.SessionLocal() as db:
+        assert db.get(MissionDiagnostic, mission_id).end_reason == "client_stopped"
+        assert {q.status for q in db.query(BotQuote).filter_by(mission_id=mission_id)} == {"rejected"}
+        assert notice(db, f"diagnostic_stopped:{mission_id}", provider_account).message_key == "diagnostic_stopped_provider"
+        assert ledger.mission_operation(db, mission_id, ledger.FUNDING) is None
+    assert api.get(f"/api/bot/missions/{mission_id}/destination", headers=tg(11)).status_code != 200

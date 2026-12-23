@@ -1444,7 +1444,7 @@ def create_bot_mission(
     return _run_idempotent(request, response, actor, idempotency_key, fingerprint_body, action)
 
 
-def _mission_view(db, mission: BotMission, role: str) -> dict:
+def _mission_view(db, mission: BotMission, role: str, viewer_account_id: int | None = None) -> dict:
     """Mission telle qu'une personne autorisée la lit : état, argent, médias
     et, pour le client, les prestataires prévenus."""
     provider = profils.provider_profile(db, mission.provider_account_id)
@@ -1459,7 +1459,7 @@ def _mission_view(db, mission: BotMission, role: str) -> dict:
             ],
         },
         "money": ledger.mission_money_state(db, mission.mission_id),
-        "diagnostic": diagnostic.mission_view(db, mission, role),
+        "diagnostic": diagnostic.mission_view(db, mission, role, viewer_account_id),
         "viewer_role": role,
     }
     if role in ("client", "admin"):
@@ -1880,8 +1880,8 @@ def cancel_diagnostic(
     actor: Actor = Depends(current_actor),
     idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
 ):
-    """Sur place, le client annule le diagnostic tant que le prestataire n'a
-    pas dit « je suis arrivé »."""
+    """Le client arrête la demande : sur place avant « je suis arrivé », ou
+    une fois le diagnostic fait, tant qu'aucun devis n'est payé."""
     return _diagnostic_decision(
         request, response, actor, idempotency_key,
         lambda db, client: diagnostic.cancel_by_client(db, mission_id, client),
@@ -2720,6 +2720,7 @@ def get_mission(mission_id: int, actor: Actor = Depends(current_actor)):
     with SessionLocal() as db:
         mission = db.get(BotMission, mission_id)
         role = None
+        account_id = None
         if mission is not None:
             if _is_admin(actor):
                 role = "admin"
@@ -2728,7 +2729,7 @@ def get_mission(mission_id: int, actor: Actor = Depends(current_actor)):
                 role = crud.mission_viewer_role(db, mission, account_id)
         if role is None:
             raise HTTPException(status_code=404, detail={"code": "mission_not_found"})
-        return {"status": "ok", **_mission_view(db, mission, role)}
+        return {"status": "ok", **_mission_view(db, mission, role, account_id)}
 
 
 @router.get("/api/bot/missions/{mission_id}/destination")

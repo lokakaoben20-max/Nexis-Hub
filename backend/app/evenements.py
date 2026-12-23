@@ -1035,6 +1035,17 @@ def diagnostic_cancelled(db: Session, mission: BotMission) -> None:
     )
 
 
+def diagnostic_stopped(db: Session, mission: BotMission) -> None:
+    """Le client ne poursuit pas après le diagnostic : la demande est close."""
+    enqueue(
+        db,
+        event_key=f"diagnostic_stopped:{mission.mission_id}",
+        account_id=mission.provider_account_id,
+        message_key="diagnostic_stopped_provider",
+        params={"mission_id": mission.mission_id},
+    )
+
+
 def diagnostic_lapsed(db: Session, mission: BotMission) -> None:
     """Diagnostic pas fait dans les 24 heures : la demande est close."""
     for account_id, message_key in (

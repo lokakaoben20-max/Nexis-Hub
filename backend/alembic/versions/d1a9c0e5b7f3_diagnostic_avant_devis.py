@@ -117,11 +117,12 @@ def upgrade() -> None:
             name="ck_mission_diagnostics_end_complete",
         ),
         sa.CheckConstraint(
-            "end_reason IS NULL OR end_reason IN ('client_cancelled', 'lapsed', 'wrong_person')",
+            "end_reason IS NULL OR end_reason IN ('client_cancelled', 'client_stopped', 'lapsed', 'wrong_person')",
             name="ck_mission_diagnostics_end_reason",
         ),
         sa.CheckConstraint(
-            "ended_at IS NULL OR (started_at IS NULL AND reported_at IS NULL)",
+            "(ended_at IS NULL OR end_reason = 'client_stopped' OR (started_at IS NULL AND reported_at IS NULL))"
+            " AND (end_reason IS NULL OR end_reason <> 'client_stopped' OR started_at IS NOT NULL OR reported_at IS NOT NULL)",
             name="ck_mission_diagnostics_end_before_done",
         ),
         sa.CheckConstraint("mode = 'sur_place' OR started_at IS NULL", name="ck_mission_diagnostics_remote_no_presence"),
