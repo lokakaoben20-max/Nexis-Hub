@@ -286,6 +286,21 @@ def test_bots_get_maintenance_except_admins_payments_and_health(monkeypatch, bac
     assert webhook.status_code != 503
 
 
+def test_meta_callbacks_are_never_refused_for_maintenance(monkeypatch, backend_db_url):
+    """Statuts des notifications et événements du compte relayés par le
+    service WhatsApp : des retours de Meta, comme ceux des opérateurs de
+    paiement, jamais refusés pour maintenance."""
+    monkeypatch.setenv("BACKEND_API_KEY_WHATSAPP", "test-whatsapp-api-key-not-a-secret")
+    backend_main, database = _reload_main(monkeypatch, backend_db_url)
+    service = TestClient(backend_main.app)
+    service.headers["X-API-Key"] = "test-whatsapp-api-key-not-a-secret"
+    with database.SessionLocal() as db:
+        cut(db)
+    for path in ("/api/whatsapp/statuses", "/api/whatsapp/meta-events"):
+        answer = service.post(path, json={}, headers={"Idempotency-Key": f"cle-{path[-8:]}"})
+        assert answer.status_code == 422, (path, answer.text)  # lu, puis refusé pour son corps vide
+
+
 def test_a_wrong_key_is_still_refused_before_the_maintenance_answer(monkeypatch, backend_db_url):
     backend_main, database = _reload_main(monkeypatch, backend_db_url)
     with database.SessionLocal() as db:

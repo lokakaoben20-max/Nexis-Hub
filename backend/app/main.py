@@ -267,7 +267,9 @@ _MAINTENANCE_EXEMPT = "__nexis_maintenance_exempt__"
 def maintenance_exempt(endpoint):
     """Route ouverte pendant la maintenance : lectures sans argent dont les
     canaux ont besoin pour démarrer et dire « en maintenance » dans la bonne
-    langue (catalogue, état du service, langue d'une personne)."""
+    langue (catalogue, état du service, langue d'une personne), et retours
+    de Meta (statuts des notifications, événements du compte, heure d'un
+    message), qui ne sont pas des actions des personnes."""
     setattr(endpoint, _MAINTENANCE_EXEMPT, True)
     return endpoint
 
@@ -1147,6 +1149,7 @@ class WhatsAppSeenPayload(BaseModel):
 
 @router.post("/api/whatsapp/seen")
 @terms_exempt
+@maintenance_exempt
 @open_to(ledger.WHATSAPP)
 @idempotent
 def whatsapp_seen(
@@ -1195,6 +1198,7 @@ class WhatsAppStatusPayload(BaseModel):
 
 @router.post("/api/whatsapp/statuses")
 @terms_exempt
+@maintenance_exempt
 @open_to(ledger.WHATSAPP)
 @idempotent
 def whatsapp_status(
@@ -1244,6 +1248,7 @@ class WhatsAppMetaEventPayload(BaseModel):
 
 @router.post("/api/whatsapp/meta-events")
 @terms_exempt
+@maintenance_exempt
 @open_to(ledger.WHATSAPP)
 @idempotent
 def whatsapp_meta_event(
