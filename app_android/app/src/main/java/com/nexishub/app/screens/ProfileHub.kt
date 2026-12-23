@@ -112,10 +112,17 @@ suspend fun AppModel.resumeServiceIfPauseEnded() {
     if (!end.isAfter(Instant.now())) setService(true)
 }
 
-/** « 00:15 » ou « 12:15 AM », selon la langue. */
+/** « 9 h », « 8 h 41 » ; en anglais « 9 am », « 8:41 am » (comme sur iPhone). */
 fun AppModel.clock(at: Instant): String {
-    val pattern = if (language == "en") "h:mm a" else "HH:mm"
-    return DateTimeFormatter.ofPattern(pattern, Locale.US).withZone(ZoneId.systemDefault()).format(at)
+    val time = at.atZone(ZoneId.systemDefault())
+    val hour = time.hour
+    val mm = "%02d".format(time.minute)
+    if (language == "en") {
+        val h = if (hour % 12 == 0) 12 else hour % 12
+        val suffix = if (hour < 12) "am" else "pm"
+        return if (time.minute == 0) "$h $suffix" else "$h:$mm $suffix"
+    }
+    return if (time.minute == 0) "$hour h" else "$hour h $mm"
 }
 
 /** Demain à 7 h. */
