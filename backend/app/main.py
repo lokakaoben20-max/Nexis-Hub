@@ -265,9 +265,9 @@ _MAINTENANCE_EXEMPT = "__nexis_maintenance_exempt__"
 
 
 def maintenance_exempt(endpoint):
-    """Route ouverte pendant la maintenance : lectures sans personne ni
-    argent dont les canaux ont besoin pour démarrer et dire « en
-    maintenance » (catalogue, état du service)."""
+    """Route ouverte pendant la maintenance : lectures sans argent dont les
+    canaux ont besoin pour démarrer et dire « en maintenance » dans la bonne
+    langue (catalogue, état du service, langue d'une personne)."""
     setattr(endpoint, _MAINTENANCE_EXEMPT, True)
     return endpoint
 
@@ -2865,6 +2865,7 @@ def list_my_service_requests(actor: Actor = Depends(current_actor)):
 
 @router.get("/api/bot/telegram/{telegram_id}/language")
 @terms_exempt
+@maintenance_exempt
 def telegram_person_language(telegram_id: int):
     """Langue dans laquelle le bot écrit à cette personne (alerte de mission,
     notification à l'autre partie). Rien d'autre de son profil. Personne
