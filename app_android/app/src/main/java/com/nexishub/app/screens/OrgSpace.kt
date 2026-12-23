@@ -276,6 +276,7 @@ fun OrgHomeTab(orgId: Int, onTab: (Int) -> Unit) {
     }
     TabScaffold(
         org?.shortName ?: "NexisHub",
+        flat = true,
         actions = {
             Row(
                 Modifier.padding(end = 12.dp).clip(CircleShape).background(p.soft)

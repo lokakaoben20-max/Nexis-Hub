@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.nexishub.app.data.ProviderStatus
 import com.nexishub.app.data.AppFeature
@@ -388,12 +390,42 @@ private suspend fun captureDraft(app: AppModel): ServiceRequestDraft? {
     )
 }
 
-/** Grand titre en Unbounded qui se replie au défilement. */
+/** Grand titre en Unbounded qui se replie au défilement. Les accueils ont
+ * à la place une barre plate (flat), assortie à la barre d'onglets du bas
+ * (choix de Ben du 2026-12-23, maquette « Barre du haut NexisHub »). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TabScaffold(heading: String, actions: @Composable () -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
+fun TabScaffold(
+    heading: String,
+    actions: @Composable () -> Unit = {},
+    flat: Boolean = false,
+    content: @Composable (PaddingValues) -> Unit,
+) {
     val p = LocalPalette.current
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    if (flat) {
+        Scaffold(
+            containerColor = p.bg,
+            topBar = {
+                Column(Modifier.fillMaxWidth().background(p.surface).statusBarsPadding()) {
+                    Row(
+                        Modifier.fillMaxWidth().height(60.dp).padding(start = 16.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            heading, style = title(20, color = p.ink), maxLines = 1,
+                            modifier = Modifier.weight(1f).semantics { this.heading() },
+                        )
+                        actions()
+                    }
+                    HorizontalDivider(thickness = 0.5.dp, color = p.line)
+                }
+            },
+            contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+            content = content,
+        )
+        return
+    }
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         containerColor = p.bg,
@@ -441,6 +473,7 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
 
     TabScaffold(
         greeting,
+        flat = true,
         actions = {
             // La cloche : un point rouge quand une notification n'a pas été lue,
             // et elle sonne seule tant qu'il en reste (choix de Ben du 2026-12-23).
@@ -453,7 +486,7 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
                     modifier = Modifier.semantics { contentDescription = app.t("notifications") },
                 ) {
                     BadgedBox(badge = { if (unread) Badge(containerColor = Nexis.danger) }) {
-                        BulleIcone(Bulle.CLOCHE, bellT, size = 24.dp)
+                        BulleIcone(Bulle.CLOCHE, bellT, size = 24.dp, brush = SolidColor(p.ink))
                     }
                 }
             }

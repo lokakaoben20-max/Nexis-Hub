@@ -501,8 +501,8 @@ private struct CurrencySwitch: View {
     }
 }
 
-/// Barre du haut des accueils : la salutation à gauche, toujours à la même
-/// place, et les boutons à droite. Elle remplace le grand titre d'iOS, qui
+/// Barre du haut des accueils, plate : la salutation à gauche, toujours à la
+/// même place, et les boutons à droite. Elle remplace le grand titre d'iOS, qui
 /// se centre quand on fait défiler.
 private struct GreetingHeader<Trailing: View>: ViewModifier {
     let title: String
@@ -513,9 +513,12 @@ private struct GreetingHeader<Trailing: View>: ViewModifier {
             .navigationTitle(title)
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
+                // Barre plate assortie à la barre d'onglets du bas (choix de
+                // Ben du 2026-12-23, maquette « Barre du haut NexisHub ») :
+                // même fond sur toute la largeur et un trait fin dessous.
                 HStack(spacing: 10) {
                     Text(title)
-                        .font(.title(24, .semibold, relativeTo: .title1))
+                        .font(.title(20, .semibold, relativeTo: .title2))
                         .foregroundStyle(Nexis.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -523,10 +526,10 @@ private struct GreetingHeader<Trailing: View>: ViewModifier {
                     Spacer(minLength: 8)
                     trailing
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 6)
-                .padding(.bottom, 10)
-                .background(Nexis.bg.opacity(0.96).ignoresSafeArea(edges: .top))
+                .padding(.horizontal, 16)
+                .frame(height: 60)
+                .background(Nexis.surface.ignoresSafeArea(edges: .top))
+                .overlay(alignment: .bottom) { Rectangle().fill(Nexis.line).frame(height: 0.5) }
             }
     }
 }
@@ -556,11 +559,13 @@ struct HeaderIconButton: View {
             BulleAnimee(joue: taps, sonne: dot && Bulle(symbol: systemImage) == .cloche) { t in
                 icon(t)
                     .frame(width: 40, height: 40)
-                    .background(Nexis.surface, in: Circle())
-                    .overlay(Circle().strokeBorder(Nexis.line, lineWidth: 0.5))
+                    .contentShape(Circle())
                     .overlay(alignment: .topTrailing) {
                         if dot {
-                            Circle().fill(Nexis.danger).frame(width: 9, height: 9).offset(x: -8, y: 8)
+                            Circle().fill(Nexis.danger)
+                                .frame(width: 9, height: 9)
+                                .overlay(Circle().strokeBorder(Nexis.surface, lineWidth: 2))
+                                .offset(x: -8, y: 7)
                         }
                     }
             }
@@ -572,7 +577,8 @@ struct HeaderIconButton: View {
     @ViewBuilder
     private func icon(_ t: Double) -> some View {
         if let bulle = Bulle(symbol: systemImage) {
-            BulleIcone(bulle: bulle, t: t, size: 21)
+            // Pleine et marine, comme les icônes de la barre d'onglets.
+            BulleIcone(bulle: bulle, t: t, size: 24, style: Nexis.ink)
         } else {
             Image(systemName: systemImage)
                 .font(.system(size: 17, weight: .semibold))
