@@ -50,6 +50,7 @@ import com.nexishub.app.data.ConsoleCode
 import com.nexishub.app.data.ConsoleComputer
 import com.nexishub.app.data.ConsoleLoginRequest
 import com.nexishub.app.data.NexisRefusal
+import com.nexishub.app.data.SwitchName
 import com.nexishub.app.data.TeamConfirmation
 import com.nexishub.app.data.TeamDecision
 import com.nexishub.app.data.TeamOutcome
@@ -234,7 +235,13 @@ private fun AppModel.decisionTitle(decision: TeamDecision): String = when (decis
     } else {
         t("teamMismatchPay", "mission" to missionLabel(decision.missionId))
     }
-    is TeamDecision.SwitchOpen -> t(if (decision.collections) "teamSwitchOpenCollections" else "teamSwitchOpenPayouts")
+    is TeamDecision.SwitchOpen -> t(
+        when (decision.name) {
+            SwitchName.COLLECTIONS -> "teamSwitchOpenCollections"
+            SwitchName.PAYOUTS -> "teamSwitchOpenPayouts"
+            SwitchName.SERVICE -> "teamSwitchOpenService"
+        }
+    )
     TeamDecision.Unavailable -> t("teamUnavailable")
 }
 

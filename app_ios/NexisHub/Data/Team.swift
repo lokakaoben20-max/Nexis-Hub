@@ -49,13 +49,20 @@ struct ConsoleComputer: Identifiable, Hashable {
     let confirmsHere: Bool
 }
 
+/// Interrupteur rouvert depuis la console (backend/app/interrupteurs.py).
+enum SwitchName: String, Hashable {
+    case collections, payouts
+    /// Mode maintenance : rouvrir remet NexisHub en service.
+    case service
+}
+
 /// Ce que l'admin confirme, lu au serveur au moment de confirmer.
 enum TeamDecision: Hashable {
     case payout(approve: Bool, name: String, net: Money?, mobile: String, phone: String, reason: String?)
     case dispute(missionId: Int, decision: String, client: String, provider: String,
                  paid: Money?, providerShare: Money?, percentage: Int?)
     case mismatch(toWallet: Bool, client: String, missionId: Int?, asked: Money?, received: Money?, from: String)
-    case switchOpen(collections: Bool, reason: String)
+    case switchOpen(SwitchName, reason: String)
     /// L'élément a changé depuis l'ordinateur : seul le refus reste.
     case unavailable
 }

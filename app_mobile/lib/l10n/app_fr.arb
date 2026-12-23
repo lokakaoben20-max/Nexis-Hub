@@ -1628,6 +1628,7 @@
   },
   "teamSwitchOpenCollections": "Rouvrir les encaissements ?",
   "teamSwitchOpenPayouts": "Rouvrir les versements ?",
+  "teamSwitchOpenService": "Sortir NexisHub de la maintenance ?",
   "teamRowSend": "Envoyer",
   "teamRowTo": "Vers",
   "teamRowFrom": "Depuis",

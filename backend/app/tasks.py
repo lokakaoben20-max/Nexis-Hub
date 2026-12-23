@@ -4,7 +4,19 @@ deux exécutions simultanées sont dans `taches.py`."""
 import logging
 from datetime import datetime, timedelta
 
-from backend.app import app_auth, app_sessions, crud, evenements, idempotency, ledger, mobile_money, notifications, reconciliation, whatsapp_links
+from backend.app import (
+    app_auth,
+    app_sessions,
+    crud,
+    evenements,
+    idempotency,
+    ledger,
+    maintenance,
+    mobile_money,
+    notifications,
+    reconciliation,
+    whatsapp_links,
+)
 from backend.app.database import SessionLocal
 from backend.app.models import BotMission, Payout
 
@@ -12,12 +24,29 @@ from backend.app.models import BotMission, Payout
 logger = logging.getLogger(__name__)
 
 
+def _paused_by_maintenance(db, task: str) -> bool:
+    """Délais des clients suspendus pendant une maintenance
+    (backend/app/maintenance.py) : la tâche ne fait rien. Les règles d'argent
+    le revérifient elles-mêmes sous verrou (`maintenance.hold_running`)."""
+    if maintenance.is_running(db):
+        return False
+    logger.info("Maintenance en cours : %s suspendu", task)
+    return True
+
+
 def check_expired_quotes() -> int:
     """Devis `pending` dont les 72 heures de validité sont passées → `expired`
     (crud.expire_stale_quotes)."""
     db = SessionLocal()
     try:
-        expired = crud.expire_stale_quotes(db)
+        if _paused_by_maintenance(db, "devis-expires"):
+            return 0
+        try:
+            expired = crud.expire_stale_quotes(db)
+        except ledger.MoneyError as error:  # maintenance commencée entre-temps
+            db.rollback()
+            logger.info("Devis expirés non rangés : %s", error.code)
+            return 0
         return len(expired)
     finally:
         db.close()
@@ -34,6 +63,8 @@ def release_auto_confirmed_missions() -> int:
     """
     db = SessionLocal()
     try:
+        if _paused_by_maintenance(db, "liberations-automatiques"):
+            return 0
         stale = crud.find_missions_due_for_auto_release(db)
         released = 0
         for stale_mission in stale:
@@ -97,6 +128,8 @@ def execute_due_dispute_decisions(now: datetime | None = None) -> int:
     now = now or ledger._utcnow()
     db = SessionLocal()
     try:
+        if _paused_by_maintenance(db, "decisions-litiges"):
+            return 0
         executed = 0
         for due in crud.find_dispute_decisions_due(db, now):
             decision_id = due.id
@@ -119,10 +152,16 @@ def expire_settlement_offers(now: datetime | None = None) -> int:
     now = now or ledger._utcnow()
     db = SessionLocal()
     try:
+        if _paused_by_maintenance(db, "accords-expires"):
+            return 0
         expired = 0
-        for due in crud.find_settlement_offers_expired(db, now):
-            if ledger.expire_dispute_settlement(db, due.id, now=now):
-                expired += 1
+        for offer_id in [due.id for due in crud.find_settlement_offers_expired(db, now)]:
+            try:
+                if ledger.expire_dispute_settlement(db, offer_id, now=now):
+                    expired += 1
+            except ledger.MoneyError as error:  # maintenance commencée entre-temps
+                db.rollback()
+                logger.info("Proposition d'accord %s non notée expirée : %s", offer_id, error.code)
         return expired
     finally:
         db.close()
@@ -134,6 +173,8 @@ def send_provider_reminders() -> int:
     écrit les relances avec le palier). Rend le nombre de missions relancées."""
     db = SessionLocal()
     try:
+        if _paused_by_maintenance(db, "relances-prestataires"):
+            return 0
         tiers = crud.find_missions_needing_reminder(db)
         return len(tiers["first"]) + len(tiers["second"])
     finally:

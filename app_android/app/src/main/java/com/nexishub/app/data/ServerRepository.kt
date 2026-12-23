@@ -512,10 +512,10 @@ class ServerRepository(
                         from = listOfNotNull(intent.optStringOrNull("operator"), intent.optStringOrNull("phone")).joinToString(" "),
                     )
                 }
-                "switch_open" -> TeamDecision.SwitchOpen(
-                    collections = details.getString("switch") == "collections",
-                    reason = details.optStringOrNull("reason") ?: "",
-                )
+                // Un interrupteur inconnu de cette version : rien à confirmer à l'aveugle.
+                "switch_open" -> SwitchName.fromServer(details.optStringOrNull("switch"))
+                    ?.let { TeamDecision.SwitchOpen(name = it, reason = details.optStringOrNull("reason") ?: "") }
+                    ?: TeamDecision.Unavailable
                 else -> TeamDecision.Unavailable
             }
         }
