@@ -60,13 +60,9 @@ struct SpaceSwitch: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Picker(app.t("spaceProvider"), selection: Binding(
+        NexisChoix(app.t("spaceProvider"), selection: Binding(
             get: { app.providerSpace },
-            set: { if $0 { app.openProviderSpace() } else { app.openClientSpace() } })) {
-            Text(app.t("spaceClient")).tag(false)
-            Text(app.t("spaceProvider")).tag(true)
-        }
-        .pickerStyle(.segmented)
+            set: { if $0 { app.openProviderSpace() } else { app.openClientSpace() } }), options: [(false, app.t("spaceClient")), (true, app.t("spaceProvider"))])
     }
 }
 

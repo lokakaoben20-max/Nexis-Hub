@@ -1,6 +1,7 @@
 package com.nexishub.app.ui
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,16 +43,18 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -163,7 +167,7 @@ fun Pill(tone: PillTone, text: String, icon: ImageVector? = null) {
     val dark = LocalPalette.current == NexisPalette.Dark
     val (background, foreground) = if (dark) tone.dark else tone.light
     Row(
-        Modifier.background(Color(background), CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
+        Modifier.background(Color(background), RoundedCornerShape(9.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -199,8 +203,11 @@ fun InfoNote(text: String, kind: NoteKind = NoteKind.INFO, icon: ImageVector = I
         NoteKind.VIOLET -> pick(0xFFECECF8, 0xFF22234A) to pick(0xFF3B3E80, 0xFFB3B5F2)
         NoteKind.DANGER -> pick(0xFFFFF6F5, 0xFF3A1715) to pick(0xFF7A3A33, 0xFFFFB4AB)
     }
+    // Le trait de couleur à gauche, la marque des notes Nexis.
     Row(
-        Modifier.fillMaxWidth().background(background, RoundedCornerShape(16.dp)).padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(background)
+            .drawBehind { drawRect(foreground, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height)) }
+            .padding(start = 18.dp, top = 14.dp, end = 14.dp, bottom = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(18.dp))
@@ -259,7 +266,7 @@ fun PersonHeader(
 fun RoundIconButton(icon: ImageVector, label: String, size: Dp = 42.dp, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(
-        Modifier.size(size).clip(CircleShape).background(p.soft)
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(p.soft)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { this.contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -329,12 +336,12 @@ private fun StepDot(state: StepState, p: NexisPalette) {
 /** Rond de choix unique (opérateur, raison du litige). */
 @Composable
 fun RadioDot(selected: Boolean) {
+    val p = LocalPalette.current
+    val dot by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.6f), label = "choix")
     Box(
-        Modifier.size(22.dp).border(
-            if (selected) 6.dp else 2.dp,
-            if (selected) Nexis.brand else pick(0xFFC9D0DB, 0xFF3A4A66),
-            CircleShape,
-        ),
+        Modifier.size(24.dp).border(2.dp, if (selected) Nexis.brand else p.ink, CircleShape).padding(5.dp)
+            .graphicsLayer { scaleX = 0.2f + 0.8f * dot; scaleY = 0.2f + 0.8f * dot; alpha = dot }
+            .background(Nexis.brand, CircleShape),
     )
 }
 
@@ -415,22 +422,16 @@ fun PhotoSlot(icon: ImageVector, label: String, onClick: () -> Unit) {
     ) { Icon(icon, contentDescription = null, tint = Color(0xFF7B8AA0), modifier = Modifier.size(22.dp)) }
 }
 
-/** Bouton bordé (« Signaler un problème », « Appeler Esther »). */
+/** Bouton bordé (« Signaler un problème », « Appeler Esther ») : le bouton
+ * secondaire en relief de Nexis. */
 @Composable
 fun OutlineButton(text: String, onClick: () -> Unit, enabled: Boolean = true, icon: ImageVector? = null) {
-    val p = LocalPalette.current
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth().height(52.dp),
-        shape = CircleShape,
-        border = BorderStroke(1.dp, pick(0xFFD5DBE5, 0xFF2D3D5A)),
-    ) {
+    NexisButton(onClick, enabled = enabled, kind = NexisButtonKind.SECONDARY) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = p.ink, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = body(16, FontWeight.SemiBold, p.ink))
+        Text(text, style = body(16, FontWeight.Bold))
     }
 }
 
@@ -533,5 +534,49 @@ fun CenteredHeading(heading: String, text: String, badge: @Composable () -> Unit
         Box(Modifier.padding(vertical = 12.dp)) { badge() }
         Text(heading, style = title(20, color = p.ink), textAlign = TextAlign.Center)
         Text(text, style = body(15, color = p.muted), textAlign = TextAlign.Center)
+    }
+}
+
+// Choix à deux
+
+/** Choix à deux de Nexis (« En cours » / « Terminées », FC / USD), le même
+ * sur iPhone et Android : un bloc bleu en relief glisse sous le choix actif. */
+@Composable
+fun <T> NexisChoix(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+    val p = LocalPalette.current
+    val reduceMotion = rememberReduceMotion()
+    val index = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val position by animateFloatAsState(
+        index.toFloat(),
+        if (reduceMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.7f, stiffness = 500f),
+        label = "choix-a-deux",
+    )
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        Modifier.fillMaxWidth().height(48.dp).background(pick(0xFFEEF3FA, 0xFF16233A), RoundedCornerShape(14.dp)).padding(4.dp),
+    ) {
+        val w = maxWidth / options.size.coerceAtLeast(1)
+        val shape = RoundedCornerShape(11.dp)
+        Box(
+            Modifier.offset(x = w * position).width(w).height(40.dp)
+                .drawBehind {
+                    drawRoundRect(
+                        Color(0xFF0645B8),
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, 3.dp.toPx()),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(11.dp.toPx()),
+                    )
+                }
+                .background(Nexis.brand, shape),
+        )
+        Row(Modifier.fillMaxSize()) {
+            options.forEachIndexed { i, (value, label) ->
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clip(shape)
+                        .selectable(selected = i == index, role = Role.Tab) { onSelect(value) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, style = body(15, FontWeight.SemiBold, if (i == index) Color.White else p.ink), maxLines = 1)
+                }
+            }
+        }
     }
 }

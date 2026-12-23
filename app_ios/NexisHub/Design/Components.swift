@@ -26,32 +26,68 @@ extension View {
             .overlay(shape.stroke(Color.white.opacity(0.28), lineWidth: 1))
     }
 
-    /// Bouton principal de l'écran : verre teinté du bleu Nexis.
-    @ViewBuilder
+    /// Bouton principal de l'écran : bleu Nexis en relief (choix de Ben du
+    /// 2026-12-23, maquette « Les pièces de l'app NexisHub »).
     func nxProminentButton() -> some View {
-        if #available(iOS 26.0, *) {
-            self.buttonStyle(.glassProminent).tint(Nexis.brand).controlSize(.large)
-        } else {
-            self.buttonStyle(.borderedProminent).tint(Nexis.brand).controlSize(.large)
-        }
+        self.buttonStyle(NexisButtonStyle(kind: .primary))
     }
 
-    /// Bouton secondaire : verre clair.
-    @ViewBuilder
+    /// Bouton secondaire : blanc, bordé de marine, en relief.
     func nxSecondaryButton() -> some View {
-        if #available(iOS 26.0, *) {
-            self.buttonStyle(.glass).controlSize(.large)
-        } else {
-            self.buttonStyle(.bordered).tint(Nexis.accent).controlSize(.large)
-        }
+        self.buttonStyle(NexisButtonStyle(kind: .secondary))
     }
 
-    /// Carte de contenu : surface pleine aux coins continus d'iOS.
+    /// Carte de contenu : surface pleine, coins de 20 et trait fin, sans ombre.
     func nxCard(padding: CGFloat = 16) -> some View {
         self.padding(padding)
-            .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Nexis.line, lineWidth: 0.5))
+            .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(Nexis.line, lineWidth: 1))
+    }
+}
+
+// MARK: - Boutons Nexis
+
+/// Bouton en relief de Nexis, le même sur iPhone et Android : un bord plus
+/// foncé dessous, et le bouton s'enfonce quand on appuie.
+struct NexisButtonStyle: ButtonStyle {
+    enum Kind { case primary, secondary, danger }
+
+    var kind: Kind = .primary
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let (fill, lip, text, border) = colors
+        let down = configuration.isPressed && isEnabled
+        return configuration.label
+            .font(.body(16, .bold, relativeTo: .headline))
+            .foregroundStyle(text)
+            .padding(.vertical, 13)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(shape.fill(fill))
+            .overlay(shape.strokeBorder(border, lineWidth: kind == .secondary && isEnabled ? 2 : 0))
+            .background(shape.fill(lip).offset(y: down ? 0 : 4))
+            .offset(y: down ? 4 : 0)
+            .padding(.bottom, 4)
+            .animation(.easeOut(duration: 0.08), value: down)
+            .contentShape(shape)
+    }
+
+    private var colors: (Color, Color, Color, Color) {
+        guard isEnabled else {
+            return (Color(light: 0xE6EBF2, dark: 0x1E2B42), Color(light: 0xCED6E1, dark: 0x16223A),
+                    Color(light: 0x98A2B3, dark: 0x6B7A93), .clear)
+        }
+        switch kind {
+        case .primary:
+            return (Nexis.brand, Color(hex: 0x0645B8), .white, .clear)
+        case .secondary:
+            return (Nexis.surface, Nexis.ink, Nexis.ink, Nexis.ink)
+        case .danger:
+            return (Color(hex: 0xE5484D), Color(hex: 0xB3262B), .white, .clear)
+        }
     }
 }
 

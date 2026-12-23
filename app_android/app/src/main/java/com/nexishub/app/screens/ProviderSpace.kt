@@ -42,10 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SelectableDates
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -86,6 +83,7 @@ import com.nexishub.app.data.ProviderHome
 import com.nexishub.app.data.ProviderJob
 import com.nexishub.app.data.ProviderRequest
 import com.nexishub.app.data.ProviderStep
+import com.nexishub.app.ui.NexisChoix
 import com.nexishub.app.ui.Illustration
 import com.nexishub.app.ui.IllustrationImage
 import com.nexishub.app.ui.FlowLoading
@@ -174,16 +172,7 @@ object PriceInput {
 @Composable
 fun SpaceSwitch() {
     val app = LocalApp.current
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        listOf(false to app.t("spaceClient"), true to app.t("spaceProvider")).forEachIndexed { index, (value, label) ->
-            SegmentedButton(
-                selected = app.providerSpace == value,
-                onClick = { app.providerSpace = value },
-                shape = SegmentedButtonDefaults.itemShape(index, 2),
-                label = { Text(label, style = body(14, FontWeight.SemiBold)) },
-            )
-        }
-    }
+    NexisChoix(listOf(false to app.t("spaceClient"), true to app.t("spaceProvider")), app.providerSpace) { value -> app.providerSpace = value }
 }
 
 /** « Limete et Gombe », « Limete, Gombe et Ngaliema ». */

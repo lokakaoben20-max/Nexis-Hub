@@ -18,11 +18,7 @@ struct MissionsView: View {
         NavigationStack(path: $flow.path) {
             List {
                 Section {
-                    Picker(app.t("myMissions"), selection: $showDone) {
-                        Text(app.t("tabOngoing")).tag(false)
-                        Text(app.t("tabDone")).tag(true)
-                    }
-                    .pickerStyle(.segmented)
+                    NexisChoix(app.t("myMissions"), selection: $showDone, options: [(false, app.t("tabOngoing")), (true, app.t("tabDone"))])
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                 }

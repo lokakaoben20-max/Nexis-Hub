@@ -104,8 +104,8 @@ struct Pill: View {
         }
         .foregroundStyle(colors.text)
         .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(colors.background, in: Capsule())
+        .padding(.vertical, 6)
+        .background(colors.background, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 }
 
@@ -163,7 +163,15 @@ struct InfoNote: View {
         }
         .foregroundStyle(foreground)
         .padding(14)
+        .padding(.leading, 4)
         .background(background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        // Le trait de couleur à gauche, la marque des notes Nexis.
+        .overlay(alignment: .leading) {
+            UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16, style: .continuous)
+                .fill(foreground)
+                .frame(width: 4)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -244,7 +252,7 @@ struct RoundIconButton: View {
                 .font(.system(size: size * 0.42, weight: .semibold))
                 .foregroundStyle(Nexis.softInk)
                 .frame(width: size, height: size)
-                .background(Nexis.soft, in: Circle())
+                .background(Nexis.soft, in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -332,11 +340,12 @@ struct RadioDot: View {
     let selected: Bool
 
     var body: some View {
-        Circle()
-            .strokeBorder(selected ? Nexis.brand : Color(light: 0xC9D0DB, dark: 0x3A4A66),
-                          lineWidth: selected ? 6 : 2)
-            .frame(width: 22, height: 22)
-            .animation(.snappy(duration: 0.2), value: selected)
+        ZStack {
+            Circle().strokeBorder(selected ? Nexis.brand : Nexis.ink, lineWidth: 2)
+            Circle().fill(Nexis.brand).padding(5).scaleEffect(selected ? 1 : 0.2).opacity(selected ? 1 : 0)
+        }
+        .frame(width: 24, height: 24)
+        .animation(.spring(response: 0.25, dampingFraction: 0.6), value: selected)
     }
 }
 
@@ -510,18 +519,37 @@ extension View {
     }
 }
 
-/// Bouton bordé (« Signaler un problème », « Appeler Esther »).
+/// Bouton bordé (« Signaler un problème », « Appeler Esther ») : le bouton
+/// secondaire en relief de Nexis, bordé de rouge pour une action risquée.
 struct OutlineButtonStyle: ButtonStyle {
     var tint: Color = Nexis.ink
 
     func makeBody(configuration: Configuration) -> some View {
+        NexisOutlineBody(configuration: configuration, tint: tint)
+    }
+}
+
+private struct NexisOutlineBody: View {
+    let configuration: ButtonStyleConfiguration
+    let tint: Color
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let down = configuration.isPressed && isEnabled
         configuration.label
+            .font(.body(16, .bold, relativeTo: .headline))
             .foregroundStyle(tint)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity)
-            .background(Nexis.surface, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color(light: 0xD5DBE5, dark: 0x2D3D5A), lineWidth: 1))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .padding(.vertical, 13)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(shape.fill(Nexis.surface))
+            .overlay(shape.strokeBorder(tint, lineWidth: 2))
+            .background(shape.fill(tint).offset(y: down ? 0 : 4))
+            .offset(y: down ? 4 : 0)
+            .padding(.bottom, 4)
+            .opacity(isEnabled ? 1 : 0.5)
+            .animation(.easeOut(duration: 0.08), value: down)
+            .contentShape(shape)
     }
 }
 
@@ -538,8 +566,63 @@ struct Toast: View {
             .multilineTextAlignment(.center)
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
-            .background(Nexis.navy.opacity(0.94), in: Capsule())
+            .background(Nexis.navy, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .padding(.horizontal, 24)
             .accessibilityAddTraits(.isStaticText)
+    }
+}
+
+// MARK: - Choix à deux
+
+/// Choix à deux de Nexis (« En cours » / « Terminées », FC / USD), le même
+/// sur iPhone et Android : un bloc bleu en relief glisse sous le choix actif.
+struct NexisChoix<T: Hashable>: View {
+    let label: String
+    @Binding var selection: T
+    let options: [(T, String)]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(_ label: String, selection: Binding<T>, options: [(T, String)]) {
+        self.label = label
+        self._selection = selection
+        self.options = options
+    }
+
+    var body: some View {
+        let index = options.firstIndex(where: { $0.0 == selection }) ?? 0
+        GeometryReader { geo in
+            let w = (geo.size.width - 8) / CGFloat(max(options.count, 1))
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(Nexis.brand)
+                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(Color(hex: 0x0645B8)).offset(y: 3))
+                    .frame(width: w, height: 40)
+                    .offset(x: 4 + CGFloat(index) * w)
+                HStack(spacing: 0) {
+                    ForEach(Array(options.enumerated()), id: \.offset) { i, option in
+                        Button {
+                            selection = option.0
+                        } label: {
+                            Text(option.1)
+                                .font(.body(15, .semibold, relativeTo: .subheadline))
+                                .foregroundStyle(i == index ? Color.white : Nexis.ink)
+                                .lineLimit(1)
+                                .frame(width: w, height: 40)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(i == index ? [.isSelected, .isButton] : .isButton)
+                    }
+                }
+                .padding(.horizontal, 4)
+            }
+            .frame(height: 48, alignment: .center)
+        }
+        .frame(height: 48)
+        .background(Color(light: 0xEEF3FA, dark: 0x16233A), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7), value: index)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
     }
 }

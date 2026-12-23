@@ -291,11 +291,7 @@ struct OrgMissionsView: View {
         NavigationStack {
             List {
                 Section {
-                    Picker(app.t("myMissions"), selection: $showDone) {
-                        Text(app.t("tabOngoing")).tag(false)
-                        Text(app.t("tabDone")).tag(true)
-                    }
-                    .pickerStyle(.segmented)
+                    NexisChoix(app.t("myMissions"), selection: $showDone, options: [(false, app.t("tabOngoing")), (true, app.t("tabDone"))])
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                 }
@@ -955,11 +951,7 @@ private struct OrgWithdrawBody: View {
                     Text(app.money(org.wallet.available[currency] ?? Money(0, currency)))
                         .font(.title(26)).foregroundStyle(Nexis.ink).monospacedDigit()
                 }
-                Picker(app.t("currency"), selection: $currency) {
-                    Text("FC").tag(Currency.cdf)
-                    Text("USD").tag(Currency.usd)
-                }
-                .pickerStyle(.segmented)
+                NexisChoix(app.t("currency"), selection: $currency, options: [(Currency.cdf, "FC"), (Currency.usd, "USD")])
                 OrgFieldCard {
                     OrgFieldRow(label: app.t("orgWithdrawAmount")) {
                         TextField("0", text: $amountText)

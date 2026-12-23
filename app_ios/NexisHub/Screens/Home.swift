@@ -165,11 +165,7 @@ struct HomeView: View {
         return VStack(alignment: .leading, spacing: 12) {
             Text(app.t("lastServices"))
                 .font(.title(18)).foregroundStyle(Nexis.ink)
-            Picker(app.t("lastServices"), selection: $showDone) {
-                Text(app.t("tabOngoing")).tag(false)
-                Text(app.t("tabDone")).tag(true)
-            }
-            .pickerStyle(.segmented)
+            NexisChoix(app.t("lastServices"), selection: $showDone, options: [(false, app.t("tabOngoing")), (true, app.t("tabDone"))])
             let outgoing = showDone ? nil : app.outgoing
             if list.isEmpty, outgoing == nil {
                 VStack(spacing: 6) {

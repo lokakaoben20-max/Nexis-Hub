@@ -47,9 +47,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -91,6 +88,7 @@ import com.nexishub.app.data.OrgRole
 import com.nexishub.app.data.Organization
 import com.nexishub.app.data.Profile
 import com.nexishub.app.data.WithdrawNumber
+import com.nexishub.app.ui.NexisChoix
 import com.nexishub.app.ui.ChoiceRow
 import com.nexishub.app.ui.FlowLoading
 import com.nexishub.app.ui.FlowScaffold
@@ -359,16 +357,7 @@ fun OrgMissionsTab(orgId: Int) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf(false to app.t("tabOngoing"), true to app.t("tabDone")).forEachIndexed { index, (value, label) ->
-                        SegmentedButton(
-                            selected = showDone == value,
-                            onClick = { showDone = value },
-                            shape = SegmentedButtonDefaults.itemShape(index, 2),
-                            label = { Text(label, style = body(14, FontWeight.SemiBold)) },
-                        )
-                    }
-                }
+                NexisChoix(listOf(false to app.t("tabOngoing"), true to app.t("tabDone")), showDone) { value -> showDone = value }
             }
             if (list.isEmpty()) {
                 item { Text(app.t("noMissions"), style = body(15, color = p.muted)) }
@@ -982,16 +971,7 @@ fun OrgWithdrawScreen(orgId: Int) {
                 Text(app.t("orgWithdrawAvail"), style = body(14, color = p.muted))
                 Text(app.money(org.wallet.available[currency] ?: Money(0, currency)), style = title(26, color = p.ink))
             }
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf(Currency.CDF to "FC", Currency.USD to "USD").forEachIndexed { index, (value, label) ->
-                    SegmentedButton(
-                        selected = currency == value,
-                        onClick = { currency = value; amountText = "" },
-                        shape = SegmentedButtonDefaults.itemShape(index, 2),
-                        label = { Text(label, style = body(14, FontWeight.SemiBold)) },
-                    )
-                }
-            }
+            NexisChoix(listOf(Currency.CDF to "FC", Currency.USD to "USD"), currency) { value -> currency = value; amountText = "" }
             OutlinedTextField(
                 value = amountText, onValueChange = { amountText = PriceInput.typed(it, currency) },
                 label = { Text(app.t("orgWithdrawAmount")) }, singleLine = true,
