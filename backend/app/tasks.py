@@ -8,6 +8,7 @@ from backend.app import (
     app_auth,
     app_sessions,
     crud,
+    diagnostic,
     evenements,
     idempotency,
     ledger,
@@ -48,6 +49,29 @@ def check_expired_quotes() -> int:
             logger.info("Devis expirés non rangés : %s", error.code)
             return 0
         return len(expired)
+    finally:
+        db.close()
+
+
+def close_diagnostic_deadlines(now: datetime | None = None) -> dict:
+    """Offres de diagnostic restées sans réponse 72 heures → `expired` ;
+    diagnostics réservés pas faits 24 heures après le choix → réservation
+    close, client et prestataire prévenus (diagnostic.lapse, qui revérifie
+    tout sous le verrou de la mission). Une ligne en échec n'arrête jamais la
+    tâche."""
+    now = now or ledger._utcnow()
+    db = SessionLocal()
+    try:
+        expired = diagnostic.expire_offers(db, now)
+        lapsed = 0
+        for mission_id in diagnostic.find_lapsed(db, now):
+            try:
+                if diagnostic.lapse(db, mission_id, now):
+                    lapsed += 1
+            except Exception:
+                db.rollback()
+                logger.exception("Fin du diagnostic refusée pour la mission %s", mission_id)
+        return {"offers_expired": expired, "diagnostics_lapsed": lapsed}
     finally:
         db.close()
 
