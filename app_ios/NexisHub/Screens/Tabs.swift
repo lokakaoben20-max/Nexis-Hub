@@ -98,9 +98,7 @@ struct WalletView: View {
     @State private var wallet: Wallet = .empty
     @State private var movements: [Movement] = []
 
-    var body: some View { moneyContent.moneyScreen() }
-
-    @ViewBuilder private var moneyContent: some View {
+    var body: some View {
         NavigationStack {
             List {
                 Section {
@@ -123,6 +121,7 @@ struct WalletView: View {
             .scrollContentBackground(.hidden)
             .background(Nexis.bg)
             .navigationTitle(app.t("navWallet"))
+            .moneyScreen()
             .task(id: app.revision) {
                 wallet = (try? await app.repository.wallet()) ?? .empty
                 movements = (try? await app.repository.movements()) ?? []

@@ -509,9 +509,7 @@ struct OrgWalletView: View {
     @State private var org: Organization?
     @State private var movements: [Movement] = []
 
-    var body: some View { moneyContent.moneyScreen() }
-
-    @ViewBuilder private var moneyContent: some View {
+    var body: some View {
         NavigationStack(path: $flow.path) {
             List {
                 if let org {
@@ -561,6 +559,7 @@ struct OrgWalletView: View {
             .scrollContentBackground(.hidden)
             .background(Nexis.bg)
             .navigationTitle(app.t("navWallet"))
+            .moneyScreen()
             .missionDestinations()
         }
         .missionFlow(flow, tab: .wallet)

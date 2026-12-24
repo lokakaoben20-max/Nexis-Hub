@@ -42,8 +42,8 @@ struct MaintenanceView: View {
     }
 }
 
-/// Bandeau des écrans d'argent pendant la maintenance : du texte seul, sans
-/// illustration, et l'écran reste lisible dessous.
+/// Carte des écrans d'argent pendant la maintenance, sous le titre : du texte
+/// seul, sans illustration, aux coins arrondis des autres cartes.
 struct MaintenanceBanner: View {
     @Environment(AppModel.self) private var app
 
@@ -55,8 +55,11 @@ struct MaintenanceBanner: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Nexis.soft)
+        .padding(.vertical, 14)
+        .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
         .accessibilityElement(children: .combine)
     }
 }
@@ -76,7 +79,9 @@ private struct MoneyScreen: ViewModifier {
 
 extension View {
     /// Écran d'argent (portefeuille, devis, paiement, litige, retrait) :
-    /// pendant la maintenance, il reste à sa place avec un bandeau, jamais
-    /// sous l'écran illustré « Maintenance en cours ».
+    /// pendant la maintenance, il reste à sa place avec une carte sous son
+    /// titre, jamais sous l'écran illustré « Maintenance en cours ». À poser
+    /// à l'intérieur de la pile de navigation, pour que la carte vienne sous
+    /// le titre.
     func moneyScreen() -> some View { modifier(MoneyScreen()) }
 }
