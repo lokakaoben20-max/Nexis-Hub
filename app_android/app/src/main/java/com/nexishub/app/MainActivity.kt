@@ -236,6 +236,8 @@ enum class Capture(
     SHOWCASE(true, tab = 1),
     PAY(true, tab = 1),
     PENDING(true, tab = 1),
+    PENDING_SECURED(true, tab = 1),
+    PENDING_FAILED(true, tab = 1),
     CONFIRM(true, tab = 1),
     REPORT(true, tab = 1),
     MISSION_DONE(true, tab = 1),

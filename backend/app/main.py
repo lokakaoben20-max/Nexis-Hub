@@ -2441,29 +2441,38 @@ def get_payment_intent(intent_id: int, actor: Actor = Depends(current_actor)):
     jour). Lisible par le client qui paie et par l'admin ; pour tout autre,
     le paiement n'existe pas."""
     with SessionLocal() as db:
-        intent = db.get(PaymentIntent, intent_id)
-        if intent is not None and not _is_admin(actor):
-            if intent.account_id is None or intent.account_id != ledger.account_id_for(db, actor.channel, actor.external_id):
-                intent = None
-        if intent is None:
-            raise HTTPException(status_code=404, detail={"code": "intent_not_found"})
+        intent = _payer_intent(db, actor, intent_id)
         return _for_channel(actor, _intent_response(db, intent))
+
+
+def _payer_intent(db, actor: Actor, intent_id: int) -> PaymentIntent:
+    """Le paiement Mobile Money, s'il est celui de la personne qui paie ou
+    si un admin le demande. Pour tout autre : 404, comme un numéro inconnu
+    (on ne confirme pas qu'un paiement existe)."""
+    intent = db.get(PaymentIntent, intent_id)
+    if intent is not None and not _is_admin(actor):
+        if intent.account_id is None or intent.account_id != ledger.account_id_for(db, actor.channel, actor.external_id):
+            intent = None
+    if intent is None:
+        raise HTTPException(status_code=404, detail={"code": "intent_not_found"})
+    return intent
 
 
 @router.post("/api/bot/payment-intents/{intent_id}/refresh")
 @terms_exempt
-def refresh_payment_intent(intent_id: int):
+def refresh_payment_intent(intent_id: int, actor: Actor = Depends(current_actor)):
+    """« Vérifier le paiement » : relit le statut chez l'agrégateur. Seuls
+    le client qui paie et l'admin le demandent ; personne d'autre ne
+    déclenche un appel à l'agrégateur ni ne lit le paiement."""
     with SessionLocal() as db:
-        if db.get(PaymentIntent, intent_id) is None:
-            raise HTTPException(status_code=404, detail={"code": "intent_not_found"})
-
+        _payer_intent(db, actor, intent_id)
         try:
             # Même chemin que le webhook et la vérification de secours : le
             # changement de statut écrit les notifications avec lui.
             mobile_money.refresh_intent(db, intent_id)
         except ledger.MoneyError as error:
             raise _money_refusal(db, error) from error
-        return _intent_response(db, db.get(PaymentIntent, intent_id))
+        return _for_channel(actor, _intent_response(db, db.get(PaymentIntent, intent_id)))
 
 
 @router.post("/api/bot/payment-intents/{intent_id}/resolve-mismatch")

@@ -2388,6 +2388,16 @@
   "fr": "Sécurisé par NexisHub : {name} reçoit l'argent quand vous confirmez que c'est fait.",
   "ln": "Ebatelami na NexisHub : {name} akozwa mbongo soki ondimi ete mosala esili."
  },
+ "paySecuredText": {
+  "en": "{amount} is held by NexisHub until the job is done.",
+  "fr": "{amount} sont gardés par NexisHub jusqu'à la fin de la mission.",
+  "ln": "{amount} ebatelami na NexisHub tii mosala ekosila."
+ },
+ "paySecuredTitle": {
+  "en": "Payment secured",
+  "fr": "Paiement sécurisé",
+  "ln": "Kofuta ebatelami"
+ },
  "payTitle": {
   "en": "Pay",
   "fr": "Payer",

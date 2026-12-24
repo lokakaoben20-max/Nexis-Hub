@@ -407,8 +407,10 @@ async def create_payment_intent(mission_id: int, quote_id: int, phone: str, oper
     )
 
 
-async def refresh_payment_intent(intent_id: int) -> dict:
-    return await _money_call("POST", f"/api/bot/payment-intents/{intent_id}/refresh")
+async def refresh_payment_intent(intent_id: int, telegram_id: int) -> dict:
+    """Relit un paiement chez l'agrégateur, au nom de la personne qui paie
+    (le backend refuse tout autre que le payeur ou un admin)."""
+    return await _money_call("POST", f"/api/bot/payment-intents/{intent_id}/refresh", actor=telegram_id)
 
 
 async def _payout_call(method: str, path: str, actor: int, payload: dict | None = None, keys=("payout", "payouts")) -> dict:
