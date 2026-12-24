@@ -123,6 +123,13 @@ jobs:
           name: nexis-hub-ios-ipa
           path: app_ios/livrable/NexisHub-non-signee.ipa
           if-no-files-found: error
+      - name: App pour iPhone dans le journal
+        run: |
+          # Copie lisible depuis le journal quand les artefacts ne sont pas accessibles.
+          echo "@@ZIP NexisHub-non-signee.ipa $(shasum -a 256 livrable/NexisHub-non-signee.ipa | cut -d' ' -f1)"
+          base64 -i livrable/NexisHub-non-signee.ipa | tr -d '\n' | fold -w 60000
+          echo
+          echo "@@FINZIP"
       - name: App pour iPhone branchée au serveur (variable NEXIS_API_BASE_URL du dépôt)
         if: vars.NEXIS_API_BASE_URL != ''
         env:
