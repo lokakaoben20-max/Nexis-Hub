@@ -186,19 +186,22 @@ struct HoldToConfirmButton: View {
     }
 
     private var face: some View {
-        ZStack {
-            Capsule().fill(Color(hex: 0x0A3D9E))
-            GeometryReader { geo in
-                Rectangle()
-                    .fill(Nexis.brand)
-                    .frame(width: geo.size.width * progress)
+        // Le libellé donne la taille ; le fond et son remplissage la suivent.
+        BusyLabel(text: title, systemImage: "checkmark", busy: busy)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background {
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color(hex: 0x0A3D9E))
+                    GeometryReader { geo in
+                        Rectangle()
+                            .fill(Nexis.brand)
+                            .frame(width: geo.size.width * progress)
+                    }
+                }
+                .clipShape(Capsule())
             }
-            .clipShape(Capsule())
-            BusyLabel(text: title, systemImage: "checkmark", busy: busy)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 18)
-        }
-        .frame(maxWidth: .infinity, minHeight: 54)
         .contentShape(Capsule())
         .scaleEffect(pressing && !reduceMotion ? 0.97 : 1)
         .animation(.timingCurve(0.2, 0, 0, 1, duration: 0.1), value: pressing)
