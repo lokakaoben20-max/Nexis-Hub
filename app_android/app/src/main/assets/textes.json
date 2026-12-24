@@ -2645,15 +2645,154 @@
   "fr": "Actions rapides",
   "ln": "Misala ya noki"
  },
+ "quoteAddLine": {
+  "en": "Add a line",
+  "fr": "Ajouter une ligne",
+  "ln": "Bakisa molongo"
+ },
  "quoteArrived": {
   "en": "New quote from {name}",
   "fr": "Nouveau devis de {name}",
   "ln": "Devis ya sika ya {name}"
  },
+ "quoteCheck": {
+  "en": "Check the quote",
+  "fr": "Vérifier le devis",
+  "ln": "Tala devis"
+ },
+ "quoteCheckFailed": {
+  "en": "The quote could not be checked. Review each line, then try again.",
+  "fr": "Le devis n'a pas pu être vérifié. Relisez chaque ligne, puis réessayez.",
+  "ln": "Tokokaki kotala devis te. Tala molongo moko na moko, sima meka lisusu."
+ },
+ "quoteCheckTitle": {
+  "en": "Check your quote",
+  "fr": "Vérifiez votre devis",
+  "ln": "Tala devis na yo"
+ },
+ "quoteCommission": {
+  "en": "NexisHub commission",
+  "fr": "Commission NexisHub",
+  "ln": "Commission NexisHub"
+ },
+ "quoteCurrency": {
+  "en": "Quote currency",
+  "fr": "Devise du devis",
+  "ln": "Lolenge ya mbongo ya devis"
+ },
+ "quoteDetailTitle": {
+  "en": "Quote details",
+  "fr": "Détail du devis",
+  "ln": "Makambo ya devis"
+ },
+ "quoteEdit": {
+  "en": "Edit the quote",
+  "fr": "Modifier le devis",
+  "ln": "Bongisa devis"
+ },
  "quoteFailed": {
   "en": "The quote wasn't sent. Try again in a moment.",
   "fr": "Le devis n'est pas parti. Réessayez dans un instant.",
   "ln": "Devis ekendeki te. Meka lisusu mwa moke."
+ },
+ "quoteLineDescription": {
+  "en": "Description",
+  "fr": "Description",
+  "ln": "Makomi"
+ },
+ "quoteLineDescriptionHint": {
+  "en": "E.g. Labour",
+  "fr": "Ex. : Main d'œuvre",
+  "ln": "Ndakisa : Mosala ya maboko"
+ },
+ "quoteLineQuantity": {
+  "en": "Quantity",
+  "fr": "Quantité",
+  "ln": "Motango"
+ },
+ "quoteLineRemove": {
+  "en": "Remove line {number}",
+  "fr": "Retirer la ligne {number}",
+  "ln": "Longola molongo {number}"
+ },
+ "quoteLineTitle": {
+  "en": "Line {number}",
+  "fr": "Ligne {number}",
+  "ln": "Molongo {number}"
+ },
+ "quoteLineUnitPrice": {
+  "en": "Unit price",
+  "fr": "Prix unitaire",
+  "ln": "Ntalo ya eloko moko"
+ },
+ "quoteLinesIntro": {
+  "en": "Break your price down line by line: labour, materials, travel… A simple quote can have just one line.",
+  "fr": "Détaillez votre prix ligne par ligne : main d'œuvre, matériel, déplacement… Un devis simple peut n'avoir qu'une ligne.",
+  "ln": "Koma ntalo na yo molongo na molongo : mosala ya maboko, matériel, nzela… Devis ya pete ekoki kozala na molongo moko kaka."
+ },
+ "quoteLinesMax": {
+  "en": "A quote has 30 lines at most.",
+  "fr": "Un devis a 30 lignes au plus.",
+  "ln": "Devis ekoki koleka milongo 30 te."
+ },
+ "quoteMaterialWarning": {
+  "en": "Materials are at your expense. You will be paid at the end of the job, with the rest of the quote. The NexisHub commission applies to the total, materials included: you will receive {net}.",
+  "fr": "Le matériel est à votre charge. Vous serez payé à la fin de la mission, avec le reste du devis. La commission NexisHub s'applique au total, matériel compris : vous recevrez {net}.",
+  "ln": "Matériel ezali na mokumba na yo. Okofutama na suka ya mission, elongo na devis mobimba. Commission NexisHub ezwami na mbongo nyonso, matériel mpe : okozwa {net}."
+ },
+ "quoteMoreLines": {
+  "en": {
+   "=1": "+ 1 more line",
+   "other": "+ {count} more lines"
+  },
+  "fr": {
+   "=1": "+ 1 autre ligne",
+   "other": "+ {count} autres lignes"
+  },
+  "ln": {
+   "=1": "+ molongo mosusu 1",
+   "other": "+ milongo mosusu {count}"
+  }
+ },
+ "quoteNet": {
+  "en": "You will receive",
+  "fr": "Vous recevrez",
+  "ln": "Okozwa"
+ },
+ "quoteReference": {
+  "en": "Quote {reference}",
+  "fr": "Devis {reference}",
+  "ln": "Devis {reference}"
+ },
+ "quoteReferenceVersion": {
+  "en": "Quote {reference} · version {version}",
+  "fr": "Devis {reference} · version {version}",
+  "ln": "Devis {reference} · version {version}"
+ },
+ "quoteRevise": {
+  "en": "Correct the quote",
+  "fr": "Corriger le devis",
+  "ln": "Bongisa devis oyo"
+ },
+ "quoteReviseNote": {
+  "en": "The new version will replace the old one, which the client will no longer be able to accept.",
+  "fr": "La nouvelle version remplacera l'ancienne, que le client ne pourra plus accepter.",
+  "ln": "Version ya sika ekozwa esika ya oyo ya kala, oyo mosombi akoki lisusu kondima te."
+ },
+ "quoteRevisedToast": {
+  "en": "Corrected quote sent to the client.",
+  "fr": "Devis corrigé envoyé au client.",
+  "ln": "Devis ebongisami etindami epai ya mosombi."
+ },
+ "quoteSeeDetail": {
+  "en": "See the quote details",
+  "fr": "Voir le détail du devis",
+  "ln": "Tala makambo ya devis"
+ },
+ "quoteSendRevision": {
+  "en": "Send the correction",
+  "fr": "Envoyer la correction",
+  "ln": "Tinda devis ebongisami"
  },
  "quoteSentPill": {
   "en": "Quote sent",
@@ -2664,6 +2803,26 @@
   "en": "Quote sent. You'll be told if the client picks it.",
   "fr": "Devis envoyé. Vous serez prévenu si le client le choisit.",
   "ln": "Devis etindami. Tokoyebisa yo soki mosombi aponi yango."
+ },
+ "quoteTotal": {
+  "en": "Total",
+  "fr": "Total",
+  "ln": "Nyonso"
+ },
+ "quoteTotalClient": {
+  "en": "Total paid by the client",
+  "fr": "Total payé par le client",
+  "ln": "Mbongo mosombi akofuta"
+ },
+ "quoteValidUntil": {
+  "en": "Valid until: {when}",
+  "fr": "Valable jusqu'à : {when}",
+  "ln": "Ezali na motuya tii : {when}"
+ },
+ "quoteValidity": {
+  "en": "Valid for 72 hours after sending.",
+  "fr": "Valable 72 heures après l'envoi.",
+  "ln": "Ezali na motuya ngonga 72 sima ya kotinda."
  },
  "quotesArrived": {
   "en": "{count} new quotes",

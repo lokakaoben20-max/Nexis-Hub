@@ -1642,5 +1642,87 @@
   "teamRowShare": "Part du prestataire",
   "teamRowAsked": "Demandé",
   "teamRowReceived": "Reçu",
-  "teamRowMission": "Mission"
+  "teamRowMission": "Mission",
+  "quoteLinesIntro": "Détaillez votre prix ligne par ligne : main d'œuvre, matériel, déplacement… Un devis simple peut n'avoir qu'une ligne.",
+  "quoteCurrency": "Devise du devis",
+  "quoteLineTitle": "Ligne {number}",
+  "@quoteLineTitle": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "quoteLineDescription": "Description",
+  "quoteLineDescriptionHint": "Ex. : Main d'œuvre",
+  "quoteLineQuantity": "Quantité",
+  "quoteLineUnitPrice": "Prix unitaire",
+  "quoteLineRemove": "Retirer la ligne {number}",
+  "@quoteLineRemove": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "quoteAddLine": "Ajouter une ligne",
+  "quoteLinesMax": "Un devis a 30 lignes au plus.",
+  "quoteCheck": "Vérifier le devis",
+  "quoteCheckTitle": "Vérifiez votre devis",
+  "quoteTotalClient": "Total payé par le client",
+  "quoteCommission": "Commission NexisHub",
+  "quoteNet": "Vous recevrez",
+  "quoteValidity": "Valable 72 heures après l'envoi.",
+  "quoteMaterialWarning": "Le matériel est à votre charge. Vous serez payé à la fin de la mission, avec le reste du devis. La commission NexisHub s'applique au total, matériel compris : vous recevrez {net}.",
+  "@quoteMaterialWarning": {
+    "placeholders": {
+      "net": {
+        "type": "String"
+      }
+    }
+  },
+  "quoteEdit": "Modifier le devis",
+  "quoteCheckFailed": "Le devis n'a pas pu être vérifié. Relisez chaque ligne, puis réessayez.",
+  "quoteRevise": "Corriger le devis",
+  "quoteReviseNote": "La nouvelle version remplacera l'ancienne, que le client ne pourra plus accepter.",
+  "quoteSendRevision": "Envoyer la correction",
+  "quoteRevisedToast": "Devis corrigé envoyé au client.",
+  "quoteReference": "Devis {reference}",
+  "@quoteReference": {
+    "placeholders": {
+      "reference": {
+        "type": "String"
+      }
+    }
+  },
+  "quoteReferenceVersion": "Devis {reference} · version {version}",
+  "@quoteReferenceVersion": {
+    "placeholders": {
+      "reference": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "quoteValidUntil": "Valable jusqu'à : {when}",
+  "@quoteValidUntil": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "quoteMoreLines": "{count, plural, =1{+ 1 autre ligne} other{+ {count} autres lignes}}",
+  "@quoteMoreLines": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "quoteSeeDetail": "Voir le détail du devis",
+  "quoteDetailTitle": "Détail du devis",
+  "quoteTotal": "Total"
 }

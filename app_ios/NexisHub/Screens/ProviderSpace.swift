@@ -302,6 +302,10 @@ struct RequestCard: View {
                 Button { flow.push(.sendQuote(request.missionId)) } label: { WideLabel(text: app.t("sendAQuote")) }
                     .nxProminentButton()
             }
+            if request.quoted, request.sentQuote != nil {
+                Button { flow.push(.sendQuote(request.missionId)) } label: { WideLabel(text: app.t("quoteRevise")) }
+                    .nxSecondaryButton()
+            }
         }
         .nxCard(padding: 14)
         .contentShape(Rectangle())
@@ -339,35 +343,113 @@ struct JobCard: View {
 
 // MARK: - 12. Envoyer un devis
 
+/// Capture de la CI : l'écran « Vérifiez votre devis », trois lignes déjà
+/// tapées.
+enum QuoteCheckDemo {
+    static let capture = "quote-check"
+}
+
+/// Une ligne en cours de saisie : textes tels que tapés.
+private struct LineInput: Identifiable, Hashable {
+    let id = UUID()
+    var description = ""
+    var quantity = ""
+    var price = ""
+}
+
+/// Créer ou corriger un devis en lignes, puis le vérifier avec le serveur
+/// avant de l'envoyer. L'app n'additionne jamais : « Vérifier le devis »
+/// demande les totaux, la commission et le net au serveur.
 struct SendQuoteView: View {
     @Environment(AppModel.self) private var app
     @Environment(MissionFlow.self) private var flow
     let missionId: Int
     @State private var request: ProviderRequest?
-    @State private var price = ""
+    @State private var lines: [LineInput] = [LineInput()]
     @State private var currency: Currency = .cdf
     @State private var slot: Date?
     @State private var custom: Date?
     @State private var pickingOther = false
     @State private var otherChoice = Date.now.addingTimeInterval(3600)
     @State private var busy = false
-    @FocusState private var typing: Bool
+    /// Le devis calculé par le serveur : l'écran passe en « Vérifiez ».
+    @State private var preview: QuotePreview?
+    /// Le devis envoyé a déjà rempli les champs (correction).
+    @State private var filled = false
+    @FocusState private var focused: UUID?
 
     var body: some View { moneyContent.moneyScreen() }
 
+    private var revising: Bool { request?.sentQuote != nil }
+
     @ViewBuilder private var moneyContent: some View {
         Group {
-            if let request { content(request) } else { FlowLoading(label: app.t("sendAQuote")) }
+            if let request {
+                if let preview { review(request, preview) } else { editor(request) }
+            } else {
+                FlowLoading(label: app.t("sendAQuote"))
+            }
         }
-        .flowTitle(app.t("sendAQuote"),
+        .flowTitle(preview != nil ? app.t("quoteCheckTitle") : app.t(revising ? "quoteRevise" : "sendAQuote"),
                    subtitle: request.map { "\($0.service.name(app.language)) · \($0.commune)" })
-        .task(id: app.revision) { if !busy { request = try? await app.repository.providerRequest(missionId: missionId) } }
+        .task(id: app.revision) {
+            guard !busy, let read = try? await app.repository.providerRequest(missionId: missionId) else { return }
+            request = read
+            if !filled { fill(from: read) }
+        }
         .sheet(isPresented: $pickingOther) { otherSlotSheet }
     }
 
-    private func content(_ request: ProviderRequest) -> some View {
-        let parsed = PriceInput.parse(price, currency)
-        let ready = parsed != nil && slot != nil && !request.quoted
+    /// Une correction repart du devis envoyé ; la capture de la CI part de
+    /// trois lignes déjà tapées.
+    private func fill(from request: ProviderRequest) {
+        filled = true
+        if let sent = request.sentQuote {
+            currency = sent.draft.currency
+            lines = sent.draft.lines.map {
+                LineInput(description: $0.description,
+                          quantity: QuantityInput.field($0.quantityHundredths, app.language),
+                          price: PriceInput.typed(Self.plain($0.unitPrice), $0.unitPrice.currency))
+            }
+            custom = request.slotChoices.contains(sent.draft.slot) ? nil : sent.draft.slot
+            slot = sent.draft.slot
+        } else if app.capture == QuoteCheckDemo.capture {
+            lines = [
+                LineInput(description: "Main d'œuvre, 3 pièces", price: "18 000"),
+                LineInput(description: "Produits d'entretien", quantity: "2", price: "2 500"),
+                LineInput(description: "Déplacement", price: "2 000"),
+            ]
+            slot = request.slotChoices.first
+            Task { await check() }
+        }
+    }
+
+    /// Le prix tel qu'on le tape : « 18000 », « 12,5 ».
+    private static func plain(_ money: Money) -> String {
+        switch money.currency {
+        case .cdf: return String(money.minorUnits)
+        case .usd:
+            let cents = money.minorUnits % 100
+            return cents == 0 ? String(money.minorUnits / 100)
+                              : "\(money.minorUnits / 100),\(cents < 10 ? "0" : "")\(cents)"
+        }
+    }
+
+    /// Les lignes lisibles, ou nil si l'une d'elles ne l'est pas encore.
+    private var draftLines: [QuoteDraftLine]? {
+        var out: [QuoteDraftLine] = []
+        for line in lines {
+            let description = line.description.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard QuoteRules.descriptionLength.contains(description.count),
+                  let quantity = QuantityInput.parse(line.quantity),
+                  let price = PriceInput.parse(line.price, currency) else { return nil }
+            out.append(QuoteDraftLine(description: description, quantityHundredths: quantity, unitPrice: price))
+        }
+        return out.isEmpty ? nil : out
+    }
+
+    private func editor(_ request: ProviderRequest) -> some View {
+        let ready = draftLines != nil && slot != nil && (!request.quoted || revising)
         let slots = request.slotChoices + [custom].compactMap { $0 }
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -389,45 +471,56 @@ struct SendQuoteView: View {
                     }
                 }
                 .nxCard()
-                Text(app.t("yourPrice")).font(.body(16, .semibold, relativeTo: .headline)).foregroundStyle(Nexis.ink)
-                    .padding(.top, 4)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(app.t("priceAsked")).font(.body(12.5, .semibold, relativeTo: .caption1)).foregroundStyle(Nexis.muted)
-                    HStack {
-                        TextField("0", text: $price)
-                            .font(.title(24, .semibold, relativeTo: .title2))
-                            .foregroundStyle(Nexis.ink)
-                            .keyboardType(currency == .cdf ? .numberPad : .decimalPad)
-                            .focused($typing)
-                            .disabled(busy)
-                            .onChange(of: price) { _, value in
-                                let kept = PriceInput.typed(value, currency)
-                                if kept != value { price = kept }
-                            }
-                            .accessibilityLabel(app.t("priceAsked"))
-                        Menu {
-                            Picker(app.t("changeCurrency"), selection: $currency) {
-                                Text("FC").tag(Currency.cdf)
-                                Text("USD").tag(Currency.usd)
-                            }
-                        } label: {
-                            HStack(spacing: 3) {
-                                Text(currency == .cdf ? "FC" : "USD").font(.body(15, .semibold))
-                                Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
-                            }
-                            .foregroundStyle(Nexis.muted)
-                            .padding(6)
-                        }
-                        .accessibilityLabel(app.t("changeCurrency"))
-                        .disabled(busy)
-                        .onChange(of: currency) { price = "" }
-                    }
+                if revising {
+                    InfoNote(text: app.t("quoteReviseNote"), kind: .violet, systemImage: "pencil.circle.fill")
                 }
-                .padding(.horizontal, 14).padding(.vertical, 12)
-                .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(typing ? Nexis.brand : Nexis.line, lineWidth: typing ? 2 : 1))
-                .onTapGesture { typing = true }
+                HStack {
+                    Text(app.t("yourPrice")).font(.body(16, .semibold, relativeTo: .headline)).foregroundStyle(Nexis.ink)
+                    Spacer()
+                    Menu {
+                        // Changer de devise efface les prix tapés : ils ne
+                        // valent pas la même chose.
+                        Picker(app.t("changeCurrency"), selection: Binding(
+                            get: { currency },
+                            set: { value in
+                                guard value != currency else { return }
+                                currency = value
+                                lines = lines.map { var line = $0; line.price = ""; return line }
+                            })) {
+                            Text("FC").tag(Currency.cdf)
+                            Text("USD").tag(Currency.usd)
+                        }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text(currency == .cdf ? "FC" : "USD").font(.body(15, .semibold))
+                            Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
+                        }
+                        .foregroundStyle(Nexis.accent)
+                        .padding(6)
+                    }
+                    .accessibilityLabel(app.t("quoteCurrency"))
+                    .disabled(busy)
+                }
+                .padding(.top, 4)
+                Text(app.t("quoteLinesIntro"))
+                    .font(.body(13.5, relativeTo: .footnote)).foregroundStyle(Nexis.muted).lineSpacing(2)
+                ForEach(Array(lines.enumerated()), id: \.element.id) { index, _ in
+                    lineEditor(index)
+                }
+                if lines.count < QuoteRules.maxLines {
+                    Button {
+                        let added = LineInput()
+                        lines.append(added)
+                        focused = added.id
+                    } label: {
+                        Label(app.t("quoteAddLine"), systemImage: "plus.circle.fill")
+                            .font(.body(15, .semibold)).foregroundStyle(Nexis.accent)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(busy)
+                } else {
+                    Text(app.t("quoteLinesMax")).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+                }
                 Text(app.t("yourSlot")).font(.body(16, .semibold, relativeTo: .headline)).foregroundStyle(Nexis.ink)
                     .padding(.top, 4)
                 WrapLayout {
@@ -443,11 +536,123 @@ struct SendQuoteView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .bottomActions {
-            Button { if let parsed { Task { await send(parsed) } } } label: {
-                BusyLabel(text: app.t("sendTheQuote"), busy: busy)
+            Button { Task { await check() } } label: {
+                BusyLabel(text: app.t("quoteCheck"), busy: busy)
             }
             .nxProminentButton()
             .disabled(!ready || busy)
+        }
+    }
+
+    private func lineEditor(_ index: Int) -> some View {
+        let id = lines[index].id
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(app.t("quoteLineTitle", ["number": String(index + 1)]))
+                    .font(.body(13, .semibold, relativeTo: .caption1)).foregroundStyle(Nexis.muted)
+                Spacer()
+                if lines.count > 1 {
+                    Button { lines.removeAll { $0.id == id } } label: {
+                        Image(systemName: "trash").font(.system(size: 14, weight: .semibold)).foregroundStyle(Nexis.muted)
+                            .padding(4)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(busy)
+                    .accessibilityLabel(app.t("quoteLineRemove", ["number": String(index + 1)]))
+                }
+            }
+            TextField(app.t("quoteLineDescriptionHint"), text: $lines[index].description, axis: .vertical)
+                .font(.body(15)).foregroundStyle(Nexis.ink)
+                .lineLimit(1...3)
+                .focused($focused, equals: id)
+                .disabled(busy)
+                .onChange(of: lines[index].description) { _, value in
+                    if value.count > QuoteRules.descriptionLength.upperBound {
+                        lines[index].description = String(value.prefix(QuoteRules.descriptionLength.upperBound))
+                    }
+                }
+                .accessibilityLabel(app.t("quoteLineDescription"))
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(app.t("quoteLineQuantity")).font(.body(11.5, .semibold, relativeTo: .caption2)).foregroundStyle(Nexis.muted)
+                    TextField("1", text: $lines[index].quantity)
+                        .font(.body(15, .semibold)).foregroundStyle(Nexis.ink)
+                        .keyboardType(.decimalPad)
+                        .disabled(busy)
+                        .onChange(of: lines[index].quantity) { _, value in
+                            let kept = QuantityInput.typed(value)
+                            if kept != value { lines[index].quantity = kept }
+                        }
+                        .accessibilityLabel(app.t("quoteLineQuantity"))
+                }
+                .frame(width: 80, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(app.t("quoteLineUnitPrice")).font(.body(11.5, .semibold, relativeTo: .caption2)).foregroundStyle(Nexis.muted)
+                    HStack(spacing: 4) {
+                        TextField("0", text: $lines[index].price)
+                            .font(.body(15, .semibold)).foregroundStyle(Nexis.ink)
+                            .keyboardType(currency == .cdf ? .numberPad : .decimalPad)
+                            .disabled(busy)
+                            .onChange(of: lines[index].price) { _, value in
+                                let kept = PriceInput.typed(value, currency)
+                                if kept != value { lines[index].price = kept }
+                            }
+                            .accessibilityLabel(app.t("quoteLineUnitPrice"))
+                        Text(currency == .cdf ? "FC" : "USD").font(.body(13.5, .semibold)).foregroundStyle(Nexis.muted)
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .strokeBorder(focused == id ? Nexis.brand : Nexis.line, lineWidth: focused == id ? 2 : 1))
+    }
+
+    private func review(_ request: ProviderRequest, _ preview: QuotePreview) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                QuoteLinesList(lines: preview.lines, total: preview.total, totalLabel: app.t("quoteTotalClient"))
+                    .nxCard()
+                VStack(spacing: 10) {
+                    HStack {
+                        Text(app.t("quoteCommission")).font(.body(14)).foregroundStyle(Nexis.muted)
+                        Spacer()
+                        Text(app.money(preview.commission)).font(.body(14)).foregroundStyle(Nexis.muted).monospacedDigit()
+                    }
+                    .accessibilityElement(children: .combine)
+                    HStack {
+                        Text(app.t("quoteNet")).font(.body(15, .bold)).foregroundStyle(Nexis.ink)
+                        Spacer()
+                        Text(app.money(preview.net))
+                            .font(.title(18, .semibold, relativeTo: .headline)).foregroundStyle(Nexis.ok).monospacedDigit()
+                    }
+                    .accessibilityElement(children: .combine)
+                    if let slot {
+                        HStack {
+                            Text(app.t("yourSlot")).font(.body(14)).foregroundStyle(Nexis.muted)
+                            Spacer()
+                            Text(app.slot(slot, capital: true)).font(.body(14, .semibold)).foregroundStyle(Nexis.ink)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .nxCard()
+                InfoNote(text: app.t("quoteMaterialWarning", ["net": app.money(preview.net)]),
+                         kind: .violet, systemImage: "shippingbox.fill")
+                InfoNote(text: app.t("quoteValidity"), systemImage: "clock.fill")
+            }
+            .flowScreen()
+        }
+        .bottomActions {
+            Button { Task { await send() } } label: {
+                BusyLabel(text: app.t(revising ? "quoteSendRevision" : "sendTheQuote"), busy: busy)
+            }
+            .nxProminentButton()
+            .disabled(busy)
+            Button { self.preview = nil } label: { WideLabel(text: app.t("quoteEdit")) }
+                .nxSecondaryButton()
+                .disabled(busy)
         }
     }
 
@@ -480,15 +685,36 @@ struct SendQuoteView: View {
         .presentationDetents([.large])
     }
 
-    private func send(_ parsed: Money) async {
-        guard let slot else { return }
+    private var draft: QuoteDraft? {
+        guard let lines = draftLines, let slot else { return nil }
+        return QuoteDraft(currency: currency, lines: lines, slot: slot)
+    }
+
+    /// « Vérifier le devis » : le serveur calcule, l'app montre.
+    private func check() async {
+        guard let draft else { return }
         busy = true
-        typing = false
+        focused = nil
         do {
-            try await app.repository.sendQuote(missionId: missionId, price: parsed, slot: slot)
+            preview = try await app.repository.previewQuote(missionId: missionId, draft: draft)
+        } catch {
+            flow.say(app.t("quoteCheckFailed"))
+        }
+        busy = false
+    }
+
+    private func send() async {
+        guard let draft else { return }
+        busy = true
+        do {
+            if revising {
+                try await app.repository.reviseQuote(missionId: missionId, draft: draft)
+            } else {
+                try await app.repository.sendQuote(missionId: missionId, draft: draft)
+            }
             app.dataChanged()
             if !flow.path.isEmpty { flow.path.removeLast() }
-            flow.say(app.t("quoteSentToast"))
+            flow.say(app.t(revising ? "quoteRevisedToast" : "quoteSentToast"))
         } catch {
             busy = false
             flow.say(app.t("quoteFailed"))

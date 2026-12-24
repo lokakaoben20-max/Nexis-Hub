@@ -5,7 +5,8 @@ import java.time.Instant
 /** Les étapes du suivi d'une mission payée. */
 enum class TrackStep { PAID, ON_THE_WAY, ON_SITE, WORK_DONE, CONFIRMED }
 
-/** Un devis reçu : le prix et le créneau viennent du serveur tels quels. */
+/** Un devis reçu : lignes, total et créneau viennent du serveur tels quels.
+ * L'app n'additionne jamais les lignes : `price` est le total du serveur. */
 data class Quote(
     val id: Int,
     val providerName: String,
@@ -14,11 +15,53 @@ data class Quote(
     val avatarColor: Long,
     val rating: Double,
     val reviews: Int,
+    /** Le total du devis, seul montant que le client paie. */
     val price: Money,
     val slot: Instant,
+    /** Les lignes du devis, dans l'ordre du prestataire. */
+    val lines: List<QuoteLine> = emptyList(),
+    /** Numéro du devis dans la mission, le même pour toutes ses versions. */
+    val number: Int = 1,
+    val version: Int = 1,
+    /** Fin de validité : 72 h après l'envoi. */
+    val validUntil: Instant? = null,
 ) {
     /** Prénom seul, pour « Choisir Prisca ». */
     val firstName: String get() = providerName.split(" ").first()
+
+    /** « NXH-0052-D1 » : la mission et le numéro du devis. */
+    fun reference(missionId: Int): String = "NXH-${missionId.toString().padStart(4, '0')}-D$number"
+}
+
+/** Une ligne de devis calculée par le serveur. */
+data class QuoteLine(
+    val description: String,
+    /** Quantité en centièmes (250 = 2,5) ; null quand le prestataire n'en a
+     * pas donné (une seule unité). */
+    val quantityHundredths: Long?,
+    val unitPrice: Money,
+    /** Quantité × prix unitaire, arrondi au centime par le serveur. */
+    val total: Money,
+)
+
+/** Ce que le prestataire tape pour une ligne : jamais de total. */
+data class QuoteDraftLine(val description: String, val quantityHundredths: Long?, val unitPrice: Money)
+
+/** Un devis prêt à vérifier ou à envoyer. */
+data class QuoteDraft(val currency: Currency, val lines: List<QuoteDraftLine>, val slot: Instant)
+
+/** Le devis calculé par le serveur avant l'envoi (« Vérifier le devis ») :
+ * total payé par le client, commission NexisHub et net du prestataire. */
+data class QuotePreview(val lines: List<QuoteLine>, val total: Money, val commission: Money, val net: Money)
+
+/** Le devis déjà envoyé pour une demande, que le prestataire peut corriger
+ * tant que le client ne l'a pas accepté. */
+data class SentQuote(val number: Int, val version: Int, val draft: QuoteDraft)
+
+/** Les limites du devis, les mêmes que le serveur (qui les revérifie). */
+object QuoteRules {
+    const val MAX_LINES = 30
+    val DESCRIPTION_LENGTH = 3..120
 }
 
 /** Les opérateurs Mobile Money. */
@@ -71,6 +114,8 @@ data class ProviderRequest(
     val slotChoices: List<Instant>,
     /** Le devis est déjà parti : le client le compare aux autres. */
     val quoted: Boolean = false,
+    /** Le devis envoyé, tant que le client ne l'a pas accepté. */
+    val sentQuote: SentQuote? = null,
 )
 
 /** Les étapes d'une mission vue par le prestataire. */
