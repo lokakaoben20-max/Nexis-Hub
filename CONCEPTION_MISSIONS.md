@@ -205,8 +205,47 @@ Décisions de Ben du 11 et du 23 décembre 2026. Règles : `backend/app/diagnost
   client, l'équipe et le prestataire du diagnostic lisent le constat. « Ce n'est pas
   lui » pendant un diagnostic offert : demande close, équipe prévenue, pas de
   litige (aucun argent n'a bougé).
-- **Diagnostic payant** : refusé par le serveur (`diagnostic_paid_unavailable`)
-  tant que son argent n'est pas dans `ledger.py` (PR 2 : paiement avant,
-  versement sans commission au diagnostic fait, remboursement à la fin sans
-  diagnostic, litige « Ce n'est pas lui », équivalent en francs fixé par
-  l'équipe).
+
+## Diagnostic payant (PR 2)
+
+Décisions de Ben du 11/12, du 23/12 et du 24/12/2026. Règles :
+`backend/app/diagnostic.py` ; argent : `backend/app/ledger.py` (section
+« Diagnostic payant ») ; taux : `backend/app/taux.py`.
+
+- **Prix.** Le prix en dollars du prestataire est copié dans l'offre. Pour
+  une demande en francs : prix en dollars x taux réglé par l'équipe, arrondi
+  à la centaine de francs au-dessus, figé dans l'offre (`fee`, `fee_usd`,
+  `rate`) ; un nouveau taux ne change pas une offre déjà faite. Sans taux
+  réglé, aucune offre payante sur une demande en francs
+  (`diagnostic_rate_unavailable`) : le serveur ne devine jamais un taux.
+- **Taux.** Réglé dans la console (« Taux du dollar »), confirmé sur le
+  téléphone de l'admin (`rate_set`), journalisé (`exchange_rates`, une ligne
+  par réglage, avec l'admin et la raison). Bornes de bon sens 500 à 20 000 FC.
+- **Payer pour choisir.** Une offre payante ne se choisit qu'en la payant,
+  avant le diagnostic (`/accept` répond `diagnostic_payment_required`) :
+  portefeuille (`POST /api/bot/diagnostic-offers/{id}/pay`, réservation et
+  paiement dans la même transaction) ou Mobile Money
+  (`POST /api/bot/diagnostic-offers/{id}/payment-intents`, intention
+  `purpose = diagnostic` ; l'offre est choisie à l'arrivée de l'argent ; si
+  elle ne peut plus l'être, l'argent va au portefeuille du client, comme tout
+  paiement reçu en trop). L'échéance de 24 heures part du paiement.
+- **Séquestre à part.** L'argent attend sur un compte `diag_escrow` de la
+  mission, phases `diag_funding` et `diag_settlement`, sans commission
+  NexisHub. Le devis payé ensuite garde son propre séquestre : les frais du
+  diagnostic s'ajoutent au prix, ils n'en sont pas déduits.
+- **Versé au prestataire** au diagnostic fait : présence confirmée sur place
+  (code ou appui du client), ou diagnostic écrit envoyé à distance. Il reste
+  payé si le client ne poursuit pas.
+- **Remboursé au client** (sur son portefeuille) s'il annule sur place avant
+  « je suis arrivé », ou si rien n'est fait dans les 24 heures (tâche
+  `diagnostics-echeances`, suspendue en maintenance).
+- **« Ce n'est pas lui »** pendant un diagnostic payant : la demande est
+  close, l'argent reste bloqué et l'équipe tranche dans la console
+  (« Diagnostics bloqués ») : rembourser le client ou payer le prestataire,
+  confirmé sur le téléphone (`diagnostic_held_decide`). Un admin client ou
+  prestataire de la mission ne tranche pas (`admin_is_party`).
+- **Rapprochement.** Le séquestre du diagnostic doit égaler son paiement
+  tant qu'il n'est pas réglé, et zéro ensuite (`diagnostic_escrow_mismatch`).
+- **Téléphone des admins.** Les apps natives affichent « indisponible » pour
+  une décision qu'elles ne connaissent pas : la confirmation de ces deux
+  décisions arrive avec la PR des apps.

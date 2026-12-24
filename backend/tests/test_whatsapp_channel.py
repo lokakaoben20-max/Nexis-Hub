@@ -47,6 +47,8 @@ WHATSAPP_ROUTES = {
     # Diagnostic avant devis : choisir ou écarter une offre, annuler sur place,
     # parité : test_diagnostic.py.
     ("POST", "/api/bot/diagnostic-offers/{offer_id}/accept"),
+    ("POST", "/api/bot/diagnostic-offers/{offer_id}/pay"),
+    ("POST", "/api/bot/diagnostic-offers/{offer_id}/payment-intents"),
     ("POST", "/api/bot/diagnostic-offers/{offer_id}/reject"),
     ("POST", "/api/bot/missions/{mission_id}/diagnostic/cancel"),
     # Paiement : wallet, Mobile Money et son état (étape 6), test_whatsapp_paiement.py.
