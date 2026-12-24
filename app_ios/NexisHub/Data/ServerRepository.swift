@@ -304,7 +304,9 @@ final class ServerRepository: NexisRepository {
     func providerHome() async throws -> ProviderHome { throw notYet() }
     func setInService(_ value: Bool) async throws { throw notYet() }
     func providerRequest(missionId: Int) async throws -> ProviderRequest { throw notYet() }
-    func sendQuote(missionId: Int, price: Money, slot: Date) async throws { throw notYet() }
+    func previewQuote(missionId: Int, draft: QuoteDraft) async throws -> QuotePreview { throw notYet() }
+    func sendQuote(missionId: Int, draft: QuoteDraft) async throws { throw notYet() }
+    func reviseQuote(missionId: Int, draft: QuoteDraft) async throws { throw notYet() }
     func providerJob(missionId: Int) async throws -> ProviderJob { throw notYet() }
     func setSharing(missionId: Int, _ value: Bool) async throws -> ProviderJob { throw notYet() }
     func leaveForJob(missionId: Int) async throws -> ProviderJob { throw notYet() }

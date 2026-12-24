@@ -171,7 +171,7 @@ async def _call(
         body = response.json()
     except ValueError as error:
         raise BackendUnavailable(f"réponse illisible ({response.status_code})") from error
-    if response.status_code in (400, 403, 404, 409, 422, 503):
+    if response.status_code in (400, 402, 403, 404, 409, 422, 503):
         detail = body.get("detail") if isinstance(body, dict) else None
         if isinstance(detail, dict) and isinstance(detail.get("code"), str):
             if actor is not None and detail["code"] in TERMS_REFUSALS:
@@ -247,9 +247,17 @@ async def preview_quote(mission_id: int, provider_telegram_id: int, lines: list[
 
 
 async def create_quote(
-    mission_id: int, provider_telegram_id: int, lines: list[dict], currency: str, delay_hours: int, message: str = ""
+    mission_id: int,
+    provider_telegram_id: int,
+    lines: list[dict],
+    currency: str,
+    delay_hours: int,
+    message: str = "",
+    findings: str | None = None,
 ) -> dict:
-    """Envoie les lignes ; le serveur calcule chaque ligne et le total."""
+    """Envoie les lignes ; le serveur calcule chaque ligne et le total.
+    `findings` : le constat du diagnostic, exigé avec le premier devis qui
+    le suit (le serveur le refuse sans diagnostic)."""
     payload = {
         "mission_id": mission_id,
         "lines": lines,
@@ -257,6 +265,8 @@ async def create_quote(
         "delay_hours": delay_hours,
         "message": message,
     }
+    if findings is not None:
+        payload["findings"] = findings
     return await _money_call("POST", "/api/bot/quotes", payload, actor=provider_telegram_id)
 
 
@@ -305,6 +315,63 @@ async def fund_mission(mission_id: int, quote_id: int, client_telegram_id: int) 
     return await _money_call(
         "POST", f"/api/bot/missions/{mission_id}/fund", {"method": "wallet", "quote_id": quote_id}, actor=client_telegram_id
     )
+
+
+# --- Diagnostic avant devis (backend/app/diagnostic.py) ----------------------
+# Le prix d'un diagnostic n'est jamais envoyé par le bot : le serveur le lit
+# dans le réglage du prestataire et le fige dans l'offre.
+
+
+async def my_diagnostic_choice(telegram_id: int) -> dict:
+    """Réglage du prestataire : {choice, fee_usd, min_fee_usd}."""
+    return (await _money_call("GET", "/api/me/provider-profile/diagnostic", actor=telegram_id, expect="diagnostic"))["diagnostic"]
+
+
+async def set_my_diagnostic_choice(telegram_id: int, choice: str, fee_usd: str | None = None) -> dict:
+    """Diagnostic offert, ou payant à `fee_usd` (texte décimal, 5 $ minimum)."""
+    payload = {"choice": choice} if fee_usd is None else {"choice": choice, "fee_usd": fee_usd}
+    return (
+        await _money_call("PUT", "/api/me/provider-profile/diagnostic", payload, actor=telegram_id, expect="diagnostic")
+    )["diagnostic"]
+
+
+async def create_diagnostic_offer(mission_id: int, provider_telegram_id: int) -> dict:
+    return await _money_call("POST", f"/api/bot/missions/{mission_id}/diagnostic-offers", actor=provider_telegram_id, expect="offer")
+
+
+async def get_diagnostic_offer(offer_id: int, client_telegram_id: int) -> dict:
+    return await _money_call("GET", f"/api/bot/diagnostic-offers/{offer_id}", actor=client_telegram_id, expect="offer")
+
+
+async def accept_diagnostic_offer(offer_id: int, client_telegram_id: int) -> dict:
+    """Choisit une offre de diagnostic offert (payante : 402)."""
+    return await _money_call("POST", f"/api/bot/diagnostic-offers/{offer_id}/accept", actor=client_telegram_id)
+
+
+async def pay_diagnostic_offer(offer_id: int, client_telegram_id: int) -> dict:
+    """Choisit et paie une offre payante avec le portefeuille."""
+    return await _money_call(
+        "POST", f"/api/bot/diagnostic-offers/{offer_id}/pay", {"method": "wallet"}, actor=client_telegram_id
+    )
+
+
+async def create_diagnostic_payment_intent(offer_id: int, phone: str, operator: str, client_telegram_id: int) -> dict:
+    """Mobile Money : l'offre est choisie quand l'agrégateur confirme l'argent."""
+    return await _money_call(
+        "POST",
+        f"/api/bot/diagnostic-offers/{offer_id}/payment-intents",
+        {"phone": phone, "operator": operator},
+        actor=client_telegram_id,
+    )
+
+
+async def reject_diagnostic_offer(offer_id: int, client_telegram_id: int) -> dict:
+    return await _money_call("POST", f"/api/bot/diagnostic-offers/{offer_id}/reject", actor=client_telegram_id)
+
+
+async def cancel_diagnostic(mission_id: int, client_telegram_id: int) -> dict:
+    """Annule le diagnostic avant l'arrivée, ou ne poursuit pas après lui."""
+    return await _money_call("POST", f"/api/bot/missions/{mission_id}/diagnostic/cancel", actor=client_telegram_id)
 
 
 # --- Mobile Money réel (CONCEPTION_MOBILE_MONEY.md) --------------------------

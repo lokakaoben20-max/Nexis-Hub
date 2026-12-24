@@ -55,7 +55,7 @@ enum MissionRoute: Hashable {
     static func forCapture(_ capture: String?) -> [MissionRoute]? {
         switch capture {
         case "tracking": return [.tracking(51)]
-        case "quotes", "quotes-empty", ShowcaseDemo.capture: return [.quotes(52)]
+        case "quotes", "quotes-empty", ShowcaseDemo.capture, QuoteDetailDemo.capture: return [.quotes(52)]
         case "pay": return [.quotes(52), .pay(mission: 52, quote: 521)]
         case "pending", "pending-secured", "pending-failed":
             return [.pending(mission: 52, quote: 521, via: .mpesa)]
@@ -66,7 +66,7 @@ enum MissionRoute: Hashable {
         case "review-sent": return [.review(33, sent: true)]
         case "dispute": return [.dispute(47)]
         case "decision": return [.dispute(44)]
-        case "request": return [.sendQuote(71)]
+        case "request", QuoteCheckDemo.capture: return [.sendQuote(71)]
         case "job", "job-onsite", "job-finished", "job-released": return [.job(61)]
         case "info": return [.profileInfo]
         case "devices": return [.devices]
@@ -97,7 +97,7 @@ enum MissionRoute: Hashable {
 
     /// Captures qui se font dans l'espace prestataire.
     static let providerCaptures: Set<String> = [
-        "provider", "request", "job", "job-onsite", "job-finished", "job-released",
+        "provider", "request", "job", "job-onsite", "job-finished", "job-released", QuoteCheckDemo.capture,
     ]
 
     /// Captures qui se font depuis l'onglet Profil.
@@ -440,6 +440,8 @@ struct QuotesView: View {
     @State private var quotes: [Quote] = []
     @State private var showcases: [Int: ProviderShowcase] = [:]
     @State private var shown: ShownShowcase?
+    /// Le devis ouvert en détail (toutes ses lignes).
+    @State private var detailed: Quote?
     /// Monte quand un devis arrive pendant que l'écran est ouvert.
     @State private var arrivals = 0
 
@@ -461,7 +463,8 @@ struct QuotesView: View {
                             QuoteCard(quote: quote, best: index == 0 && quotes.count > 1,
                                       onShowcase: showcases[quote.id].map { showcase -> () -> Void in
                                           { shown = ShownShowcase(quote: quote, showcase: showcase) }
-                                      }) {
+                                      },
+                                      onDetail: { detailed = quote }) {
                                 flow.push(.pay(mission: mission.id, quote: quote.id))
                             }
                             .transition(.move(edge: .top).combined(with: .opacity))
@@ -488,6 +491,7 @@ struct QuotesView: View {
         }
         .flowTitle(app.t("compareQuotes"), subtitle: mission.map(app.place))
         .sheet(item: $shown) { item in ShowcaseView(quote: item.quote, showcase: item.showcase) }
+        .sheet(item: $detailed) { quote in QuoteDetailView(quote: quote, missionId: missionId) }
         .sensoryFeedback(.impact(weight: .light), trigger: arrivals)
         // Les devis arrivent au fil de l'eau : chacun prend sa place, sans
         // tirer l'écran.
@@ -517,6 +521,9 @@ struct QuotesView: View {
                let showcase = found[quote.id] {
                 shown = ShownShowcase(quote: quote, showcase: showcase)
             }
+            if app.capture == QuoteDetailDemo.capture, detailed == nil, let quote = quotes.first {
+                detailed = quote
+            }
         }
     }
 }
@@ -532,11 +539,17 @@ enum ShowcaseDemo {
     static let capture = "showcase"
 }
 
+/// Capture de la CI : le détail du devis de Prisca, toutes ses lignes.
+enum QuoteDetailDemo {
+    static let capture = "quote-detail"
+}
+
 private struct QuoteCard: View {
     @Environment(AppModel.self) private var app
     let quote: Quote
     let best: Bool
     var onShowcase: (() -> Void)?
+    var onDetail: (() -> Void)?
     let onChoose: () -> Void
 
     var body: some View {
@@ -552,6 +565,19 @@ private struct QuoteCard: View {
                         .font(.body(12.5, relativeTo: .caption1))
                         .foregroundStyle(Nexis.muted)
                 }
+            }
+            if !quote.lines.isEmpty {
+                QuoteLinesList(lines: quote.lines, total: quote.price, limit: 3)
+                    .padding(12)
+                    .background(Nexis.bg, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            if let onDetail, !quote.lines.isEmpty {
+                Button(action: onDetail) {
+                    Label(app.t("quoteSeeDetail"), systemImage: "list.bullet.rectangle")
+                        .font(.body(14, .semibold))
+                        .foregroundStyle(Nexis.accent)
+                }
+                .buttonStyle(.plain)
             }
             if let onShowcase {
                 Button(action: onShowcase) {

@@ -46,6 +46,7 @@ WHATSAPP_ROUTES = {
     ("POST", "/api/bot/quotes/{quote_id}/reject"),
     # Diagnostic avant devis : choisir ou écarter une offre, annuler sur place,
     # parité : test_diagnostic.py.
+    ("GET", "/api/bot/diagnostic-offers/{offer_id}"),
     ("POST", "/api/bot/diagnostic-offers/{offer_id}/accept"),
     ("POST", "/api/bot/diagnostic-offers/{offer_id}/pay"),
     ("POST", "/api/bot/diagnostic-offers/{offer_id}/payment-intents"),

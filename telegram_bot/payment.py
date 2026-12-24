@@ -168,9 +168,11 @@ async def _show_mobile_money_status(callback: CallbackQuery, result: dict, lang:
     intent = result["intent"]
     mission_id = intent["mission_id"]
     if intent["status"] == "succeeded":
-        funding = result["money"]["funding"]
+        diagnostic = intent.get("purpose") == "diagnostic"
+        # Paiement d'un diagnostic : son argent à lui, pas celui du devis.
+        funding = (result["diagnostic_money"] if diagnostic else result["money"])["funding"]
         text = get_message(
-            "payment_mobile_confirmed_client", lang,
+            "payment_mobile_confirmed_diagnostic_client" if diagnostic else "payment_mobile_confirmed_client", lang,
             mission_id=mission_id, ref=funding["reference"], total=float(funding["total"]), currency=intent["currency"],
         )
         markup = clavier_client(lang)
@@ -181,7 +183,8 @@ async def _show_mobile_money_status(callback: CallbackQuery, result: dict, lang:
         text = get_message(key, lang, total=float(intent["amount"]), currency=intent["currency"])
         markup = clavier_verifier_paiement(intent["id"], lang)
     elif intent["status"] == "overpaid":
-        text = get_message("payment_overpaid_client", lang, mission_id=mission_id, amount=intent["amount"], currency=intent["currency"])
+        key = "payment_overpaid_diagnostic_client" if intent.get("purpose") == "diagnostic" else "payment_overpaid_client"
+        text = get_message(key, lang, mission_id=mission_id, amount=intent["amount"], currency=intent["currency"])
         markup = clavier_client(lang)
     elif intent["status"] == "mismatch":  # argent reçu, montant différent : l'admin tranche
         text = get_message("payment_mismatch_client", lang, mission_id=mission_id)

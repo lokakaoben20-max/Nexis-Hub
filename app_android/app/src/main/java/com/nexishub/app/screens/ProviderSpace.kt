@@ -6,6 +6,18 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.material.icons.rounded.AddCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import com.nexishub.app.data.QuoteDraft
+import com.nexishub.app.data.QuoteDraftLine
+import com.nexishub.app.data.QuotePreview
+import com.nexishub.app.data.QuoteRules
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -405,6 +417,9 @@ private fun RequestCard(request: ProviderRequest) {
             }
         }
         if (fresh) PrimaryButton(app.t("sendAQuote"), { flow.push(MissionRoute.SendQuote(request.missionId)) })
+        if (request.quoted && request.sentQuote != null) {
+            OutlineButton(app.t("quoteRevise"), { flow.push(MissionRoute.SendQuote(request.missionId)) })
+        }
     }
 }
 
@@ -438,6 +453,26 @@ fun SendQuoteScreen(missionId: Int) {
     MoneyScreen { SendQuoteScreenContent(missionId) }
 }
 
+/** Capture de la CI : l'écran « Vérifiez votre devis », trois lignes déjà
+ * tapées. */
+const val QUOTE_CHECK_CAPTURE = "quote-check"
+
+/** Une ligne en cours de saisie : textes tels que tapés. */
+private data class LineInput(val id: Long, val description: String = "", val quantity: String = "", val price: String = "")
+
+/** Le prix tel qu'on le tape : « 18000 », « 12,5 ». */
+private fun plainPrice(money: Money): String = when (money.currency) {
+    Currency.CDF -> money.minorUnits.toString()
+    Currency.USD -> {
+        val cents = money.minorUnits % 100
+        if (cents == 0L) (money.minorUnits / 100).toString()
+        else "${money.minorUnits / 100},${cents.toString().padStart(2, '0')}"
+    }
+}
+
+/** Créer ou corriger un devis en lignes, puis le vérifier avec le serveur
+ * avant de l'envoyer. L'app n'additionne jamais : « Vérifier le devis »
+ * demande les totaux, la commission et le net au serveur. */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun SendQuoteScreenContent(missionId: Int) {
@@ -446,7 +481,8 @@ private fun SendQuoteScreenContent(missionId: Int) {
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
     var request by remember { mutableStateOf<ProviderRequest?>(null) }
-    var price by remember { mutableStateOf("") }
+    var nextId by remember { mutableStateOf(1L) }
+    val lines = remember { mutableStateListOf(LineInput(0)) }
     var currency by remember { mutableStateOf(Currency.CDF) }
     var currencyMenu by remember { mutableStateOf(false) }
     var slot by remember { mutableStateOf<Instant?>(null) }
@@ -454,33 +490,130 @@ private fun SendQuoteScreenContent(missionId: Int) {
     var pickingDay by remember { mutableStateOf(false) }
     var pickedDay by remember { mutableStateOf<LocalDate?>(null) }
     var busy by remember { mutableStateOf(false) }
-    LaunchedEffect(app.revision) { if (!busy) request = attempt { app.repository.providerRequest(missionId) } }
+    /** Le devis calculé par le serveur : l'écran passe en « Vérifiez ». */
+    var preview by remember { mutableStateOf<QuotePreview?>(null) }
+    /** Le devis envoyé a déjà rempli les champs (correction). */
+    var filled by remember { mutableStateOf(false) }
+
+    fun draftLines(): List<QuoteDraftLine>? {
+        val out = lines.map { line ->
+            val description = line.description.trim()
+            if (description.length !in QuoteRules.DESCRIPTION_LENGTH) return null
+            val quantity = QuantityInput.parse(line.quantity) ?: return null
+            val price = PriceInput.parse(line.price, currency) ?: return null
+            QuoteDraftLine(description, quantity.hundredths, price)
+        }
+        return out.ifEmpty { null }
+    }
+
+    fun draft(): QuoteDraft? {
+        val drafted = draftLines() ?: return null
+        val chosen = slot ?: return null
+        return QuoteDraft(currency, drafted, chosen)
+    }
+
+    /** « Vérifier le devis » : le serveur calcule, l'app montre. */
+    fun check() {
+        val current = draft() ?: return
+        busy = true
+        scope.launch {
+            try {
+                preview = app.repository.previewQuote(missionId, current)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                flow.say(app.t("quoteCheckFailed"))
+            }
+            busy = false
+        }
+    }
+
+    LaunchedEffect(app.revision) {
+        if (busy) return@LaunchedEffect
+        val read = attempt { app.repository.providerRequest(missionId) } ?: return@LaunchedEffect
+        request = read
+        if (filled) return@LaunchedEffect
+        filled = true
+        val sent = read.sentQuote
+        if (sent != null) {
+            // Une correction repart du devis envoyé.
+            currency = sent.draft.currency
+            lines.clear()
+            sent.draft.lines.forEach { line ->
+                lines.add(LineInput(nextId++, line.description, QuantityInput.field(line.quantityHundredths, app.language),
+                    PriceInput.typed(plainPrice(line.unitPrice), line.unitPrice.currency)))
+            }
+            if (sent.draft.slot !in read.slotChoices) custom = sent.draft.slot
+            slot = sent.draft.slot
+        } else if (app.capture == QUOTE_CHECK_CAPTURE) {
+            lines.clear()
+            lines.add(LineInput(nextId++, "Main d'œuvre, 3 pièces", price = "18 000"))
+            lines.add(LineInput(nextId++, "Produits d'entretien", quantity = "2", price = "2 500"))
+            lines.add(LineInput(nextId++, "Déplacement", price = "2 000"))
+            slot = read.slotChoices.firstOrNull()
+            check()
+        }
+    }
     val shown = request ?: return FlowLoading(app.t("sendAQuote"))
-    val parsed = PriceInput.parse(price, currency)
-    val ready = parsed != null && slot != null && !shown.quoted
-    val slots = shown.slotChoices + listOfNotNull(custom)
-    FlowScaffold(
-        app.t("sendAQuote"), onBack = flow::back, subtitle = "${shown.service.label(app.language)} · ${shown.commune}",
-        bottom = {
-            PrimaryButton(app.t("sendTheQuote"), {
-                val money = parsed ?: return@PrimaryButton
-                val chosen = slot ?: return@PrimaryButton
-                busy = true
-                scope.launch {
-                    try {
-                        app.repository.sendQuote(missionId, money, chosen)
-                        app.dataChanged()
-                        flow.back()
-                        flow.say(app.t("quoteSentToast"))
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (_: Exception) {
-                        busy = false
-                        flow.say(app.t("quoteFailed"))
+    val revising = shown.sentQuote != null
+    val reviewed = preview
+    // Le retour du téléphone ramène de « Vérifiez » aux lignes, sans quitter.
+    BackHandler(enabled = reviewed != null && !busy) { preview = null }
+    val subtitle = "${shown.service.label(app.language)} · ${shown.commune}"
+    if (reviewed != null) {
+        FlowScaffold(
+            app.t("quoteCheckTitle"), onBack = { preview = null }, subtitle = subtitle,
+            bottom = {
+                PrimaryButton(app.t(if (revising) "quoteSendRevision" else "sendTheQuote"), {
+                    val current = draft() ?: return@PrimaryButton
+                    busy = true
+                    scope.launch {
+                        try {
+                            if (revising) app.repository.reviseQuote(missionId, current)
+                            else app.repository.sendQuote(missionId, current)
+                            app.dataChanged()
+                            flow.back()
+                            flow.say(app.t(if (revising) "quoteRevisedToast" else "quoteSentToast"))
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (_: Exception) {
+                            busy = false
+                            flow.say(app.t("quoteFailed"))
+                        }
+                    }
+                }, loading = busy)
+                OutlineButton(app.t("quoteEdit"), { preview = null }, enabled = !busy)
+            },
+        ) {
+            Column(Modifier.fillMaxWidth().nexisCard(p).padding(16.dp)) {
+                QuoteLinesList(reviewed.lines, reviewed.total, totalLabel = app.t("quoteTotalClient"))
+            }
+            Column(Modifier.fillMaxWidth().nexisCard(p).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(app.t("quoteCommission"), style = body(14, color = p.muted), modifier = Modifier.weight(1f))
+                    Text(app.money(reviewed.commission), style = body(14, color = p.muted))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(app.t("quoteNet"), style = body(15, FontWeight.Bold, p.ink), modifier = Modifier.weight(1f))
+                    Text(app.money(reviewed.net), style = title(18, color = Nexis.ok))
+                }
+                slot?.let {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(app.t("yourSlot"), style = body(14, color = p.muted), modifier = Modifier.weight(1f))
+                        Text(app.slot(it, capital = true), style = body(14, FontWeight.SemiBold, p.ink))
                     }
                 }
-            }, enabled = ready, loading = busy)
-        },
+            }
+            InfoNote(app.t("quoteMaterialWarning", "net" to app.money(reviewed.net)), NoteKind.VIOLET, Icons.Rounded.Inventory2)
+            InfoNote(app.t("quoteValidity"), icon = Icons.Rounded.Schedule)
+        }
+        return
+    }
+    val ready = draftLines() != null && slot != null && (!shown.quoted || revising)
+    val slots = shown.slotChoices + listOfNotNull(custom)
+    FlowScaffold(
+        app.t(if (revising) "quoteRevise" else "sendAQuote"), onBack = flow::back, subtitle = subtitle,
+        bottom = { PrimaryButton(app.t("quoteCheck"), { check() }, enabled = ready, loading = busy) },
     ) {
         Column(Modifier.fillMaxWidth().nexisCard(p).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(shown.description, style = body(15, color = p.ink))
@@ -498,40 +631,49 @@ private fun SendQuoteScreenContent(missionId: Int) {
                 Pill(PillTone.WAIT, shown.commune, Icons.Rounded.Place)
             }
         }
-        SectionTitle(app.t("yourPrice"))
-        OutlinedTextField(
-            value = price,
-            onValueChange = { price = PriceInput.typed(it, currency) },
-            enabled = !busy,
-            label = { Text(app.t("priceAsked")) },
-            placeholder = { Text("0", style = title(22, color = p.muted)) },
-            textStyle = title(22, color = p.ink),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = if (currency == Currency.CDF) KeyboardType.Number else KeyboardType.Decimal),
-            trailingIcon = {
-                Box {
-                    TextButton(onClick = { currencyMenu = true }, enabled = !busy) {
-                        Text(if (currency == Currency.CDF) "FC" else "USD", style = body(15, FontWeight.SemiBold, p.muted))
-                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = app.t("changeCurrency"), tint = p.muted)
-                    }
-                    DropdownMenu(expanded = currencyMenu, onDismissRequest = { currencyMenu = false }) {
-                        for ((value, label) in listOf(Currency.CDF to "FC", Currency.USD to "USD")) {
-                            DropdownMenuItem(text = { Text(label) }, onClick = {
-                                if (value != currency) price = ""
-                                currency = value
-                                currencyMenu = false
-                            })
-                        }
+        if (revising) InfoNote(app.t("quoteReviseNote"), NoteKind.VIOLET, Icons.Rounded.Edit)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { SectionTitle(app.t("yourPrice")) }
+            Box {
+                TextButton(onClick = { currencyMenu = true }, enabled = !busy,
+                    modifier = Modifier.semantics { contentDescription = app.t("quoteCurrency") }) {
+                    Text(if (currency == Currency.CDF) "FC" else "USD", style = body(15, FontWeight.SemiBold, p.accent))
+                    Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = p.accent)
+                }
+                DropdownMenu(expanded = currencyMenu, onDismissRequest = { currencyMenu = false }) {
+                    for ((value, label) in listOf(Currency.CDF to "FC", Currency.USD to "USD")) {
+                        DropdownMenuItem(text = { Text(label) }, onClick = {
+                            // Changer de devise efface les prix tapés : ils ne
+                            // valent pas la même chose.
+                            if (value != currency) {
+                                for (index in lines.indices) lines[index] = lines[index].copy(price = "")
+                            }
+                            currency = value
+                            currencyMenu = false
+                        })
                     }
                 }
-            },
-            shape = RoundedCornerShape(16.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Nexis.brand, unfocusedBorderColor = p.line,
-                focusedContainerColor = p.surface, unfocusedContainerColor = p.surface,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
+            }
+        }
+        Text(app.t("quoteLinesIntro"), style = body(13, color = p.muted))
+        lines.forEachIndexed { index, line ->
+            key(line.id) {
+                QuoteLineEditor(
+                    number = index + 1, line = line, currency = currency, enabled = !busy,
+                    removable = lines.size > 1,
+                    onChange = { changed -> lines[index] = changed },
+                    onRemove = { lines.removeAll { it.id == line.id } },
+                )
+            }
+        }
+        if (lines.size < QuoteRules.MAX_LINES) {
+            TextButton(onClick = { lines.add(LineInput(nextId++)) }, enabled = !busy, contentPadding = PaddingValues(0.dp)) {
+                Icon(Icons.Rounded.AddCircle, contentDescription = null, tint = p.accent, modifier = Modifier.size(20.dp))
+                Text(app.t("quoteAddLine"), style = body(15, FontWeight.SemiBold, p.accent), modifier = Modifier.padding(start = 6.dp))
+            }
+        } else {
+            Text(app.t("quoteLinesMax"), style = body(13, color = p.muted))
+        }
         SectionTitle(app.t("yourSlot"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             slots.forEach { choice ->
@@ -579,6 +721,78 @@ private fun SendQuoteScreenContent(missionId: Int) {
             },
             dismissButton = { TextButton(onClick = { pickedDay = null }) { Text(app.t("close")) } },
         )
+    }
+}
+
+/** Une ligne du devis : description, quantité facultative, prix unitaire. */
+@Composable
+private fun QuoteLineEditor(
+    number: Int,
+    line: LineInput,
+    currency: Currency,
+    enabled: Boolean,
+    removable: Boolean,
+    onChange: (LineInput) -> Unit,
+    onRemove: () -> Unit,
+) {
+    val app = LocalApp.current
+    val p = LocalPalette.current
+    val colors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = Nexis.brand, unfocusedBorderColor = p.line,
+        focusedContainerColor = p.surface, unfocusedContainerColor = p.surface,
+    )
+    Column(Modifier.fillMaxWidth().nexisCard(p, 16.dp).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(app.t("quoteLineTitle", "number" to number.toString()), style = body(13, FontWeight.SemiBold, p.muted),
+                modifier = Modifier.weight(1f))
+            if (removable) {
+                IconButton(onClick = onRemove, enabled = enabled, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = app.t("quoteLineRemove", "number" to number.toString()),
+                        tint = p.muted, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+        OutlinedTextField(
+            value = line.description,
+            onValueChange = { onChange(line.copy(description = it.take(QuoteRules.DESCRIPTION_LENGTH.last))) },
+            enabled = enabled,
+            label = { Text(app.t("quoteLineDescription")) },
+            placeholder = { Text(app.t("quoteLineDescriptionHint"), style = body(15, color = p.muted)) },
+            textStyle = body(15, color = p.ink),
+            maxLines = 3,
+            shape = RoundedCornerShape(12.dp),
+            colors = colors,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = line.quantity,
+                onValueChange = { onChange(line.copy(quantity = QuantityInput.typed(it))) },
+                enabled = enabled,
+                label = { Text(app.t("quoteLineQuantity")) },
+                placeholder = { Text("1", style = body(15, color = p.muted)) },
+                textStyle = body(15, FontWeight.SemiBold, p.ink),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = RoundedCornerShape(12.dp),
+                colors = colors,
+                modifier = Modifier.width(104.dp),
+            )
+            OutlinedTextField(
+                value = line.price,
+                onValueChange = { onChange(line.copy(price = PriceInput.typed(it, currency))) },
+                enabled = enabled,
+                label = { Text(app.t("quoteLineUnitPrice")) },
+                placeholder = { Text("0", style = body(15, color = p.muted)) },
+                textStyle = body(15, FontWeight.SemiBold, p.ink),
+                singleLine = true,
+                suffix = { Text(if (currency == Currency.CDF) "FC" else "USD", style = body(14, FontWeight.SemiBold, p.muted)) },
+                keyboardOptions = KeyboardOptions(keyboardType = if (currency == Currency.CDF) KeyboardType.Number else KeyboardType.Decimal),
+                shape = RoundedCornerShape(12.dp),
+                colors = colors,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 

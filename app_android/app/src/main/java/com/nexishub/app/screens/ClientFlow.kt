@@ -57,6 +57,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Balance
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
@@ -220,7 +221,7 @@ sealed interface MissionRoute {
         /** Écrans ouverts d'emblée pour les captures de la CI. */
         fun forCapture(capture: String?): List<MissionRoute>? = when (capture) {
             "tracking" -> listOf(Tracking(51))
-            "quotes", "quotes-empty", SHOWCASE_CAPTURE -> listOf(Quotes(52))
+            "quotes", "quotes-empty", SHOWCASE_CAPTURE, QUOTE_DETAIL_CAPTURE -> listOf(Quotes(52))
             "pay" -> listOf(Quotes(52), Pay(52, 521))
             "pending", "pending-secured", "pending-failed" -> listOf(Pending(52, 521, MobileOperator.MPESA))
             "confirm" -> listOf(Tracking(49), Confirm(49))
@@ -230,7 +231,7 @@ sealed interface MissionRoute {
             "review-sent" -> listOf(Review(33, sent = true))
             "dispute" -> listOf(DisputeCase(47))
             "decision" -> listOf(DisputeCase(44))
-            "request" -> listOf(SendQuote(71))
+            "request", QUOTE_CHECK_CAPTURE -> listOf(SendQuote(71))
             "job", "job-onsite", "job-finished", "job-released" -> listOf(Job(61))
             "info" -> listOf(ProfileInfo)
             "devices" -> listOf(Devices)
@@ -564,6 +565,9 @@ fun MapSketch(sharing: Boolean, modifier: Modifier = Modifier) {
 /** Capture de la CI : les réalisations de Prisca, ouvertes depuis les devis. */
 const val SHOWCASE_CAPTURE = "showcase"
 
+/** Capture de la CI : le détail du devis de Prisca, toutes ses lignes. */
+const val QUOTE_DETAIL_CAPTURE = "quote-detail"
+
 @Composable
 private fun QuotesScreen(missionId: Int) {
     MoneyScreen { QuotesScreenContent(missionId) }
@@ -578,6 +582,8 @@ private fun QuotesScreenContent(missionId: Int) {
     var quotes by remember { mutableStateOf(emptyList<Quote>()) }
     var showcases by remember { mutableStateOf(emptyMap<Int, ProviderShowcase>()) }
     var opened by remember { mutableStateOf<Quote?>(null) }
+    /** Le devis ouvert en détail (toutes ses lignes). */
+    var detailed by remember { mutableStateOf<Quote?>(null) }
     // Devis arrivés pendant que l'écran est ouvert : ils entrent en douceur.
     var arrived by remember { mutableStateOf(emptySet<Int>()) }
     val haptics = LocalHapticFeedback.current
@@ -604,10 +610,12 @@ private fun QuotesScreenContent(missionId: Int) {
         val found = quotes.mapNotNull { quote -> attempt { app.repository.providerShowcase(quote.id) }?.let { quote.id to it } }.toMap()
         showcases = found
         if (app.capture == SHOWCASE_CAPTURE && opened == null) opened = quotes.firstOrNull { it.id in found }
+        if (app.capture == QUOTE_DETAIL_CAPTURE && detailed == null) detailed = quotes.firstOrNull()
     }
     opened?.let { quote ->
         showcases[quote.id]?.let { ShowcaseSheet(quote, it) { opened = null } }
     }
+    detailed?.let { quote -> QuoteDetailSheet(quote, missionId) { detailed = null } }
     val shown = mission ?: return FlowLoading(app.t("compareQuotes"))
     FlowScaffold(app.t("compareQuotes"), onBack = flow::back, subtitle = app.place(shown)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -621,6 +629,7 @@ private fun QuotesScreenContent(missionId: Int) {
                     QuoteCard(
                         quote, best = index == 0 && quotes.size > 1,
                         onShowcase = if (quote.id in showcases) ({ opened = quote }) else null,
+                        onDetail = { detailed = quote },
                     ) { flow.push(MissionRoute.Pay(shown.id, quote.id)) }
                 }
             }
@@ -641,7 +650,7 @@ private fun QuotesScreenContent(missionId: Int) {
 }
 
 @Composable
-private fun QuoteCard(quote: Quote, best: Boolean, onShowcase: (() -> Unit)?, onChoose: () -> Unit) {
+private fun QuoteCard(quote: Quote, best: Boolean, onShowcase: (() -> Unit)?, onDetail: () -> Unit, onChoose: () -> Unit) {
     val app = LocalApp.current
     val p = LocalPalette.current
     val shape = RoundedCornerShape(22.dp)
@@ -655,6 +664,15 @@ private fun QuoteCard(quote: Quote, best: Boolean, onShowcase: (() -> Unit)?, on
                 Column(horizontalAlignment = Alignment.End) {
                     Text(app.money(quote.price), style = title(16, color = p.ink))
                     Text(app.slot(quote.slot, capital = true), style = body(12, color = p.muted))
+                }
+            }
+            if (quote.lines.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().background(p.bg, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                    QuoteLinesList(quote.lines, quote.price, limit = 3)
+                }
+                TextButton(onClick = onDetail, contentPadding = PaddingValues(0.dp)) {
+                    Icon(Icons.AutoMirrored.Rounded.ReceiptLong, contentDescription = null, tint = p.accent, modifier = Modifier.size(18.dp))
+                    Text(app.t("quoteSeeDetail"), style = body(14, FontWeight.SemiBold, p.accent), modifier = Modifier.padding(start = 6.dp))
                 }
             }
             if (onShowcase != null) {

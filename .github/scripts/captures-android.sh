@@ -21,7 +21,7 @@ shoot() { # nom, apparence (yes = sombre), langue
 for screen in welcome phone code signup home missions wallet profile services outgoing kept services-kept services-search; do
   shoot "$screen" no fr
 done
-for screen in tracking quotes showcase pay pending pending-secured pending-failed confirm report mission-done review review-sent dispute decision provider request job job-onsite job-finished job-released info devices alerts help legal become become-identity become-wrong-side become-verso become-selfie become-review become-passport become-wrong-page become-portfolio portfolio portfolio-locked; do
+for screen in tracking quotes showcase quote-detail pay pending pending-secured pending-failed confirm report mission-done review review-sent dispute decision provider request quote-check job job-onsite job-finished job-released info devices alerts help legal become become-identity become-wrong-side become-verso become-selfie become-review become-passport become-wrong-page become-portfolio portfolio portfolio-locked; do
   shoot "$screen" no fr
 done
 for screen in protect protect-bio lock security about org-home org-team org-invite org-roles org-numbers org-number-add org-withdraw org-member org-photo org-space-profile org-assign org-accountant org-worker org-intro org-step1 org-rep-verified org-rep-unverified org-docs org-terms org-pending org-correction org-approved; do
@@ -38,5 +38,7 @@ shoot tracking yes fr
 shoot home yes fr
 shoot home no ln
 shoot welcome no en
+shoot quote-check no ln
+shoot quote-detail no ln
 shoot lock yes fr
 ls -la captures

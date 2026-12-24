@@ -341,6 +341,7 @@ function render() {
   else if (state.sub?.name === "request_service") screen = requestServiceScreen();
   else if (state.sub?.name === "add_commune") screen = addCommuneScreen();
   else if (state.sub?.name === "specialties") screen = specialtiesScreen();
+  else if (state.sub?.name === "diagnostic") screen = diagnosticScreen();
   else if (state.sub?.name === "register") screen = registerScreen();
   else if (mustAcceptTerms()) screen = termsScreen();
   else if (!provider()) screen = state.data?.client ? clientHomeScreen() : registerScreen();
@@ -1473,7 +1474,62 @@ function profileScreen() {
       row(t("services"), (me.services || []).map(serviceName).join(", ")),
       row(t("communes"), (me.communes || []).join(", ")),
       row(t("language"), LANGUAGE_NAMES[state.lang], t("language_note"))),
+    el("button", { class: "linkcard", type: "button", onclick: () => open({ name: "diagnostic" }) },
+      el("span", { text: `${t("diagnostic_title")} : ${diagnosticText(state.data.diagnostic)}` }), el("b", { text: t("diagnostic_edit") })),
     el("div", { class: "info" }, icon("i-shield"), el("span", { text: t("id_note") })),
+  ];
+}
+
+// --- Diagnostic offert ou payant ---------------------------------------------
+// Le prix est en dollars ; le backend le vérifie (minimum, centimes) et fixe
+// lui-même le prix en francs de chaque proposition.
+
+function diagnosticText(diagnostic) {
+  if (!diagnostic) return t("diagnostic_unavailable");
+  if (diagnostic.choice === "offered") return t("diagnostic_offered");
+  if (diagnostic.choice === "paid") return t("diagnostic_paid", { fee: diagnostic.fee_usd });
+  return t("diagnostic_none");
+}
+
+function diagnosticScreen() {
+  const current = state.data.diagnostic;
+  if (!current) {
+    return [subHeader(t("diagnostic_title")), el("p", { class: "empty", text: t("diagnostic_unavailable") })];
+  }
+  let choice = current.choice || "offered";
+  const fee = el("input", { type: "text", inputmode: "decimal", maxlength: "9", autocomplete: "off", value: current.fee_usd || "" });
+  const feeField = el("label", { class: "field" }, el("span", { text: t("diagnostic_fee_label", { min: current.min_fee_usd }) }), fee);
+  const status = el("p", { class: "msg", role: "status" });
+  const seg = el("div", { class: "seg", style: "--n:2", role: "group", "aria-label": t("diagnostic_title") });
+  const paint = () => {
+    seg.querySelectorAll("button").forEach((item) => item.setAttribute("aria-pressed", String(item.dataset.choice === choice)));
+    feeField.hidden = choice !== "paid";
+  };
+  [["offered", t("diagnostic_choice_offered")], ["paid", t("diagnostic_choice_paid")]].forEach(([value, label]) => {
+    seg.append(el("button", { type: "button", "data-choice": value, text: label, onclick: () => { choice = value; paint(); } }));
+  });
+  paint();
+  const save = button(t("diagnostic_save"), () => busy(save, t("sending"), async () => {
+    const body = { choice };
+    if (choice === "paid") body.fee_usd = fee.value.trim().replace(",", ".");
+    try {
+      const result = await api(`/api/provider/${telegramUser.id}/diagnostic`, body);
+      state.data.diagnostic = result.diagnostic;
+      toast(t("diagnostic_saved"));
+      goBack();
+    } catch (error) {
+      status.className = "msg error";
+      status.textContent = errorText(error);
+    }
+  }));
+  return [
+    subHeader(t("diagnostic_title")),
+    el("p", { class: "note", text: t("diagnostic_intro") }),
+    seg,
+    feeField,
+    el("p", { class: "note", text: t("diagnostic_paid_note", { min: current.min_fee_usd }) }),
+    status,
+    save,
   ];
 }
 
