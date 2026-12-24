@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Build
@@ -102,6 +105,9 @@ fun MoneyScreen(content: @Composable () -> Unit) {
     }
     Column(Modifier.fillMaxSize()) {
         if (app.maintenance) MaintenanceBanner()
-        Box(Modifier.weight(1f)) { content() }
+        // Le bandeau prend déjà la barre d'état : l'écran ne la laisse pas une
+        // seconde fois en haut.
+        val insets = if (app.maintenance) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier
+        Box(Modifier.weight(1f).then(insets)) { content() }
     }
 }
