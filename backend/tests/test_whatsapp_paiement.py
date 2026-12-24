@@ -282,3 +282,52 @@ def test_only_the_paying_client_reads_the_payment(api, backend, gateway):
         hidden = api.get(f"/api/bot/payment-intents/{intent_id}", headers=headers)
         assert (hidden.status_code, hidden.json()["detail"]["code"]) == (404, "intent_not_found")
     assert api.get("/api/bot/payment-intents/999", headers=as_whatsapp()).status_code == 404
+
+
+
+def test_only_the_paying_client_or_an_admin_can_check_a_payment(api, backend, gateway, monkeypatch):
+    """« Vérifier le paiement » relit le statut chez l'agrégateur : refusé
+    à tout autre que le payeur ou un admin, sans rien révéler ni appeler
+    l'agrégateur ; une demande sans personne derrière est refusée."""
+    from backend.app import admins, mobile_money
+
+    gateway.collection = "pending"
+    verified_provider(api, backend)
+    mission_id, quote_id = _accepted_mission_on_telegram(api)
+    body = {"quote_id": quote_id, "phone": PHONE, "operator": "mpesa"}
+    paid = api.post(f"/api/bot/missions/{mission_id}/payment-intents", json=body, headers={**as_telegram(TELEGRAM_CLIENT), "Idempotency-Key": _key()})
+    assert paid.status_code == 200, paid.text
+    intent_id = paid.json()["intent"]["id"]
+    url = f"/api/bot/payment-intents/{intent_id}/refresh"
+
+    checked = []
+    real_refresh = mobile_money.refresh_intent
+
+    def counting_refresh(db, refreshed_id):
+        checked.append(refreshed_id)
+        return real_refresh(db, refreshed_id)
+
+    monkeypatch.setattr(mobile_money, "refresh_intent", counting_refresh)
+    for stranger in (PROVIDER, 555000111):
+        hidden = api.post(url, headers=as_telegram(stranger))
+        assert (hidden.status_code, hidden.json()["detail"]) == (404, {"code": "intent_not_found"})
+    no_actor = api.post(url, headers={"X-API-Key": as_telegram()["X-API-Key"]})
+    assert (no_actor.status_code, no_actor.json()["detail"]["code"]) == (400, "actor_required")
+    register(api)
+    closed = api.post(url, headers=as_whatsapp())
+    assert (closed.status_code, closed.json()["detail"]["code"]) == (403, "channel_forbidden")
+    assert checked == []  # l'agrégateur n'a été appelé pour aucun d'eux
+
+    gateway.collection = "succeeded"
+    mine = api.post(url, headers=as_telegram(TELEGRAM_CLIENT))
+    assert mine.status_code == 200
+    assert mine.json()["intent"]["status"] == "succeeded"
+    assert checked == [intent_id]
+
+    admin_id = 777001
+    with backend.database.SessionLocal() as db:
+        admins.grant(db, admin_id, "Équipe paiements")
+    by_admin = api.post(url, headers=as_telegram(admin_id))
+    assert by_admin.status_code == 200
+    assert by_admin.json()["intent"]["id"] == intent_id
+    assert checked == [intent_id, intent_id]
