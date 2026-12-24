@@ -163,3 +163,27 @@ fun NexisTheme(content: @Composable () -> Unit) {
         MaterialTheme(colorScheme = colors, typography = typography, shapes = shapes, content = content)
     }
 }
+
+/** Les icônes de la barre d'état (l'heure, le réseau, la batterie) en blanc
+ * (`light` vrai) ou en marine, tant que cet écran est montré ; l'écran
+ * suivant reprend le réglage d'avant. L'espace entreprise est marine jusqu'en
+ * haut de l'écran (plainte de Ben du 2026-12-24 : la barre paraissait coupée
+ * en deux couleurs). */
+@androidx.compose.runtime.Composable
+fun StatusBarIcons(light: Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (view.isInEditMode) return
+    androidx.compose.runtime.DisposableEffect(light) {
+        var context = view.context
+        while (context is android.content.ContextWrapper && context !is android.app.Activity) context = context.baseContext
+        val window = (context as? android.app.Activity)?.window
+        if (window == null) {
+            onDispose { }
+        } else {
+            val controller = androidx.core.view.WindowCompat.getInsetsController(window, view)
+            val before = controller.isAppearanceLightStatusBars
+            controller.isAppearanceLightStatusBars = !light
+            onDispose { controller.isAppearanceLightStatusBars = before }
+        }
+    }
+}

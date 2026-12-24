@@ -1,5 +1,6 @@
 package com.nexishub.app.screens
 
+import com.nexishub.app.ui.StatusBarIcons
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.HeadsetMic
 import com.nexishub.app.ui.LocalOrgSpace
@@ -472,11 +473,16 @@ fun TabScaffold(
         Scaffold(
             containerColor = p.bg,
             topBar = {
-                Column(Modifier.fillMaxWidth().background(p.surface).statusBarsPadding()) {
-                    // Espace entreprise : la barre prend le marine du portefeuille.
+                // Espace entreprise : la barre prend le marine du portefeuille,
+                // jusqu'en haut de l'écran, avec l'heure et la batterie en blanc.
+                if (org) StatusBarIcons(light = true)
+                Column(
+                    Modifier.fillMaxWidth()
+                        .then(if (org) Modifier.background(Nexis.orgGradient) else Modifier.background(p.surface))
+                        .statusBarsPadding(),
+                ) {
                     Row(
                         Modifier.fillMaxWidth().height(60.dp)
-                            .then(if (org) Modifier.background(Nexis.orgGradient) else Modifier)
                             .padding(start = 16.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

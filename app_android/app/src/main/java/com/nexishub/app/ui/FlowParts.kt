@@ -471,6 +471,9 @@ fun FlowScaffold(
 ) {
     val app = LocalApp.current
     val p = LocalPalette.current
+    // Barre blanche : l'heure et la batterie reprennent leur couleur, même
+    // ouvertes depuis l'espace entreprise et sa barre marine.
+    StatusBarIcons(light = p == NexisPalette.Dark)
     Scaffold(
         containerColor = p.bg,
         topBar = {

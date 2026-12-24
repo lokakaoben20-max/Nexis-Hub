@@ -533,6 +533,7 @@ private struct GreetingHeader<Trailing: View>: ViewModifier {
     let title: String
     @ViewBuilder var trailing: Trailing
     @Environment(\.nexisOrgSpace) private var org
+    @State private var barId = UUID()
 
     func body(content: Content) -> some View {
         content
@@ -558,16 +559,20 @@ private struct GreetingHeader<Trailing: View>: ViewModifier {
                 .frame(height: 60)
                 // Espace entreprise : la barre prend le marine du portefeuille
                 // de l'entreprise, sous la barre d'état.
+                // Espace entreprise : le marine monte jusqu'en haut de l'écran,
+                // l'heure et la batterie passent en blanc (Design/StatusBar.swift).
                 .background {
                     if org {
-                        Nexis.orgGradient
-                            .background(Nexis.surface.ignoresSafeArea(edges: .top))
+                        Nexis.orgGradient.ignoresSafeArea(edges: .top)
                     } else {
                         Nexis.surface.ignoresSafeArea(edges: .top)
                     }
                 }
                 .overlay(alignment: .bottom) { Rectangle().fill(org ? Color.clear : Nexis.line).frame(height: 0.5) }
             }
+            .onAppear { StatusBar.navy(barId, shown: org) }
+            .onDisappear { StatusBar.navy(barId, shown: false) }
+            .onChange(of: org) { _, now in StatusBar.navy(barId, shown: now) }
     }
 }
 

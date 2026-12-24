@@ -439,7 +439,7 @@ struct CardScannerView: View {
             }
         }
         .ignoresSafeArea()
-        .statusBarHidden()
+        .nexisStatusBarHidden()
         .task { await start() }
         .onDisappear { scanner.stop() }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
@@ -796,7 +796,7 @@ struct SelfieVideoView: View {
             }
         }
         .ignoresSafeArea()
-        .statusBarHidden()
+        .nexisStatusBarHidden()
         .task { await start() }
         .onDisappear { recorder.stop() }
         .onChange(of: recorder.video != nil) { _, done in
