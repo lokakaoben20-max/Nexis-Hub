@@ -37,9 +37,11 @@ data class AppDevice(
     }
 }
 
-/** Les documents à accepter, comme le serveur les nomme. */
+/** Les documents juridiques, comme le serveur les nomme : à accepter, sauf
+ * la politique de confidentialité, qui se lit seulement. */
 enum class LegalDocumentKey(val serverKey: String) {
-    CGU("cgu"), PROVIDER_TERMS("conditions_prestataires"), ORG_TERMS("conditions_entreprises")
+    CGU("cgu"), PROVIDER_TERMS("conditions_prestataires"), ORG_TERMS("conditions_entreprises"),
+    PRIVACY("politique_confidentialite"),
 }
 
 /** Un document en vigueur, et quand la personne l'a accepté. */

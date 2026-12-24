@@ -1,0 +1,113 @@
+POLITIQUE DE CONFIDENTIALITÉ DE NEXISHUB
+
+Version de travail du 23 décembre 2026. Ce texte attend la relecture d'un juriste avant sa publication.
+
+Préambule
+
+Cette politique explique quelles données personnelles NexisHub collecte, pourquoi, qui peut les voir, combien de temps elles sont gardées et comment chacun peut exercer ses droits. Elle s'applique à tous les canaux de NexisHub, l'application mobile, le bot Telegram, la Mini App et WhatsApp. Elle complète les conditions générales d'utilisation (les « CGU »).
+
+NexisHub applique une règle simple. Il ne collecte que ce qui sert au service, il le dit, et il ne vend jamais les données de ses utilisateurs.
+
+Article 1. Responsable du traitement
+
+Le responsable du traitement est [DÉNOMINATION SOCIALE], dont le siège est situé [ADRESSE], Kinshasa, République Démocratique du Congo (« NexisHub »). Pour toute question sur vos données, vous pouvez écrire à [ADRESSE ÉLECTRONIQUE] ou passer par la rubrique Aide de l'application.
+
+Article 2. Les données que nous collectons
+
+Selon votre utilisation de NexisHub, nous traitons les données suivantes.
+- Votre compte. Numéro de téléphone vérifié par un code, prénom et nom, commune, langue, rôles client ou prestataire, acceptation des conditions avec sa date et son canal.
+- Vos canaux. Identifiant Telegram ou numéro WhatsApp reliés à votre compte.
+- Vos appareils. Modèle du téléphone, identifiant de l'appareil dans NexisHub, dates de connexion, jeton de notification, et résultat de la vérification de l'application par Apple ou Google.
+- Vos missions. Service et description du besoin, commune, lieu exact et repère, photos et messages vocaux que vous ajoutez, devis, confirmation d'arrivée, déclaration de fin, avis.
+- Votre argent. Paiements, numéro Mobile Money et opérateur utilisés, mouvements du portefeuille, retraits et leurs références.
+- Les litiges. Signalements, explications, propositions d'arrangement, décisions et contestations.
+- Pour les prestataires. Pièce d'identité (recto et verso, ou page photo du passeport), vidéo du visage sans le son, services et communes proposés, photos de réalisations, diplômes et attestations, statut de vérification.
+- Les informations facultatives que vous choisissez d'ajouter, par exemple une adresse électronique.
+
+NexisHub ne collecte aucune donnée de carte bancaire. Votre position n'est envoyée qu'une fois, quand vous l'ajoutez à une demande ; elle n'est jamais suivie en continu. Les informations de lieu et les métadonnées des photos et vidéos que vous envoyez sont retirées.
+
+Article 3. Pourquoi nous les utilisons
+
+Vos données servent aux usages suivants.
+- Créer et sécuriser votre compte, vérifier votre numéro et protéger vos appareils.
+- Mettre en relation clients et prestataires, transmettre les demandes et les devis, et suivre chaque mission.
+- Garder et verser l'argent des missions, effectuer les retraits et tenir un historique exact.
+- Vérifier l'identité et les compétences des prestataires.
+- Traiter les litiges et les réclamations.
+- Prévenir la fraude et les abus.
+- Vous envoyer les messages nécessaires au service.
+- Respecter nos obligations légales, notamment comptables et fiscales.
+
+Nous n'utilisons pas vos données pour de la publicité ciblée et nous ne les vendons à personne.
+
+Article 4. Sur quoi repose chaque traitement
+
+Nous traitons vos données parce qu'elles sont nécessaires pour exécuter les CGU que vous avez acceptées, pour respecter nos obligations légales, ou pour protéger les utilisateurs et NexisHub contre la fraude. Les informations facultatives et certaines notifications reposent sur votre accord, que vous pouvez retirer à tout moment.
+
+Ces traitements respectent l'Ordonnance-loi n° 23/010 du 13 mars 2023 portant Code du numérique.
+
+Article 5. Qui voit vos données
+
+Chaque personne ne voit que ce qui lui est utile.
+- Le client voit le prénom et la photo du prestataire, ses services, ses avis, ses photos de réalisations approuvées et la mention de ses diplômes vérifiés.
+- Le prestataire prévenu voit la description de la demande, la commune et les photos ou messages vocaux joints. Le prestataire choisi voit le lieu exact seulement pendant la mission payée.
+- Les numéros de téléphone et l'adresse électronique ne sont jamais montrés à l'autre partie d'une mission.
+- Les pièces d'identité, les vidéos du visage et les diplômes ne sont vus que par les personnes habilitées de l'équipe NexisHub.
+- L'équipe NexisHub accède aux données nécessaires à sa mission, par exemple pour vérifier un prestataire, traiter un litige ou valider un retrait. Chaque décision est enregistrée avec la personne qui l'a prise.
+
+Article 6. Nos prestataires techniques
+
+Pour faire fonctionner le service, nous faisons appel aux prestataires suivants, qui ne reçoivent que les données utiles à leur tâche.
+- L'hébergeur de nos serveurs, [NOM DE L'HÉBERGEUR].
+- Les intermédiaires de paiement et les opérateurs Mobile Money, pour les paiements et les retraits.
+- Telegram et Meta (WhatsApp), quand vous utilisez ces canaux.
+- Google et Apple, pour les notifications sur le téléphone et la vérification de l'application.
+
+L'analyse d'image qui aide à cadrer la pièce d'identité et à suivre les mouvements de tête fonctionne sur votre téléphone. Aucune pièce d'identité ni vidéo n'est envoyée à un service d'intelligence artificielle extérieur.
+
+Nous pouvons aussi transmettre des données aux autorités lorsque la loi l'exige.
+
+Article 7. Transferts hors de la République Démocratique du Congo
+
+Certains de ces prestataires techniques traitent des données hors de la République Démocratique du Congo. Nous ne choisissons que des prestataires qui offrent des garanties de sécurité et de confidentialité suffisantes, et nous encadrons ces transferts conformément à la loi.
+
+Article 8. Combien de temps nous gardons vos données
+
+Nous gardons vos données le temps nécessaire aux usages décrits, puis nous les effaçons ou les rendons anonymes.
+- Compte et profil. Tant que le compte est ouvert, puis [DURÉE] après sa fermeture.
+- Fichier envoyé mais jamais rattaché à une demande. Effacé après vingt-quatre heures.
+- Pièce d'identité d'un prestataire accepté. Tant que le profil de prestataire existe, puis [DURÉE].
+- Vidéo du visage d'un prestataire accepté. Effacée trente jours après l'acceptation ; seule reste la trace de la vérification.
+- Pièce et vidéo d'une demande refusée ou remplacée. Effacées trente jours après la décision.
+- Paiements, mouvements du portefeuille et acceptations des conditions. Pendant la durée exigée par la loi, [DURÉE].
+- Litiges. [DURÉE] après la décision définitive.
+
+En cas de fraude signalée ou d'enquête en cours, l'effacement peut être suspendu par l'équipe NexisHub pour une raison écrite. Les sauvegardes sont effacées au plus tard [DURÉE] après leur création.
+
+Article 9. Sécurité
+
+Nous protégeons vos données par des mesures techniques et organisationnelles adaptées, notamment le chiffrement des fichiers sensibles, un accès limité aux seules personnes habilitées, le masquage des numéros dans nos journaux et la vérification de l'appareil pour toute sortie d'argent. Aucune mesure n'étant parfaite, nous vous prévenons sans attendre si une atteinte à vos données présente un risque pour vous.
+
+Article 10. Vos droits
+
+Vous pouvez à tout moment demander à accéder à vos données, à les faire corriger ou effacer, vous opposer à certains traitements ou en demander la limitation. Vous pouvez modifier ou effacer vous-même vos informations facultatives depuis l'application.
+
+Certaines données ne peuvent pas être effacées tout de suite, par exemple les mouvements d'argent que la loi nous oblige à garder, ou les données liées à une mission ou un litige en cours.
+
+Pour exercer vos droits, contactez-nous (article 1). Nous pouvons vous demander de prouver votre identité. Nous répondons dans un délai de [DÉLAI]. Si vous n'êtes pas satisfait de notre réponse, vous pouvez saisir l'autorité compétente en matière de protection des données personnelles.
+
+Article 11. Aucune décision automatique
+
+Aucune décision importante vous concernant n'est prise par une machine seule. La vérification des prestataires, les décisions de litige, la validation des retraits et les suspensions sont décidées par des personnes de l'équipe NexisHub, selon des règles écrites.
+
+Article 12. Mineurs
+
+NexisHub est réservé aux personnes âgées d'au moins dix-huit ans. Nous ne collectons pas sciemment de données concernant des mineurs. Si nous apprenons qu'un compte appartient à un mineur, nous le fermons et effaçons ses données, sauf obligation légale.
+
+Article 13. Traceurs
+
+L'application NexisHub n'utilise aucun traceur publicitaire ni outil de mesure d'audience. Les seuls services intégrés sont ceux qui sont nécessaires au fonctionnement, comme les notifications et la vérification de l'application.
+
+Article 14. Modifications de cette politique
+
+Nous pouvons modifier cette politique. Chaque version porte une date. Nous vous prévenons de tout changement important avant son entrée en vigueur.

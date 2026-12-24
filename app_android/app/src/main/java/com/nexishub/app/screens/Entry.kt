@@ -71,7 +71,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -105,6 +104,7 @@ import androidx.compose.ui.unit.sp
 import com.nexishub.app.Capture
 import com.nexishub.app.LocalApp
 import com.nexishub.app.R
+import com.nexishub.app.data.LegalDocumentKey
 import com.nexishub.app.data.CodeChannel
 import com.nexishub.app.data.DrcPhone
 import com.nexishub.app.ui.LocalPalette
@@ -915,15 +915,8 @@ private fun SignupScreen(phone: String, onBack: () -> Unit) {
         if (failed) Text(app.t("signupFailed"), style = body(14, color = Nexis.danger), modifier = Modifier.padding(top = 12.dp))
         Text(app.t("signupDemoNotice"), style = body(13, color = p.muted), modifier = Modifier.padding(top = 16.dp))
     }
-    if (readingTerms) {
-        ModalBottomSheet(onDismissRequest = { readingTerms = false }, containerColor = p.surface) {
-            Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(app.t("legalTerms"), style = title(20, color = p.ink))
-                Text(app.t("termsVersion", "date" to termsDate), style = body(13, color = p.muted))
-                Text(app.t("signupDemoTerms"), style = body(16, color = p.ink))
-            }
-        }
-    }
+    // Les CGU en vigueur (ou leur projet dans l'aperçu), comme dans le profil.
+    if (readingTerms) LegalReader(LegalDocumentKey.CGU) { readingTerms = false }
 }
 
 /** Choix de la commune parmi les 24 communes de Kinshasa. */

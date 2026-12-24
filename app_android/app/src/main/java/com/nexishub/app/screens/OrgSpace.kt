@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nexishub.app.AppModel
 import com.nexishub.app.LocalApp
+import com.nexishub.app.data.LegalDocumentKey
 import com.nexishub.app.data.Currency
 import com.nexishub.app.data.DrcPhone
 import com.nexishub.app.data.Mission
@@ -1157,6 +1158,7 @@ fun AboutScreen() {
     val flow = LocalFlow.current
     val p = LocalPalette.current
     val context = androidx.compose.ui.platform.LocalContext.current
+    var readingPrivacy by remember { mutableStateOf(false) }
     val version = remember {
         val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
         val code = info?.let { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it) } ?: 1L
@@ -1175,7 +1177,8 @@ fun AboutScreen() {
         Column(Modifier.fillMaxWidth().nexisCard(p)) {
             OrgRow(app.t("legalTerms"), null) { flow.push(MissionRoute.Legal) }
             HorizontalDivider(Modifier.padding(start = 16.dp), color = p.line)
-            OrgRow(app.t("legalPrivacy"), null) { flow.comingSoon = app.t("legalPrivacy") }
+            OrgRow(app.t("legalPrivacy"), null) { readingPrivacy = true }
         }
     }
+    if (readingPrivacy) LegalReader(LegalDocumentKey.PRIVACY) { readingPrivacy = false }
 }

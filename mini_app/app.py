@@ -415,10 +415,13 @@ async def accept_terms(
 
 TERMS_PAGE_TEXTS = {
     "fr": {"cgu": "Conditions générales d'utilisation", "conditions_prestataires": "Conditions des prestataires",
+           "politique_confidentialite": "Politique de confidentialité",
            "version": "Version {version}, en vigueur depuis le {date}", "missing": "Ce texte n'existe pas."},
     "ln": {"cgu": "Mibeko ya kosalela Nexis Hub", "conditions_prestataires": "Mibeko ya basali",
+           "politique_confidentialite": "Ndenge tobatelaka makambo na yo",
            "version": "Version {version}, ezali kosalela banda {date}", "missing": "Makomi oyo ezali te."},
     "en": {"cgu": "Terms of Use", "conditions_prestataires": "Provider Terms",
+           "politique_confidentialite": "Privacy Policy",
            "version": "Version {version}, in force since {date}", "missing": "This text does not exist."},
 }
 

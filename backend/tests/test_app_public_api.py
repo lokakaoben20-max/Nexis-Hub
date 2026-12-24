@@ -406,6 +406,11 @@ def test_the_app_reads_the_texts_and_re_accepts_for_a_role_it_has(client, env, a
 
     assert client.get(f"{API}/legal/documents/cgu", headers=VERSION).json()["text"] == "Texte cgu v1"
     assert client.get(f"{API}/legal/documents/cgu/v9", headers=VERSION).status_code == 404
+    # Politique de confidentialité : lisible une fois publiée, sans compte.
+    assert client.get(f"{API}/legal/documents/politique_confidentialite", headers=VERSION).status_code == 404
+    publish_terms(database, "politique_confidentialite", "v1")
+    policy = client.get(f"{API}/legal/documents/politique_confidentialite", headers=VERSION).json()
+    assert (policy["document_key"], policy["text"]) == ("politique_confidentialite", "Texte politique_confidentialite v1")
     # Compte encore sans rôle : rien à recocher, et recocher n'a pas de sens.
     assert client.get(f"{API}/me/terms", headers=bearer(tokens)).json()["missing"] == []
     no_role = client.post(

@@ -419,6 +419,7 @@ extension AppModel {
         case .cgu: return t("legalCgu")
         case .providerTerms: return t("legalProviderTerms")
         case .orgTerms: return t("orgTermsTitle")
+        case .privacy: return t("legalPrivacy")
         }
     }
 }
@@ -427,6 +428,7 @@ struct LegalView: View {
     @Environment(AppModel.self) private var app
     @State private var documents: [LegalDocument]?
     @State private var reading: LegalDocumentKey?
+    @State private var openedForCapture = false
 
     var body: some View {
         Group {
@@ -452,6 +454,14 @@ struct LegalView: View {
                             }
                             .nxCard(padding: 14)
                         }
+                        // La politique de confidentialité se lit, elle ne se coche pas.
+                        HStack {
+                            Text(app.t("legalPrivacy")).font(.body(15.5, .bold)).foregroundStyle(Nexis.ink)
+                            Spacer()
+                            Button(app.t("legalRead")) { reading = .privacy }
+                                .font(.body(15, .semibold)).tint(Nexis.accent)
+                        }
+                        .nxCard(padding: 14)
                     }
                     .flowScreen()
                 }
@@ -460,7 +470,17 @@ struct LegalView: View {
             }
         }
         .flowTitle(app.t("legalTerms"))
-        .task(id: app.revision) { documents = try? await app.repository.legalDocuments() }
+        .task(id: app.revision) {
+            documents = try? await app.repository.legalDocuments()
+            // Captures de la CI « legal-cgu », « legal-provider » et
+            // « legal-privacy » : la lecture du document est déjà ouverte.
+            let captured: [String: LegalDocumentKey] = ["legal-cgu": .cgu, "legal-provider": .providerTerms,
+                                                        "legal-privacy": .privacy]
+            if let capture = app.capture, let key = captured[capture], !openedForCapture {
+                openedForCapture = true
+                reading = key
+            }
+        }
         .sheet(item: Binding(get: { reading.map(LegalReading.init) }, set: { reading = $0?.key })) { item in
             LegalReader(key: item.key)
         }
@@ -472,8 +492,9 @@ private struct LegalReading: Identifiable {
     var id: String { key.rawValue }
 }
 
-/// Le texte exact de la version en vigueur. Tant qu'aucune version n'est
-/// publiée (aperçu), l'écran le dit.
+/// Le texte exact de la version en vigueur, mis en forme (titres, articles,
+/// listes) sans rien y changer. Tant qu'aucune version n'est publiée et
+/// qu'aucun projet n'est joint (aperçu), l'écran le dit.
 struct LegalReader: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -487,8 +508,13 @@ struct LegalReader: View {
                     if let text {
                         Text(app.t("termsVersion", ["date": app.longDate(text.version)]))
                             .font(.body(13)).foregroundStyle(Nexis.muted)
-                        Text(text.text ?? app.t("signupDemoTerms")).font(.body(16)).foregroundStyle(Nexis.ink)
-                            .textSelection(.enabled)
+                        let blocks = text.text.map(LegalBlock.parse) ?? []
+                        if blocks.isEmpty {
+                            Text(text.text ?? app.t("signupDemoTerms")).font(.body(16)).foregroundStyle(Nexis.ink)
+                                .textSelection(.enabled)
+                        } else {
+                            LegalBody(blocks: blocks)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -500,6 +526,40 @@ struct LegalReader: View {
                 ToolbarItem(placement: .confirmationAction) { Button(app.t("close")) { dismiss() } }
             }
             .task { text = try? await app.repository.legalText(key) }
+        }
+    }
+}
+
+/// Le corps d'un texte juridique. Le titre du document n'est pas répété :
+/// la barre de la feuille le donne déjà.
+private struct LegalBody: View {
+    let blocks: [LegalBlock]
+
+    var body: some View {
+        ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+            switch block {
+            case .title:
+                EmptyView()
+            case let .part(text):
+                Text(text).font(.body(13, .bold)).foregroundStyle(Nexis.accent)
+                    .padding(.top, 14)
+                    .accessibilityAddTraits(.isHeader)
+            case let .heading(text):
+                Text(text).font(.body(16, .bold)).foregroundStyle(Nexis.ink)
+                    .padding(.top, 4)
+                    .accessibilityAddTraits(.isHeader)
+            case let .paragraph(text):
+                Text(text).font(.body(15)).foregroundStyle(Nexis.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            case let .item(text):
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("•").font(.body(15, .bold)).foregroundStyle(Nexis.accent)
+                    Text(text).font(.body(15)).foregroundStyle(Nexis.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+            }
         }
     }
 }
