@@ -559,6 +559,7 @@ struct OrgWalletView: View {
             .scrollContentBackground(.hidden)
             .background(Nexis.bg)
             .navigationTitle(app.t("navWallet"))
+            .moneyScreen()
             .missionDestinations()
         }
         .missionFlow(flow, tab: .wallet)
@@ -795,7 +796,9 @@ struct OrgNumbersView: View {
     @Environment(MissionFlow.self) private var flow
     let orgId: Int
 
-    var body: some View {
+    var body: some View { moneyContent.moneyScreen() }
+
+    @ViewBuilder private var moneyContent: some View {
         OrgLoader(orgId: orgId) { org in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -860,7 +863,9 @@ struct OrgNumberAddView: View {
 
     private var parsed: DrcPhone { DrcPhone.parse(number) }
 
-    var body: some View {
+    var body: some View { moneyContent.moneyScreen() }
+
+    @ViewBuilder private var moneyContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 OrgGroupLabel(text: app.t("orgNumberOperator"))
@@ -927,7 +932,9 @@ struct OrgWithdrawView: View {
     @Environment(AppModel.self) private var app
     let orgId: Int
 
-    var body: some View {
+    var body: some View { moneyContent.moneyScreen() }
+
+    @ViewBuilder private var moneyContent: some View {
         OrgLoader(orgId: orgId) { org in OrgWithdrawBody(org: org) }
             .flowTitle(app.t("actionWithdraw"))
     }

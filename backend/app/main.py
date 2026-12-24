@@ -23,6 +23,7 @@ from backend.app import (
     conditions,
     crud,
     destinations,
+    diagnostic,
     devis,
     evenements,
     fichiers,
@@ -525,6 +526,19 @@ class QuoteContentPayload(BaseModel):
 
 class QuoteCreatePayload(QuoteContentPayload):
     mission_id: int
+    # Constat du diagnostic, avec le premier devis après un diagnostic (à
+    # distance : c'est le diagnostic écrit). Refusé dans tout autre cas.
+    findings: str | None = Field(default=None, max_length=diagnostic.MAX_FINDINGS * 2)
+
+
+class DiagnosticChoicePayload(BaseModel):
+    """Réglage du diagnostic : offert, ou payant avec un prix en dollars au
+    centime (5 $ minimum). Le prix est un texte décimal, jamais un flottant."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    choice: Literal[diagnostic.CHOICES]
+    fee_usd: str | None = Field(default=None, max_length=16)
 
 
 class QuotePreviewPayload(BaseModel):
@@ -544,6 +558,18 @@ class FundPayload(BaseModel):
 
 class PaymentIntentPayload(BaseModel):
     quote_id: int
+    phone: str
+    operator: str
+
+
+class DiagnosticPayPayload(BaseModel):
+    """Payer une offre de diagnostic depuis le portefeuille. Montant, devise
+    et prestataire sont ceux de l'offre enregistrée."""
+
+    method: Literal["wallet"]
+
+
+class DiagnosticIntentPayload(BaseModel):
     phone: str
     operator: str
 
@@ -662,6 +688,8 @@ def _provider_to_dict(db, provider: ProviderProfile) -> dict:
         "pending_services": profils.pending_addition_keys(db, provider.account_id),
         "communes": profils.provider_communes(db, provider.account_id),
         "place_types": profils.provider_place_types(db, provider.account_id),
+        # Diagnostic offert ou payant (backend/app/diagnostic.py).
+        "diagnostic": diagnostic.provider_choice_view(provider),
         "language": profils.language_of(db, provider.account_id),
         "status": provider.status,
         "module": profils.provider_module(db, provider.account_id),
@@ -1428,7 +1456,7 @@ def create_bot_mission(
     return _run_idempotent(request, response, actor, idempotency_key, fingerprint_body, action)
 
 
-def _mission_view(db, mission: BotMission, role: str) -> dict:
+def _mission_view(db, mission: BotMission, role: str, viewer_account_id: int | None = None) -> dict:
     """Mission telle qu'une personne autorisée la lit : état, argent, médias
     et, pour le client, les prestataires prévenus."""
     provider = profils.provider_profile(db, mission.provider_account_id)
@@ -1443,6 +1471,7 @@ def _mission_view(db, mission: BotMission, role: str) -> dict:
             ],
         },
         "money": ledger.mission_money_state(db, mission.mission_id),
+        "diagnostic": diagnostic.mission_view(db, mission, role, viewer_account_id),
         "viewer_role": role,
     }
     if role in ("client", "admin"):
@@ -1459,7 +1488,7 @@ def _quote_refusal(error: Exception) -> HTTPException:
         if error.line is not None:
             detail["line"] = error.line
         return HTTPException(status_code=422, detail=detail)
-    if isinstance(error, crud.MissionRefused):
+    if isinstance(error, (crud.MissionRefused, diagnostic.DiagnosticRefused)):
         return HTTPException(status_code=error.http_status, detail={"code": error.code})
     return HTTPException(status_code=409, detail={"code": str(error)})
 
@@ -1492,6 +1521,7 @@ def create_quote(payload: QuoteCreatePayload, actor: Actor = Depends(current_act
                 currency=payload.currency,
                 delay_hours=payload.delay_hours,
                 message=payload.message,
+                findings=payload.findings,
             )
         except ValueError as error:
             raise _quote_refusal(error) from error
@@ -1695,6 +1725,9 @@ def list_mission_quotes(mission_id: int, actor: Actor = Depends(current_actor)):
                 "status": "ok",
                 "mission": _mission_to_dict(mission),
                 "quotes": [_quote_to_dict(quote, db) for quote in crud.mission_quotes(db, mission_id)],
+                # Ce que la spécialité demande, les offres de diagnostic
+                # reçues et la réservation : le client choisit ici aussi.
+                "diagnostic": diagnostic.mission_view(db, mission, "admin" if _is_admin(actor) else "client"),
                 # L'avis du client, s'il en a laissé un : « Noter » n'est
                 # proposé qu'une fois.
                 "review": _review_to_dict(review) if (review := crud.mission_review(db, mission_id)) else None,
@@ -1731,6 +1764,226 @@ def reject_quote(
     idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
 ):
     return _quote_decision(quote_id, request, response, actor, idempotency_key, crud.decide_reject_quote)
+
+
+# --- Diagnostic avant devis (backend/app/diagnostic.py) ---------------------
+
+
+def _diagnostic_refusal(error: diagnostic.DiagnosticRefused) -> HTTPException:
+    return HTTPException(status_code=error.http_status, detail={"code": error.code})
+
+
+@router.get("/api/me/provider-profile/diagnostic")
+@terms_exempt
+@provider_action
+def get_my_diagnostic(actor: Actor = Depends(current_actor)):
+    """Réglage du diagnostic du prestataire acteur, et le prix minimum."""
+    with SessionLocal() as db:
+        provider = _my_provider(db, actor)
+        return {"status": "ok", "diagnostic": diagnostic.provider_choice_view(provider)}
+
+
+@router.put("/api/me/provider-profile/diagnostic")
+@needs_terms(conditions.PROVIDER)
+@provider_action
+def set_my_diagnostic(payload: DiagnosticChoicePayload, actor: Actor = Depends(current_actor)):
+    """Diagnostic offert, ou payant à un prix en dollars (5 $ minimum), pour
+    toutes les spécialités du prestataire. Journalisé ; une offre déjà
+    envoyée garde son prix."""
+    with SessionLocal() as db:
+        provider = _my_provider(db, actor)
+        try:
+            provider = diagnostic.set_provider_choice(db, provider.account_id, payload.choice, payload.fee_usd)
+            db.commit()
+        except diagnostic.DiagnosticRefused as refusal:
+            db.rollback()
+            raise _diagnostic_refusal(refusal) from refusal
+        return {"status": "ok", "diagnostic": diagnostic.provider_choice_view(provider)}
+
+
+@router.post("/api/bot/missions/{mission_id}/diagnostic-offers")
+@needs_terms(conditions.PROVIDER)
+@provider_action
+def create_diagnostic_offer(mission_id: int, actor: Actor = Depends(current_actor)):
+    """Un prestataire prévenu répond « je fais le diagnostic », au prix de son
+    réglage (offert ou payant). Le prix n'est jamais reçu du canal."""
+    with SessionLocal() as db:
+        provider_account_id = _quote_author_account(db, actor)
+        try:
+            offer = diagnostic.create_offer(db, mission_id, provider_account_id)
+        except diagnostic.DiagnosticRefused as refusal:
+            db.rollback()
+            raise _diagnostic_refusal(refusal) from refusal
+        return {
+            "status": "ok",
+            "offer": diagnostic.offer_view(db, offer),
+            "mission": _mission_to_dict(db.get(BotMission, mission_id)),
+        }
+
+
+def _diagnostic_decision(request: Request, response: Response, actor: Actor, key: str | None, decide, body: dict | None = None) -> dict:
+    """Geste du client de la mission sur le diagnostic. Écriture et clé
+    d'idempotence (WhatsApp) validées ensemble ; rejoué, même réponse."""
+
+    def action(db) -> dict:
+        client_account_id = ledger.account_id_for(db, actor.channel, actor.external_id)
+        if client_account_id is None:
+            raise HTTPException(status_code=403, detail={"code": "not_mission_client"})
+        try:
+            mission = decide(db, client_account_id)
+        except diagnostic.DiagnosticRefused as refusal:
+            raise _diagnostic_refusal(refusal) from refusal
+        except ledger.MoneyError as error:
+            # Paiement du diagnostic refusé (solde, compte) : rien n'est écrit.
+            raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+        if mission is None:
+            raise HTTPException(status_code=404, detail={"code": "diagnostic_offer_not_found"})
+        db.flush()
+        return jsonable_encoder(_for_channel(actor, {"status": "ok", **_mission_view(db, mission, "client")}))
+
+    return _run_idempotent(request, response, actor, key, body or {}, action)
+
+
+def _offer_mission(db, offer) -> BotMission | None:
+    return db.get(BotMission, offer.mission_id) if offer is not None else None
+
+
+@router.post("/api/bot/diagnostic-offers/{offer_id}/accept")
+@needs_terms(conditions.CLIENT)
+@open_to(ledger.TELEGRAM, ledger.WHATSAPP)
+@idempotent
+def accept_diagnostic_offer(
+    offer_id: int,
+    request: Request,
+    response: Response,
+    actor: Actor = Depends(current_actor),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+):
+    """Le client choisit ce prestataire pour le diagnostic."""
+    return _diagnostic_decision(
+        request, response, actor, idempotency_key,
+        lambda db, client: _offer_mission(db, diagnostic.decide_accept_offer(db, offer_id, client)),
+    )
+
+
+@router.post("/api/bot/diagnostic-offers/{offer_id}/pay")
+@needs_terms(conditions.CLIENT)
+@open_to(ledger.TELEGRAM, ledger.WHATSAPP)
+@idempotent
+def pay_diagnostic_offer(
+    offer_id: int,
+    payload: DiagnosticPayPayload,
+    request: Request,
+    response: Response,
+    actor: Actor = Depends(current_actor),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+):
+    """Le client choisit une offre de diagnostic payante en la payant depuis
+    son portefeuille : réservation et paiement dans la même transaction."""
+    return _diagnostic_decision(
+        request, response, actor, idempotency_key,
+        lambda db, client: _offer_mission(
+            db, diagnostic.decide_accept_offer(db, offer_id, client, method=payload.method)
+        ),
+        body=payload.model_dump(),
+    )
+
+
+@router.post("/api/bot/diagnostic-offers/{offer_id}/payment-intents")
+@needs_terms(conditions.CLIENT)
+@open_to(ledger.TELEGRAM, ledger.WHATSAPP)
+@idempotent
+def create_diagnostic_payment_intent(
+    offer_id: int,
+    payload: DiagnosticIntentPayload,
+    request: Request,
+    response: Response,
+    actor: Actor = Depends(current_actor),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+):
+    """Paiement Mobile Money d'une offre de diagnostic payante : l'offre est
+    choisie quand l'agrégateur confirme l'argent. Même idempotence que le
+    paiement d'un devis (`create_payment_intent`)."""
+    try:
+        key = idempotency.check_key(idempotency_key, required=actor.channel != ledger.TELEGRAM)
+    except idempotency.IdempotencyError as error:
+        raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+    with SessionLocal() as db:
+        remember = None
+        if key is not None:
+            request_fingerprint = idempotency.fingerprint(
+                route=f"{request.method} {request.scope['route'].path}",
+                channel=actor.channel,
+                actor_id=actor.external_id,
+                path_params=dict(request.path_params),
+                body=payload.model_dump(),
+            )
+            try:
+                replay = idempotency.replay_of(db, channel=actor.channel, key=key, request_fingerprint=request_fingerprint)
+            except idempotency.IdempotencyError as error:
+                db.rollback()
+                raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+            if replay is not None:
+                db.commit()  # rien écrit : libère le verrou de la clé
+                response.headers["Idempotent-Replayed"] = "true"
+                return _for_channel(actor, _intent_response(db, db.get(PaymentIntent, replay["intent_id"])))
+
+            def remember(intent: PaymentIntent) -> None:
+                idempotency.remember(
+                    db, channel=actor.channel, key=key, request_fingerprint=request_fingerprint, body={"intent_id": intent.id}
+                )
+
+        client = ledger.account_id_for(db, actor.channel, actor.external_id)
+        if client is None:
+            raise HTTPException(status_code=404, detail={"code": "diagnostic_offer_not_found"})
+        try:
+            intent = mobile_money.create_diagnostic_intent(
+                db, offer_id, phone=payload.phone, operator=payload.operator, client_account_id=client, also=remember
+            )
+        except ledger.MoneyError as error:
+            db.rollback()
+            raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+        if intent is None:
+            db.rollback()
+            raise HTTPException(status_code=404, detail={"code": "diagnostic_offer_not_found"})
+        return _for_channel(actor, _intent_response(db, intent))
+
+
+@router.post("/api/bot/diagnostic-offers/{offer_id}/reject")
+@terms_exempt
+@open_to(ledger.TELEGRAM, ledger.WHATSAPP)
+@idempotent
+def reject_diagnostic_offer(
+    offer_id: int,
+    request: Request,
+    response: Response,
+    actor: Actor = Depends(current_actor),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+):
+    """Le client écarte cette proposition de diagnostic."""
+    return _diagnostic_decision(
+        request, response, actor, idempotency_key,
+        lambda db, client: _offer_mission(db, diagnostic.decide_reject_offer(db, offer_id, client)),
+    )
+
+
+@router.post("/api/bot/missions/{mission_id}/diagnostic/cancel")
+@terms_exempt
+@open_to(ledger.TELEGRAM, ledger.WHATSAPP)
+@idempotent
+def cancel_diagnostic(
+    mission_id: int,
+    request: Request,
+    response: Response,
+    actor: Actor = Depends(current_actor),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+):
+    """Le client arrête la demande : sur place avant « je suis arrivé », ou
+    une fois le diagnostic fait, tant qu'aucun devis n'est payé."""
+    return _diagnostic_decision(
+        request, response, actor, idempotency_key,
+        lambda db, client: diagnostic.cancel_by_client(db, mission_id, client),
+    )
 
 
 def _money_response(db, mission: BotMission) -> dict:
@@ -1827,6 +2080,8 @@ def _intent_to_dict(intent: PaymentIntent) -> dict:
         "failure_reason": intent.failure_reason,
         "received_amount": str(intent.received_amount) if intent.received_amount is not None else None,
         "received_currency": intent.received_currency,
+        "purpose": intent.purpose,
+        "offer_id": intent.offer_id,
     }
 
 
@@ -2565,6 +2820,7 @@ def get_mission(mission_id: int, actor: Actor = Depends(current_actor)):
     with SessionLocal() as db:
         mission = db.get(BotMission, mission_id)
         role = None
+        account_id = None
         if mission is not None:
             if _is_admin(actor):
                 role = "admin"
@@ -2573,7 +2829,7 @@ def get_mission(mission_id: int, actor: Actor = Depends(current_actor)):
                 role = crud.mission_viewer_role(db, mission, account_id)
         if role is None:
             raise HTTPException(status_code=404, detail={"code": "mission_not_found"})
-        return {"status": "ok", **_mission_view(db, mission, role)}
+        return {"status": "ok", **_mission_view(db, mission, role, account_id)}
 
 
 @router.get("/api/bot/missions/{mission_id}/destination")

@@ -1,6 +1,10 @@
 package com.nexishub.app
 
 import com.nexishub.app.data.ApiClient
+import com.nexishub.app.data.AppSecurity
+import com.nexishub.app.data.MemoryCodeVault
+import com.nexishub.app.data.Texts
+import java.io.File
 import com.nexishub.app.data.AppNotification
 import com.nexishub.app.data.AppFeature
 import com.nexishub.app.data.CodeChannel
@@ -71,6 +75,50 @@ class ServerRepositoryTest {
             update(message.toByteArray())
             verify(Base64.getDecoder().decode(signature))
         }
+    }
+
+    @Test
+    fun maintenanceIsReadFromTheConfigAndAMaintenanceRefusalIsReported() = runBlocking {
+        server.on("GET", "/api/app/v1/config", 200, """{"min_version": "1.0.0", "channels": [], "maintenance": true}""")
+        assertTrue(repo.serviceInMaintenance())
+
+        var reported = 0
+        api.onMaintenance = { reported += 1 }
+        server.on("GET", "/api/app/v1/catalog", 503, """{"detail": {"code": "maintenance"}}""")
+        assertEquals("maintenance", refusal { repo.serviceCatalog() })
+        assertEquals(1, reported)
+    }
+
+    @Test
+    fun anOlderServerWithoutMaintenanceMeansOpen() = runBlocking {
+        server.prepared()
+        assertFalse(repo.serviceInMaintenance())
+    }
+
+    /** Un admin connecté n'est jamais couvert : il doit pouvoir confirmer la
+     * réouverture (« Sortir NexisHub de la maintenance ? ») sur ce téléphone. */
+    @Test
+    fun maintenanceCoversEveryoneButASignedInAdmin() = runBlocking {
+        vault.save(session)
+        server.on("GET", "/api/app/v1/config", 200, """{"min_version": "1.0.0", "channels": [], "maintenance": true}""")
+        server.on("GET", "/api/app/v1/me", 503, """{"detail": {"code": "maintenance"}}""")
+        val texts = Texts(File("src/main/assets/textes.json").readText())
+        val app = AppModel(repo, texts, AppSecurity(MemoryCodeVault(), NoBiometrics()), "fr")
+        app.signIn()
+        app.checkService()
+        assertTrue(app.maintenance)
+        assertTrue(app.maintenanceCovers)
+        app.moneyScreenAppeared()
+        assertFalse("un écran d'argent garde sa place, avec un bandeau", app.maintenanceCovers)
+        app.moneyScreenGone()
+
+        server.on("GET", "/api/app/v1/me", 200, """{"admin": true}""")
+        app.checkService()
+        assertFalse(app.maintenance)
+
+        server.on("GET", "/api/app/v1/config", 200, """{"min_version": "1.0.0", "channels": [], "maintenance": false}""")
+        app.checkService()
+        assertFalse(app.maintenance)
     }
 
     private fun refusal(block: suspend () -> Unit): String = runBlocking {

@@ -328,11 +328,20 @@ def mission_funded(db: Session, mission: BotMission, method: str) -> None:
     funding = ledger.mission_money_state(db, mission.mission_id)["funding"]
     message_key = "payment_wallet_confirmed_provider_notify" if method == "wallet" else "payment_confirmed_provider_notify"
     remote = mission.mode == REMOTE_MODE
+    # Sur place après un diagnostic : le prestataire est déjà venu, le
+    # paiement du devis a démarré le travail (ledger._presence_proven_at_diagnostic).
+    diagnosed = not remote and mission.status == "in_progress"
+    if remote:
+        message_key, buttons = f"{message_key}_remote", provider_remote_buttons(mission.mission_id)
+    elif diagnosed:
+        message_key, buttons = f"{message_key}_diagnosed", provider_finish_buttons(mission.mission_id)
+    else:
+        buttons = provider_arrival_buttons(mission.mission_id)
     enqueue(
         db,
         event_key=f"mission_funded:{mission.mission_id}",
         account_id=mission.provider_account_id,
-        message_key=f"{message_key}_remote" if remote else message_key,
+        message_key=message_key,
         params={
             "mission_id": mission.mission_id,
             "brut": float(funding["total"]),
@@ -340,7 +349,7 @@ def mission_funded(db: Session, mission: BotMission, method: str) -> None:
             "net": float(funding["net"]),
             "currency": mission.currency,
         },
-        buttons=provider_remote_buttons(mission.mission_id) if remote else provider_arrival_buttons(mission.mission_id),
+        buttons=buttons,
     )
 
 
@@ -348,12 +357,15 @@ def payment_confirmed(db: Session, intent: PaymentIntent, mission: BotMission) -
     """Paiement Mobile Money confirmé par l'agrégateur : le client le sait,
     même s'il a fermé la conversation (sur le wallet, il voit la réponse à
     l'écran). Appelé après l'écriture du paiement, dans sa transaction."""
-    funding = ledger.mission_money_state(db, mission.mission_id)["funding"]
+    if intent.purpose == "diagnostic":
+        funding = ledger.diagnostic_money_state(db, mission.mission_id)["funding"]
+    else:
+        funding = ledger.mission_money_state(db, mission.mission_id)["funding"]
     enqueue(
         db,
         event_key=f"payment_confirmed:{intent.id}",
         account_id=mission.client_account_id,
-        message_key="payment_mobile_confirmed_client",
+        message_key="payment_mobile_confirmed_diagnostic_client" if intent.purpose == "diagnostic" else "payment_mobile_confirmed_client",
         params={
             "mission_id": mission.mission_id,
             "ref": funding["reference"],
@@ -939,4 +951,191 @@ def money_switch_changed(
             + (f"\n{html.escape(details)}" if details else "")
         ),
         except_account_id=admin_account_id,
+    )
+
+
+# --- Diagnostic avant devis (backend/app/diagnostic.py) ------------------------
+
+
+def diagnostic_offer_buttons(offer_id: int) -> list:
+    return [
+        [_button("button_diagnostic_accept", f"diagnostic_accept_{offer_id}")],
+        [_button("button_diagnostic_reject", f"diagnostic_reject_{offer_id}")],
+    ]
+
+
+def diagnostic_report_buttons(mission_id: int) -> list:
+    """Prestataire d'un diagnostic à distance : son diagnostic écrit (constat
+    et devis) est ce qui fait le diagnostic."""
+    return [[_button("button_send_diagnostic", f"diagnostic_report_{mission_id}")]]
+
+
+def diagnostic_quote_buttons(mission_id: int) -> list:
+    """Prestataire arrivé pour un diagnostic sur place : il envoie son constat
+    et son devis quand il a fini."""
+    return [[_button("button_send_quote_after_diagnostic", f"diagnostic_report_{mission_id}")]]
+
+
+def _diagnostic_fee(fee, currency: str):
+    if fee == ledger.ZERO:
+        return {"$message": "diagnostic_fee_offered"}
+    total, shown_currency = amount_text(fee, currency)
+    return f"{total} {shown_currency}"
+
+
+def diagnostic_offer_created(db: Session, offer, mission: BotMission) -> None:
+    """Un prestataire propose le diagnostic : le client voit qui, sa fiche de
+    confiance et le prix (offert ou payant), et choisit."""
+    provider = profils.provider_profile(db, offer.provider_account_id)
+    enqueue(
+        db,
+        event_key=f"diagnostic_offer:{offer.id}",
+        account_id=mission.client_account_id,
+        message_key="diagnostic_offer_received_client",
+        params={
+            "mission_id": mission.mission_id,
+            "prestataire": (provider.full_name if provider is not None else None) or "—",
+            "trust_line": {"$trust": provider_trust(provider)},
+            "fee": _diagnostic_fee(offer.fee, offer.currency),
+        },
+        buttons=diagnostic_offer_buttons(offer.id),
+    )
+
+
+def diagnostic_booked(db: Session, mission: BotMission, offer) -> None:
+    """Le client a choisi ce prestataire pour le diagnostic. Sur place : il y
+    va (arrivée, code de présence, lieu). À distance : il envoie son
+    diagnostic écrit dans les 24 heures."""
+    remote = mission.mode == REMOTE_MODE
+    enqueue(
+        db,
+        event_key=f"diagnostic_booked:{mission.mission_id}",
+        account_id=offer.provider_account_id,
+        message_key="diagnostic_booked_provider_remote" if remote else "diagnostic_booked_provider",
+        params={"mission_id": mission.mission_id, "fee": _diagnostic_fee(offer.fee, offer.currency)},
+        buttons=diagnostic_report_buttons(mission.mission_id) if remote else provider_arrival_buttons(mission.mission_id),
+    )
+
+
+def diagnostic_offer_rejected(db: Session, offer, mission: BotMission) -> None:
+    enqueue(
+        db,
+        event_key=f"diagnostic_offer_rejected:{offer.id}",
+        account_id=offer.provider_account_id,
+        message_key="diagnostic_offer_rejected_provider",
+        params={"mission_id": mission.mission_id},
+    )
+
+
+def diagnostic_cancelled(db: Session, mission: BotMission) -> None:
+    """Le client a annulé le diagnostic sur place avant l'arrivée."""
+    enqueue(
+        db,
+        event_key=f"diagnostic_cancelled:{mission.mission_id}",
+        account_id=mission.provider_account_id,
+        message_key="diagnostic_cancelled_provider",
+        params={"mission_id": mission.mission_id},
+    )
+
+
+def diagnostic_stopped(db: Session, mission: BotMission) -> None:
+    """Le client ne poursuit pas après le diagnostic : la demande est close."""
+    enqueue(
+        db,
+        event_key=f"diagnostic_stopped:{mission.mission_id}",
+        account_id=mission.provider_account_id,
+        message_key="diagnostic_stopped_provider",
+        params={"mission_id": mission.mission_id},
+    )
+
+
+def diagnostic_settled(db: Session, mission: BotMission, operation) -> None:
+    """Argent d'un diagnostic payant réglé : le prestataire est prévenu qu'il
+    est payé (diagnostic fait, ou décision de l'équipe), le client qu'il est
+    remboursé (sur son portefeuille)."""
+    details = operation.details or {}
+    total, shown_currency = amount_text(ledger.to_money(details["total"]), details["currency"])
+    paid_out = operation.kind == ledger.DIAGNOSTIC_OUTCOMES["payout"]
+    # Le prestataire payé est celui du paiement, relu au registre.
+    funding = ledger.diagnostic_funding(db, mission.mission_id)
+    enqueue(
+        db,
+        event_key=f"diagnostic_settled:{mission.mission_id}",
+        account_id=funding.details["provider_account_id"] if paid_out else mission.client_account_id,
+        message_key="diagnostic_paid_provider" if paid_out else "diagnostic_refunded_client",
+        params={"mission_id": mission.mission_id, "amount": f"{total} {shown_currency}"},
+    )
+    if str(details.get("reason", "")).startswith("team_"):
+        # Décision de l'équipe après « Ce n'est pas lui » : l'autre partie
+        # apprend aussi où est allé l'argent.
+        enqueue(
+            db,
+            event_key=f"diagnostic_team:{mission.mission_id}",
+            account_id=mission.client_account_id if paid_out else funding.details["provider_account_id"],
+            message_key="diagnostic_team_paid_client" if paid_out else "diagnostic_team_refunded_provider",
+            params={"mission_id": mission.mission_id, "amount": f"{total} {shown_currency}"},
+        )
+
+
+def diagnostic_lapsed(db: Session, mission: BotMission) -> None:
+    """Diagnostic pas fait dans les 24 heures : la demande est close."""
+    for account_id, message_key in (
+        (mission.client_account_id, "diagnostic_lapsed_client"),
+        (mission.provider_account_id, "diagnostic_lapsed_provider"),
+    ):
+        enqueue(
+            db,
+            event_key=f"diagnostic_lapsed:{mission.mission_id}",
+            account_id=account_id,
+            message_key=message_key,
+            params={"mission_id": mission.mission_id},
+        )
+
+
+def diagnostic_started(db: Session, mission: BotMission, *, tell_client: bool, tell_provider: bool) -> None:
+    """Présence confirmée pour un diagnostic sur place : le diagnostic
+    commence ; le prestataire enverra son constat et son devis."""
+    if tell_client:
+        enqueue(
+            db,
+            event_key=f"diagnostic_started:{mission.mission_id}",
+            account_id=mission.client_account_id,
+            message_key="presence_confirmed_diagnostic_client",
+            params={"mission_id": mission.mission_id},
+        )
+    if tell_provider:
+        enqueue(
+            db,
+            event_key=f"diagnostic_started:{mission.mission_id}",
+            account_id=mission.provider_account_id,
+            message_key="presence_confirmed_diagnostic_provider",
+            params={"mission_id": mission.mission_id},
+            buttons=diagnostic_quote_buttons(mission.mission_id),
+        )
+
+
+def diagnostic_wrong_person(db: Session, mission: BotMission, held: bool = False) -> None:
+    """« Ce n'est pas lui » pendant un diagnostic sur place : réservation
+    close, prestataire et équipe prévenus. `held` : diagnostic payant, argent
+    bloqué jusqu'à la décision de l'équipe."""
+    enqueue(
+        db,
+        event_key=f"presence_wrong:{mission.mission_id}",
+        account_id=mission.provider_account_id,
+        message_key="diagnostic_wrong_person_provider",
+        params={"mission_id": mission.mission_id},
+    )
+    enqueue_admins(
+        db,
+        event_key=f"admin_presence_wrong:{mission.mission_id}",
+        params=admin_text(
+            f"🚫 « Ce n'est pas lui » : le client de la mission {_ref(mission.mission_id)} dit que la personne venue "
+            f"pour le diagnostic n'est pas le prestataire inscrit (compte {mission.provider_account_id}). "
+            + (
+                "Diagnostic payant : l'argent reste bloqué. Décidez dans la console : rembourser le client "
+                "ou payer le prestataire."
+                if held
+                else "Diagnostic annulé, demande close. À examiner : prestataire à contrôler."
+            )
+        ),
     )

@@ -48,6 +48,36 @@ final class AppModel {
     var finishingProtection = false
     private var leftAt: Date?
 
+    /// NexisHub en maintenance : l'écran « Maintenance en cours » couvre
+    /// l'app. Un écran d'argent ouvert reste à sa place avec un simple
+    /// bandeau, sans illustration. Jamais pour un admin : il doit pouvoir
+    /// confirmer la réouverture sur ce téléphone.
+    var maintenance = false
+    /// Écrans d'argent ouverts (portefeuille, devis, paiement, litige,
+    /// retrait) : voir `moneyScreen()`.
+    private(set) var moneyScreens = 0
+
+    var maintenanceCovers: Bool { maintenance && moneyScreens == 0 }
+
+    func moneyScreenAppeared() { moneyScreens += 1 }
+    func moneyScreenGone() { moneyScreens = max(0, moneyScreens - 1) }
+
+    private var checkingService = false
+
+    /// Relit l'état du service. Sans réponse (réseau absent), rien ne change.
+    /// Un refus « maintenance » arrivé pendant la lecture ne la relance pas.
+    func checkService() async {
+        guard !checkingService else { return }
+        checkingService = true
+        defer { checkingService = false }
+        guard let under = try? await repository.serviceInMaintenance() else { return }
+        if under, signedIn, await repository.isTeamMember() {
+            maintenance = false
+        } else {
+            maintenance = under
+        }
+    }
+
     /// Écran ouvert d'emblée pour les captures de la CI (versions de
     /// débogage seulement) : welcome, phone, signup, home, missions,
     /// wallet, profile, services, et les écrans de mission (tracking,

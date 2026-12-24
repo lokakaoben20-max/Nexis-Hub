@@ -21,14 +21,14 @@ shoot() { # nom, apparence (yes = sombre), langue
 for screen in welcome phone code signup home missions wallet profile services outgoing kept services-kept services-search; do
   shoot "$screen" no fr
 done
-for screen in tracking quotes showcase pay pending confirm report mission-done review review-sent dispute decision provider request job info devices alerts help legal legal-cgu legal-provider legal-privacy become become-identity become-wrong-side become-verso become-selfie become-review become-passport become-wrong-page become-portfolio portfolio portfolio-locked; do
+for screen in tracking quotes showcase pay pending pending-secured pending-failed confirm report mission-done review review-sent dispute decision provider request job info devices alerts help legal legal-cgu legal-provider legal-privacy become become-identity become-wrong-side become-verso become-selfie become-review become-passport become-wrong-page become-portfolio portfolio portfolio-locked; do
   shoot "$screen" no fr
 done
 for screen in protect protect-bio lock security about org-home org-team org-invite org-roles org-numbers org-number-add org-withdraw org-member org-photo org-space-profile org-assign org-accountant org-worker org-intro org-step1 org-rep-verified org-rep-unverified org-docs org-terms org-pending org-correction org-approved; do
   shoot "$screen" no fr
 done
 # Écrans vides avec leurs illustrations, clair et sombre.
-for screen in missions-empty notifications-empty notifications-offline quotes-empty services-nomatch provider-empty help; do
+for screen in missions-empty notifications-empty notifications-offline maintenance wallet-maintenance quotes-empty services-nomatch provider-empty help; do
   shoot "$screen" no fr
   shoot "$screen" yes fr
 done

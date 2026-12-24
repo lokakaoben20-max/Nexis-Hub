@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, aliased
 
 from backend.app import transactions
 from backend.app.models import (
+    ON_SITE_MODE,
     REMOTE_MODE,
     BotMission,
     BotQuote,
@@ -35,6 +36,7 @@ from backend.app.models import (
     DisputeDecision,
     DisputeSettlementOffer,
     LedgerEntry,
+    MissionDiagnostic,
     MoneyOperation,
     NexisAccount,
     Payout,
@@ -64,6 +66,13 @@ REVIEW_DECISION = 2
 
 FUNDING = "funding"
 SETTLEMENT = "settlement"
+# Diagnostic payant : son propre paiement et son propre règlement, uniques
+# par mission comme ceux du devis.
+DIAGNOSTIC_FUNDING = "diag_funding"
+DIAGNOSTIC_SETTLEMENT = "diag_settlement"
+DIAGNOSTIC_PAYMENT_KINDS = {"wallet": "diag_fund_wallet", "mobile_money": "diag_fund_mobile_money"}
+# Issue d'un diagnostic payant -> type d'opération.
+DIAGNOSTIC_OUTCOMES = {"payout": "diag_payout", "refund": "diag_refund"}
 
 # Méthode de paiement -> type d'opération et préfixe de référence.
 PAYMENT_METHODS = {
@@ -102,6 +111,9 @@ EXTERNAL = "external"
 WALLET = "wallet"
 ESCROW = "escrow"
 PAYOUT_PENDING = "payout_pending"  # identifiant : id du retrait
+# Séquestre du diagnostic payant d'une mission (identifiant : id de la
+# mission), à part de celui du devis : payé avant, versé sans commission.
+DIAGNOSTIC_ESCROW = "diag_escrow"
 FEES = "fees"  # frais facturés par l'agrégateur
 PLATFORM = "platform"
 
@@ -413,7 +425,7 @@ def _record(
     details: dict | None = None,
 ) -> MoneyOperation:
     movements = [(account_type, account_id, amount) for account_type, account_id, amount in movements if amount != ZERO]
-    if any(account_id is None for account_type, account_id, _ in movements if account_type in (WALLET, ESCROW, PAYOUT_PENDING)):
+    if any(account_id is None for account_type, account_id, _ in movements if account_type in (WALLET, ESCROW, DIAGNOSTIC_ESCROW, PAYOUT_PENDING)):
         raise RuntimeError(f"Opération {kind} : compte sans identifiant : {movements}")
     if sum((amount for _, _, amount in movements), ZERO) != ZERO:
         # Invariant de partie double : ne peut arriver que par bug de ce module.
@@ -662,10 +674,12 @@ def fund_mission(
         mission.net_provider = float(amounts["net"])
         mission.payment_status = "paid_escrow"
         _set_status(mission, "confirmed")
-        if mission.mode == REMOTE_MODE:
+        if mission.mode == REMOTE_MODE or _presence_proven_at_diagnostic(db, mission_id):
             # À distance (règle « comme Upwork ») : personne ne se déplace, il
-            # n'y a pas de présence à confirmer. L'argent bloqué lance le
-            # travail ; c'est « Travail terminé » qui ouvre les 48 h du client.
+            # n'y a pas de présence à confirmer. Sur place après un
+            # diagnostic : la présence est déjà prouvée (Ben, 23/12/2026).
+            # L'argent bloqué lance le travail ; c'est « Travail terminé » qui
+            # ouvre les 48 h du client.
             begin_work(db, mission)
         # Le prestataire apprend qu'il peut y aller (ou commencer, à distance),
         # dans la même transaction.
@@ -673,6 +687,14 @@ def fund_mission(
 
     _write(db, mission_id, FUNDING, matches, write, commit=commit)
     return db.get(BotMission, mission_id)
+
+
+def _presence_proven_at_diagnostic(db: Session, mission_id: int) -> bool:
+    """Diagnostic sur place fait (présence confirmée) et toujours en cours sur
+    cette mission : le paiement du devis démarre alors le travail, le
+    prestataire est déjà venu (Ben, 23/12). Seule source de cette règle."""
+    row = db.get(MissionDiagnostic, mission_id)
+    return row is not None and row.ended_at is None and row.mode == ON_SITE_MODE and row.started_at is not None
 
 
 def _comparable_funding_details(db: Session, details: dict | None) -> dict:
@@ -684,6 +706,141 @@ def _comparable_funding_details(db: Session, details: dict | None) -> dict:
     if "provider_telegram_id" in details and "provider_account_id" not in details:
         details["provider_account_id"] = account_id_for(db, TELEGRAM, details.pop("provider_telegram_id"))
     return details
+
+
+# --- Diagnostic payant ---------------------------------------------------------
+# Règle de Ben du 11/12/2026 : le client paie le diagnostic avant, aucune
+# commission ; le prestataire est payé dès le diagnostic fait (code de
+# présence sur place, diagnostic écrit à distance), même si le client ne
+# poursuit pas ; sinon le client est remboursé. Les règles du parcours sont
+# dans backend/app/diagnostic.py, qui appelle ces fonctions sous le verrou de
+# la mission et valide lui-même (une seule transaction avec la réservation).
+
+
+def diagnostic_funding(db: Session, mission_id: int) -> MoneyOperation | None:
+    return mission_operation(db, mission_id, DIAGNOSTIC_FUNDING)
+
+
+def diagnostic_settlement(db: Session, mission_id: int) -> MoneyOperation | None:
+    return mission_operation(db, mission_id, DIAGNOSTIC_SETTLEMENT)
+
+
+def fund_diagnostic(
+    db: Session,
+    mission: BotMission,
+    *,
+    offer_id: int,
+    provider_account_id: int,
+    amount: Decimal,
+    currency: str,
+    method: str,
+    client_account_id: int,
+    reference: str | None = None,
+) -> MoneyOperation:
+    """Paiement du diagnostic au séquestre du diagnostic de la mission.
+    L'appelant tient le verrou de la mission, a vérifié l'offre et valide.
+    Montant, devise et prestataire viennent de l'offre enregistrée, jamais du
+    canal. Rejoué à l'identique (même offre, même méthode, même référence) :
+    l'opération déjà écrite ; tout autre paiement : `already_paid`."""
+    if method not in DIAGNOSTIC_PAYMENT_KINDS:
+        raise MoneyError("invalid_method", 400, mission)
+    amount = to_money(amount)
+    if amount <= ZERO:
+        raise MoneyError("invalid_amount", 400, mission)
+    if currency not in CURRENCIES:
+        raise MoneyError("invalid_currency", 400, mission)
+    require_mission_client(mission, client_account_id)
+    if provider_account_id == client_account_id:
+        raise MoneyError("provider_is_client", mission=mission)
+    require_provider_profile(db, mission, provider_account_id)
+    kind = DIAGNOSTIC_PAYMENT_KINDS[method]
+    reference = reference or f"DIA-{offer_id:04d}"
+    details = {
+        "method": method,
+        "offer_id": offer_id,
+        "provider_account_id": provider_account_id,
+        "currency": currency,
+        "total": str(amount),
+    }
+    existing = diagnostic_funding(db, mission.mission_id)
+    if existing is not None:
+        if existing.kind == kind and existing.reference == reference and existing.details == details:
+            return existing
+        raise MoneyError("already_paid", mission=mission)
+    if method == "wallet":
+        # Verrou du compte : deux paiements simultanés ne lisent jamais le
+        # même solde pour le débiter deux fois.
+        db.get(NexisAccount, client_account_id, with_for_update=True)
+        if balance(db, WALLET, client_account_id, currency) < amount:
+            raise MoneyError("insufficient_balance", mission=mission)
+        source = (WALLET, client_account_id)
+    else:
+        source = (EXTERNAL, None)
+    return _record(
+        db,
+        kind=kind,
+        currency=currency,
+        mission_id=mission.mission_id,
+        phase=DIAGNOSTIC_FUNDING,
+        actor_account_id=client_account_id,
+        actor_telegram_id=mission.telegram_id,
+        reference=reference,
+        details=details,
+        movements=[(*source, -amount), (DIAGNOSTIC_ESCROW, mission.mission_id, amount)],
+    )
+
+
+def settle_diagnostic(
+    db: Session,
+    mission: BotMission,
+    outcome: str,
+    *,
+    reason: str,
+    actor_account_id: int | None = None,
+) -> MoneyOperation | None:
+    """Règle le séquestre du diagnostic : `payout` (tout au prestataire, sans
+    commission) ou `refund` (tout au client). L'appelant tient le verrou de
+    la mission et valide. Diagnostic offert (rien payé) : None. Rejoué avec
+    la même issue : l'opération déjà écrite ; l'autre issue : refus."""
+    if outcome not in DIAGNOSTIC_OUTCOMES:
+        raise MoneyError("invalid_decision", 400, mission)
+    funding = diagnostic_funding(db, mission.mission_id)
+    if funding is None:
+        return None
+    kind = DIAGNOSTIC_OUTCOMES[outcome]
+    existing = diagnostic_settlement(db, mission.mission_id)
+    if existing is not None:
+        if existing.kind == kind:
+            return existing
+        raise MoneyError("already_settled", mission=mission)
+    details = funding.details or {}
+    amount = to_money(details["total"])
+    currency = details["currency"]
+    beneficiary = details["provider_account_id"] if outcome == "payout" else mission.client_account_id
+    if beneficiary is None:
+        raise MoneyError("mission_account_missing", mission=mission)
+    return _record(
+        db,
+        kind=kind,
+        currency=currency,
+        mission_id=mission.mission_id,
+        phase=DIAGNOSTIC_SETTLEMENT,
+        actor_account_id=actor_account_id,
+        details={"offer_id": details["offer_id"], "currency": currency, "total": str(amount), "reason": reason},
+        movements=[(DIAGNOSTIC_ESCROW, mission.mission_id, -amount), (WALLET, beneficiary, amount)],
+    )
+
+
+def diagnostic_money_state(db: Session, mission_id: int) -> dict:
+    """Paiement et règlement du diagnostic payant, montants en texte."""
+    state = {}
+    for key, operation in (("funding", diagnostic_funding(db, mission_id)), ("settlement", diagnostic_settlement(db, mission_id))):
+        state[key] = (
+            {"kind": operation.kind, "reference": operation.reference, **(operation.details or {})}
+            if operation is not None
+            else None
+        )
+    return state
 
 
 # --- Déroulement de la mission -----------------------------------------------
@@ -1504,7 +1661,7 @@ def withdrawable_without_review(db: Session, account_id: int, currency: str) -> 
     ce que le compte a reçu en remboursement, partage de litige (part client)
     trop-perçu ou paiement à montant différent (décision de Ben : ces fonds se
     retirent après vérification)."""
-    client_credit_kinds = ("refund", "split", "overpayment", "mismatch_credit")
+    client_credit_kinds = ("refund", "split", "overpayment", "mismatch_credit", "diag_refund")
     reviewed = (
         db.query(func.coalesce(func.sum(LedgerEntry.amount), 0))
         .join(MoneyOperation, MoneyOperation.id == LedgerEntry.operation_id)
