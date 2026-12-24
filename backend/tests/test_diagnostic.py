@@ -3,7 +3,7 @@
 - spécialité « requis » : aucun devis avant le diagnostic ; « selon le
   besoin » : diagnostic ou devis direct ; « sans » : pas de diagnostic ;
 - le prestataire choisit offert ou payant (5 $ minimum), journalisé ; le
-  payant reste refusé tant que son encaissement n'existe pas ;
+  payant est payé avant (test_diagnostic_payant.py) ;
 - les prestataires prévenus répondent par une offre, le client en choisit une ;
 - sur place : la présence confirme le diagnostic, le devis porte le constat,
   le paiement du devis démarre le travail ; à distance : le diagnostic écrit
@@ -198,8 +198,6 @@ def test_the_provider_choice_is_checked_and_journaled(api, backend, catalogue):
         ({"choice": "paid", "fee_usd": "cinq"}, 422, "diagnostic_fee_invalid"),
         ({"choice": "paid"}, 422, "diagnostic_fee_invalid"),
         ({"choice": "offered", "fee_usd": "5.00"}, 422, "diagnostic_fee_not_allowed"),
-        # Prix valable, mais l'encaissement du diagnostic payant n'existe pas encore.
-        ({"choice": "paid", "fee_usd": "8.00"}, 409, "diagnostic_paid_unavailable"),
     ):
         refused = api.put(url, headers=tg(11), json=body)
         assert (refused.status_code, code(refused)) == (status, expected), body
@@ -209,9 +207,15 @@ def test_the_provider_choice_is_checked_and_journaled(api, backend, catalogue):
         saved = api.put(url, headers=tg(11), json={"choice": "offered"})
         assert saved.status_code == 200
         assert saved.json()["diagnostic"]["choice"] == "offered"
+    paid = api.put(url, headers=tg(11), json={"choice": "paid", "fee_usd": "8.00"})
+    assert paid.status_code == 200
+    assert paid.json()["diagnostic"] == {"choice": "paid", "fee_usd": "8.00", "min_fee_usd": "5.00"}
+    assert api.put(url, headers=tg(11), json={"choice": "offered"}).status_code == 200
     with backend.database.SessionLocal() as db:
-        changes = db.query(ProviderDiagnosticChange).filter_by(account_id=account).all()
-        assert [(row.choice, row.fee_usd) for row in changes] == [("offered", None)]
+        changes = db.query(ProviderDiagnosticChange).filter_by(account_id=account).order_by(ProviderDiagnosticChange.id).all()
+        assert [(row.choice, row.fee_usd and str(row.fee_usd)) for row in changes] == [
+            ("offered", None), ("paid", "8.00"), ("offered", None),
+        ]
     assert api.get("/api/me/profile", headers=tg(11)).json()["provider"]["diagnostic"]["choice"] == "offered"
 
 

@@ -224,6 +224,12 @@ class DiagnosticOffer(Base):
     __table_args__ = (
         CheckConstraint(_in("status", DIAGNOSTIC_OFFER_STATUSES), name="ck_diagnostic_offers_status"),
         CheckConstraint("fee >= 0", name="ck_diagnostic_offers_fee"),
+        CheckConstraint(
+            "(fee = 0 AND fee_usd IS NULL AND rate IS NULL)"
+            " OR (fee > 0 AND fee_usd >= 5.00 AND ((currency = 'USD' AND rate IS NULL AND fee = fee_usd)"
+            " OR (currency = 'CDF' AND rate > 0)))",
+            name="ck_diagnostic_offers_paid",
+        ),
         CheckConstraint("currency IN ('USD', 'CDF')", name="ck_diagnostic_offers_currency"),
         # Un prestataire répond une fois à une demande.
         UniqueConstraint("mission_id", "provider_account_id", name="uq_diagnostic_offers_mission_provider"),
@@ -242,6 +248,11 @@ class DiagnosticOffer(Base):
     provider_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
     fee: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    # Diagnostic payant : prix du prestataire en dollars, et, pour une demande
+    # en francs, le taux de l'équipe appliqué (`fee` = prix x taux, arrondi
+    # à 100 FC au-dessus). Vides pour un diagnostic offert.
+    fee_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
     # Au-delà, le client ne peut plus la choisir.
@@ -735,6 +746,10 @@ class PaymentIntent(Base):
 
     __tablename__ = "payment_intents"
     __table_args__ = (
+        CheckConstraint(
+            "(purpose = 'mission' AND offer_id IS NULL) OR (purpose = 'diagnostic' AND offer_id IS NOT NULL)",
+            name="ck_payment_intents_purpose",
+        ),
         Index(
             "uq_payment_intents_open_per_mission",
             "mission_id",
@@ -761,6 +776,13 @@ class PaymentIntent(Base):
     currency: Mapped[str] = mapped_column(String(3))
     # Tout ce que `ledger.fund_mission` doit recevoir quand l'argent arrive.
     funding_request: Mapped[dict] = mapped_column(JSON, default=dict)
+    # Ce que l'argent paie : le devis de la mission (`mission`), ou une offre
+    # de diagnostic payant (`diagnostic`, `offer_id`), choisie à l'arrivée de
+    # l'argent (backend/app/diagnostic.py).
+    purpose: Mapped[str] = mapped_column(String(20), default="mission", server_default="mission")
+    offer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("diagnostic_offers.id", name="fk_payment_intents_offer"), nullable=True, index=True
+    )
     status: Mapped[str] = mapped_column(String(20), default="created", index=True)
     failure_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Montant reçu par l'agrégateur quand il diffère de la demande (statut
@@ -881,6 +903,28 @@ MONEY_SWITCHES = ("collections", "payouts")
 SERVICE_SWITCH = "service"
 SWITCHES = MONEY_SWITCHES + (SERVICE_SWITCH,)
 MONEY_SWITCH_SOURCES = ("bot", "cli", "app")
+
+
+class ExchangeRate(Base):
+    """Taux du dollar en francs congolais réglé par l'équipe (console, avec
+    confirmation sur le téléphone de l'admin). Journal : une ligne par
+    réglage, jamais modifiée ni effacée ; le taux en vigueur est la dernière.
+    Sert au prix en francs d'un diagnostic payant (Ben, 23/12/2026)."""
+
+    __tablename__ = "exchange_rates"
+    __table_args__ = (
+        CheckConstraint("currency = 'CDF'", name="ck_exchange_rates_currency"),
+        CheckConstraint("rate > 0", name="ck_exchange_rates_rate"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    rate: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    set_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    set_by_account_id: Mapped[int] = mapped_column(
+        ForeignKey("accounts.id", name="fk_exchange_rates_set_by_account"), nullable=False
+    )
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
 
 
 class MoneySwitch(Base):
@@ -1783,7 +1827,15 @@ class DevicePushToken(Base):
 # empreintes des codes et des jetons sont gardées.
 # ---------------------------------------------------------------------------
 
-CONSOLE_ACTIONS = ("payout_approve", "payout_reject", "dispute_decide", "mismatch_resolve", "switch_open")
+CONSOLE_ACTIONS = (
+    "payout_approve",
+    "payout_reject",
+    "dispute_decide",
+    "mismatch_resolve",
+    "switch_open",
+    "rate_set",
+    "diagnostic_held_decide",
+)
 CONSOLE_CONFIRMATION_STATUSES = ("pending", "executing", "done", "failed", "refused", "expired", "cancelled")
 
 

@@ -17,7 +17,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from backend.app import crud, fichiers, interrupteurs, ledger, mobile_money, profils
+from backend.app import crud, diagnostic, fichiers, interrupteurs, ledger, mobile_money, profils, taux
 from backend.app.models import (
     SWITCHES,
     BotMission,
@@ -62,7 +62,20 @@ PAYOUT_REJECT = "payout_reject"
 DISPUTE_DECIDE = "dispute_decide"
 MISMATCH_RESOLVE = "mismatch_resolve"
 SWITCH_OPEN = "switch_open"
-MONEY_ACTIONS = (PAYOUT_APPROVE, PAYOUT_REJECT, DISPUTE_DECIDE, MISMATCH_RESOLVE, SWITCH_OPEN)
+# Diagnostic payant (décisions de Ben du 23/12 et du 24/12/2026) : le taux du
+# dollar en francs fixe les prix proposés aux clients ; l'argent d'un
+# diagnostic bloqué après « Ce n'est pas lui » est tranché par l'équipe.
+RATE_SET = "rate_set"
+DIAGNOSTIC_HELD_DECIDE = "diagnostic_held_decide"
+MONEY_ACTIONS = (
+    PAYOUT_APPROVE,
+    PAYOUT_REJECT,
+    DISPUTE_DECIDE,
+    MISMATCH_RESOLVE,
+    SWITCH_OPEN,
+    RATE_SET,
+    DIAGNOSTIC_HELD_DECIDE,
+)
 
 
 def iso(value: datetime | None) -> str | None:
@@ -181,12 +194,39 @@ def mismatches(db: Session, limit: int) -> list[PaymentIntent]:
     return mobile_money.list_mismatches(db, max(1, min(limit, 50)))
 
 
+def held_diagnostic_view(db: Session, mission: BotMission) -> dict[str, Any]:
+    """Diagnostic payant dont l'argent attend l'équipe (« Ce n'est pas lui »)."""
+    row = diagnostic.booking(db, mission.mission_id)
+    funding = ledger.diagnostic_funding(db, mission.mission_id)
+    details = (funding.details or {}) if funding is not None else {}
+    return {
+        "mission_id": mission.mission_id,
+        "service": mission.service,
+        "commune": mission.commune,
+        "mode": mission.mode,
+        "client_name": person_name(db, mission.client_account_id),
+        "provider_name": person_name(db, row.provider_account_id) if row is not None else None,
+        "amount": details.get("total"),
+        "currency": details.get("currency"),
+        "reported_at": iso(row.ended_at) if row is not None else None,
+    }
+
+
+def held_diagnostics(db: Session, limit: int) -> list[BotMission]:
+    return diagnostic.held_missions(db, max(1, min(limit, 50)))
+
+
+def rate_view(db: Session) -> dict[str, Any]:
+    return {"current": taux.view(taux.current(db)), "min": str(taux.MIN_RATE), "max": str(taux.MAX_RATE)}
+
+
 def summary(db: Session) -> dict[str, int]:
     """Ce qui attend l'équipe, pour l'accueil de la console."""
     return {
         "payouts": db.query(Payout).filter(Payout.status == "awaiting_approval").count(),
         "disputes": db.query(BotMission).filter(BotMission.status == "disputed").count(),
         "mismatches": len(mobile_money.list_mismatches(db, 50)),
+        "held_diagnostics": len(diagnostic.held_missions(db, 50)),
     }
 
 
@@ -230,6 +270,23 @@ def check_params(action: str, params: dict) -> dict:
         if not isinstance(reason, str) or not reason.strip() or len(reason) > interrupteurs.MAX_REASON_LENGTH:
             raise DecisionRefused("invalid_request", 422)
         return {"reason": reason.strip()}
+    if action == RATE_SET:
+        reason = params.get("reason")
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > taux.MAX_REASON_LENGTH:
+            raise DecisionRefused("invalid_request", 422)
+        rate = params.get("rate")
+        if not isinstance(rate, str):
+            # Le taux voyage en texte (« 2850.00 ») : jamais d'arrondi de flottant.
+            raise DecisionRefused("rate_invalid", 422)
+        try:
+            checked = taux.checked_rate(rate)
+        except taux.RateRefused as error:
+            raise DecisionRefused(error.code, error.http_status) from error
+        return {"rate": str(checked), "reason": reason.strip()}
+    if action == DIAGNOSTIC_HELD_DECIDE:
+        if params.get("decision") not in diagnostic.HELD_DECISIONS:
+            raise DecisionRefused("invalid_request", 422)
+        return {"decision": params["decision"]}
     raise DecisionRefused("unknown_action", 422)
 
 
@@ -271,6 +328,28 @@ def describe(db: Session, action: str, target: str, params: dict, viewer_account
         if target not in SWITCHES:
             raise DecisionRefused("unknown_switch", 404)
         return {"switch": target, "reason": params["reason"]}
+    if action == RATE_SET:
+        if target != taux.CDF:
+            raise DecisionRefused("invalid_request", 422)
+        current = taux.current(db)
+        return {
+            "rate": {
+                "currency": taux.CDF,
+                "new_rate": params["rate"],
+                "current_rate": str(current.rate) if current is not None else None,
+                "reason": params["reason"],
+            }
+        }
+    if action == DIAGNOSTIC_HELD_DECIDE:
+        mission = db.get(BotMission, _int(target))
+        if mission is None or not diagnostic.is_held(db, mission.mission_id):
+            raise DecisionRefused("diagnostic_not_held", 404)
+        try:
+            # Refusé avant le téléphone, pas seulement à l'exécution.
+            diagnostic.require_not_party(mission, diagnostic.booking(db, mission.mission_id), viewer_account_id)
+        except diagnostic.DiagnosticRefused as error:
+            raise DecisionRefused(error.code, error.http_status) from error
+        return {"diagnostic": {**held_diagnostic_view(db, mission), "decision": params["decision"]}}
     raise DecisionRefused("unknown_action", 422)
 
 
@@ -305,6 +384,21 @@ def execute(db: Session, action: str, target: str, params: dict, admin_account_i
             db, target, open=True, reason=params["reason"], source="app", by_account_id=admin_account_id
         )
         return {"changed": changed, "switches": switches_view(db)}
+    if action == RATE_SET:
+        if target != taux.CDF:
+            raise DecisionRefused("invalid_request", 422)
+        try:
+            _, changed = taux.set_rate(db, params["rate"], params["reason"], admin_account_id)
+        except taux.RateRefused as error:
+            raise DecisionRefused(error.code, error.http_status) from error
+        db.commit()
+        return {"changed": changed, "rate": rate_view(db)}
+    if action == DIAGNOSTIC_HELD_DECIDE:
+        try:
+            mission = diagnostic.decide_held(db, _int(target), params["decision"], admin_account_id)
+        except diagnostic.DiagnosticRefused as error:
+            raise DecisionRefused(error.code, error.http_status) from error
+        return {"diagnostic": {"mission_id": mission.mission_id, "money": ledger.diagnostic_money_state(db, mission.mission_id)}}
     raise DecisionRefused("unknown_action", 422)
 
 

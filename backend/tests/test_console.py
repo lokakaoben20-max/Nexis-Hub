@@ -408,6 +408,28 @@ def test_cutting_a_flow_needs_no_phone_but_reopening_does(client, browser, env, 
     assert switches["payouts"]["is_open"] is True
 
 
+def test_the_dollar_rate_changes_only_after_the_phone(client, browser, env, admin, qr):
+    database, _ = env
+    tokens, phone = admin
+    connect(client, browser, env, admin, qr)
+    assert browser.get(f"{CONSOLE}/rate").json()["rate"] == {"current": None, "min": "500", "max": "20000"}
+    assert browser.get(f"{CONSOLE}/held-diagnostics").json() == {"diagnostics": []}
+    assert browser.get(f"{CONSOLE}/summary").json()["waiting"]["held_diagnostics"] == 0
+
+    asked = ask(browser, "rate_set", "CDF", {"rate": "2850.00", "reason": "taux du marché du jour"})
+    [waiting] = pending(client, tokens, phone)
+    assert waiting["details"] == {
+        "rate": {"currency": "CDF", "new_rate": "2850.00", "current_rate": None, "reason": "taux du marché du jour"}
+    }
+    assert browser.get(f"{CONSOLE}/rate").json()["rate"]["current"] is None  # rien avant le téléphone
+    phone_post(client, tokens, phone, f"{API}/admin/confirmations/{waiting['id']}/confirm", {"number": asked["number"]})
+    current = browser.get(f"{CONSOLE}/rate").json()["rate"]["current"]
+    assert (current["rate"], current["reason"]) == ("2850.00", "taux du marché du jour")
+    with database.SessionLocal() as session:
+        row = session.query(models.ExchangeRate).one()
+        assert row.set_by_account_id is not None
+
+
 def test_impossible_decisions_are_refused_before_reaching_the_phone(client, browser, env, admin, qr):
     tokens, phone = admin
     connect(client, browser, env, admin, qr)
@@ -416,6 +438,10 @@ def test_impossible_decisions_are_refused_before_reaching_the_phone(client, brow
         ("payout_approve", "999999", {}, "payout_not_found"),
         ("dispute_decide", "1", {"decision": "tout_garder"}, "invalid_request"),
         ("switch_open", "payouts", {}, "invalid_request"),
+        ("rate_set", "CDF", {"rate": "28500", "reason": "faute de frappe"}, "rate_out_of_bounds"),
+        ("rate_set", "USD", {"rate": "2850", "reason": "autre devise"}, "invalid_request"),
+        ("diagnostic_held_decide", "1", {"decision": "refund"}, "diagnostic_not_held"),
+        ("diagnostic_held_decide", "1", {"decision": "garder"}, "invalid_request"),
         ("virement", "1", {}, "unknown_action"),
     ]:
         response = browser.post(f"{CONSOLE}/confirmations", json={"action": action, "target": target, "params": params}, headers=WRITE)

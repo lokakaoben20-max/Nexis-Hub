@@ -111,6 +111,10 @@
     already_reviewed: "Une réponse a déjà été donnée.",
     too_many_services: "Ce prestataire a déjà le nombre maximum de services.",
     unknown_service: "Ce service n'est plus au catalogue.",
+    diagnostic_not_held: "Ce diagnostic n'attend plus de décision.",
+    admin_is_party: "Vous êtes client ou prestataire de cette mission : un autre admin doit trancher.",
+    rate_invalid: "Écrivez le taux en francs pour 1 dollar, par exemple 2850.",
+    rate_out_of_bounds: "Ce taux sort des bornes prévues. Vérifiez le nombre de zéros.",
   };
 
   function message(code) {
@@ -275,6 +279,8 @@
     retraits: { title: "Retraits", render: renderPayouts, badge: "payouts" },
     litiges: { title: "Litiges", render: renderDisputes, badge: "disputes" },
     montants: { title: "Montants différents", render: renderMismatches, badge: "mismatches" },
+    diagnostics: { title: "Diagnostics bloqués", render: renderHeldDiagnostics, badge: "held_diagnostics" },
+    taux: { title: "Taux du dollar", render: renderRate },
     prestataires: { title: "Prestataires à vérifier", render: renderProviders, badge: "providers" },
     ajouts: { title: "Ajouts de services", render: renderAdditions, badge: "service_additions" },
     demandes: { title: "Demandes", render: renderRequests, badge: "requests" },
@@ -284,7 +290,7 @@
   };
   const NAV = [
     { title: null, items: ["accueil"] },
-    { title: "Argent", items: ["retraits", "litiges", "montants"] },
+    { title: "Argent", items: ["retraits", "litiges", "montants", "diagnostics", "taux"] },
     { title: "Équipe", items: ["prestataires", "ajouts", "demandes"] },
     { title: "Suivi", items: ["missions", "clients"] },
     { title: "Sécurité", items: ["interrupteurs"] },
@@ -444,6 +450,7 @@
         stat("retraits", "Retraits à valider", "Argent demandé par les prestataires"),
         stat("litiges", "Litiges ouverts", "Missions contestées à trancher"),
         stat("montants", "Montants différents", "Paiements reçus d'un autre montant"),
+        stat("diagnostics", "Diagnostics bloqués", "« Ce n'est pas lui » sur un diagnostic payé"),
         stat("prestataires", "Prestataires à vérifier", "Pièce d'identité à contrôler"),
         stat("ajouts", "Ajouts de services", "Prestataires qui proposent un service de plus"),
         stat("demandes", "Demandes", "Besoins de clients et services proposés")
@@ -822,6 +829,126 @@
       );
     }
     main.append(list);
+  }
+
+  // --- Diagnostics bloqués -----------------------------------------------------------------
+  // Décision de Ben du 24/12/2026 : « Ce n'est pas lui » pendant un diagnostic
+  // payant bloque l'argent ; l'équipe rembourse le client ou paie le prestataire.
+
+  async function renderHeldDiagnostics(main) {
+    main.replaceChildren(
+      head("Diagnostics bloqués", "Le client a dit « Ce n'est pas lui ». Remboursez le client ou payez le prestataire.")
+    );
+    loading(main);
+    let data;
+    try {
+      data = await api("GET", "/held-diagnostics");
+    } catch (error) {
+      return failure(main, error);
+    }
+    main.lastChild.remove();
+    if (!data.diagnostics.length) {
+      main.append(el("div", { class: "card empty", text: "Aucun diagnostic bloqué." }));
+      return;
+    }
+    const list = el("div", { class: "stack" });
+    for (const item of data.diagnostics) {
+      const client = item.client_name || "Client";
+      const provider = item.provider_name || "Prestataire";
+      const amount = money(item.amount, item.currency);
+      list.append(
+        el(
+          "div",
+          { class: "card" },
+          el("div", { class: "spread" }, el("h3", { text: "Mission " + item.mission_id }), el("span", { class: "pill amber", text: "Argent bloqué" })),
+          el(
+            "div",
+            { class: "facts" },
+            fact("Service", item.service || "-"),
+            fact("Commune", item.commune || "-"),
+            fact("Client", client),
+            fact("Prestataire", provider),
+            fact("Payé", amount),
+            fact("Signalé le", when(item.reported_at))
+          ),
+          el(
+            "div",
+            { class: "choice" },
+            el("button", {
+              text: "Rembourser le client",
+              onclick: () =>
+                askPhone(amount + " retournent sur le portefeuille de " + client + ".", "diagnostic_held_decide", item.mission_id, { decision: "refund" }),
+            }),
+            el("button", {
+              class: "primary",
+              text: "Payer le prestataire",
+              onclick: () =>
+                askPhone(amount + " vont sur le portefeuille de " + provider + ".", "diagnostic_held_decide", item.mission_id, { decision: "release" }),
+            })
+          )
+        )
+      );
+    }
+    main.append(list);
+  }
+
+  // --- Taux du dollar ----------------------------------------------------------------------
+  // Décision de Ben du 23/12/2026 : prix en francs d'un diagnostic = prix en
+  // dollars du prestataire x ce taux, arrondi à la centaine de francs au-dessus.
+
+  async function renderRate(main) {
+    main.replaceChildren(
+      head("Taux du dollar", "Sert au prix en francs des diagnostics payants. Un prix déjà proposé ne change pas.")
+    );
+    loading(main);
+    let data;
+    try {
+      data = await api("GET", "/rate");
+    } catch (error) {
+      return failure(main, error);
+    }
+    main.lastChild.remove();
+    const current = data.rate.current;
+    const field = el("input", { type: "text", inputmode: "decimal", "aria-label": "Francs pour 1 dollar", placeholder: "2850" });
+    const error = el("p", { class: "notice red", hidden: true });
+    const go = el("button", { class: "primary", text: "Changer le taux" });
+    go.addEventListener("click", () => {
+      const raw = field.value.trim().replace(/\s/g, "").replace(",", ".");
+      if (!/^\d+(\.\d{1,2})?$/.test(raw)) {
+        error.textContent = message("rate_invalid");
+        error.hidden = false;
+        return;
+      }
+      const value = Number(raw);
+      if (value < Number(data.rate.min) || value > Number(data.rate.max)) {
+        error.textContent = message("rate_out_of_bounds");
+        error.hidden = false;
+        return;
+      }
+      error.hidden = true;
+      const rate = value.toFixed(2);
+      reasonDialog("1 $ = " + money(rate, "FC"), "Dites d'où vient ce taux, pour l'équipe.", "Continuer", (reason) =>
+        askPhone("Nouveau taux : 1 $ = " + money(rate, "FC") + ".", "rate_set", "CDF", { rate, reason }), true);
+    });
+    main.append(
+      el(
+        "div",
+        { class: "card" },
+        current
+          ? el(
+              "div",
+              { class: "facts" },
+              fact("Taux en vigueur", "1 $ = " + money(current.rate, "FC")),
+              fact("Réglé le", when(current.set_at)),
+              fact("Raison", current.reason)
+            )
+          : el("p", { class: "notice red", text: "Aucun taux réglé : aucun diagnostic payant ne peut être proposé sur une demande en francs." }),
+        el("p", { class: "small muted", text: "Francs pour 1 dollar, entre " + money(data.rate.min, "FC") + " et " + money(data.rate.max, "FC") + "." }),
+        field,
+        error,
+        go
+      )
+    );
   }
 
   // --- Équipe, sans argent ------------------------------------------------------------

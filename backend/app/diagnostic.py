@@ -30,13 +30,25 @@ Règles
   client peut l'annuler tant que le prestataire n'a pas dit « je suis
   arrivé ». « Ce n'est pas lui » y met fin aussi, et l'équipe est prévenue.
 
-Argent
-------
-Ce module ne déplace aucun argent. Le diagnostic payant (paiement avant,
-versement au prestataire au diagnostic fait, remboursement à la fin sans
-diagnostic) passe par backend/app/ledger.py ; tant que ce n'est pas en place,
-le serveur refuse tout diagnostic payant (`diagnostic_paid_unavailable`) :
-il ne réserve jamais un diagnostic qu'il ne saurait pas encaisser.
+Argent (diagnostic payant)
+--------------------------
+Ce module décide quand l'argent bouge ; il ne le déplace que par
+backend/app/ledger.py, dans la transaction de la réservation :
+
+- **Prix.** Celui du prestataire en dollars, copié dans l'offre. Demande en
+  francs : prix x taux de l'équipe en vigueur (backend/app/taux.py), arrondi
+  à 100 FC au-dessus, figé dans l'offre. Sans taux réglé, pas d'offre
+  payante en francs (`diagnostic_rate_unavailable`).
+- **Paiement avant.** Une offre payante ne se choisit qu'en la payant
+  (portefeuille, ou Mobile Money : choisie à l'arrivée de l'argent).
+  L'échéance de 24 heures part du paiement. Aucune commission.
+- **Versement** au prestataire dès le diagnostic fait (présence confirmée sur
+  place, diagnostic écrit à distance), même si le client ne poursuit pas.
+- **Remboursement** au client : annulation sur place avant « je suis
+  arrivé », ou 24 heures sans diagnostic.
+- **« Ce n'est pas lui »** : l'argent reste bloqué, l'équipe tranche
+  (rembourser ou verser, console avec confirmation sur téléphone ; Ben,
+  24/12/2026).
 
 Toutes les décisions sur une mission passent par le verrou de la mission :
 deux gestes simultanés (le client choisit pendant qu'une offre expire, le
@@ -51,7 +63,7 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.app import evenements, ledger, maintenance, profils, specialties
+from backend.app import evenements, ledger, maintenance, profils, specialties, taux
 from backend.app.models import (
     DIAGNOSTIC_MIN_FEE_USD,
     ON_SITE_MODE,
@@ -163,10 +175,7 @@ def _fee_usd(value) -> Decimal:
 def set_provider_choice(db: Session, account_id: int, choice: str, fee_usd=None) -> ProviderProfile:
     """Choix du prestataire : `offered`, ou `paid` avec son prix en dollars
     (5 $ minimum). Journalisé s'il change ; rejoué à l'identique, rien n'est
-    écrit. Ne valide pas : l'appelant valide.
-
-    Le diagnostic payant n'est pas encore encaissable : refusé
-    (`diagnostic_paid_unavailable`), le prix est quand même vérifié avant."""
+    écrit. Ne valide pas : l'appelant valide."""
     if choice not in CHOICES:
         raise DiagnosticRefused("diagnostic_choice_invalid", 422)
     if choice == OFFERED:
@@ -175,7 +184,6 @@ def set_provider_choice(db: Session, account_id: int, choice: str, fee_usd=None)
         fee = None
     else:
         fee = _fee_usd(fee_usd)
-        raise DiagnosticRefused("diagnostic_paid_unavailable", 409)
     provider = db.get(ProviderProfile, account_id, with_for_update=True)
     if provider is None:
         raise DiagnosticRefused("provider_profile_required", 404)
@@ -232,6 +240,23 @@ def has_responded(db: Session, mission_id: int, provider_account_id: int) -> boo
     return offered is not None or quoted is not None
 
 
+def _offer_price(db: Session, provider: ProviderProfile, mission: BotMission) -> tuple[Decimal, Decimal | None, Decimal | None]:
+    """Prix de l'offre, figé à la réponse : (montant dans la devise de la
+    demande, prix en dollars, taux appliqué)."""
+    if provider.diagnostic_choice == OFFERED:
+        return ledger.ZERO, None, None
+    fee_usd = provider.diagnostic_fee_usd
+    if mission.currency == "USD":
+        return fee_usd, fee_usd, None
+    if mission.currency != taux.CDF:
+        raise DiagnosticRefused("invalid_currency", 400)
+    current = taux.current(db)
+    if current is None:
+        # Le serveur ne devine jamais un taux : pas de prix en francs.
+        raise DiagnosticRefused("diagnostic_rate_unavailable", 503)
+    return taux.in_francs(fee_usd, current.rate), fee_usd, current.rate
+
+
 def create_offer(db: Session, mission_id: int, provider_account_id: int) -> DiagnosticOffer:
     """Réponse « je fais le diagnostic » d'un prestataire prévenu, au prix de
     son réglage. Écrit, valide, et renvoie l'offre."""
@@ -253,15 +278,14 @@ def create_offer(db: Session, mission_id: int, provider_account_id: int) -> Diag
         raise DiagnosticRefused("diagnostic_choice_required")
     if has_responded(db, mission_id, provider_account_id):
         raise DiagnosticRefused("already_responded")
-    if provider.diagnostic_choice != OFFERED:
-        # Prix payant enregistré avant que l'encaissement existe : jamais
-        # proposé tant que le serveur ne sait pas l'encaisser.
-        raise DiagnosticRefused("diagnostic_paid_unavailable")
+    fee, fee_usd, rate = _offer_price(db, provider, mission)
     now = _utcnow()
     offer = DiagnosticOffer(
         mission_id=mission_id,
         provider_account_id=provider_account_id,
-        fee=ledger.ZERO,
+        fee=fee,
+        fee_usd=fee_usd,
+        rate=rate,
         currency=mission.currency,
         status="pending",
         created_at=now,
@@ -301,26 +325,62 @@ def _require_offer_open(offer: DiagnosticOffer, now: datetime) -> None:
         raise DiagnosticRefused("diagnostic_offer_not_open")
 
 
-def decide_accept_offer(db: Session, offer_id: int, client_account_id: int) -> DiagnosticOffer | None:
-    """Le client choisit cette offre : le diagnostic est réservé auprès de ce
-    prestataire, l'échéance de 24 heures commence. Les autres offres et les
-    devis encore ouverts sont refusés. Écrit sans valider (l'appelant valide
-    avec sa clé d'idempotence) ; rejoué, rend la même offre."""
+def _require_choosable(db: Session, offer: DiagnosticOffer, mission: BotMission, now: datetime) -> None:
+    _require_offer_open(offer, now)
+    if mission.status not in OFFERABLE_STATUSES or booking(db, mission.mission_id) is not None:
+        raise DiagnosticRefused("mission_not_open")
+    if mission_policy(db, mission) == NONE:
+        # Spécialité reclassée par l'équipe depuis l'offre.
+        raise DiagnosticRefused("diagnostic_not_offered_for_mission")
+
+
+def payable_offer(db: Session, offer_id: int, client_account_id: int) -> tuple[DiagnosticOffer, BotMission] | None:
+    """Offre payante que le client peut payer maintenant (avant d'ouvrir un
+    paiement Mobile Money). Verrouille la mission ; n'écrit rien."""
     found = _offer_for_client(db, offer_id, client_account_id)
     if found is None:
         return None
     offer, mission = found
+    if offer.fee == ledger.ZERO:
+        raise DiagnosticRefused("diagnostic_offered")
     if offer.status == "accepted":
+        raise DiagnosticRefused("already_paid")
+    _require_choosable(db, offer, mission, _utcnow())
+    if offer.provider_account_id == client_account_id:
+        raise DiagnosticRefused("provider_is_client")
+    return offer, mission
+
+
+def decide_accept_offer(
+    db: Session,
+    offer_id: int,
+    client_account_id: int,
+    *,
+    method: str | None = None,
+    reference: str | None = None,
+) -> DiagnosticOffer | None:
+    """Le client choisit cette offre : le diagnostic est réservé auprès de ce
+    prestataire, l'échéance de 24 heures commence. Les autres offres et les
+    devis encore ouverts sont refusés. Une offre payante ne se choisit qu'en
+    la payant (`method` : `wallet`, ou `mobile_money` à l'arrivée de l'argent,
+    avec la référence de l'agrégateur), dans la même transaction. Écrit sans
+    valider (l'appelant valide) ; rejoué, rend la même offre (un autre
+    paiement de la même offre : `already_paid`)."""
+    found = _offer_for_client(db, offer_id, client_account_id)
+    if found is None:
+        return None
+    offer, mission = found
+    paid = offer.fee > ledger.ZERO
+    if paid and method is None:
+        raise DiagnosticRefused("diagnostic_payment_required", 402)
+    if not paid and method is not None:
+        raise DiagnosticRefused("diagnostic_offered")
+    if offer.status == "accepted":
+        if paid:
+            _fund(db, mission, offer, method, client_account_id, reference)
         return offer
     now = _utcnow()
-    _require_offer_open(offer, now)
-    if mission.status not in OFFERABLE_STATUSES or booking(db, mission.mission_id) is not None:
-        raise DiagnosticRefused("mission_not_open")
-    if offer.fee > ledger.ZERO:
-        raise DiagnosticRefused("diagnostic_paid_unavailable")
-    if mission_policy(db, mission) == NONE:
-        # Spécialité reclassée par l'équipe depuis l'offre.
-        raise DiagnosticRefused("diagnostic_not_offered_for_mission")
+    _require_choosable(db, offer, mission, now)
 
     offer.status = "accepted"
     for other in mission_offers(db, mission.mission_id):
@@ -345,9 +405,26 @@ def decide_accept_offer(db: Session, offer_id: int, client_account_id: int) -> D
         )
     )
     db.flush()
+    if paid:
+        # Payé avant : l'échéance de 24 heures part de ce paiement.
+        _fund(db, mission, offer, method, client_account_id, reference)
     evenements.diagnostic_booked(db, mission, offer)
     db.flush()
     return offer
+
+
+def _fund(db: Session, mission: BotMission, offer: DiagnosticOffer, method: str, client_account_id: int, reference) -> None:
+    ledger.fund_diagnostic(
+        db,
+        mission,
+        offer_id=offer.id,
+        provider_account_id=offer.provider_account_id,
+        amount=offer.fee,
+        currency=offer.currency,
+        method=method,
+        client_account_id=client_account_id,
+        reference=reference,
+    )
 
 
 def decide_reject_offer(db: Session, offer_id: int, client_account_id: int) -> DiagnosticOffer | None:
@@ -378,7 +455,18 @@ def mark_started_on_site(db: Session, mission: BotMission, now: datetime) -> Mis
     row.started_at = now
     mission.status = DIAGNOSING
     mission.status_changed_at = now
+    # Diagnostic payant : le prestataire est payé dès sa présence confirmée.
+    _settle(db, mission, "payout", "diagnostic_done")
     return row
+
+
+def _settle(db: Session, mission: BotMission, outcome: str, reason: str, actor_account_id: int | None = None) -> None:
+    """Règle l'argent d'un diagnostic payant (rien pour un diagnostic
+    offert), et prévient le bénéficiaire la première fois."""
+    already = ledger.diagnostic_settlement(db, mission.mission_id) is not None
+    operation = ledger.settle_diagnostic(db, mission, outcome, reason=reason, actor_account_id=actor_account_id)
+    if operation is not None and not already:
+        evenements.diagnostic_settled(db, mission, operation)
 
 
 def checked_findings(findings) -> str:
@@ -426,19 +514,15 @@ def record_report(db: Session, mission: BotMission, findings: str, now: datetime
     row = active_booking(db, mission.mission_id)
     row.findings = findings
     row.reported_at = now
+    if row.mode == REMOTE_MODE:
+        # À distance, le diagnostic écrit fait le diagnostic : payé à l'envoi.
+        _settle(db, mission, "payout", "diagnostic_done")
 
 
 def status_after_quote_expiry(db: Session, mission: BotMission) -> str:
     """Statut d'une mission dont le dernier devis ouvert a expiré : retour aux
     réponses, ou au devis attendu du prestataire qui a fait le diagnostic."""
     return DIAGNOSING if is_done(active_booking(db, mission.mission_id)) else "pending"
-
-
-def work_starts_at_funding(db: Session, mission: BotMission) -> bool:
-    """Après un diagnostic sur place, le paiement du devis démarre le travail :
-    le prestataire est déjà venu, sa présence est prouvée (Ben, 23/12)."""
-    row = active_booking(db, mission.mission_id)
-    return row is not None and row.mode == ON_SITE_MODE and row.started_at is not None
 
 
 # --- Fin sans diagnostic ---------------------------------------------------------
@@ -498,6 +582,7 @@ def cancel_by_client(db: Session, mission_id: int, client_account_id: int) -> Bo
     if presence is not None and presence.arrival_declared_at is not None:
         raise DiagnosticRefused("provider_already_arrived")
     _end(db, mission, row, "client_cancelled", _utcnow())
+    _settle(db, mission, "refund", "client_cancelled")
     evenements.diagnostic_cancelled(db, mission)
     db.flush()
     return mission
@@ -506,11 +591,68 @@ def cancel_by_client(db: Session, mission_id: int, client_account_id: int) -> Bo
 def end_for_wrong_person(db: Session, mission: BotMission) -> None:
     """« Ce n'est pas lui » pendant un diagnostic sur place : la réservation
     prend fin, la demande est close, le prestataire et l'équipe sont
-    prévenus. L'appelant tient le verrou et valide."""
+    prévenus. Diagnostic payant : l'argent reste bloqué, l'équipe tranche
+    (`decide_held`). L'appelant tient le verrou et valide."""
     row = waiting_on_site(db, mission)
     if row is None:
         raise ledger.MoneyError("invalid_state", mission=mission)
     _end(db, mission, row, "wrong_person", _utcnow())
+
+
+HELD_DECISIONS = {"refund": "refund", "release": "payout"}
+
+
+def is_held(db: Session, mission_id: int) -> bool:
+    """Argent d'un diagnostic payant bloqué après « Ce n'est pas lui »,
+    décision de l'équipe attendue."""
+    row = booking(db, mission_id)
+    return (
+        row is not None
+        and row.end_reason == "wrong_person"
+        and ledger.diagnostic_funding(db, mission_id) is not None
+        and ledger.diagnostic_settlement(db, mission_id) is None
+    )
+
+
+def held_missions(db: Session, limit: int = 50) -> list[BotMission]:
+    rows = db.scalars(
+        select(MissionDiagnostic).where(MissionDiagnostic.end_reason == "wrong_person").order_by(MissionDiagnostic.ended_at)
+    )
+    held = []
+    for row in rows:
+        if is_held(db, row.mission_id):
+            held.append(db.get(BotMission, row.mission_id))
+            if len(held) >= limit:
+                break
+    return held
+
+
+def require_not_party(mission: BotMission, row: MissionDiagnostic, admin_account_id: int) -> None:
+    """Personne ne tranche une affaire où elle est partie : client de la
+    mission ou prestataire réservé pour le diagnostic."""
+    if admin_account_id in (mission.client_account_id, row.provider_account_id):
+        raise DiagnosticRefused("admin_is_party", 403)
+
+
+def decide_held(db: Session, mission_id: int, decision: str, admin_account_id: int) -> BotMission:
+    """L'équipe tranche l'argent bloqué d'un diagnostic payant après « Ce
+    n'est pas lui » : `refund` (au client) ou `release` (au prestataire),
+    sans commission. Écrit et valide ; rejoué avec la même décision : rien
+    de plus ; l'autre décision ensuite : `already_settled`."""
+    if decision not in HELD_DECISIONS:
+        raise DiagnosticRefused("invalid_decision", 422)
+    mission = _lock_mission(db, mission_id)
+    row = booking(db, mission_id)
+    if row is None or row.end_reason != "wrong_person" or ledger.diagnostic_funding(db, mission_id) is None:
+        raise DiagnosticRefused("diagnostic_not_held", 404)
+    require_not_party(mission, row, admin_account_id)
+    outcome = HELD_DECISIONS[decision]
+    try:
+        _settle(db, mission, outcome, f"team_{decision}", actor_account_id=admin_account_id)
+    except ledger.MoneyError as error:
+        raise DiagnosticRefused(error.code, error.http_status) from error
+    db.commit()
+    return mission
 
 
 def find_lapsed(db: Session, now: datetime) -> list[int]:
@@ -549,6 +691,7 @@ def lapse(db: Session, mission_id: int, now: datetime | None = None) -> bool:
         db.rollback()
         return False
     _end(db, mission, row, "lapsed", now)
+    _settle(db, mission, "refund", "lapsed")
     evenements.diagnostic_lapsed(db, mission)
     db.commit()
     return True
@@ -585,6 +728,8 @@ def offer_view(db: Session, offer: DiagnosticOffer) -> dict:
         "offered": offer.fee == ledger.ZERO,
         "fee": str(offer.fee),
         "currency": offer.currency,
+        "fee_usd": str(offer.fee_usd) if offer.fee_usd is not None else None,
+        "rate": str(offer.rate) if offer.rate is not None else None,
         "status": offer.status,
         "created_at": offer.created_at.isoformat(),
         "valid_until": offer.valid_until.isoformat(),
@@ -617,6 +762,8 @@ def mission_view(db: Session, mission: BotMission, role: str | None, viewer_acco
             "ended_at": row.ended_at.isoformat() if row.ended_at else None,
             "end_reason": row.end_reason,
             "client_can_cancel": role in ("client", "admin") and cancellable,
+            "money": ledger.diagnostic_money_state(db, mission.mission_id),
+            "held": is_held(db, mission.mission_id),
         }
     if role in ("client", "admin"):
         view["offers"] = [offer_view(db, offer) for offer in mission_offers(db, mission.mission_id)]
