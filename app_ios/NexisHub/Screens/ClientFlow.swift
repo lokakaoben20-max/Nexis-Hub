@@ -95,7 +95,7 @@ enum MissionRoute: Hashable {
     }
 
     /// Captures qui se font dans l'espace prestataire.
-    static let providerCaptures: Set<String> = ["provider", "request", "job"]
+    static let providerCaptures: Set<String> = ["provider", "request", "job", QuoteCheckDemo.capture]
 
     /// Captures qui se font depuis l'onglet Profil.
     static let profileCaptures: Set<String> = Set(["info", "devices", "alerts", "help", "legal", "become",
