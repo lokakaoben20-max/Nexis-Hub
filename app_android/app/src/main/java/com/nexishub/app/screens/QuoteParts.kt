@@ -28,6 +28,7 @@ import com.nexishub.app.ui.LocalPalette
 import com.nexishub.app.ui.PersonHeader
 import com.nexishub.app.ui.body
 import com.nexishub.app.ui.nexisCard
+import com.nexishub.app.ui.slot
 import com.nexishub.app.ui.title
 
 // Devis détaillé : pièces communes
