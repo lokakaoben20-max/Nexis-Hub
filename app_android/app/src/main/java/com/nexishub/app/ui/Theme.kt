@@ -187,3 +187,25 @@ fun StatusBarIcons(light: Boolean) {
         }
     }
 }
+
+/** Les icônes de la barre de navigation du téléphone (tout en bas) en blanc
+ * (`light` vrai) tant que cet écran est montré, sur la barre d'onglets marine
+ * de l'espace entreprise. */
+@androidx.compose.runtime.Composable
+fun NavigationBarIcons(light: Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (view.isInEditMode) return
+    androidx.compose.runtime.DisposableEffect(light) {
+        var context = view.context
+        while (context is android.content.ContextWrapper && context !is android.app.Activity) context = context.baseContext
+        val window = (context as? android.app.Activity)?.window
+        if (window == null) {
+            onDispose { }
+        } else {
+            val controller = androidx.core.view.WindowCompat.getInsetsController(window, view)
+            val before = controller.isAppearanceLightNavigationBars
+            controller.isAppearanceLightNavigationBars = !light
+            onDispose { controller.isAppearanceLightNavigationBars = before }
+        }
+    }
+}

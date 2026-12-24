@@ -78,7 +78,7 @@ struct ShellView: View {
                                     .allowsHitTesting(false)
                             )
                     }
-                    NexisTabBar(tab: $tab, items: tabItems, tint: barTint) { tapped in
+                    NexisTabBar(tab: $tab, items: tabItems, tint: barTint, navy: app.orgSpaceId != nil) { tapped in
                         // Deux touchers sur le Profil : « Changer de profil »,
                         // comme sur Facebook.
                         if tapped == .profile && app.profileSpaces.count > 1 { app.switchingProfile = true }

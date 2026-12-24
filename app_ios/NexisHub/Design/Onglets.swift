@@ -104,11 +104,13 @@ struct OngletIcone: View {
     let onglet: Onglet
     let on: Bool
     let tint: Color
+    /// La couleur des onglets fermés (blanc sur la barre marine).
+    var off: Color = Nexis.ink
     @State private var gestes = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let couleur = on ? tint : Nexis.ink
+        let couleur = on ? tint : off
         KeyframeAnimator(initialValue: ValeursGeste(), trigger: gestes) { v in
             dessin(couleur, phase: v.phase)
                 .scaleEffect(v.scale)
@@ -162,6 +164,10 @@ struct NexisTabBar: View {
     @Binding var tab: AppTab
     let items: [NexisTabItem]
     let tint: Color
+    /// Espace entreprise : la barre prend le marine de la barre du haut, les
+    /// icônes en blanc et l'onglet ouvert en blanc léger avec un petit trait
+    /// dessous (choix de Ben du 2026-12-24, maquette « Barre du bas marine NexisHub »).
+    var navy = false
     /// Deux touchers rapides sur un onglet (le Profil ouvre « Changer de profil »).
     var onDoubleTap: ((AppTab) -> Void)? = nil
     @State private var lastTap: (tab: AppTab, at: Date)? = nil
@@ -194,16 +200,26 @@ struct NexisTabBar: View {
         .padding(.horizontal, 8)
         .padding(.top, 6)
         .padding(.bottom, 2)
-        .background(Nexis.surface.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Rectangle().fill(Nexis.line).frame(height: 0.5) }
+        .background {
+            if navy {
+                Nexis.orgGradient.ignoresSafeArea(edges: .bottom)
+            } else {
+                Nexis.surface.ignoresSafeArea(edges: .bottom)
+            }
+        }
+        .overlay(alignment: .top) { Rectangle().fill(navy ? Color.clear : Nexis.line).frame(height: 0.5) }
     }
+
+    /// Sur la barre marine, l'onglet ouvert est blanc, les autres blanc passé.
+    private var onColor: Color { navy ? Color.white : tint }
+    private var offColor: Color { navy ? Color.white.opacity(0.62) : Nexis.ink }
 
     /// La pastille de l'onglet ouvert : bleu clair, elle gonfle un instant
     /// comme du verre quand on touche un onglet, puis se pose.
     private var lens: some View {
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         return shape
-            .fill(tint.opacity(pressed ? 0.16 : (scheme == .dark ? 0.18 : 0.10)))
+            .fill(navy ? Color.white.opacity(pressed ? 0.2 : 0.14) : tint.opacity(pressed ? 0.16 : (scheme == .dark ? 0.18 : 0.10)))
             .overlay(shape.strokeBorder(Color.white.opacity(pressed && scheme != .dark ? 0.9 : 0), lineWidth: 1))
             .shadow(color: tint.opacity(pressed ? 0.22 : 0), radius: 10, y: 6)
             .scaleEffect(x: pressed ? 1.12 : 1, y: pressed ? 1.2 : 1)
@@ -223,12 +239,16 @@ struct NexisTabBar: View {
             tab = item.tab
         } label: {
             VStack(spacing: 4) {
-                OngletIcone(onglet: item.onglet, on: on, tint: tint)
+                OngletIcone(onglet: item.onglet, on: on, tint: onColor, off: offColor)
                 Text(item.title)
                     .font(.body(12, .semibold, relativeTo: .caption2))
-                    .foregroundStyle(on ? tint : Nexis.ink)
+                    .foregroundStyle(on ? onColor : offColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
+                if navy {
+                    // Le petit trait blanc sous l'onglet ouvert.
+                    Capsule().fill(Color.white).frame(width: 18, height: 3).opacity(on ? 1 : 0)
+                }
             }
             .frame(width: width, height: 66)
             .contentShape(Rectangle())

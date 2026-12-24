@@ -151,15 +151,22 @@ fun NexisBarreOnglets(
     items: List<OngletItem>,
     selected: Int,
     tint: Color,
+    /** Espace entreprise : la barre prend le marine de la barre du haut, les
+     * icônes en blanc et l'onglet ouvert en blanc léger avec un petit trait
+     * dessous (choix de Ben du 2026-12-24, maquette « Barre du bas marine NexisHub »). */
+    navy: Boolean = false,
     /** Deux touchers rapides sur un onglet (le Profil ouvre « Changer de profil »). */
     onDoubleTap: (Int) -> Unit = {},
     onSelect: (Int) -> Unit,
 ) {
     val p = LocalPalette.current
+    val onColor = if (navy) Color.White else tint
+    val offColor = if (navy) Color.White.copy(alpha = 0.62f) else p.ink
+    if (navy) NavigationBarIcons(light = true)
     val reduceMotion = rememberReduceMotion()
     var lastTap by remember { mutableStateOf(-1 to 0L) }
-    Column(Modifier.fillMaxWidth().background(p.surface)) {
-        HorizontalDivider(thickness = 0.5.dp, color = p.line)
+    Column(Modifier.fillMaxWidth().then(if (navy) Modifier.background(Nexis.orgGradient) else Modifier.background(p.surface))) {
+        if (!navy) HorizontalDivider(thickness = 0.5.dp, color = p.line)
         BoxWithConstraints(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp).height(66.dp),
         ) {
@@ -194,7 +201,7 @@ fun NexisBarreOnglets(
                         scaleX = 1f + 0.12f * gonfle.value
                         scaleY = 1f + 0.2f * gonfle.value
                     }
-                    .background(tint.copy(alpha = (if (dark) 0.18f else 0.10f) + 0.06f * gonfle.value), shape)
+                    .background(if (navy) Color.White.copy(alpha = 0.14f + 0.06f * gonfle.value) else tint.copy(alpha = (if (dark) 0.18f else 0.10f) + 0.06f * gonfle.value), shape)
                     .border(1.dp, Color.White.copy(alpha = if (dark) 0f else 0.9f * gonfle.value), shape),
             )
             Row(Modifier.fillMaxSize()) {
@@ -215,12 +222,19 @@ fun NexisBarreOnglets(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                     ) {
-                        OngletIcone(item.onglet, on, tint)
+                        OngletIcone(item.onglet, on, onColor, offColor)
                         Text(
                             item.label,
-                            style = body(12, FontWeight.SemiBold, if (on) tint else p.ink),
+                            style = body(12, FontWeight.SemiBold, if (on) onColor else offColor),
                             maxLines = 1,
                         )
+                        if (navy) {
+                            // Le petit trait blanc sous l'onglet ouvert.
+                            Box(
+                                Modifier.size(width = 18.dp, height = 3.dp)
+                                    .background(if (on) Color.White else Color.Transparent, RoundedCornerShape(2.dp)),
+                            )
+                        }
                     }
                 }
             }
@@ -231,7 +245,7 @@ fun NexisBarreOnglets(
 /** L'icône d'un onglet : pleine quand il est ouvert, au trait sinon, avec un
  * petit rebond quand on l'ouvre. */
 @Composable
-fun OngletIcone(onglet: Onglet, on: Boolean, tint: Color) {
+fun OngletIcone(onglet: Onglet, on: Boolean, tint: Color, off: Color = LocalPalette.current.ink) {
     val p = LocalPalette.current
     val reduceMotion = rememberReduceMotion()
     val pop = remember { Animatable(1f) }
@@ -247,7 +261,7 @@ fun OngletIcone(onglet: Onglet, on: Boolean, tint: Color) {
             phase.animateTo(1f, tween(800, easing = FastOutSlowInEasing))
         }
     }
-    val couleur = if (on) tint else p.ink
+    val couleur = if (on) tint else off
     val g = onglet.geste
     Canvas(
         Modifier.size(27.dp).graphicsLayer {
