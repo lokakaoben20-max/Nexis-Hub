@@ -206,6 +206,103 @@ class MissionPresence(Base):
     wrong_person_reported_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+# Offres de diagnostic (backend/app/diagnostic.py) : réponse d'un prestataire
+# prévenu à une demande qui demande un diagnostic. `fee` = 0 : offert.
+DIAGNOSTIC_OFFER_STATUSES = ("pending", "accepted", "rejected", "expired")
+# Fin d'une réservation de diagnostic avant qu'il soit fait.
+DIAGNOSTIC_END_REASONS = ("client_cancelled", "client_stopped", "lapsed", "wrong_person")
+
+
+class DiagnosticOffer(Base):
+    """Réponse d'un prestataire prévenu : « je viens (ou j'étudie à distance)
+    pour un diagnostic, offert ou à ce prix ». Le prix est celui de ses
+    réglages au moment de la réponse, copié ici : un changement de réglage
+    ensuite ne change pas une offre envoyée. Le client choisit une offre ;
+    les autres sont refusées dans la même transaction."""
+
+    __tablename__ = "diagnostic_offers"
+    __table_args__ = (
+        CheckConstraint(_in("status", DIAGNOSTIC_OFFER_STATUSES), name="ck_diagnostic_offers_status"),
+        CheckConstraint("fee >= 0", name="ck_diagnostic_offers_fee"),
+        CheckConstraint("currency IN ('USD', 'CDF')", name="ck_diagnostic_offers_currency"),
+        # Un prestataire répond une fois à une demande.
+        UniqueConstraint("mission_id", "provider_account_id", name="uq_diagnostic_offers_mission_provider"),
+        # Une seule offre choisie par demande.
+        Index(
+            "uq_diagnostic_offers_one_accepted",
+            "mission_id",
+            unique=True,
+            postgresql_where=text("status = 'accepted'"),
+            sqlite_where=text("status = 'accepted'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    mission_id: Mapped[int] = mapped_column(ForeignKey("bot_missions.mission_id"), index=True, nullable=False)
+    provider_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    fee: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    # Au-delà, le client ne peut plus la choisir.
+    valid_until: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class MissionDiagnostic(Base):
+    """Diagnostic réservé sur une mission : l'offre choisie par le client, et
+    où il en est. Une ligne par mission, écrite au choix de l'offre.
+
+    - sur place : fait quand la présence est confirmée (`started_at`) ;
+    - à distance : fait quand le prestataire envoie son diagnostic écrit
+      (`reported_at`) : constat (`findings`) et devis.
+    Sans diagnostic fait avant `deadline_at`, la réservation prend fin
+    (`lapsed`). Le client peut l'annuler sur place tant que le prestataire n'a
+    pas dit « je suis arrivé » (`client_cancelled`). « Ce n'est pas lui » y
+    met fin aussi (`wrong_person`)."""
+
+    __tablename__ = "mission_diagnostics"
+    __table_args__ = (
+        UniqueConstraint("offer_id", name="uq_mission_diagnostics_offer"),
+        CheckConstraint("fee >= 0", name="ck_mission_diagnostics_fee"),
+        CheckConstraint("mode IN ('sur_place', 'a_distance')", name="ck_mission_diagnostics_mode"),
+        CheckConstraint(
+            "(ended_at IS NULL AND end_reason IS NULL) OR (ended_at IS NOT NULL AND end_reason IS NOT NULL)",
+            name="ck_mission_diagnostics_end_complete",
+        ),
+        CheckConstraint(
+            f"end_reason IS NULL OR {_in('end_reason', DIAGNOSTIC_END_REASONS)}", name="ck_mission_diagnostics_end_reason"
+        ),
+        # Un diagnostic fait ne prend fin que si le client ne poursuit pas
+        # (`client_stopped`, seulement après lui) ; un diagnostic sur place n'a
+        # pas de rapport sans présence, un diagnostic à distance pas de présence.
+        CheckConstraint(
+            "(ended_at IS NULL OR end_reason = 'client_stopped' OR (started_at IS NULL AND reported_at IS NULL))"
+            " AND (end_reason IS NULL OR end_reason <> 'client_stopped' OR started_at IS NOT NULL OR reported_at IS NOT NULL)", name="ck_mission_diagnostics_end_before_done"
+        ),
+        CheckConstraint("mode = 'sur_place' OR started_at IS NULL", name="ck_mission_diagnostics_remote_no_presence"),
+        CheckConstraint(
+            "(reported_at IS NULL AND findings IS NULL) OR (reported_at IS NOT NULL AND findings IS NOT NULL)",
+            name="ck_mission_diagnostics_report_complete",
+        ),
+    )
+
+    mission_id: Mapped[int] = mapped_column(ForeignKey("bot_missions.mission_id"), primary_key=True, autoincrement=False)
+    offer_id: Mapped[int] = mapped_column(ForeignKey("diagnostic_offers.id"), nullable=False)
+    provider_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    fee: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    booked_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    # Échéance fixée au choix de l'offre (24 h) : sans diagnostic fait d'ici
+    # là, la réservation prend fin.
+    deadline_at: Mapped[datetime] = mapped_column(DateTime, index=True, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reported_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    findings: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    end_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+
 # Statuts d'un devis (backend/app/devis.py) : `replaced` = version corrigée
 # par une version plus récente, que le client ne peut plus accepter.
 QUOTE_STATUSES = ("pending", "accepted", "rejected", "expired", "replaced")
@@ -1050,6 +1147,9 @@ class AuthEvent(Base):
 
 SERVICE_MODULES = ("A", "B")
 PROVIDER_STATUSES = ("pending_verification", "rejected", "available", "offline", "paused")
+# Diagnostic payant : prix minimum en dollars (décision de Ben du 11/12/2026).
+DIAGNOSTIC_MIN_FEE_USD = Decimal("5.00")
+DIAGNOSTIC_CHOICES = ("offered", "paid")
 # Statuts d'un prestataire vérifié, et d'eux seuls : un prestataire non
 # vérifié ne peut jamais être disponible, donc jamais recevoir une mission.
 PROVIDER_VERIFIED_STATUSES = ("available", "offline", "paused")
@@ -1202,6 +1302,14 @@ class ProviderProfile(Base):
         ),
         CheckConstraint(f"badge IN {_sql_in(PROVIDER_BADGES)}", name="ck_provider_profiles_badge"),
         CheckConstraint("consecutive_ignored >= 0", name="ck_provider_profiles_ignored"),
+        # Diagnostic (décision de Ben du 11/12/2026) : pas encore choisi, offert,
+        # ou payant à un prix en dollars d'au moins DIAGNOSTIC_MIN_FEE_USD.
+        CheckConstraint(
+            "(diagnostic_choice IS NULL AND diagnostic_fee_usd IS NULL)"
+            " OR (diagnostic_choice = 'offered' AND diagnostic_fee_usd IS NULL)"
+            f" OR (diagnostic_choice = 'paid' AND diagnostic_fee_usd >= {DIAGNOSTIC_MIN_FEE_USD})",
+            name="ck_provider_profiles_diagnostic",
+        ),
         Index("ix_provider_profiles_status", "status"),
     )
 
@@ -1227,8 +1335,35 @@ class ProviderProfile(Base):
     id_document_file_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     selfie_file_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     portfolio_file_ids: Mapped[list] = mapped_column(JSON, default=list)
+    # Diagnostic : `offered` (offert) ou `paid` (payant, prix en dollars ;
+    # l'équivalent en francs est fixé par le serveur). Choisi une fois par le
+    # prestataire, pour toutes ses spécialités ; changé à tout moment, chaque
+    # changement est journalisé (`provider_diagnostic_changes`). Une offre de
+    # diagnostic déjà envoyée garde le prix du moment (`diagnostic_offers`).
+    diagnostic_choice: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    diagnostic_fee_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ProviderDiagnosticChange(Base):
+    """Journal des choix de diagnostic d'un prestataire : ce qu'il a choisi,
+    et quand. Jamais modifié."""
+
+    __tablename__ = "provider_diagnostic_changes"
+    __table_args__ = (
+        CheckConstraint(
+            "(choice = 'offered' AND fee_usd IS NULL)"
+            f" OR (choice = 'paid' AND fee_usd >= {DIAGNOSTIC_MIN_FEE_USD})",
+            name="ck_provider_diagnostic_changes_choice",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("provider_profiles.account_id"), index=True, nullable=False)
+    choice: Mapped[str] = mapped_column(String(16), nullable=False)
+    fee_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    changed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
 
 
 class ProviderService(Base):

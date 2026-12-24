@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, aliased
 
 from backend.app import transactions
 from backend.app.models import (
+    ON_SITE_MODE,
     REMOTE_MODE,
     BotMission,
     BotQuote,
@@ -35,6 +36,7 @@ from backend.app.models import (
     DisputeDecision,
     DisputeSettlementOffer,
     LedgerEntry,
+    MissionDiagnostic,
     MoneyOperation,
     NexisAccount,
     Payout,
@@ -662,10 +664,12 @@ def fund_mission(
         mission.net_provider = float(amounts["net"])
         mission.payment_status = "paid_escrow"
         _set_status(mission, "confirmed")
-        if mission.mode == REMOTE_MODE:
+        if mission.mode == REMOTE_MODE or _presence_proven_at_diagnostic(db, mission_id):
             # À distance (règle « comme Upwork ») : personne ne se déplace, il
-            # n'y a pas de présence à confirmer. L'argent bloqué lance le
-            # travail ; c'est « Travail terminé » qui ouvre les 48 h du client.
+            # n'y a pas de présence à confirmer. Sur place après un
+            # diagnostic : la présence est déjà prouvée (Ben, 23/12/2026).
+            # L'argent bloqué lance le travail ; c'est « Travail terminé » qui
+            # ouvre les 48 h du client.
             begin_work(db, mission)
         # Le prestataire apprend qu'il peut y aller (ou commencer, à distance),
         # dans la même transaction.
@@ -673,6 +677,13 @@ def fund_mission(
 
     _write(db, mission_id, FUNDING, matches, write, commit=commit)
     return db.get(BotMission, mission_id)
+
+
+def _presence_proven_at_diagnostic(db: Session, mission_id: int) -> bool:
+    """Diagnostic sur place fait (présence confirmée) et toujours en cours sur
+    cette mission (backend/app/diagnostic.py, `work_starts_at_funding`)."""
+    row = db.get(MissionDiagnostic, mission_id)
+    return row is not None and row.ended_at is None and row.mode == ON_SITE_MODE and row.started_at is not None
 
 
 def _comparable_funding_details(db: Session, details: dict | None) -> dict:
