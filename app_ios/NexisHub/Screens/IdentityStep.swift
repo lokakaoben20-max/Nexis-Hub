@@ -506,14 +506,15 @@ struct CardScannerView: View {
         }
     }
 
-    private var status: (text: String, icon: String, tone: Color)? {
+    /// `icon` nil : l'app travaille, un indicateur d'attente remplace l'icône.
+    private var status: (text: String, icon: String?, tone: Color)? {
         switch scanner.phase {
         case .starting, .turnCard: return nil
         case .denied: return (app.t("cameraDenied"), "video.slash", Color(hex: 0xFF6B5E))
         case .missing: return (app.t("cameraMissing"), "video.slash", Color(hex: 0xFF6B5E))
         case .searching: return (app.t("scanSearching"), "viewfinder", .white)
         case .holding: return (app.t("scanHold"), "hand.raised.fill", .white)
-        case .checking: return (app.t("scanChecking"), "sparkle.magnifyingglass", .white)
+        case .checking: return (app.t("scanChecking"), nil, .white)
         case .wrong(let verdict):
             let key: String
             switch verdict {
@@ -556,7 +557,11 @@ struct CardScannerView: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let status {
                     HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: status.icon).foregroundStyle(status.tone)
+                        if let icon = status.icon {
+                            Image(systemName: icon).foregroundStyle(status.tone)
+                        } else {
+                            ProgressView().tint(status.tone)
+                        }
                         Text(status.text).font(.body(15, .semibold)).foregroundStyle(.white)
                             .fixedSize(horizontal: false, vertical: true)
                     }
