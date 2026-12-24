@@ -240,6 +240,15 @@ jobs:
           name: nexis-hub-android-apk
           path: app_android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: APK dans le journal
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          # Copie lisible depuis le journal quand les artefacts ne sont pas accessibles.
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          echo "@@ZIP NexisHub-Android.apk $(sha256sum "$APK" | cut -d' ' -f1)"
+          base64 -w0 "$APK" | fold -w 60000
+          echo
+          echo "@@FINZIP"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
