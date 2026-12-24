@@ -33,14 +33,16 @@ extension AppModel {
     }
 }
 
-/// Le signe de la barre du haut : un point vert qui bat doucement en
-/// service, orange pendant une pause, gris hors service.
+/// Le signe de la barre du haut : un point vert figé, sans animation, en
+/// service (demande de Ben du 2026-12-24), orange pendant une pause, gris hors service. À chaque arrivée
+/// sur l'accueil, le mot se montre 2 secondes puis se replie et laisse le
+/// point seul (choix de Ben du 2026-12-24, maquette « Signe En service
+/// NexisHub »).
 struct ServiceSign: View {
     @Environment(AppModel.self) private var app
     let inService: Bool
     let action: () -> Void
-    @State private var beat = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showsLabel = true
 
     var body: some View {
         Button(action: action) {
@@ -48,26 +50,30 @@ struct ServiceSign: View {
                 Circle()
                     .fill(dotColor)
                     .frame(width: 10, height: 10)
-                    .background {
-                        if inService && !reduceMotion {
-                            Circle().stroke(Nexis.ok.opacity(beat ? 0 : 0.5), lineWidth: 6)
-                                .scaleEffect(beat ? 2.2 : 1)
-                        }
-                    }
-                Text(label)
-                    .font(.body(13, .semibold, relativeTo: .footnote))
-                    .foregroundStyle(Nexis.ink)
-                    .lineLimit(1)
+                if showsLabel {
+                    Text(label)
+                        .font(.body(13, .semibold, relativeTo: .footnote))
+                        .foregroundStyle(Nexis.ink)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .transition(.opacity.combined(with: .move(edge: .leading)))
+                }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, showsLabel ? 12 : 13)
             .frame(height: 36)
-            .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Nexis.line, lineWidth: 1))
+            .background(showsLabel ? Nexis.surface : Color.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(showsLabel ? Nexis.line : Color.clear, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { beat = true }
+        .accessibilityLabel(label)
+        .onAppear { showsLabel = true }
+        .task {
+            // Le mot se replie après 2 secondes ; il revient à la prochaine arrivée.
+            try? await Task.sleep(for: .seconds(2))
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) { showsLabel = false }
         }
     }
 

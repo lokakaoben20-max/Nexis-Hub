@@ -2,12 +2,8 @@
 
 package com.nexishub.app.screens
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -117,14 +112,21 @@ suspend fun AppModel.resumeServiceIfPauseEnded() {
 fun tomorrowMorning(): Instant =
     LocalDate.now().plusDays(1).atTime(LocalTime.of(7, 0)).atZone(ZoneId.systemDefault()).toInstant()
 
-/** Le signe de la barre du haut : un point vert qui bat doucement en
- * service, orange pendant une pause, gris hors service. */
+/** Le signe de la barre du haut : un point vert figé, sans animation, en
+ * service (demande de Ben du 2026-12-24), orange pendant une pause, gris hors service. À chaque arrivée sur
+ * l'accueil, le mot se montre 2 secondes puis se replie et laisse le point
+ * seul (choix de Ben du 2026-12-24, maquette « Signe En service NexisHub »). */
 @Composable
 fun ServiceSign(inService: Boolean, onClick: () -> Unit) {
     val app = LocalApp.current
     val p = LocalPalette.current
-    val beat = rememberInfiniteTransition(label = "en-service")
-    val wave by beat.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart), label = "onde")
+    var open by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(2_000)
+        open = false
+    }
+    val frame by androidx.compose.animation.animateColorAsState(if (open) p.line else Color.Transparent, label = "bord-signe")
+    val fill by androidx.compose.animation.animateColorAsState(if (open) p.surface else Color.Transparent, label = "fond-signe")
     val paused = app.servicePausedUntil
     val dot = when {
         inService -> Nexis.ok
@@ -138,19 +140,21 @@ fun ServiceSign(inService: Boolean, onClick: () -> Unit) {
     }
     Row(
         Modifier.padding(end = 4.dp).height(36.dp).clip(RoundedCornerShape(12.dp))
-            .background(p.surface).border(1.dp, p.line, RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+            .background(fill).border(1.dp, frame, RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label }
+            .animateContentSize(spring(dampingRatio = 0.75f, stiffness = 400f))
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Box(
-            Modifier.size(10.dp).drawBehind {
-                if (inService) {
-                    drawCircle(Nexis.ok.copy(alpha = 0.5f * (1f - wave)), radius = size.minDimension / 2 * (1f + 1.2f * wave))
-                }
-            }.background(dot, CircleShape),
-        )
-        Text(label, style = body(13, FontWeight.SemiBold, p.ink), maxLines = 1)
+        Box(Modifier.size(10.dp).background(dot, CircleShape))
+        androidx.compose.animation.AnimatedVisibility(
+            open,
+            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandHorizontally(),
+            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkHorizontally(),
+        ) {
+            Text(label, style = body(13, FontWeight.SemiBold, p.ink), maxLines = 1, modifier = Modifier.padding(start = 7.dp))
+        }
     }
 }
 
