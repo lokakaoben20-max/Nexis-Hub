@@ -241,16 +241,15 @@ async def paiement_mobile_money_operateur(callback: CallbackQuery):
 @router.callback_query(F.data.startswith("check_mm_"))
 async def verifier_paiement_mobile_money(callback: CallbackQuery):
     """Relit le statut chez l'agrégateur. Si le paiement vient d'être confirmé,
-    c'est le backend qui prévient client et prestataire (un seul envoi)."""
+    c'est le backend qui prévient client et prestataire (un seul envoi). Le
+    backend refuse tout autre que le client qui paie : un paiement d'autrui
+    est « introuvable »."""
     intent_id = int(callback.data.removeprefix("check_mm_"))
     lang = await get_language(callback.from_user)
     try:
-        result = await backend_client.refresh_payment_intent(intent_id)
+        result = await backend_client.refresh_payment_intent(intent_id, callback.from_user.id)
     except (MoneyRefused, BackendUnavailable) as error:
         await callback.answer(money_failure_text(0, error, lang), show_alert=True)
-        return
-    if result["mission"]["telegram_id"] != callback.from_user.id:
-        await callback.answer(get_message("money_error_not_mission_client", lang), show_alert=True)
         return
     await _show_mobile_money_status(callback, result, lang)
 
