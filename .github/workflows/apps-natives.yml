@@ -20,6 +20,11 @@ on:
         description: "Captures iOS à refaire seulement (noms séparés par des espaces, « nom:dark » pour le sombre) ; vide = toutes"
         required: false
         default: ""
+      testeurs:
+        description: "Envoyer cette version aux testeurs (TestFlight sur iPhone, Firebase App Distribution sur Android)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -284,3 +289,128 @@ jobs:
           name: nexis-hub-android-apk-serveur
           path: app_android/app/build/outputs/apk/debug/nexis-hub-serveur.apk
           if-no-files-found: error
+
+  # Envoi aux testeurs (demande de Ben du 2026-12-24) : seulement quand on lance
+  # « Run workflow » avec « Envoyer cette version aux testeurs » coché, et
+  # seulement si les secrets du dépôt sont posés. Sans eux, l'étape le dit et
+  # s'arrête sans erreur. Ce qu'il faut créer : docs/envoi-testeurs.md.
+  testflight:
+    name: iPhone vers TestFlight
+    if: github.event_name == 'workflow_dispatch' && inputs.testeurs
+    needs: ios
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app_ios
+    env:
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      ASC_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      NEXIS_API_BASE_URL: ${{ vars.NEXIS_API_BASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secrets Apple posés ?
+        id: pret
+        run: |
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            echo "::notice::Envoi TestFlight sauté : il manque APPLE_TEAM_ID ou la clé App Store Connect (voir docs/envoi-testeurs.md)."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Xcode le plus récent
+        if: steps.pret.outputs.ok == 'true'
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          brew install xcodegen
+          xcodegen generate
+      - name: Archiver, signer et envoyer à TestFlight
+        if: steps.pret.outputs.ok == 'true'
+        run: |
+          set -o pipefail
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s' "$ASC_KEY" > "$KEY"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY"
+                -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          xcodebuild archive -project NexisHub.xcodeproj -scheme NexisHub -configuration Release \
+            -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/NexisHub.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            ${NEXIS_API_BASE_URL:+NEXIS_API_BASE_URL="$NEXIS_API_BASE_URL"} \
+            "${AUTH[@]}" | tail -40
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          # L'export envoie la version à App Store Connect ; les testeurs
+          # internes de TestFlight la reçoivent une fois traitée par Apple.
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/NexisHub.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            "${AUTH[@]}" | tail -40
+          rm -f "$KEY"
+
+  firebase:
+    name: Android vers Firebase App Distribution
+    if: github.event_name == 'workflow_dispatch' && inputs.testeurs
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app_android
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+      FIREBASE_TESTERS_GROUP: ${{ vars.FIREBASE_TESTERS_GROUP || 'testeurs' }}
+      NEXIS_API_BASE_URL: ${{ vars.NEXIS_API_BASE_URL }}
+      NEXIS_FIREBASE_APP_ID: ${{ secrets.NEXIS_FIREBASE_APP_ID }}
+      NEXIS_FIREBASE_API_KEY: ${{ secrets.NEXIS_FIREBASE_API_KEY }}
+      NEXIS_FIREBASE_PROJECT_ID: ${{ secrets.NEXIS_FIREBASE_PROJECT_ID }}
+      NEXIS_FIREBASE_SENDER_ID: ${{ secrets.NEXIS_FIREBASE_SENDER_ID }}
+      NEXIS_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secrets Firebase posés ?
+        id: pret
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ] || [ -z "$FIREBASE_ANDROID_APP_ID" ]; then
+            echo "::notice::Envoi Firebase sauté : il manque FIREBASE_SERVICE_ACCOUNT ou FIREBASE_ANDROID_APP_ID (voir docs/envoi-testeurs.md)."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v4
+        if: steps.pret.outputs.ok == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.pret.outputs.ok == 'true'
+      - name: Compiler l'APK des testeurs
+        if: steps.pret.outputs.ok == 'true'
+        run: ./gradlew --no-daemon assembleDebug
+      - uses: actions/setup-node@v4
+        if: steps.pret.outputs.ok == 'true'
+        with:
+          node-version: "20"
+      - name: Envoyer aux testeurs Firebase
+        if: steps.pret.outputs.ok == 'true'
+        run: |
+          CRED="$RUNNER_TEMP/firebase.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$CRED"
+          export GOOGLE_APPLICATION_CREDENTIALS="$CRED"
+          NOTES="Version ${{ github.run_number }} : $(git log -1 --pretty=%s | cut -c1-200)"
+          npx --yes firebase-tools@13 appdistribution:distribute app/build/outputs/apk/debug/app-debug.apk \
+            --app "$FIREBASE_ANDROID_APP_ID" --groups "$FIREBASE_TESTERS_GROUP" --release-notes "$NOTES"
+          rm -f "$CRED"
+
