@@ -175,6 +175,15 @@
   "pendingWaiting": "En attente de confirmation",
   "pendingWithin": "Vous avez 5 minutes",
   "pendingSecured": "Argent sécurisé par NexisHub",
+  "paySecuredTitle": "Paiement sécurisé",
+  "paySecuredText": "{amount} sont gardés par NexisHub jusqu'à la fin de la mission.",
+  "@paySecuredText": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "pendingNotify": "Nous prévenons {name} tout de suite",
   "nothingReceived": "Je n'ai rien reçu",
   "paymentTitle": "Paiement",

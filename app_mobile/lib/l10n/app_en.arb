@@ -116,6 +116,8 @@
   "pendingWaiting": "Waiting for confirmation",
   "pendingWithin": "You have 5 minutes",
   "pendingSecured": "Money secured by NexisHub",
+  "paySecuredTitle": "Payment secured",
+  "paySecuredText": "{amount} is held by NexisHub until the job is done.",
   "pendingNotify": "{name} is told right away",
   "nothingReceived": "I didn't get anything",
   "paymentTitle": "Payment",
