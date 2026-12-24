@@ -558,6 +558,21 @@
       }
     }
   },
+  "holdHint": "Gardez le doigt sur le bouton pour confirmer.",
+  "finishConfirmTitle": "Le travail est-il terminé ?",
+  "finishConfirmYes": "Oui, le travail est terminé",
+  "finishedWaitBadge": "48 h",
+  "finishedWaitTitle": "{name} a 48 h pour confirmer",
+  "@finishedWaitTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "finishedWaitText": "Sans signalement de sa part, l'argent vous est versé à la fin du délai.",
+  "jobReleasedTitle": "Mission confirmée",
+  "jobReleasedText": "Le montant de la mission est versé sur votre portefeuille.",
   "smsSub": "Un message texte sur ce numéro",
   "codeSentBySms": "Envoyé par SMS au {phone}.",
   "@codeSentBySms": {

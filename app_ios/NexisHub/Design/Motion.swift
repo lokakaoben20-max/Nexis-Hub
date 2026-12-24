@@ -138,3 +138,164 @@ struct CheckShape: Shape {
         return p
     }
 }
+
+// MARK: - Travail terminé
+
+/// Bouton à maintenir : l'action ne part qu'après 800 ms d'appui continu,
+/// un geste voulu qu'une poche ou un effleurement ne déclenche pas. Le doigt
+/// levé trop tôt fait reculer le remplissage et n'envoie rien.
+/// Lecteur d'écran, contrôle de sélection et clavier : l'action
+/// d'accessibilité ouvre à la place une confirmation en deux temps.
+struct HoldToConfirmButton: View {
+    let title: String
+    let hint: String
+    let confirmTitle: String
+    let confirmYes: String
+    let cancel: String
+    var busy = false
+    let action: () -> Void
+
+    static let holdDuration: TimeInterval = 0.8
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var progress: CGFloat = 0
+    @State private var pressing = false
+    @State private var pressedAt = Date.distantPast
+    @State private var completed = false
+    @State private var pressCount = 0
+    @State private var asking = false
+
+    var body: some View {
+        VStack(spacing: 6) {
+            face
+            Text(hint)
+                .font(.body(13, relativeTo: .footnote))
+                .foregroundStyle(Nexis.muted)
+                .multilineTextAlignment(.center)
+                .accessibilityHidden(true)
+        }
+        .confirmationDialog(confirmTitle, isPresented: $asking, titleVisibility: .visible) {
+            Button(confirmYes) { action() }
+            Button(cancel, role: .cancel) {}
+        }
+        .onChange(of: busy) { _, isBusy in
+            // Réponse du serveur reçue sans changer d'écran (refus, réseau) :
+            // le bouton revient au repos.
+            if !isBusy { reset() }
+        }
+    }
+
+    private var face: some View {
+        ZStack {
+            Capsule().fill(Color(hex: 0x0A3D9E))
+            GeometryReader { geo in
+                Rectangle()
+                    .fill(Nexis.brand)
+                    .frame(width: geo.size.width * progress)
+            }
+            .clipShape(Capsule())
+            BusyLabel(text: title, systemImage: "checkmark", busy: busy)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 18)
+        }
+        .frame(maxWidth: .infinity, minHeight: 54)
+        .contentShape(Capsule())
+        .scaleEffect(pressing && !reduceMotion ? 0.97 : 1)
+        .animation(.timingCurve(0.2, 0, 0, 1, duration: 0.1), value: pressing)
+        .onLongPressGesture(minimumDuration: Self.holdDuration, maximumDistance: 24) {
+            complete()
+        } onPressingChanged: { isPressing in
+            guard !busy else { return }
+            if isPressing {
+                completed = false
+                pressing = true
+                pressedAt = .now
+                pressCount += 1
+                withAnimation(.linear(duration: Self.holdDuration)) { progress = 1 }
+            } else {
+                pressing = false
+                // L'ordre entre la fin de l'appui et la réussite du geste
+                // n'est pas garanti : un appui allé au bout reste rempli.
+                let held = Date.now.timeIntervalSince(pressedAt) >= Self.holdDuration - 0.02
+                if !completed && !held { withAnimation(NexisMotion.quick) { progress = 0 } }
+            }
+        }
+        .sensoryFeedback(.impact(flexibility: .soft), trigger: pressCount)
+        .allowsHitTesting(!busy)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { if !busy { asking = true } }
+    }
+
+    private func complete() {
+        guard !busy, !completed else { return }
+        completed = true
+        progress = 1
+        action()
+    }
+
+    private func reset() {
+        completed = false
+        pressing = false
+        withAnimation(NexisMotion.quick) { progress = 0 }
+    }
+}
+
+/// Barre verte qui remplace le bouton une fois le travail déclaré terminé :
+/// la coche se dessine, puis l'état reste affiché.
+struct DoneBar: View {
+    let text: String
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var check: CGFloat = 0
+
+    var body: some View {
+        let tone = PillTone.ok.colors
+        HStack(spacing: 8) {
+            CheckShape()
+                .trim(from: 0, to: check)
+                .stroke(tone.text, style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
+                .frame(width: 30, height: 30)
+                .accessibilityHidden(true)
+            Text(text).font(.body(17, .semibold, relativeTo: .headline)).foregroundStyle(tone.text)
+        }
+        .frame(maxWidth: .infinity, minHeight: 54)
+        .background(tone.background, in: Capsule())
+        .accessibilityElement(children: .combine)
+        .onAppear {
+            guard !reduceMotion else { check = 1; return }
+            withAnimation(NexisMotion.spring.delay(0.1)) { check = 1 }
+        }
+    }
+}
+
+/// Pastille ronde de « Mission confirmée » : le cercle vert s'ouvre, la
+/// coche se dessine.
+struct ConfirmedBadge: View {
+    var size: CGFloat = 88
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pop: CGFloat = 0
+    @State private var check: CGFloat = 0
+
+    var body: some View {
+        let tone = PillTone.ok.colors
+        ZStack {
+            Circle().fill(tone.background)
+            CheckShape()
+                .trim(from: 0, to: check)
+                .stroke(tone.text, style: StrokeStyle(lineWidth: size * 0.065, lineCap: .round, lineJoin: .round))
+                .padding(size * 0.08)
+        }
+        .frame(width: size, height: size)
+        .scaleEffect(0.4 + 0.6 * pop)
+        .opacity(Double(pop))
+        .accessibilityHidden(true)
+        .onAppear {
+            guard !reduceMotion else { pop = 1; check = 1; return }
+            withAnimation(NexisMotion.spring) { pop = 1 }
+            withAnimation(NexisMotion.spring.delay(0.12)) { check = 1 }
+        }
+    }
+}

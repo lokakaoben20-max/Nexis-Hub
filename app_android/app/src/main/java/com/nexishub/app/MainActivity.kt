@@ -248,6 +248,9 @@ enum class Capture(
     PROVIDER(true, tab = 0, provider = true),
     REQUEST(true, tab = 0, provider = true),
     JOB(true, tab = 0, provider = true),
+    JOB_ONSITE(true, tab = 0, provider = true),
+    JOB_FINISHED(true, tab = 0, provider = true),
+    JOB_RELEASED(true, tab = 0, provider = true),
 
     // Écrans vides (illustrations) : aucune mission, aucune notification, demande sans devis.
     MISSIONS_EMPTY(true, tab = 1),
@@ -322,7 +325,10 @@ enum class Capture(
 }
 
 /** Captures dont l'état de départ est réglé par le dépôt de démonstration. */
-private val EMPTY_CAPTURES = setOf("missions-empty", "quotes-empty", "provider-empty", "notifications-offline")
+private val EMPTY_CAPTURES = setOf(
+    "missions-empty", "quotes-empty", "provider-empty", "notifications-offline",
+    "job-onsite", "job-finished", "job-released",
+)
 
 /** Captures en mode maintenance (voir AppModel.maintenance). */
 private val MAINTENANCE_CAPTURES = setOf("maintenance", "wallet-maintenance")

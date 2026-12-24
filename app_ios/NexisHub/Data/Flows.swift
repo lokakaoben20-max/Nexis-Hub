@@ -113,6 +113,9 @@ struct ProviderJob: Identifiable, Hashable {
     /// « Je suis arrivé » envoyé ; l'arrivée attend la preuve du client.
     var arrivalSignaled: Bool = false
     var codeAttemptsLeft: Int = 5
+    /// L'argent versé au prestataire : le client a confirmé, ou les 48 h
+    /// sont passées sans signalement. Jusque-là il reste sécurisé.
+    var releasedAt: Date? = nil
 
     var id: Int { missionId }
     var clientFirstName: String { String(clientName.split(separator: " ").first ?? "") }

@@ -231,7 +231,7 @@ sealed interface MissionRoute {
             "dispute" -> listOf(DisputeCase(47))
             "decision" -> listOf(DisputeCase(44))
             "request" -> listOf(SendQuote(71))
-            "job" -> listOf(Job(61))
+            "job", "job-onsite", "job-finished", "job-released" -> listOf(Job(61))
             "info" -> listOf(ProfileInfo)
             "devices" -> listOf(Devices)
             "alerts" -> listOf(NotificationSettings)

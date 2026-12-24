@@ -1,5 +1,11 @@
 package com.nexishub.app.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -66,7 +72,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -86,13 +95,17 @@ import com.nexishub.app.data.ProviderHome
 import com.nexishub.app.data.ProviderJob
 import com.nexishub.app.data.ProviderRequest
 import com.nexishub.app.data.ProviderStep
+import com.nexishub.app.ui.ConfirmedBadge
+import com.nexishub.app.ui.DoneBar
 import com.nexishub.app.ui.Illustration
 import com.nexishub.app.ui.IllustrationImage
 import com.nexishub.app.ui.FlowLoading
 import com.nexishub.app.ui.FlowScaffold
+import com.nexishub.app.ui.HoldToConfirmButton
 import com.nexishub.app.ui.InfoNote
 import com.nexishub.app.ui.LocalPalette
 import com.nexishub.app.ui.Nexis
+import com.nexishub.app.ui.NexisMotion
 import com.nexishub.app.ui.NoteKind
 import com.nexishub.app.ui.OutlineButton
 import com.nexishub.app.ui.PaymentPill
@@ -201,6 +214,7 @@ fun AppModel.requestAge(at: Instant): String {
 fun AppModel.jobStatus(job: ProviderJob): String {
     val name = job.clientFirstName
     return when {
+        job.releasedAt != null -> t("jobReleasedTitle")
         ProviderStep.FINISHED in job.steps -> t("jobWaitingClient", "name" to name)
         ProviderStep.ARRIVED in job.steps -> t("jobOnSite")
         job.arrivalSignaled -> t("jobArrivalPending", "name" to name)
@@ -412,7 +426,7 @@ private fun JobCard(job: ProviderJob) {
             )
             Text(app.jobStatus(job), style = body(13, color = p.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        PaymentPill(PaymentState.SECURED, app.money(job.amount))
+        PaymentPill(if (job.releasedAt == null) PaymentState.SECURED else PaymentState.RELEASED, app.money(job.amount))
     }
 }
 
@@ -597,7 +611,19 @@ fun ProviderJobScreen(missionId: Int) {
     var busy by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
     var codeError by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(app.revision) { job = attempt { app.repository.providerJob(missionId) } }
+    // Vibrations de réussite : seulement quand l'écran, déjà ouvert, reçoit du
+    // serveur le nouvel état (jamais à l'ouverture d'une mission déjà terminée).
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(app.revision) {
+        val loaded = attempt { app.repository.providerJob(missionId) } ?: return@LaunchedEffect
+        val old = job
+        job = loaded
+        if (old != null) {
+            val nowFinished = ProviderStep.FINISHED !in old.steps && ProviderStep.FINISHED in loaded.steps
+            val nowReleased = old.releasedAt == null && loaded.releasedAt != null
+            if (nowFinished || nowReleased) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        }
+    }
     val shown = job ?: return FlowLoading(app.t("jobTitle"))
     fun perform(action: suspend () -> Unit) {
         busy = true
@@ -618,6 +644,7 @@ fun ProviderJobScreen(missionId: Int) {
     val steps = shown.steps
     val arrived = ProviderStep.ARRIVED in steps
     val finished = ProviderStep.FINISHED in steps
+    val released = shown.releasedAt != null
     val waitingArrival = shown.arrivalSignaled && !arrived
     val current = ProviderStep.entries.firstOrNull { it !in steps } ?: ProviderStep.FINISHED
     fun item(heading: String, step: ProviderStep, sub: String? = null) = StepItem(
@@ -633,8 +660,13 @@ fun ProviderJobScreen(missionId: Int) {
         app.t("jobTitle"), onBack = flow::back, subtitle = "${shown.service.label(app.language)} · ${shown.commune}",
         bottom = {
             when {
-                finished || waitingArrival -> Unit
-                arrived -> PrimaryButton(app.t("btnFinished"), { perform { repo.finishJob(missionId) } }, icon = Icons.Rounded.Check, loading = busy)
+                finished -> DoneBar(app.t("stepWorkDone"))
+                waitingArrival -> Unit
+                arrived -> HoldToConfirmButton(
+                    app.t("btnFinished"), app.t("holdHint"), app.t("finishConfirmTitle"),
+                    app.t("finishConfirmYes"), app.t("cancel"), busy,
+                    onConfirm = { perform { repo.finishJob(missionId) } },
+                )
                 ProviderStep.LEFT_HOME in steps ->
                     PrimaryButton(app.t("btnArrived"), { perform { repo.signalArrival(missionId) } }, icon = Icons.Rounded.Place, loading = busy)
                 else -> PrimaryButton(app.t("btnLeave"), { perform { repo.leaveForJob(missionId) } }, icon = Icons.Rounded.NearMe, loading = busy)
@@ -646,7 +678,11 @@ fun ProviderJobScreen(missionId: Int) {
             PersonHeader(shown.clientInitials, shown.clientColor, shown.clientName, subtitle = shown.place) {
                 RoundIconButton(Icons.AutoMirrored.Rounded.Chat, app.t("messageLabel")) { flow.comingSoon = app.t("messageLabel") }
             }
-            PaymentPill(PaymentState.SECURED, app.t("securedAmount", "amount" to app.money(shown.amount)))
+            if (released) {
+                PaymentPill(PaymentState.RELEASED)
+            } else {
+                PaymentPill(PaymentState.SECURED, app.t("securedAmount", "amount" to app.money(shown.amount)))
+            }
         }
         if (!finished) {
             Row(Modifier.fillMaxWidth().nexisCard(p).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -726,6 +762,35 @@ fun ProviderJobScreen(missionId: Int) {
                 InfoNote(app.t("codeLocked", "name" to name), NoteKind.DANGER, Icons.Rounded.Lock)
             }
         }
-        if (finished) InfoNote(app.t("finishedNote", "name" to name), NoteKind.VIOLET)
+        AnimatedVisibility(finished && !released, enter = JobCardEnter, exit = fadeOut(tween(160))) {
+            JobStateCard(app.t("finishedWaitTitle", "name" to name), app.t("finishedWaitText")) {
+                Box(Modifier.size(84.dp).border(4.dp, Nexis.brand, CircleShape), contentAlignment = Alignment.Center) {
+                    Text(app.t("finishedWaitBadge"), style = title(17, color = p.ink))
+                }
+            }
+        }
+        AnimatedVisibility(released, enter = JobCardEnter, exit = fadeOut(tween(160))) {
+            JobStateCard(app.t("jobReleasedTitle"), app.t("jobReleasedText")) { ConfirmedBadge() }
+        }
+    }
+}
+
+/** Entrée des encadrés d'état : 280 ms, courbe d'entrée, léger glissement. */
+private val JobCardEnter = fadeIn(tween(280, easing = NexisMotion.enter)) +
+    slideInVertically(tween(280, easing = NexisMotion.enter)) { it / 8 } +
+    scaleIn(tween(280, easing = NexisMotion.enter), initialScale = 0.96f)
+
+/** Encadré « 48 h pour confirmer » ou « Mission confirmée ». */
+@Composable
+private fun JobStateCard(heading: String, text: String, badge: @Composable () -> Unit) {
+    val p = LocalPalette.current
+    Column(
+        Modifier.fillMaxWidth().nexisCard(p).padding(20.dp).semantics(mergeDescendants = true) {},
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.clearAndSetSemantics {}) { badge() }
+        Text(heading, style = title(17, color = p.ink), textAlign = TextAlign.Center)
+        Text(text, style = body(15, color = p.muted), textAlign = TextAlign.Center)
     }
 }
