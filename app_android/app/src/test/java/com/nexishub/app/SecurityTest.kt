@@ -21,7 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Pas d'empreinte dans les tests : le téléphone répondrait « non ». */
-private class NoBiometrics : Biometrics {
+internal class NoBiometrics : Biometrics {
     var forgotten = 0
     override val available = false
     override fun prepare() = Unit

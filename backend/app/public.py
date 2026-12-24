@@ -49,6 +49,7 @@ from backend.app import (
     idempotency,
     interrupteurs,
     ledger,
+    maintenance,
     mobile_money,
     models,
     profils,
@@ -233,16 +234,53 @@ class RefreshPayload(BaseModel):
 
 # --- Routes sans session -------------------------------------------------------
 
+# --- Mode maintenance (backend/app/maintenance.py) ------------------------------
+
+_MAINTENANCE_EXEMPT = "__nexis_maintenance_exempt__"
+
+
+def maintenance_exempt(endpoint):
+    """Route ouverte pendant la maintenance : la connexion seulement, pour
+    qu'un admin puisse se reconnecter ou renouveler sa session. Tout le
+    reste de l'app répond « en maintenance » aux autres."""
+    setattr(endpoint, _MAINTENANCE_EXEMPT, True)
+    return endpoint
+
+
+def enforce_service_open(request: Request, authorization: str | None = Header(default=None)) -> None:
+    """Service coupé : 503 `maintenance`, que l'app montre avec l'écran
+    « Maintenance en cours ». Sauf la connexion et un admin de NexisHub
+    (session valide, rôle relu en base), qui garde tous ses outils, dont la
+    confirmation sur son téléphone de la réouverture préparée dans la
+    console. La console elle-même n'est pas sur ce router."""
+    if getattr(request.scope.get("endpoint"), _MAINTENANCE_EXEMPT, False):
+        return
+    with SessionLocal() as db:
+        if maintenance.is_running(db):
+            return
+        try:
+            principal = _session(db, authorization)
+        except AuthError:
+            principal = None
+        if principal is not None and admins.is_admin_account(db, principal.account_id):
+            return
+    raise HTTPException(status_code=503, detail={"code": maintenance.MAINTENANCE_CODE})
+
+
 open_router = APIRouter(prefix=PREFIX)
-router = APIRouter(prefix=PREFIX, dependencies=[Depends(require_current_app)])
+router = APIRouter(prefix=PREFIX, dependencies=[Depends(require_current_app), Depends(enforce_service_open)])
 
 
 @open_router.get("/config")
 def config() -> dict[str, Any]:
-    """Sans version exigée : l'app affiche « mise à jour requise » grâce à ça."""
+    """Sans version exigée : l'app affiche « mise à jour requise » grâce à ça,
+    et « Maintenance en cours » dès l'ouverture quand le service est coupé."""
+    with SessionLocal() as db:
+        under_maintenance = not maintenance.is_running(db)
     return {
         "min_version": os.getenv(MIN_VERSION_ENV, "").strip() or DEFAULT_MIN_VERSION,
         "channels": list(app_auth.available_deliveries()),
+        "maintenance": under_maintenance,
     }
 
 
@@ -277,6 +315,7 @@ def catalog() -> dict[str, Any]:
 
 
 @router.post("/auth/challenges")
+@maintenance_exempt
 def create_challenge(payload: ChallengePayload, request: Request) -> dict[str, Any]:
     """Demande un code. La réponse est la même, que le numéro soit connu ou
     non : un lien qui ouvre le bot choisi, où la personne reçoit son code."""
@@ -310,6 +349,7 @@ def create_challenge(payload: ChallengePayload, request: Request) -> dict[str, A
 
 
 @router.post("/auth/challenges/{public_id}/verify")
+@maintenance_exempt
 def verify_challenge(
     public_id: str, payload: VerifyPayload, app_version: str = Depends(require_current_app)
 ) -> dict[str, Any]:
@@ -331,6 +371,7 @@ def verify_challenge(
 
 
 @router.post("/auth/refresh")
+@maintenance_exempt
 def refresh(payload: RefreshPayload) -> dict[str, Any]:
     with SessionLocal() as db:
         tokens = app_sessions.refresh(db, refresh_token=payload.refresh_token, signature=payload.signature)
@@ -341,6 +382,7 @@ def refresh(payload: RefreshPayload) -> dict[str, Any]:
 
 
 @router.post("/auth/logout")
+@maintenance_exempt
 def logout(authorization: str | None = Header(default=None)) -> dict[str, Any]:
     with SessionLocal() as db:
         app_sessions.sign_out(db, _session(db, authorization))

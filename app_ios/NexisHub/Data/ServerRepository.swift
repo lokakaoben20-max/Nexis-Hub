@@ -58,6 +58,11 @@ final class ServerRepository: NexisRepository {
         cgu = (terms.version, terms.effectiveAt)
     }
 
+    func serviceInMaintenance() async throws -> Bool {
+        let config: ConfigBody = try await api.get("/config")
+        return config.maintenance ?? false
+    }
+
     func restoreSession() async -> Bool {
         guard api.session != nil else { return false }
         do {
@@ -362,6 +367,7 @@ final class ServerRepository: NexisRepository {
 
 private struct ConfigBody: Decodable {
     let channels: [String]
+    let maintenance: Bool?
 }
 
 private struct CatalogBody: Decodable {
@@ -696,8 +702,9 @@ private struct ConfirmationsBody: Decodable {
                                  received: serverMoney(intent.receivedAmount, intent.receivedCurrency ?? intent.currency),
                                  from: [intent.operator, intent.phone].compactMap { $0 }.joined(separator: " "))
             case "switch_open":
-                guard let name = self.switch else { return .unavailable }
-                return .switchOpen(collections: name == "collections", reason: reason ?? "")
+                // Un interrupteur inconnu de cette version : rien à confirmer à l'aveugle.
+                guard let name = self.switch.flatMap(SwitchName.init(rawValue:)) else { return .unavailable }
+                return .switchOpen(name, reason: reason ?? "")
             default:
                 return .unavailable
             }

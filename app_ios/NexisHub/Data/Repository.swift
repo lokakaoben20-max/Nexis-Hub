@@ -21,6 +21,9 @@ protocol NexisRepository: AnyObject {
     /// Charge ce qui sert avant la connexion (canaux, communes, version des
     /// CGU). À rappeler si une liste est vide : le réseau a pu manquer.
     func prepare() async throws
+    /// NexisHub est-il en maintenance (interrupteur « service » de l'équipe) ?
+    /// Lu à l'ouverture, au retour dans l'app et par « Réessayer ».
+    func serviceInMaintenance() async throws -> Bool
     /// Vrai quand la personne va chercher son code dans Telegram ou WhatsApp
     /// (lien ouvert par l'app) plutôt que de le recevoir directement.
     var codeComesFromChannelLink: Bool { get }
@@ -268,6 +271,8 @@ final class DemoRepository: NexisRepository {
 
     func prepare() async throws {}
 
+    func serviceInMaintenance() async throws -> Bool { demoMaintenance }
+
     let hasStoredSession = false
     let codeComesFromChannelLink = false
 
@@ -433,6 +438,7 @@ final class DemoRepository: NexisRepository {
     private var demoNoQuotes = false
     /// Capture « notifications-offline » : le réseau manque.
     private var demoOffline = false
+    private var demoMaintenance = false
 
     func missions() async throws -> [Mission] {
         if demoNoMissions { return [] }
@@ -1160,6 +1166,7 @@ final class DemoRepository: NexisRepository {
         case "provider-empty": demoNoProviderWork = true
         case "quotes-empty": demoNoQuotes = true
         case "notifications-offline": demoOffline = true
+        case "maintenance", "wallet-maintenance": demoMaintenance = true
         case "org-pending": orgs = [demoOrg(role: .representative, status: .reviewing)]
         case "org-correction": orgs = [demoOrg(role: .representative, status: .correction)]
         case "org-approved": orgs = [demoOrg(role: .representative, status: .open, numbers: false)]

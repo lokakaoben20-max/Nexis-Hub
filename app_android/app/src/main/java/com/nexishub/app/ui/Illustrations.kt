@@ -26,6 +26,7 @@ enum class Illustration(@DrawableRes val image: Int) {
     MISSION_TERMINEE(R.drawable.illus_mission_terminee),
     AVIS_LAISSE(R.drawable.illus_avis_laisse),
     PAS_DE_CONNEXION(R.drawable.illus_pas_de_connexion),
+    MAINTENANCE(R.drawable.illus_maintenance),
     ASSISTANCE_CLIENT(R.drawable.illus_assistance_client),
 }
 

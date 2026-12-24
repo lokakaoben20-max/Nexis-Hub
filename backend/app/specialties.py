@@ -27,11 +27,37 @@ def intervention(modes: list[str], diagnostic: str) -> tuple[list[str], str]:
         raise SpecialtyError("specialty_modes_invalid", 422)
     if diagnostic not in DIAGNOSTICS:
         raise SpecialtyError("specialty_diagnostic_invalid", 422)
-    if diagnostic != "sans" and "sur_place" not in modes:
+    # Un diagnostic se fait aussi à distance (Ben, 11/12/2026 : informatique,
+    # logiciels, graphisme) : « requis » et « selon le besoin » valent dans
+    # les deux modes. Les autres indications supposent un déplacement.
+    if diagnostic not in ("sans", "requis", "selon_besoin") and "sur_place" not in modes:
         raise SpecialtyError("specialty_diagnostic_requires_on_site", 422)
     if diagnostic == "selon_besoin_sur_place" and set(modes) != set(MODE_ORDER):
         raise SpecialtyError("specialty_diagnostic_requires_both_modes", 422)
     return [mode for mode in MODE_ORDER if mode in modes], diagnostic
+
+
+# Ce que l'indication de diagnostic d'une spécialité impose à une demande
+# (backend/app/diagnostic.py) : diagnostic obligatoire avant tout devis
+# (« requis », décision de Ben du 23/12/2026), au choix du prestataire
+# (diagnostic ou devis direct), ou aucun.
+DIAGNOSTIC_REQUIRED = "required"
+DIAGNOSTIC_OPTIONAL = "optional"
+DIAGNOSTIC_NONE = "none"
+
+
+def diagnostic_policy(diagnostic: str, mode: str) -> str:
+    """Politique de diagnostic d'une demande, selon l'indication de sa
+    spécialité et le mode choisi par le client."""
+    if diagnostic not in DIAGNOSTICS:
+        raise SpecialtyError("specialty_diagnostic_invalid", 422)
+    if diagnostic == "requis":
+        return DIAGNOSTIC_REQUIRED
+    if diagnostic in ("selon_besoin", "si_panne"):
+        return DIAGNOSTIC_OPTIONAL
+    if diagnostic == "selon_besoin_sur_place":
+        return DIAGNOSTIC_OPTIONAL if mode == "sur_place" else DIAGNOSTIC_NONE
+    return DIAGNOSTIC_NONE
 
 
 def view(specialty: Specialty) -> dict:

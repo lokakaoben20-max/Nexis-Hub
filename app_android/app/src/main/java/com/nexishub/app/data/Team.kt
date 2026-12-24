@@ -44,6 +44,19 @@ data class ConsoleComputer(
     val confirmsHere: Boolean,
 )
 
+/** Interrupteur rouvert depuis la console (backend/app/interrupteurs.py). */
+enum class SwitchName(val server: String) {
+    COLLECTIONS("collections"),
+    PAYOUTS("payouts"),
+
+    /** Mode maintenance : rouvrir remet NexisHub en service. */
+    SERVICE("service");
+
+    companion object {
+        fun fromServer(value: String?): SwitchName? = entries.firstOrNull { it.server == value }
+    }
+}
+
 /** Ce que l'admin confirme, lu au serveur au moment de confirmer. */
 sealed interface TeamDecision {
     data class Payout(
@@ -74,7 +87,7 @@ sealed interface TeamDecision {
         val from: String,
     ) : TeamDecision
 
-    data class SwitchOpen(val collections: Boolean, val reason: String) : TeamDecision
+    data class SwitchOpen(val name: SwitchName, val reason: String) : TeamDecision
 
     /** L'élément a changé depuis l'ordinateur : seul le refus reste. */
     data object Unavailable : TeamDecision

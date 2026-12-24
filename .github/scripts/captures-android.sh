@@ -28,7 +28,7 @@ for screen in protect protect-bio lock security about org-home org-team org-invi
   shoot "$screen" no fr
 done
 # Écrans vides avec leurs illustrations, clair et sombre.
-for screen in missions-empty notifications-empty notifications-offline quotes-empty services-nomatch provider-empty help; do
+for screen in missions-empty notifications-empty notifications-offline maintenance wallet-maintenance quotes-empty services-nomatch provider-empty help; do
   shoot "$screen" no fr
   shoot "$screen" yes fr
 done

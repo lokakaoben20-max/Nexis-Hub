@@ -353,7 +353,9 @@ struct SendQuoteView: View {
     @State private var busy = false
     @FocusState private var typing: Bool
 
-    var body: some View {
+    var body: some View { moneyContent.moneyScreen() }
+
+    @ViewBuilder private var moneyContent: some View {
         Group {
             if let request { content(request) } else { FlowLoading(label: app.t("sendAQuote")) }
         }

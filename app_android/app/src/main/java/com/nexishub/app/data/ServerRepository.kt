@@ -54,6 +54,9 @@ class ServerRepository(
 
     // --- Avant la connexion ---
 
+    override suspend fun serviceInMaintenance(): Boolean =
+        api.get("/config").optBoolean("maintenance", false)
+
     override suspend fun prepare() {
         val config = api.get("/config")
         val channels = readStrings(config, "channels").mapNotNull { name ->
@@ -512,10 +515,10 @@ class ServerRepository(
                         from = listOfNotNull(intent.optStringOrNull("operator"), intent.optStringOrNull("phone")).joinToString(" "),
                     )
                 }
-                "switch_open" -> TeamDecision.SwitchOpen(
-                    collections = details.getString("switch") == "collections",
-                    reason = details.optStringOrNull("reason") ?: "",
-                )
+                // Un interrupteur inconnu de cette version : rien à confirmer à l'aveugle.
+                "switch_open" -> SwitchName.fromServer(details.optStringOrNull("switch"))
+                    ?.let { TeamDecision.SwitchOpen(name = it, reason = details.optStringOrNull("reason") ?: "") }
+                    ?: TeamDecision.Unavailable
                 else -> TeamDecision.Unavailable
             }
         }

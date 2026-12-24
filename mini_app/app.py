@@ -40,6 +40,24 @@ async def _lifespan(_app: FastAPI):
 app = FastAPI(title="Nexis Hub Mini App", lifespan=_lifespan, **nexis_config.options_documentation())
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
+
+MAINTENANCE = "NexisHub est en maintenance"
+
+
+@app.middleware("http")
+async def maintenance_gate(request: Request, call_next):
+    """NexisHub en maintenance (backend/app/maintenance.py) : aucune demande
+    de la page ne part au backend, elle reçoit le code `maintenance` et dit
+    « NexisHub est en maintenance » dans la langue de la personne. La page
+    elle-même et les contrôles de santé restent servis."""
+    if request.url.path.startswith("/api/") and await backend_client.under_maintenance():
+        return JSONResponse(
+            {"detail": {"code": "maintenance", "message": MAINTENANCE}},
+            status_code=503,
+            headers={"X-Nexis-Code": "maintenance"},
+        )
+    return await call_next(request)
+
 class ServicesUpdate(BaseModel):
     services: list[str]
 
@@ -289,6 +307,9 @@ async def _backend(call):
     try:
         return await call
     except MoneyRefused as error:
+        if error.code == "maintenance":
+            # Maintenance commencée entre la vérification et cette demande.
+            raise refused(503, "maintenance", MAINTENANCE)
         status = REFUSAL_STATUS.get(error.code, 400)
         code = error.code if error.code in PROFILE_REFUSALS else "refused"
         raise refused(status, code, PROFILE_REFUSALS.get(error.code, "Action refusee"))

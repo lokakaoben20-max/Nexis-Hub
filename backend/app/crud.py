@@ -5,7 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.app import app_auth, devis, evenements, ledger, notifications, profils, specialty_sheets, transactions, whatsapp_links
+from backend.app import app_auth, devis, diagnostic, evenements, ledger, notifications, profils, specialty_sheets, transactions, whatsapp_links
 from backend.app.models import (
     MISSION_MODES,
     ON_SITE_MODE,
@@ -464,6 +464,16 @@ def destination_access(db: Session, mission: BotMission, account_id: int | None,
         and mission.status in DESTINATION_PROVIDER_STATUSES
     ):
         return "granted"
+    booked = diagnostic.active_booking(db, mission.mission_id)
+    if (
+        booked is not None
+        and booked.provider_account_id == account_id
+        and booked.mode == ON_SITE_MODE
+        and mission.status in (diagnostic.BOOKED, diagnostic.DIAGNOSING)
+    ):
+        # Diagnostic sur place réservé : le prestataire choisi doit trouver
+        # le client, puis y fait son diagnostic.
+        return "granted"
     return "not_yet"
 
 
@@ -548,11 +558,14 @@ def mission_stats(db: Session) -> dict:
     }
 
 
-def _quote_provider_guard(db: Session, mission: BotMission, provider_account_id: int) -> None:
+def _quote_provider_guard(db: Session, mission: BotMission, provider_account_id: int, findings: str | None = None) -> str | None:
     """Ce qu'il faut pour chiffrer cette mission, au moment de chiffrer :
     mission ouverte aux devis, prestataire prévenu, qui n'en est pas le client
-    et qui intervient dans ce type de lieu."""
-    if mission.status not in QUOTABLE_STATUSES:
+    et qui intervient dans ce type de lieu ; et ce que le diagnostic impose
+    (backend/app/diagnostic.py). Rend le constat du diagnostic à enregistrer
+    avec ce devis, ou None."""
+    booked = diagnostic.active_booking(db, mission.mission_id)
+    if booked is None and mission.status not in QUOTABLE_STATUSES:
         # Devis accepté ou mission payée : plus de nouveau devis.
         raise MissionRefused("mission_not_open")
     if mission.client_account_id == provider_account_id:
@@ -564,6 +577,10 @@ def _quote_provider_guard(db: Session, mission: BotMission, provider_account_id:
         raise MissionRefused("provider_not_alerted", 403)
     if not profils.can_quote_at_place(db, provider_account_id, mission.place_type, lock=True):
         raise MissionRefused("provider_place_not_eligible", 403)
+    try:
+        return diagnostic.quote_guard(db, mission, provider_account_id, findings)
+    except diagnostic.DiagnosticRefused as refusal:
+        raise MissionRefused(refusal.code, refusal.http_status) from refusal
 
 
 def _new_quote_version(
@@ -625,24 +642,33 @@ def create_quote(
     currency: str,
     delay_hours: int,
     message: str = "",
+    findings: str | None = None,
 ) -> BotQuote | None:
     """Premier devis d'un prestataire sur une mission : les lignes reçues,
     calculées par devis.compute (le total n'est jamais reçu d'un canal).
     Un prestataire n'envoie qu'un devis par mission ; il le corrige ensuite
-    par `revise_quote`. Écrit, valide, et renvoie le devis."""
+    par `revise_quote`. Écrit, valide, et renvoie le devis.
+
+    Après un diagnostic, le premier devis porte le constat (`findings`) : à
+    distance, c'est ce diagnostic écrit qui fait le diagnostic."""
     computed = devis.compute(lines)
     mission = db.get(BotMission, mission_id, with_for_update=True)
     if mission is None:
         return None
-    _quote_provider_guard(db, mission, provider_account_id)
+    report = _quote_provider_guard(db, mission, provider_account_id, findings)
     if db.query(BotQuote.id).filter(
         BotQuote.mission_id == mission_id, BotQuote.provider_account_id == provider_account_id
     ).first() is not None:
         raise MissionRefused("already_quoted")
+    if diagnostic.active_booking(db, mission_id) is None and diagnostic.has_responded(db, mission_id, provider_account_id):
+        # Il a déjà répondu par une offre de diagnostic : une réponse par demande.
+        raise MissionRefused("already_responded")
     last_number = db.query(func.max(BotQuote.quote_number)).filter(BotQuote.mission_id == mission_id).scalar()
     quote = _new_quote_version(
         db, mission, provider_account_id, computed, currency, delay_hours, message, (last_number or 0) + 1, None
     )
+    if report is not None:
+        diagnostic.record_report(db, mission, report, quote.created_at)
     evenements.quote_created(db, quote)
     db.commit()
     db.refresh(quote)
@@ -729,6 +755,8 @@ def decline_alert(db: Session, mission_id: int, provider_account_id: int | None)
     )
     if already_quoted is not None:
         raise MissionRefused("already_quoted")
+    if diagnostic.has_responded(db, mission_id, provider_account_id):
+        raise MissionRefused("already_responded")
     if db.get(BotMission, mission_id).status not in QUOTABLE_STATUSES:
         # Mission déjà attribuée ou close : ce n'est plus un refus de travail.
         raise MissionRefused("mission_not_open")
@@ -847,7 +875,14 @@ def expire_stale_quotes(db: Session, now: datetime | None = None) -> list[BotQuo
     Si un devis expiré était le dernier devis actif d'une mission `quoted`, la
     mission repasse à `pending` pour rester matchable — sinon elle resterait
     coincée sur `quoted` sans plus aucun devis vivant.
+
+    Rien pendant une maintenance (`maintenance.hold_running` lève
+    `maintenance`) : le client ne peut pas accepter, son délai est repoussé
+    à la réouverture.
     """
+    from backend.app import maintenance
+
+    maintenance.hold_running(db)
     stale_quotes = (
         db.query(BotQuote)
         .filter(BotQuote.status == "pending", BotQuote.valid_until <= (now or datetime.utcnow()))
@@ -868,7 +903,9 @@ def expire_stale_quotes(db: Session, now: datetime | None = None) -> list[BotQuo
                 .count()
             )
             if remaining == 0:
-                mission.status = "pending"
+                # Après un diagnostic, la mission attend le devis corrigé du
+                # prestataire qui l'a fait ; sinon elle attend des réponses.
+                mission.status = diagnostic.status_after_quote_expiry(db, mission)
                 _touch_status(mission)
 
     db.commit()

@@ -306,6 +306,8 @@ def live_backend(monkeypatch, backend_db_url):
 
     monkeypatch.setattr(httpx, "AsyncClient", _LiveAsyncClient)
     monkeypatch.setattr(backend_client, "BACKEND_AUTH_HEADERS", {"X-API-Key": TEST_BACKEND_API_KEY})
+    # État du service (maintenance) gardé quelques secondes : neuf pour chaque backend.
+    monkeypatch.setattr(backend_client, "_service_status", {"at": None, "maintenance": False})
     live = LiveBackend(database_module)
     tasks_module = importlib.import_module("backend.app.tasks")
     # Les tâches du planificateur ouvrent leur propre session : sur cette base.

@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, aliased
 
 from backend.app import transactions
 from backend.app.models import (
+    ON_SITE_MODE,
     REMOTE_MODE,
     BotMission,
     BotQuote,
@@ -35,6 +36,7 @@ from backend.app.models import (
     DisputeDecision,
     DisputeSettlementOffer,
     LedgerEntry,
+    MissionDiagnostic,
     MoneyOperation,
     NexisAccount,
     Payout,
@@ -104,6 +106,14 @@ ESCROW = "escrow"
 PAYOUT_PENDING = "payout_pending"  # identifiant : id du retrait
 FEES = "fees"  # frais facturés par l'agrégateur
 PLATFORM = "platform"
+
+
+def _maintenance():
+    """Mode maintenance (backend/app/maintenance.py). Import tardif : il lit
+    ce module."""
+    from backend.app import maintenance
+
+    return maintenance
 
 
 def _events():
@@ -654,10 +664,12 @@ def fund_mission(
         mission.net_provider = float(amounts["net"])
         mission.payment_status = "paid_escrow"
         _set_status(mission, "confirmed")
-        if mission.mode == REMOTE_MODE:
+        if mission.mode == REMOTE_MODE or _presence_proven_at_diagnostic(db, mission_id):
             # À distance (règle « comme Upwork ») : personne ne se déplace, il
-            # n'y a pas de présence à confirmer. L'argent bloqué lance le
-            # travail ; c'est « Travail terminé » qui ouvre les 48 h du client.
+            # n'y a pas de présence à confirmer. Sur place après un
+            # diagnostic : la présence est déjà prouvée (Ben, 23/12/2026).
+            # L'argent bloqué lance le travail ; c'est « Travail terminé » qui
+            # ouvre les 48 h du client.
             begin_work(db, mission)
         # Le prestataire apprend qu'il peut y aller (ou commencer, à distance),
         # dans la même transaction.
@@ -665,6 +677,13 @@ def fund_mission(
 
     _write(db, mission_id, FUNDING, matches, write, commit=commit)
     return db.get(BotMission, mission_id)
+
+
+def _presence_proven_at_diagnostic(db: Session, mission_id: int) -> bool:
+    """Diagnostic sur place fait (présence confirmée) et toujours en cours sur
+    cette mission (backend/app/diagnostic.py, `work_starts_at_funding`)."""
+    row = db.get(MissionDiagnostic, mission_id)
+    return row is not None and row.ended_at is None and row.mode == ON_SITE_MODE and row.started_at is not None
 
 
 def _comparable_funding_details(db: Session, details: dict | None) -> dict:
@@ -831,8 +850,10 @@ def confirm_completion(db: Session, mission_id: int, client_account_id: int) -> 
 def auto_release(db: Session, mission_id: int, now: datetime | None = None) -> BotMission:
     """Libération automatique : seulement une mission en attente de
     confirmation dont l'échéance `release_after` est passée, donc jamais une
-    mission en litige. Sans échéance enregistrée, rien n'est versé."""
+    mission en litige. Sans échéance enregistrée, rien n'est versé. Rien
+    pendant une maintenance (`maintenance.hold_running`)."""
     now = now or _utcnow()
+    _maintenance().hold_running(db)
     mission = _lock_mission(db, mission_id)
     _require_open_escrow(db, mission)
     if mission.status != "awaiting_confirmation" or mission.release_after is None or mission.release_after > now:
@@ -1063,8 +1084,10 @@ def execute_dispute_decision(db: Session, decision_id: int, now: datetime | None
     """Exécute une première décision non contestée dont le délai de
     contestation est passé (tâche du planificateur). Tout est revérifié sous
     le verrou de la mission : une contestation arrivée juste avant gagne, et
-    une décision déjà exécutée ne l'est jamais deux fois."""
+    une décision déjà exécutée ne l'est jamais deux fois. Rien pendant une
+    maintenance : les parties ne peuvent pas contester."""
     now = now or _utcnow()
+    _maintenance().hold_running(db)
     row = db.get(DisputeDecision, decision_id)
     if row is None:
         raise MoneyError("decision_not_found", 404)
@@ -1366,8 +1389,10 @@ def decline_dispute_settlement(
 def expire_dispute_settlement(db: Session, offer_id: int, now: datetime | None = None) -> bool:
     """Note expirée une proposition restée sans réponse après son échéance
     (tâche du planificateur). Vrai seulement pour celle qui vient d'être
-    notée, pour ne prévenir le client qu'une fois."""
+    notée, pour ne prévenir le client qu'une fois. Rien pendant une
+    maintenance : le prestataire ne peut pas répondre."""
     now = now or _utcnow()
+    _maintenance().hold_running(db)
     offer = db.get(DisputeSettlementOffer, offer_id)
     if offer is None:
         return False

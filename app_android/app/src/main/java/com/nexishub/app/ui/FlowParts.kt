@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nexishub.app.AppModel
 import com.nexishub.app.LocalApp
+import com.nexishub.app.screens.MaintenanceCard
+import com.nexishub.app.screens.showsMaintenanceCard
 import com.nexishub.app.data.Mission
 import com.nexishub.app.data.MobileOperator
 import com.nexishub.app.data.PaymentState
@@ -504,8 +506,11 @@ fun FlowScaffold(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
                 .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
-            content = content,
-        )
+        ) {
+            // Écran d'argent pendant la maintenance : la carte sous le titre.
+            if (showsMaintenanceCard()) MaintenanceCard()
+            content()
+        }
     }
 }
 

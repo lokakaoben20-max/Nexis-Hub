@@ -434,7 +434,7 @@
         ? el(
             "p",
             { class: "notice red" },
-            closed.map((item) => SWITCH_LABELS[item.name]).join(" et ") + " coupés. ",
+            closed.map((item) => switchText(item.name).closed).join(". ") + ". ",
             el("a", { href: "#interrupteurs", text: "Voir les interrupteurs" })
           )
         : null,
@@ -1211,14 +1211,39 @@
 
   // --- Interrupteurs -------------------------------------------------------------------
 
-  const SWITCH_LABELS = { collections: "Encaissements", payouts: "Versements" };
-  const SWITCH_HINTS = {
-    collections: "Les paiements des clients par Mobile Money.",
-    payouts: "L'argent envoyé aux prestataires.",
+  // Textes de chaque interrupteur (backend/app/interrupteurs.py).
+  const SWITCH_TEXTS = {
+    collections: {
+      label: "Encaissements",
+      hint: "Les paiements des clients par Mobile Money.",
+      closed: "Encaissements coupés",
+      cut: "Couper les encaissements",
+      reopen: "Rouvrir les encaissements",
+    },
+    payouts: {
+      label: "Versements",
+      hint: "L'argent envoyé aux prestataires.",
+      closed: "Versements coupés",
+      cut: "Couper les versements",
+      reopen: "Rouvrir les versements",
+    },
+    service: {
+      label: "Service (maintenance)",
+      hint:
+        "Coupé, les bots et l'application répondent « en maintenance » à tous, sauf à l'équipe. " +
+        "Les délais des clients (48 h, devis, litiges) sont prolongés de la durée de la maintenance.",
+      closed: "NexisHub est en maintenance",
+      cut: "Mettre NexisHub en maintenance",
+      reopen: "Sortir NexisHub de la maintenance",
+    },
   };
 
+  function switchText(name) {
+    return SWITCH_TEXTS[name] || { label: name, hint: "", closed: name + " coupé", cut: "Couper " + name, reopen: "Rouvrir " + name };
+  }
+
   async function renderSwitches(main) {
-    main.replaceChildren(head("Interrupteurs", "Couper un flux arrête l'argent tout de suite. Le rouvrir se confirme sur le téléphone."));
+    main.replaceChildren(head("Interrupteurs", "Couper arrête tout de suite. Rouvrir se confirme sur le téléphone."));
     loading(main);
     let data;
     try {
@@ -1229,16 +1254,17 @@
     main.lastChild.remove();
     const grid = el("div", { class: "grid-2" });
     for (const item of data.switches) {
-      const label = SWITCH_LABELS[item.name] || item.name;
+      const texts = switchText(item.name);
+      const label = texts.label;
       const button = item.is_open
         ? el("button", {
             class: "danger",
             text: "Couper",
             onclick: () =>
-              reasonDialog("Couper les " + label.toLowerCase(), "Dites pourquoi, pour l'équipe.", "Couper maintenant", async (reason) => {
+              reasonDialog(texts.cut, "Dites pourquoi, pour l'équipe.", "Couper maintenant", async (reason) => {
                 try {
                   await api("POST", "/switches/" + encodeURIComponent(item.name) + "/cut", { reason });
-                  toast(label + " coupés.");
+                  toast(texts.closed + ".");
                   reload();
                 } catch (error) {
                   if (error.status !== 401) toast(message(error.code), "red");
@@ -1249,15 +1275,15 @@
             class: "primary",
             text: "Rouvrir",
             onclick: () =>
-              reasonDialog("Rouvrir les " + label.toLowerCase(), "Dites pourquoi le problème est réglé.", "Continuer", (reason) =>
-                askPhone("Rouvrir les " + label.toLowerCase() + ".", "switch_open", item.name, { reason }), true),
+              reasonDialog(texts.reopen, "Dites pourquoi le problème est réglé.", "Continuer", (reason) =>
+                askPhone(texts.reopen + ".", "switch_open", item.name, { reason }), true),
           });
       grid.append(
         el(
           "div",
           { class: "card" },
           el("div", { class: "spread" }, el("h3", { text: label }), el("span", { class: "pill " + (item.is_open ? "green" : "red"), text: item.is_open ? "Ouvert" : "Coupé" })),
-          el("p", { class: "muted", text: SWITCH_HINTS[item.name] || "" }),
+          el("p", { class: "muted", text: texts.hint }),
           item.reason ? el("p", { class: "small" }, el("strong", { text: "Dernière raison : " }), item.reason) : null,
           item.changed_at ? el("p", { class: "small muted", text: "Changé le " + when(item.changed_at) }) : null,
           button

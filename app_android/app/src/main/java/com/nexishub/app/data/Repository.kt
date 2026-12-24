@@ -35,6 +35,10 @@ interface NexisRepository {
      * CGU). À rappeler si une liste est vide : le réseau a pu manquer. */
     suspend fun prepare()
 
+    /** NexisHub est-il en maintenance (interrupteur « service » de l'équipe) ?
+     * Lu à l'ouverture, au retour dans l'app et par « Réessayer ». */
+    suspend fun serviceInMaintenance(): Boolean
+
     /** Reprend la session gardée sur ce téléphone. Vrai si elle est valable. */
     suspend fun restoreSession(): Boolean
 
@@ -307,6 +311,8 @@ class DemoRepository(
 
     override suspend fun prepare() = Unit
 
+    override suspend fun serviceInMaintenance(): Boolean = demoMaintenance
+
     /** Démonstration : aucune session ne survit à l'app. */
     override suspend fun restoreSession(): Boolean = false
 
@@ -462,6 +468,7 @@ class DemoRepository(
 
     /** Capture « notifications-offline » : le réseau manque. */
     private var demoOffline = false
+    private var demoMaintenance = false
 
     override suspend fun missions(): List<Mission> =
         if (demoNoMissions) emptyList()
@@ -1163,6 +1170,7 @@ class DemoRepository(
             "provider-empty" -> demoNoProviderWork = true
             "quotes-empty" -> demoNoQuotes = true
             "notifications-offline" -> demoOffline = true
+            "maintenance", "wallet-maintenance" -> demoMaintenance = true
             "org-accountant" -> setOrgs(demoOrg(OrgRole.ACCOUNTANT))
             "org-worker" -> setOrgs(demoOrg(OrgRole.WORKER))
             "org-pending" -> setOrgs(demoRequest(OrgStatus.REVIEWING))

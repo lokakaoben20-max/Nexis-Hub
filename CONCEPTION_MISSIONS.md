@@ -161,3 +161,52 @@ Conception : `/mnt/project-files/localisation/confirmation-arrivee-et-devis-sur-
   sur place, rappels au prestataire) ; zone d'arrivée automatique (suivi en
   route, backend hébergé) ; WhatsApp. En attendant le module B, l'arrivée
   confirmée démarre aussi les missions des services du module B.
+
+## Diagnostic avant devis (diagnostic offert, PR 1)
+
+Décisions de Ben du 11 et du 23 décembre 2026. Règles : `backend/app/diagnostic.py`.
+
+- **Qui en demande un.** L'indication de diagnostic de la spécialité, publiée
+  par l'équipe (`specialties.diagnostic_policy`) : « requis » = obligatoire,
+  aucun devis avant le diagnostic (`diagnostic_required`) ; « selon le
+  besoin » et « si panne » = au choix du prestataire (offre de diagnostic ou
+  devis direct) ; « sans » et « devis direct » = aucun. « Requis » et « selon
+  le besoin » valent aussi à distance (informatique, logiciels, graphisme).
+- **Réglage du prestataire** (`GET`/`PUT /api/me/provider-profile/diagnostic`) :
+  offert, ou payant à un prix en dollars d'au moins 5 $, pour toutes ses
+  spécialités, journalisé (`provider_diagnostic_changes`). Sans choix, pas
+  d'offre (`diagnostic_choice_required`).
+- **Offres** (`POST /api/bot/missions/{id}/diagnostic-offers`) : un
+  prestataire prévenu répond « je fais le diagnostic » ; le prix est copié de
+  son réglage, jamais reçu du canal. Une réponse par prestataire, devis ou
+  offre (`already_responded`). Valable 72 heures.
+- **Choix du client** (`POST /api/bot/diagnostic-offers/{id}/accept`, ou
+  `/reject`) : la mission passe à `diagnostic_booked`, le prestataire est
+  choisi, l'échéance de 24 heures commence (`mission_diagnostics`) ; les
+  autres offres et devis ouverts sont refusés. Sur place, le prestataire
+  choisi lit le lieu exact.
+- **Diagnostic fait.** Sur place : présence confirmée (code ou appui du
+  client), la mission passe à `diagnosing`. À distance : le diagnostic écrit,
+  c'est-à-dire le premier devis avec son constat (`findings`). Ensuite seul ce
+  prestataire chiffre ; son premier devis porte le constat. Un devis expiré
+  ramène la mission à `diagnosing`, pas aux réponses.
+- **Paiement du devis.** Inchangé (`ledger.fund_mission`). Sur place après
+  un diagnostic, la présence est déjà prouvée : le paiement démarre le
+  travail. Les frais de diagnostic s'ajoutent au devis (Ben, 11/12) : avec un
+  diagnostic offert, rien n'est ajouté.
+- **Fin sans diagnostic.** Pas fait 24 heures après le choix : la demande est
+  close (`cancelled`, tâche `diagnostics-echeances`, toutes les 10 minutes).
+  Sur place, le client annule tant que le prestataire n'a pas dit « je suis
+  arrivé » (`POST /api/bot/missions/{id}/diagnostic/cancel`). La même route
+  sert au client qui ne poursuit pas une fois le diagnostic fait (sur place
+  ou à distance), tant qu'aucun devis n'est payé : devis ouverts refusés,
+  demande close, prestataire prévenu (`client_stopped`). Une mission
+  réservée ne reprend plus d'offre d'un autre prestataire, et seuls le
+  client, l'équipe et le prestataire du diagnostic lisent le constat. « Ce n'est pas
+  lui » pendant un diagnostic offert : demande close, équipe prévenue, pas de
+  litige (aucun argent n'a bougé).
+- **Diagnostic payant** : refusé par le serveur (`diagnostic_paid_unavailable`)
+  tant que son argent n'est pas dans `ledger.py` (PR 2 : paiement avant,
+  versement sans commission au diagnostic fait, remboursement à la fin sans
+  diagnostic, litige « Ce n'est pas lui », équivalent en francs fixé par
+  l'équipe).

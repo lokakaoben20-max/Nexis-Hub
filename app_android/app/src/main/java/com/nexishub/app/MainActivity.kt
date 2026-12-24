@@ -48,6 +48,7 @@ import com.nexishub.app.push.PushSetup
 import com.nexishub.app.screens.EntryFlow
 import com.nexishub.app.screens.GateSheet
 import com.nexishub.app.screens.LockScreen
+import com.nexishub.app.screens.MaintenanceScreen
 import com.nexishub.app.screens.ProtectScreen
 import com.nexishub.app.screens.blockTouches
 import com.nexishub.app.screens.Shell
@@ -96,11 +97,16 @@ class MainActivity : FragmentActivity() {
         val keptStore = if (capture != null) MemoryKeptRequestStore() else PrefsKeptRequestStore(applicationContext)
         app = AppModel(repository, texts, security, language, keptStore = keptStore)
         api?.onSessionLost = { runOnUiThread { if (app.signedIn) app.signOut() } }
+        api?.onMaintenance = { runOnUiThread { app.serviceRefused() } }
         app.capture = capture?.code
         if (capture?.signedIn == true) app.signIn()
         capture?.code?.let { code ->
             if (code in OrgDemo.profileCaptures || code in OrgDemo.spaceCaptures || code in EMPTY_CAPTURES) demo?.demoPreset(code)
             if (code in OrgDemo.spaceCaptures) app.openOrgSpace(1)
+            if (code in MAINTENANCE_CAPTURES) {
+                demo?.demoPreset(code)
+                app.maintenance = true
+            }
         }
         // L'émulateur n'a pas d'empreinte : les captures font comme si.
         when (capture) {
@@ -134,6 +140,7 @@ fun NexisRoot(app: AppModel, capture: Capture?) {
     LaunchedEffect(Unit) {
         if (!launched) {
             app.restoreSession()
+            app.checkService()
             delay(if (reduceMotion) 300L else 1_400L)
             launched = true
         }
@@ -153,14 +160,17 @@ fun NexisRoot(app: AppModel, capture: Capture?) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> app.left()
-                Lifecycle.Event.ON_START -> app.cameBack()
+                Lifecycle.Event.ON_START -> {
+                    app.cameBack()
+                    app.serviceRefused()
+                }
                 else -> Unit
             }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    val hidden = app.locked || app.covered
+    val hidden = app.locked || app.covered || app.maintenanceCovers
     Box(Modifier.fillMaxSize()) {
         // Derrière le verrou, rien n'est lu par TalkBack.
         Box(if (hidden) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
@@ -171,6 +181,9 @@ fun NexisRoot(app: AppModel, capture: Capture?) {
                     else -> Shell(start)
                 }
             }
+        }
+        AnimatedVisibility(visible = app.maintenanceCovers, enter = fadeIn(), exit = fadeOut()) {
+            MaintenanceScreen()
         }
         AnimatedVisibility(visible = app.signedIn && app.locked, enter = fadeIn(), exit = fadeOut()) {
             LockScreen()
@@ -240,6 +253,10 @@ enum class Capture(
     MISSIONS_EMPTY(true, tab = 1),
     NOTIFICATIONS_EMPTY(true, tab = 0),
     NOTIFICATIONS_OFFLINE(true, tab = 0),
+
+    // Mode maintenance : l'écran illustré, et le bandeau d'un écran d'argent.
+    MAINTENANCE(true, tab = 0),
+    WALLET_MAINTENANCE(true, tab = 2),
     QUOTES_EMPTY(true, tab = 1),
     PROVIDER_EMPTY(true, tab = 1, provider = true),
 
@@ -306,6 +323,9 @@ enum class Capture(
 
 /** Captures dont l'état de départ est réglé par le dépôt de démonstration. */
 private val EMPTY_CAPTURES = setOf("missions-empty", "quotes-empty", "provider-empty", "notifications-offline")
+
+/** Captures en mode maintenance (voir AppModel.maintenance). */
+private val MAINTENANCE_CAPTURES = setOf("maintenance", "wallet-maintenance")
 
 /** La demande laissée en route, dans les réglages privés de l'app. */
 private class PrefsKeptRequestStore(context: Context) : KeptRequestStore {

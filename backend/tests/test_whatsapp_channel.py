@@ -25,6 +25,8 @@ WHATSAPP_ROUTES = {
     ("GET", "/api/me/missions"),
     # Profil de l'acteur et catalogue (profils, étape 2).
     ("GET", "/api/services"),
+    # État du service : « en maintenance » (backend/app/maintenance.py).
+    ("GET", "/api/service-status"),
     # Spécialité absente de la liste d'un service : le besoin part à l'équipe.
     ("POST", "/api/me/client-requests"),
     ("GET", "/api/me/profile"),
@@ -42,6 +44,11 @@ WHATSAPP_ROUTES = {
     ("GET", "/api/bot/quotes/{quote_id}"),
     ("POST", "/api/bot/quotes/{quote_id}/accept"),
     ("POST", "/api/bot/quotes/{quote_id}/reject"),
+    # Diagnostic avant devis : choisir ou écarter une offre, annuler sur place,
+    # parité : test_diagnostic.py.
+    ("POST", "/api/bot/diagnostic-offers/{offer_id}/accept"),
+    ("POST", "/api/bot/diagnostic-offers/{offer_id}/reject"),
+    ("POST", "/api/bot/missions/{mission_id}/diagnostic/cancel"),
     # Paiement : wallet, Mobile Money et son état (étape 6), test_whatsapp_paiement.py.
     ("POST", "/api/bot/missions/{mission_id}/fund"),
     ("POST", "/api/bot/missions/{mission_id}/payment-intents"),
@@ -92,6 +99,9 @@ PROVIDER_ROUTES = {
     ("PUT", "/api/me/provider-profile/services"),
     ("PUT", "/api/me/provider-profile/communes"),
     ("PUT", "/api/me/provider-profile/place-types"),
+    ("GET", "/api/me/provider-profile/diagnostic"),
+    ("PUT", "/api/me/provider-profile/diagnostic"),
+    ("POST", "/api/bot/missions/{mission_id}/diagnostic-offers"),
     ("PUT", "/api/me/provider-profile/specialties"),
     ("PATCH", "/api/me/provider-profile/status"),
     ("GET", "/api/me/service-requests"),
