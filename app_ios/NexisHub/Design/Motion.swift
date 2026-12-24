@@ -55,7 +55,7 @@ struct PaymentSeal: View {
             }
         }
         .frame(width: size, height: size)
-        .modifier(Shake(progress: shake))
+        .modifier(Shake(animatableData: shake))
         .onAppear { settle(animated: false) }
         .onChange(of: phase) { old, new in
             // L'anneau s'arrête là où il était : pas de saut.
@@ -136,20 +136,5 @@ struct CheckShape: Shape {
         p.addLine(to: CGPoint(x: rect.minX + 0.44 * w, y: rect.minY + 0.65 * h))
         p.addLine(to: CGPoint(x: rect.minX + 0.75 * w, y: rect.minY + 0.36 * h))
         return p
-    }
-}
-
-/// Secousse courte : deux allers-retours qui s'amortissent.
-private struct Shake: GeometryEffect {
-    var progress: CGFloat
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    func effectValue(size: CGSize) -> ProjectionTransform {
-        guard progress > 0, progress < 1 else { return ProjectionTransform(.identity) }
-        let x = sin(progress * .pi * 4) * 8 * (1 - progress)
-        return ProjectionTransform(CGAffineTransform(translationX: x, y: 0))
     }
 }
