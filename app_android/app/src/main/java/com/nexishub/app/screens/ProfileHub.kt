@@ -3,6 +3,7 @@
 package com.nexishub.app.screens
 
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
@@ -262,7 +263,7 @@ fun HoldToConfirmRow(icon: ImageVector, heading: String, sub: String, onConfirm:
             }
             .border(1.dp, Nexis.danger.copy(alpha = if (pressing) 0.6f else 0.25f), shape)
             .pointerInput(Unit) {
-                androidx.compose.foundation.gestures.detectTapGestures(onPress = {
+                detectTapGestures(onPress = {
                     pressing = true
                     val hold = scope.launch {
                         val left = (1200 * (1f - fill.value)).toInt().coerceAtLeast(1)
