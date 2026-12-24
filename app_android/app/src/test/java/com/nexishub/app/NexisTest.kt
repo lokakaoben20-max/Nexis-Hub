@@ -263,7 +263,10 @@ class FlowsTest {
         assertEquals(com.nexishub.app.data.PresenceResult.CONFIRMED, repo.enterPresenceCode(61, " 2580 "))
         val job = repo.finishJob(61)
         assertTrue(com.nexishub.app.data.ProviderStep.FINISHED in job.steps)
-        assertEquals(Money(0, Currency.CDF), repo.providerHome().secured)
+        // « J'ai terminé » ne verse rien : l'argent reste sécurisé jusqu'à la
+        // confirmation du client ou la fin des 48 h.
+        assertEquals(null, job.releasedAt)
+        assertEquals(Money(25_000, Currency.CDF), repo.providerHome().secured)
     }
 }
 

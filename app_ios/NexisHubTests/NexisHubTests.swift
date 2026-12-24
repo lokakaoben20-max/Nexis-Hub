@@ -267,7 +267,10 @@ final class FlowsTests: XCTestCase {
         let job = try await repo.finishJob(missionId: 61)
         XCTAssertNotNil(job.steps[.finished])
         let home = try await repo.providerHome()
-        XCTAssertEqual(home.secured, Money(0, .cdf))
+        // « J'ai terminé » ne verse rien : l'argent reste sécurisé jusqu'à la
+        // confirmation du client ou la fin des 48 h.
+        XCTAssertNil(job.releasedAt)
+        XCTAssertEqual(home.secured, Money(25_000, .cdf))
     }
 }
 
