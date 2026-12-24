@@ -735,36 +735,24 @@ struct PayView: View {
 struct PaymentPendingView: View {
     @Environment(AppModel.self) private var app
     @Environment(MissionFlow.self) private var flow
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let missionId: Int
     let quoteId: Int
     let mobileOperator: MobileOperator
     @State private var quote: Quote?
     @State private var failed = false
     @State private var started = false
-    @State private var pulse = false
     @State private var sentAt = Date.now
 
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                ZStack {
-                    Circle().fill(RadialGradient(colors: [Nexis.halo.opacity(0.22), Nexis.halo.opacity(0)],
-                                                 center: .center, startRadius: 0, endRadius: 90))
-                    Circle()
-                        .fill(Nexis.halo.opacity(0.10))
-                        .overlay(Circle().strokeBorder(Nexis.halo.opacity(0.25), lineWidth: 1.5))
-                        .padding(28)
-                        .scaleEffect(pulse ? 1.08 : 0.94)
-                        .opacity(pulse ? 0.6 : 1)
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .fill(Nexis.heroGradient)
-                        .frame(width: 84, height: 84)
-                        .shadow(color: Nexis.gradientEnd.opacity(0.45), radius: 18, y: 12)
-                        .overlay(Image(systemName: "iphone.gen3").font(.system(size: 36)).foregroundStyle(.white))
-                }
-                .frame(width: 180, height: 180)
-                .accessibilityHidden(true)
+                // La tuile seule : l'attente se lit dans l'étape qui tourne.
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(Nexis.brand)
+                    .frame(width: 84, height: 84)
+                    .overlay(Image(systemName: "iphone.gen3").font(.system(size: 36)).foregroundStyle(.white))
+                    .frame(width: 180, height: 180)
+                    .accessibilityHidden(true)
                 Text(app.t("pendingTitle"))
                     .font(.title(21)).foregroundStyle(Nexis.ink).multilineTextAlignment(.center)
                 Text(failed ? app.t("actionFailed")
@@ -775,7 +763,7 @@ struct PaymentPendingView: View {
                 StepList(items: [
                     StepItem(title: app.t("pendingSent", ["operator": mobileOperator.displayName]),
                              time: app.clock(sentAt), state: .done),
-                    StepItem(title: app.t("pendingWaiting"), sub: app.t("pendingWithin"), state: .now),
+                    StepItem(title: app.t("pendingWaiting"), sub: app.t("pendingWithin"), state: .waiting),
                     StepItem(title: app.t("pendingSecured"),
                              sub: app.t("pendingNotify", ["name": quote?.firstName ?? ""]), state: .todo),
                 ])
@@ -791,10 +779,6 @@ struct PaymentPendingView: View {
         }
         .flowTitle(app.t("paymentTitle"))
         .navigationBarBackButtonHidden(!failed)
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { pulse = true }
-        }
         .task {
             quote = (try? await app.repository.quotes(missionId: missionId))?.first { $0.id == quoteId }
             // Un seul envoi par écran ; la capture de la CI montre l'attente.

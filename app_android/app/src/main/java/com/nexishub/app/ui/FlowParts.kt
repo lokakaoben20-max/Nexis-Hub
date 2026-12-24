@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -270,7 +271,10 @@ fun RoundIconButton(icon: ImageVector, label: String, size: Dp = 42.dp, onClick:
 
 // Étapes
 
-enum class StepState { DONE, NOW, TODO }
+/** WAITING : l'étape en cours se règle dans les secondes ou les minutes qui
+ * viennent (une réponse de l'opérateur) ; son point devient un indicateur
+ * d'attente. NOW reste pour une étape en cours plus longue. */
+enum class StepState { DONE, NOW, WAITING, TODO }
 
 data class StepItem(val title: String, val sub: String? = null, val time: String? = null, val state: StepState)
 
@@ -318,6 +322,9 @@ private fun StepDot(state: StepState, p: NexisPalette) {
             Modifier.size(22.dp).background(p.surface, CircleShape).border(2.dp, Nexis.brand, CircleShape),
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(8.dp).background(Nexis.brand, CircleShape)) }
+        StepState.WAITING -> Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(18.dp), color = Nexis.brand, strokeWidth = 2.2.dp)
+        }
         StepState.TODO -> Box(
             Modifier.size(22.dp).background(p.surface, CircleShape).border(2.dp, pick(0xFFC9D0DB, 0xFF3A4A66), CircleShape),
         )

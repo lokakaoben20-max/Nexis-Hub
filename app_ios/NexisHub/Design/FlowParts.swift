@@ -253,7 +253,10 @@ struct RoundIconButton: View {
 
 // MARK: - Étapes
 
-enum StepState { case done, now, todo }
+/// `waiting` : l'étape en cours se règle dans les secondes ou les minutes
+/// qui viennent (une réponse de l'opérateur) ; son point devient un
+/// indicateur d'attente. `now` reste pour une étape en cours plus longue.
+enum StepState { case done, now, waiting, todo }
 
 struct StepItem: Identifiable {
     let title: String
@@ -318,6 +321,8 @@ struct StepList: View {
                 .overlay(Circle().strokeBorder(Nexis.brand, lineWidth: 2))
                 .overlay(Circle().fill(Nexis.brand).frame(width: 8, height: 8))
                 .background(Circle().fill(Color(light: 0xDCEBFF, dark: 0x1A2B4D)).padding(-4))
+        case .waiting:
+            ProgressView().controlSize(.small).tint(Nexis.brand).frame(width: 22, height: 22)
         case .todo:
             Circle().fill(Nexis.surface).frame(width: 22, height: 22)
                 .overlay(Circle().strokeBorder(Color(light: 0xC9D0DB, dark: 0x3A4A66), lineWidth: 2))

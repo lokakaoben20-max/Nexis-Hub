@@ -24,10 +24,6 @@ import com.nexishub.app.data.ProviderShowcase
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -98,12 +94,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -163,7 +157,6 @@ import com.nexishub.app.ui.daysLeft
 import com.nexishub.app.ui.nexisCard
 import com.nexishub.app.ui.pick
 import com.nexishub.app.ui.place
-import com.nexishub.app.ui.rememberReduceMotion
 import com.nexishub.app.ui.slot
 import com.nexishub.app.ui.stamp
 import com.nexishub.app.ui.title
@@ -811,7 +804,6 @@ private fun PaymentPendingScreen(missionId: Int, quoteId: Int, operator: MobileO
     val app = LocalApp.current
     val flow = LocalFlow.current
     val p = LocalPalette.current
-    val reduceMotion = rememberReduceMotion()
     var quote by remember { mutableStateOf<Quote?>(null) }
     var failed by remember { mutableStateOf(false) }
     val sentAt = remember { Instant.now() }
@@ -831,27 +823,14 @@ private fun PaymentPendingScreen(missionId: Int, quoteId: Int, operator: MobileO
     }
     // Pendant l'attente, le retour ne ferme pas l'écran.
     BackHandler(enabled = !failed) { }
-    val pulse = if (reduceMotion) 1f else {
-        val transition = rememberInfiniteTransition(label = "attente")
-        transition.animateFloat(0.94f, 1.08f, infiniteRepeatable(tween(1_200), RepeatMode.Reverse), label = "halo").value
-    }
     FlowScaffold(
         app.t("paymentTitle"), onBack = if (failed) flow::back else null,
         bottom = { OutlineButton(app.t("nothingReceived"), { flow.comingSoon = app.t("nothingReceived") }) },
     ) {
+        // La tuile seule : l'attente se lit dans l'étape qui tourne.
         Box(Modifier.fillMaxWidth().height(180.dp).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(180.dp).background(
-                    Brush.radialGradient(listOf(Nexis.halo.copy(alpha = 0.22f), Nexis.halo.copy(alpha = 0f))), CircleShape,
-                ),
-            )
-            Box(
-                Modifier.size(124.dp).scale(pulse).background(Nexis.halo.copy(alpha = 0.10f), CircleShape)
-                    .border(1.5.dp, Nexis.halo.copy(alpha = 0.25f), CircleShape),
-            )
-            Box(
-                Modifier.size(84.dp).shadow(18.dp, RoundedCornerShape(28.dp), spotColor = Nexis.gradientEnd)
-                    .background(Nexis.heroGradient, RoundedCornerShape(28.dp)),
+                Modifier.size(84.dp).background(Nexis.brand, RoundedCornerShape(28.dp)),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.PhoneAndroid, contentDescription = null, tint = Color.White, modifier = Modifier.size(38.dp)) }
         }
@@ -867,7 +846,7 @@ private fun PaymentPendingScreen(missionId: Int, quoteId: Int, operator: MobileO
             StepList(
                 listOf(
                     StepItem(app.t("pendingSent", "operator" to operator.displayName), time = app.clock(sentAt), state = StepState.DONE),
-                    StepItem(app.t("pendingWaiting"), app.t("pendingWithin"), state = StepState.NOW),
+                    StepItem(app.t("pendingWaiting"), app.t("pendingWithin"), state = StepState.WAITING),
                     StepItem(app.t("pendingSecured"), app.t("pendingNotify", "name" to (quote?.firstName ?: "")), state = StepState.TODO),
                 ),
             )
