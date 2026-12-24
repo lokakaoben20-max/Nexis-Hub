@@ -421,6 +421,12 @@ private fun JobCard(job: ProviderJob) {
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SendQuoteScreen(missionId: Int) {
+    MoneyScreen { SendQuoteScreenContent(missionId) }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun SendQuoteScreenContent(missionId: Int) {
     val app = LocalApp.current
     val flow = LocalFlow.current
     val p = LocalPalette.current

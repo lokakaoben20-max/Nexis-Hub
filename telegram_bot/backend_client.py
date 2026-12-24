@@ -60,6 +60,35 @@ async def admin_status(telegram_id: int) -> bool | None:
     return answer if isinstance(answer, bool) else None
 
 
+# État du service (mode maintenance, backend/app/maintenance.py), gardé
+# quelques secondes : une seule lecture pour une rafale de messages.
+SERVICE_STATUS_TTL = 10.0
+_service_status: dict = {"at": None, "maintenance": False}
+
+
+async def under_maintenance(*, now: float | None = None) -> bool:
+    """NexisHub est-il en maintenance ? Faux si le backend ne répond pas
+    clairement : la demande suivante échouera alors proprement (« service
+    indisponible »), et un refus `maintenance` du backend reste traduit."""
+    import time
+
+    now = time.monotonic() if now is None else now
+    seen_at = _service_status["at"]
+    if seen_at is not None and now - seen_at < SERVICE_STATUS_TTL:
+        return _service_status["maintenance"]
+    try:
+        async with httpx.AsyncClient(timeout=5.0, headers=BACKEND_AUTH_HEADERS) as client:
+            response = await client.get(f"{BACKEND_BASE_URL}/api/service-status")
+            body = response.json() if response.status_code == 200 else None
+    except Exception:
+        return False
+    answer = body.get("maintenance") if isinstance(body, dict) else None
+    if not isinstance(answer, bool):
+        return False
+    _service_status.update(at=now, maintenance=answer)
+    return answer
+
+
 async def admin_telegram_ids() -> list[int]:
     """Admins à prévenir (nouveau prestataire à vérifier). Liste vide si le
     backend ne répond pas."""

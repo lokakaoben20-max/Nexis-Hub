@@ -108,6 +108,58 @@ class AppModel(
 
     private var leftAt: Instant? = null
 
+    /** NexisHub en maintenance : l'écran « Maintenance en cours » couvre
+     * l'app. Un écran d'argent ouvert reste à sa place avec un simple
+     * bandeau, sans illustration. Jamais pour un admin : il doit pouvoir
+     * confirmer la réouverture sur ce téléphone. */
+    var maintenance by mutableStateOf(false)
+
+    /** Écrans d'argent ouverts (portefeuille, devis, paiement, litige,
+     * retrait) : voir `MoneyScreen`. */
+    var moneyScreens by mutableIntStateOf(0)
+        private set
+
+    val maintenanceCovers: Boolean get() = maintenance && moneyScreens == 0
+
+    fun moneyScreenAppeared() {
+        moneyScreens += 1
+    }
+
+    fun moneyScreenGone() {
+        moneyScreens = maxOf(0, moneyScreens - 1)
+    }
+
+    private var checkingService = false
+
+    /** Relit l'état du service. Sans réponse (réseau absent), rien ne change.
+     * Un refus « maintenance » arrivé pendant la lecture ne la relance pas. */
+    suspend fun checkService() {
+        if (checkingService) return
+        checkingService = true
+        try {
+            val under = try {
+                repository.serviceInMaintenance()
+            } catch (error: NexisRefusal) {
+                return
+            }
+            val admin = under && signedIn && try {
+                repository.isTeamMember()
+            } catch (error: NexisRefusal) {
+                false
+            }
+            maintenance = under && !admin
+        } finally {
+            checkingService = false
+        }
+    }
+
+    /** Un refus « maintenance » du serveur : l'état est relu plutôt que posé,
+     * pour qu'un admin connecté ne soit jamais couvert (une demande sans
+     * session, comme le catalogue, est refusée même à un admin). */
+    fun serviceRefused() {
+        requests.launch { checkService() }
+    }
+
     init {
         // Le code part avec la session : sans session gardée sur ce
         // téléphone, un code resté d'une session précédente ne sert plus.

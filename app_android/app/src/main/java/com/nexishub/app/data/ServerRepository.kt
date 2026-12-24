@@ -54,6 +54,9 @@ class ServerRepository(
 
     // --- Avant la connexion ---
 
+    override suspend fun serviceInMaintenance(): Boolean =
+        api.get("/config").optBoolean("maintenance", false)
+
     override suspend fun prepare() {
         val config = api.get("/config")
         val channels = readStrings(config, "channels").mapNotNull { name ->

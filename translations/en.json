@@ -289,6 +289,8 @@
   "unexpected_message": "I wasn't expecting this message. Use the buttons on the last message, or send /start to go back to the menu.",
   "inactive_button": "This button is no longer active. Send /start to go back to the menu.",
   "service_unavailable": "⏳ Service temporarily unavailable. Nothing was created or changed. Please try again shortly.",
+  "maintenance_message": "🛠 NexisHub is under maintenance. Your money and your requests are safe, and your deadlines will be extended. Please try again a little later.",
+  "money_error_maintenance": "🛠 NexisHub is under maintenance. Your money and your requests are safe, and your deadlines will be extended. Please try again a little later.",
   "money_error_quote_not_found": "This quote could not be found.",
   "money_error_quote_not_accepted": "This quote is not accepted: only the accepted quote can be paid.",
   "money_error_quote_not_open": "This quote can no longer be accepted or declined.",

@@ -53,7 +53,7 @@ struct ShellView: View {
         .onAppear {
             switch app.capture {
             case "missions", "missions-empty": tab = .missions
-            case "wallet": tab = .wallet
+            case "wallet", "wallet-maintenance": tab = .wallet
             case "profile": tab = .profile
             case "org-accountant": tab = .wallet
             case "org-worker", "org-assign": tab = .missions

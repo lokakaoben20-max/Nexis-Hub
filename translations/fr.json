@@ -297,6 +297,8 @@
   "unexpected_message": "Je n'attendais pas ce message. Utilisez les boutons du dernier message, ou envoyez /start pour revenir au menu.",
   "inactive_button": "Ce bouton n'est plus actif. Envoyez /start pour revenir au menu.",
   "service_unavailable": "⏳ Service momentanément indisponible. Rien n'a été créé ni modifié. Réessayez dans un instant.",
+  "maintenance_message": "🛠 NexisHub est en maintenance. Votre argent et vos demandes sont en sécurité, et vos délais seront prolongés. Réessayez un peu plus tard.",
+  "money_error_maintenance": "🛠 NexisHub est en maintenance. Votre argent et vos demandes sont en sécurité, et vos délais seront prolongés. Réessayez un peu plus tard.",
   "money_error_quote_not_found": "Ce devis est introuvable.",
   "money_error_quote_not_accepted": "Ce devis n'est pas accepté : seul le devis accepté peut être payé.",
   "money_error_quote_not_open": "Ce devis ne peut plus être accepté ni refusé.",

@@ -572,6 +572,11 @@ const val SHOWCASE_CAPTURE = "showcase"
 
 @Composable
 private fun QuotesScreen(missionId: Int) {
+    MoneyScreen { QuotesScreenContent(missionId) }
+}
+
+@Composable
+private fun QuotesScreenContent(missionId: Int) {
     val app = LocalApp.current
     val flow = LocalFlow.current
     val p = LocalPalette.current
@@ -741,6 +746,11 @@ private fun ShowcaseSheet(quote: Quote, showcase: ProviderShowcase, onDismiss: (
 
 @Composable
 private fun PayScreen(missionId: Int, quoteId: Int) {
+    MoneyScreen { PayScreenContent(missionId, quoteId) }
+}
+
+@Composable
+private fun PayScreenContent(missionId: Int, quoteId: Int) {
     val app = LocalApp.current
     val flow = LocalFlow.current
     val p = LocalPalette.current
@@ -808,6 +818,11 @@ private fun PayScreen(missionId: Int, quoteId: Int) {
  * on passe au suivi de la mission. */
 @Composable
 private fun PaymentPendingScreen(missionId: Int, quoteId: Int, operator: MobileOperator) {
+    MoneyScreen { PaymentPendingScreenContent(missionId, quoteId, operator) }
+}
+
+@Composable
+private fun PaymentPendingScreenContent(missionId: Int, quoteId: Int, operator: MobileOperator) {
     val app = LocalApp.current
     val flow = LocalFlow.current
     val p = LocalPalette.current
@@ -879,6 +894,11 @@ private fun PaymentPendingScreen(missionId: Int, quoteId: Int, operator: MobileO
 
 @Composable
 private fun ConfirmScreen(missionId: Int) {
+    MoneyScreen { ConfirmScreenContent(missionId) }
+}
+
+@Composable
+private fun ConfirmScreenContent(missionId: Int) {
     val app = LocalApp.current
     val flow = LocalFlow.current
     val p = LocalPalette.current
@@ -1121,6 +1141,11 @@ private fun ReportScreen(missionId: Int) {
 
 @Composable
 private fun DisputeScreen(missionId: Int) {
+    MoneyScreen { DisputeScreenContent(missionId) }
+}
+
+@Composable
+private fun DisputeScreenContent(missionId: Int) {
     val app = LocalApp.current
     val flow = LocalFlow.current
     var mission by remember { mutableStateOf<Mission?>(null) }

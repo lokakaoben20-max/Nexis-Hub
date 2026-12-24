@@ -232,6 +232,8 @@ final class ApiClient {
     /// Appelé quand le serveur ne reconnaît plus la session : l'app revient
     /// à l'écran de bienvenue.
     var onSessionLost: (() -> Void)?
+    /// Le serveur répond « NexisHub est en maintenance » (503 `maintenance`).
+    var onMaintenance: (() -> Void)?
 
     private let loadSigner: () throws -> DeviceSigner
 
@@ -375,6 +377,9 @@ final class ApiClient {
         }
         if status == 401, authorized {
             sessionLost()
+        }
+        if status == 503, code == "maintenance" {
+            onMaintenance?()
         }
         throw NexisRefusal(code: code)
     }
