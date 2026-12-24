@@ -676,6 +676,9 @@ private struct NexisToggleBody: View {
     let configuration: ToggleStyleConfiguration
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// `.labelsHidden()` : l'interrupteur seul, sans son texte (le texte est
+    /// déjà dans la ligne, comme dans les réglages du Profil).
+    @Environment(\.labelsVisibility) private var labelsVisibility
 
     var body: some View {
         let on = configuration.isOn
@@ -683,8 +686,10 @@ private struct NexisToggleBody: View {
             configuration.isOn.toggle()
         } label: {
             HStack(spacing: 12) {
-                configuration.label
-                Spacer(minLength: 8)
+                if labelsVisibility != .hidden {
+                    configuration.label
+                    Spacer(minLength: 8)
+                }
                 ZStack(alignment: on ? .trailing : .leading) {
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
                         .fill(on ? Nexis.brand : Color(light: 0xD5DCE7, dark: 0x2D3D5A))
