@@ -393,7 +393,9 @@ def payment_intent_closed(db: Session, intent: PaymentIntent) -> None:
             db,
             event_key=f"payment_overpaid:{intent.id}",
             account_id=client,
-            message_key="payment_overpaid_client",
+            # Diagnostic : la proposition ne pouvait plus être choisie (expirée,
+            # autre prestataire retenu) quand l'argent est arrivé.
+            message_key="payment_overpaid_diagnostic_client" if intent.purpose == "diagnostic" else "payment_overpaid_client",
             params={"mission_id": intent.mission_id, "amount": f"{intent.amount:.2f}", "currency": intent.currency},
         )
         enqueue_admins(

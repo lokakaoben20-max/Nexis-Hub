@@ -249,3 +249,10 @@ Décisions de Ben du 11/12, du 23/12 et du 24/12/2026. Règles :
 - **Téléphone des admins.** Les apps natives affichent « indisponible » pour
   une décision qu'elles ne connaissent pas : la confirmation de ces deux
   décisions arrive avec la PR des apps.
+
+### Diagnostic dans le bot Telegram et la Mini App (PR 3)
+
+- Prestataire : « 🔎 Mon diagnostic » dans son menu (et « Mon diagnostic » dans le profil de la Mini App) règle offert ou payant, prix tapé en dollars, vérifié par le serveur. À « J'accepte » sur une alerte, le bot lit la politique de la mission : obligatoire = seulement « Proposer le diagnostic » ; au choix = diagnostic ou « Envoyer un devis directement » ; sans = devis habituel. Sans réglage, il le choisit puis propose.
+- Après le diagnostic (`diagnostic_report_<mission>`), le constat d'abord, puis le devis habituel ; le constat part avec le premier devis et s'affiche sur l'écran « Vérifiez ». Constat déjà envoyé : directement le devis.
+- Client : « Choisir ce prestataire » choisit une offre offerte ; payante, écran de paiement (portefeuille, ou Mobile Money : l'offre n'est choisie qu'à l'arrivée de l'argent). « Mes demandes » montre un bouton par diagnostic à suivre : constat, annulation sur place avant l'arrivée (remboursée si payée), « Ne pas poursuivre » une fois le diagnostic fait. Le bot n'envoie jamais de prix.
+- WhatsApp (clients) : PR 3b. Apps natives : PR 4.

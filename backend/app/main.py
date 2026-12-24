@@ -1848,6 +1848,21 @@ def _offer_mission(db, offer) -> BotMission | None:
     return db.get(BotMission, offer.mission_id) if offer is not None else None
 
 
+@router.get("/api/bot/diagnostic-offers/{offer_id}")
+@needs_terms(conditions.CLIENT)
+@open_to(ledger.TELEGRAM, ledger.WHATSAPP)
+def read_diagnostic_offer(offer_id: int, actor: Actor = Depends(current_actor)):
+    """Une offre de diagnostic reçue par le client (prix figé, prestataire),
+    pour l'écran « choisir et payer ». Celle d'un autre client : 404."""
+    with SessionLocal() as db:
+        client = ledger.account_id_for(db, actor.channel, actor.external_id)
+        offer = diagnostic.offer_of_client(db, offer_id, client) if client is not None else None
+        if offer is None:
+            raise HTTPException(status_code=404, detail={"code": "diagnostic_offer_not_found"})
+        view = {"status": "ok", "offer": diagnostic.offer_view(db, offer), **_mission_view(db, db.get(BotMission, offer.mission_id), "client")}
+        return jsonable_encoder(_for_channel(actor, view))
+
+
 @router.post("/api/bot/diagnostic-offers/{offer_id}/accept")
 @needs_terms(conditions.CLIENT)
 @open_to(ledger.TELEGRAM, ledger.WHATSAPP)
@@ -2117,7 +2132,11 @@ def _payout_to_dict(payout: Payout) -> dict:
 
 def _intent_response(db, intent: PaymentIntent) -> dict:
     mission = db.get(BotMission, intent.mission_id)
-    return {**_money_response(db, mission), "intent": _intent_to_dict(intent)}
+    view = {**_money_response(db, mission), "intent": _intent_to_dict(intent)}
+    if intent.purpose == "diagnostic":
+        # Paiement d'un diagnostic : son argent, pas celui du devis.
+        view["diagnostic_money"] = ledger.diagnostic_money_state(db, mission.mission_id)
+    return view
 
 
 @router.post("/api/bot/missions/{mission_id}/payment-intents")
@@ -2893,6 +2912,9 @@ def _listed_mission(db, mission: BotMission, admin: bool = False) -> dict:
         **_mission_to_dict(mission),
         "client_name": client.first_name if client is not None else None,
         "provider_name": provider.full_name if provider is not None else None,
+        # Un diagnostic a été réservé : le client peut le suivre (annuler
+        # avant l'arrivée, ne pas poursuivre après).
+        "diagnostic_booked": diagnostic.booking(db, mission.mission_id) is not None,
         "dispute_decisions": [
             _admin_decision(decision) if admin else ledger.dispute_decision_view(decision)
             for decision in ledger.dispute_decisions(db, mission.mission_id)

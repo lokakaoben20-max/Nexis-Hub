@@ -227,6 +227,7 @@ def clavier_prestataire(lang: str = "fr"):
     builder.button(text=button_label("my_services", lang), callback_data="prest_services")
     builder.button(text=button_label("missing_service", lang), callback_data="prest_missing_service")
     builder.button(text=button_label("availability", lang), callback_data="prest_dispo")
+    builder.button(text=get_message("button_diagnostic_settings", lang), callback_data="prest_diagnostic")
     builder.button(text=button_label("support", lang), callback_data="prest_support")
     builder.adjust(1)
     return builder.as_markup()

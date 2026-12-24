@@ -305,6 +305,16 @@ def mission_offers(db: Session, mission_id: int) -> list[DiagnosticOffer]:
     return list(db.scalars(select(DiagnosticOffer).where(DiagnosticOffer.mission_id == mission_id).order_by(DiagnosticOffer.id)))
 
 
+def offer_of_client(db: Session, offer_id: int, client_account_id: int) -> DiagnosticOffer | None:
+    """Lecture seule : l'offre si elle porte sur une mission de ce client,
+    sinon None (comme une offre inconnue)."""
+    offer = db.get(DiagnosticOffer, offer_id)
+    if offer is None:
+        return None
+    mission = db.get(BotMission, offer.mission_id)
+    return offer if mission is not None and mission.client_account_id == client_account_id else None
+
+
 def _offer_for_client(db: Session, offer_id: int, client_account_id: int) -> tuple[DiagnosticOffer, BotMission] | None:
     offer = db.get(DiagnosticOffer, offer_id)
     if offer is None:

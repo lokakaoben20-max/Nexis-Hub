@@ -717,3 +717,35 @@ def test_the_reading_page_shows_the_exact_text_escaped(client, live_backend):
     assert "Mibeko ya kosalela Nexis Hub" in page.text
     assert "&lt;script&gt;" in page.text and "<script>" not in page.text
     assert client.get("/conditions/cgu/v9").status_code == 404
+
+
+# ── Diagnostic offert ou payant ─────────────────────────────────
+
+
+def test_the_provider_sets_his_diagnostic_in_the_mini_app(client, live_backend):
+    live_backend.provider(CLIENT_ID)
+    assert client.get(f"/api/profile/{CLIENT_ID}", headers=_auth()).json()["diagnostic"] == {
+        "choice": None, "fee_usd": None, "min_fee_usd": "5.00",
+    }
+
+    paid = client.post(f"/api/provider/{CLIENT_ID}/diagnostic", json={"choice": "paid", "fee_usd": "7.50"}, headers=_auth())
+    assert paid.status_code == 200, paid.text
+    assert paid.json()["diagnostic"]["fee_usd"] == "7.50"
+    assert client.get(f"/api/profile/{CLIENT_ID}", headers=_auth()).json()["diagnostic"]["choice"] == "paid"
+
+    too_low = client.post(f"/api/provider/{CLIENT_ID}/diagnostic", json={"choice": "paid", "fee_usd": "4.99"}, headers=_auth())
+    unreadable = client.post(f"/api/provider/{CLIENT_ID}/diagnostic", json={"choice": "paid", "fee_usd": "7,505"}, headers=_auth())
+    assert (too_low.status_code, too_low.headers["X-Nexis-Code"]) == (400, "diagnostic_fee_below_minimum")
+    assert unreadable.headers["X-Nexis-Code"] == "diagnostic_fee_invalid"
+
+    # Offert : un prix envoyé quand même n'est jamais transmis.
+    offered = client.post(f"/api/provider/{CLIENT_ID}/diagnostic", json={"choice": "offered", "fee_usd": "9.00"}, headers=_auth())
+    assert offered.json()["diagnostic"] == {"choice": "offered", "fee_usd": None, "min_fee_usd": "5.00"}
+
+
+def test_nobody_sets_the_diagnostic_of_another_provider(client, live_backend):
+    live_backend.provider(OTHER_ID)
+    response = client.post(f"/api/provider/{OTHER_ID}/diagnostic", json={"choice": "offered"}, headers=_auth())
+    assert response.status_code == 403
+    unknown = client.post(f"/api/provider/{CLIENT_ID}/diagnostic", json={"choice": "gratuit"}, headers=_auth())
+    assert unknown.status_code == 422

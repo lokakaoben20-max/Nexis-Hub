@@ -25,6 +25,7 @@ from telegram_bot import conditions as case_conditions
 from telegram_bot import fallback
 from telegram_bot import maintenance
 from telegram_bot import dashboard
+from telegram_bot import diagnostic as diagnostic_flow
 from telegram_bot import mission as mission_flow
 from telegram_bot import payment
 from telegram_bot import registration
@@ -60,6 +61,8 @@ dp.include_router(case_conditions.router)
 dp.include_router(registration.router)
 dp.include_router(mission_flow.router)
 dp.include_router(payment.router)
+# Diagnostic avant devis : réglage du prestataire, choix et paiement du client.
+dp.include_router(diagnostic_flow.router)
 dp.include_router(admin.router)
 dp.include_router(dashboard.router)
 # Connexion à l'application mobile (lien t.me/<bot>?start=app_...).

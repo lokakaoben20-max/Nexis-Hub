@@ -438,6 +438,13 @@ def test_mobile_money_books_the_diagnostic_when_the_money_arrives(api, backend, 
         mobile_money.refresh_intent(db, intent_id)  # rejoué : rien de plus
         assert escrow(db, mission_id) == Decimal("8.00")
         assert ledger.diagnostic_funding(db, mission_id).details["provider_account_id"] == provider_account
+        reference = ledger.diagnostic_funding(db, mission_id).reference
+    # Le canal relit l'argent du diagnostic (pas celui du devis) pour l'écran.
+    relu = api.post(f"/api/bot/payment-intents/{intent_id}/refresh", headers=tg(CLIENT)).json()
+    assert relu["diagnostic_money"]["funding"]["reference"] == reference
+    assert relu["money"]["funding"] is None
+    listed = api.get("/api/me/missions?role=client", headers=tg(CLIENT)).json()["missions"]
+    assert [m["diagnostic_booked"] for m in listed if m["mission_id"] == mission_id] == [True]
 
 
 def test_money_arriving_for_an_offer_no_longer_choosable_goes_to_the_wallet(api, backend, catalogue, gateway):
@@ -461,6 +468,8 @@ def test_money_arriving_for_an_offer_no_longer_choosable_goes_to_the_wallet(api,
     with backend.database.SessionLocal() as db:
         intent = db.get(PaymentIntent, intent_id)
         assert intent.status == "overpaid"
+        told = notice(db, f"payment_overpaid:{intent_id}", account_of(db, CLIENT))
+        assert told.message_key == "payment_overpaid_diagnostic_client"
         assert db.get(DiagnosticOffer, first).status == "rejected"
         # L'argent reçu n'est jamais perdu : il est sur le portefeuille.
         assert wallet(db, CLIENT) == Decimal("8.00")
@@ -534,3 +543,19 @@ def test_whatsapp_pays_once_per_key(api, backend, catalogue, gateway):
         assert ledger.balance(db, ledger.WALLET, account, "USD") == Decimal("0.00")
         assert escrow(db, mission_id) == Decimal("8.00")
         books_are_right(db)
+
+
+def test_the_client_reads_an_offer_before_paying_it(api, backend, catalogue):
+    paid_provider(api, 11)
+    mission_id = ask(api, "fuites")
+    offer_id = offer(api, mission_id, 11).json()["offer"]["id"]
+    read = api.get(f"/api/bot/diagnostic-offers/{offer_id}", headers=tg(CLIENT))
+    assert read.status_code == 200, read.text
+    body = read.json()
+    assert (body["offer"]["fee"], body["offer"]["status"], body["mission"]["mission_id"]) == (FEE, "pending", mission_id)
+    ask(api, "fuites", client=77)
+    stranger = api.get(f"/api/bot/diagnostic-offers/{offer_id}", headers=tg(77))
+    missing = api.get(f"/api/bot/diagnostic-offers/{offer_id + 1000}", headers=tg(77))
+    assert stranger.status_code == missing.status_code == 404
+    assert code(stranger) == code(missing) == "diagnostic_offer_not_found"
+    assert api.get(f"/api/bot/diagnostic-offers/{offer_id}", headers=tg(11)).status_code == 404
