@@ -24,10 +24,6 @@ import com.nexishub.app.data.ProviderShowcase
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -70,7 +66,6 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.Phone
-import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Replay
@@ -98,12 +93,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -145,6 +138,7 @@ import com.nexishub.app.ui.NoteKind
 import com.nexishub.app.ui.OperatorBadge
 import com.nexishub.app.ui.OutlineButton
 import com.nexishub.app.ui.PaymentPill
+import com.nexishub.app.ui.PaymentSeal
 import com.nexishub.app.ui.PersonHeader
 import com.nexishub.app.ui.PhotoSlot
 import com.nexishub.app.ui.Pill
@@ -152,6 +146,7 @@ import com.nexishub.app.ui.PillTone
 import com.nexishub.app.ui.PlaceLine
 import com.nexishub.app.ui.PrimaryButton
 import com.nexishub.app.ui.RoundIconButton
+import com.nexishub.app.ui.SealPhase
 import com.nexishub.app.ui.SectionTitle
 import com.nexishub.app.ui.ServiceTile
 import com.nexishub.app.ui.StepItem
@@ -163,7 +158,6 @@ import com.nexishub.app.ui.daysLeft
 import com.nexishub.app.ui.nexisCard
 import com.nexishub.app.ui.pick
 import com.nexishub.app.ui.place
-import com.nexishub.app.ui.rememberReduceMotion
 import com.nexishub.app.ui.slot
 import com.nexishub.app.ui.stamp
 import com.nexishub.app.ui.title
@@ -228,7 +222,7 @@ sealed interface MissionRoute {
             "tracking" -> listOf(Tracking(51))
             "quotes", "quotes-empty", SHOWCASE_CAPTURE -> listOf(Quotes(52))
             "pay" -> listOf(Quotes(52), Pay(52, 521))
-            "pending" -> listOf(Pending(52, 521, MobileOperator.MPESA))
+            "pending", "pending-secured", "pending-failed" -> listOf(Pending(52, 521, MobileOperator.MPESA))
             "confirm" -> listOf(Tracking(49), Confirm(49))
             "report" -> listOf(Report(51))
             "mission-done" -> listOf(MissionDone(33))
@@ -804,76 +798,104 @@ private fun PayScreen(missionId: Int, quoteId: Int) {
 
 // En attente de l'opérateur
 
-/** L'app attend la réponse réelle de l'opérateur ; quand il a confirmé,
- * on passe au suivi de la mission. */
+/** L'app attend la réponse réelle de l'opérateur ; quand il a confirmé, le
+ * sceau se referme (« Paiement sécurisé »), puis on passe au suivi. */
 @Composable
 private fun PaymentPendingScreen(missionId: Int, quoteId: Int, operator: MobileOperator) {
     val app = LocalApp.current
     val flow = LocalFlow.current
     val p = LocalPalette.current
-    val reduceMotion = rememberReduceMotion()
+    val haptics = LocalHapticFeedback.current
     var quote by remember { mutableStateOf<Quote?>(null) }
-    var failed by remember { mutableStateOf(false) }
+    var seal by remember { mutableStateOf(SealPhase.WAITING) }
     val sentAt = remember { Instant.now() }
     // Un seul envoi par écran : rien ne part deux fois si l'écran se redessine.
     LaunchedEffect(Unit) {
         quote = attempt { app.repository.quotes(missionId) }?.firstOrNull { it.id == quoteId }
-        if (app.capture == "pending") return@LaunchedEffect
-        try {
-            val paid = app.repository.pay(missionId, quoteId, operator)
-            app.dataChanged()
-            flow.restart(MissionRoute.Tracking(paid.id))
+        // Les captures de la CI montrent chaque état sans payer.
+        when (app.capture) {
+            "pending" -> return@LaunchedEffect
+            "pending-secured" -> { seal = SealPhase.SECURED; return@LaunchedEffect }
+            "pending-failed" -> { seal = SealPhase.FAILED; return@LaunchedEffect }
+        }
+        val paid = try {
+            app.repository.pay(missionId, quoteId, operator)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
-            failed = true
+            seal = SealPhase.FAILED
+            return@LaunchedEffect
+        }
+        app.dataChanged()
+        seal = SealPhase.SECURED
+        // Interrompu, l'écran passe au suivi tout de suite : le paiement est fait.
+        try {
+            delay(SECURED_PAUSE_MS)
+        } finally {
+            flow.restart(MissionRoute.Tracking(paid.id))
         }
     }
+    // Une vibration pour un vrai événement : la réponse du serveur.
+    LaunchedEffect(seal) {
+        when (seal) {
+            SealPhase.SECURED -> haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            SealPhase.FAILED -> haptics.performHapticFeedback(HapticFeedbackType.Reject)
+            SealPhase.WAITING -> Unit
+        }
+    }
+    val failed = seal == SealPhase.FAILED
+    val secured = seal == SealPhase.SECURED
+    val amount = quote?.let { app.money(it.price) } ?: ""
     // Pendant l'attente, le retour ne ferme pas l'écran.
     BackHandler(enabled = !failed) { }
-    val pulse = if (reduceMotion) 1f else {
-        val transition = rememberInfiniteTransition(label = "attente")
-        transition.animateFloat(0.94f, 1.08f, infiniteRepeatable(tween(1_200), RepeatMode.Reverse), label = "halo").value
-    }
     FlowScaffold(
         app.t("paymentTitle"), onBack = if (failed) flow::back else null,
-        bottom = { OutlineButton(app.t("nothingReceived"), { flow.comingSoon = app.t("nothingReceived") }) },
+        bottom = {
+            if (!secured) OutlineButton(app.t("nothingReceived"), { flow.comingSoon = app.t("nothingReceived") })
+        },
     ) {
-        Box(Modifier.fillMaxWidth().height(180.dp).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.size(180.dp).background(
-                    Brush.radialGradient(listOf(Nexis.halo.copy(alpha = 0.22f), Nexis.halo.copy(alpha = 0f))), CircleShape,
-                ),
-            )
-            Box(
-                Modifier.size(124.dp).scale(pulse).background(Nexis.halo.copy(alpha = 0.10f), CircleShape)
-                    .border(1.5.dp, Nexis.halo.copy(alpha = 0.25f), CircleShape),
-            )
-            Box(
-                Modifier.size(84.dp).shadow(18.dp, RoundedCornerShape(28.dp), spotColor = Nexis.gradientEnd)
-                    .background(Nexis.heroGradient, RoundedCornerShape(28.dp)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.PhoneAndroid, contentDescription = null, tint = Color.White, modifier = Modifier.size(38.dp)) }
+        Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+            PaymentSeal(seal, size = 120.dp)
         }
-        Text(app.t("pendingTitle"), style = title(21, color = p.ink), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         Text(
-            if (failed) app.t("actionFailed")
-            else app.t("pendingText", "operator" to operator.displayName, "amount" to (quote?.let { app.money(it.price) } ?: "")),
+            app.t(if (secured) "paySecuredTitle" else "pendingTitle"),
+            style = title(21, color = p.ink), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            when (seal) {
+                SealPhase.WAITING -> app.t("pendingText", "operator" to operator.displayName, "amount" to amount)
+                SealPhase.SECURED -> app.t("paySecuredText", "amount" to amount)
+                SealPhase.FAILED -> app.t("actionFailed")
+            },
             style = body(15, color = if (failed) Nexis.danger else p.muted),
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
+        if (secured) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Pill(PillTone.SECURED, app.t("paySecured"), Icons.Rounded.VerifiedUser)
+            }
+        }
         Box(Modifier.fillMaxWidth().nexisCard(p).padding(16.dp)) {
             StepList(
                 listOf(
                     StepItem(app.t("pendingSent", "operator" to operator.displayName), time = app.clock(sentAt), state = StepState.DONE),
-                    StepItem(app.t("pendingWaiting"), app.t("pendingWithin"), state = StepState.NOW),
-                    StepItem(app.t("pendingSecured"), app.t("pendingNotify", "name" to (quote?.firstName ?: "")), state = StepState.TODO),
+                    StepItem(
+                        app.t("pendingWaiting"), app.t("pendingWithin"),
+                        state = if (secured) StepState.DONE else StepState.NOW,
+                    ),
+                    StepItem(
+                        app.t("pendingSecured"), app.t("pendingNotify", "name" to (quote?.firstName ?: "")),
+                        state = if (secured) StepState.DONE else StepState.TODO,
+                    ),
                 ),
             )
         }
     }
 }
+
+/** Temps laissé pour lire « Paiement sécurisé » avant le suivi. */
+private const val SECURED_PAUSE_MS = 1_600L
 
 // 7. Confirmer que c'est fait
 

@@ -116,6 +116,8 @@
   "pendingWaiting": "Tozali kozela bondimi",
   "pendingWithin": "Ozali na miniti 5",
   "pendingSecured": "Mbongo ebatelami na NexisHub",
+  "paySecuredTitle": "Kofuta ebatelami",
+  "paySecuredText": "{amount} ebatelami na NexisHub tii mosala ekosila.",
   "pendingNotify": "Tokoyebisa {name} noki",
   "nothingReceived": "Nazwi eloko te",
   "paymentTitle": "Kofuta",
