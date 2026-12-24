@@ -66,10 +66,16 @@ EXEMPT_CALLBACK_PREFIXES = (
     "prest_missions",
     "prest_wallet",
     "prest_dispo",
+    "prest_diagnostic",
+    "diag_view_",
     # Se mettre hors ligne, refuser une alerte ou un devis : jamais bloqué.
     "provider_status_offline",
     "provider_skip_",
     "quote_reject_",
+    "diagnostic_reject_",
+    # Annuler un diagnostic ou ne pas poursuivre : jamais bloqué.
+    "diag_end_",
+    "diag_endok_",
     # Mission en cours : arrivée, fin, confirmation, problème, litige, note.
     "presence_",
     "mission_finish_",

@@ -86,6 +86,7 @@ APP_TEXTS: dict[str, str | None] = {
     "payment_mobile_confirmed_diagnostic_client": "diagnostic_payment_confirmed",
     "payment_mobile_failed_client": "payment_failed",
     "payment_overpaid_client": "payment_overpaid",
+    "payment_overpaid_diagnostic_client": "diagnostic_payment_credited",
     "payment_mismatch_client": "payment_mismatch",
     "payment_mismatch_credited_client": "payment_mismatch_credited",
     "payment_mismatch_paid_client": "payment_mismatch_paid",
