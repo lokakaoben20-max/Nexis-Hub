@@ -204,9 +204,20 @@ interface NexisRepository {
     suspend fun setInService(value: Boolean)
     suspend fun providerRequest(missionId: Int): ProviderRequest
 
-    /** Envoie un devis. Le serveur refuse un prix nul ou négatif, ou une
-     * mission qui n'est plus ouverte. */
-    suspend fun sendQuote(missionId: Int, price: Money, slot: Instant)
+    /** Calcule le devis sans rien envoyer (« Vérifier le devis ») : totaux des
+     * lignes, total, commission NexisHub et net du prestataire. L'app
+     * n'additionne jamais elle-même. */
+    suspend fun previewQuote(missionId: Int, draft: QuoteDraft): QuotePreview
+
+    /** Envoie un devis en lignes. Le serveur refuse une ligne invalide, un
+     * devis sans ligne ou de plus de 30 lignes, ou une mission qui n'est plus
+     * ouverte. */
+    suspend fun sendQuote(missionId: Int, draft: QuoteDraft)
+
+    /** Corrige le devis envoyé : une nouvelle version remplace l'ancienne, que
+     * le client ne peut plus accepter. Refusé une fois le devis accepté ou
+     * refusé, ou après 5 versions. */
+    suspend fun reviseQuote(missionId: Int, draft: QuoteDraft)
     suspend fun providerJob(missionId: Int): ProviderJob
     suspend fun setSharing(missionId: Int, value: Boolean): ProviderJob
 
@@ -388,8 +399,14 @@ class DemoRepository(
         now.minus(Duration.ofMinutes(minutes).plusHours(hours).plusDays(days))
 
     private fun quote(id: Int, name: String, initials: String, color: Long,
-                      rating: Double, reviews: Int, price: Money, slot: Instant) =
-        Quote(id, name, initials, color, rating, reviews, price, slot)
+                      rating: Double, reviews: Int, price: Money, slot: Instant,
+                      lines: List<QuoteDraftLine>? = null): Quote {
+        val drafted = lines ?: listOf(QuoteDraftLine("Travail complet", null, price))
+        val computed = drafted.map { DemoQuoteMath.line(it) }
+        return Quote(id, name, initials, color, rating, reviews,
+            Money(computed.sumOf { it.total.minorUnits }, price.currency), slot,
+            lines = computed, validUntil = ago(hours = 3).plus(Duration.ofHours(72)))
+    }
 
     /** Le prochain jour de la semaine à cette heure (jamais aujourd'hui). */
     private fun next(day: DayOfWeek, hour: Int): Instant {
@@ -454,8 +471,17 @@ class DemoRepository(
     private val quotesByMission: Map<Int, List<Quote>> by lazy {
         mapOf(
             52 to listOf(
-                quote(521, "Prisca K.", "PK", 0xFF494C95, 4.9, 128, Money(25_000, Currency.CDF), next(DayOfWeek.SATURDAY, 9)),
-                quote(522, "Joël M.", "JM", 0xFF1E7A5C, 4.7, 64, Money(22_000, Currency.CDF), next(DayOfWeek.SATURDAY, 10)),
+                quote(521, "Prisca K.", "PK", 0xFF494C95, 4.9, 128, Money(25_000, Currency.CDF), next(DayOfWeek.SATURDAY, 9),
+                    lines = listOf(
+                        QuoteDraftLine("Main d'œuvre, 3 pièces", null, Money(18_000, Currency.CDF)),
+                        QuoteDraftLine("Produits d'entretien", 200, Money(2_500, Currency.CDF)),
+                        QuoteDraftLine("Déplacement", null, Money(2_000, Currency.CDF)),
+                    )),
+                quote(522, "Joël M.", "JM", 0xFF1E7A5C, 4.7, 64, Money(22_000, Currency.CDF), next(DayOfWeek.SATURDAY, 10),
+                    lines = listOf(
+                        QuoteDraftLine("Main d'œuvre", null, Money(17_000, Currency.CDF)),
+                        QuoteDraftLine("Produits d'entretien", null, Money(5_000, Currency.CDF)),
+                    )),
                 quote(523, "Aline L.", "AL", 0xFFC98200, 4.6, 31, Money(28_000, Currency.CDF), next(DayOfWeek.SATURDAY, 8)),
             ),
         )
@@ -919,13 +945,28 @@ class DemoRepository(
     override suspend fun providerRequest(missionId: Int): ProviderRequest =
         requests.firstOrNull { it.missionId == missionId } ?: throw NexisRefusal("mission_not_open")
 
-    override suspend fun sendQuote(missionId: Int, price: Money, slot: Instant) {
+    override suspend fun previewQuote(missionId: Int, draft: QuoteDraft): QuotePreview {
+        if (requests.none { it.missionId == missionId }) throw NexisRefusal("mission_not_open")
+        return DemoQuoteMath.preview(draft)
+    }
+
+    override suspend fun sendQuote(missionId: Int, draft: QuoteDraft) {
         val index = requests.indexOfFirst { it.missionId == missionId }
         if (index < 0) throw NexisRefusal("mission_not_open")
         if (requests[index].quoted) throw NexisRefusal("quote_already_sent")
-        if (price.minorUnits <= 0) throw NexisRefusal("price_must_be_positive")
-        if (!slot.isAfter(Instant.now())) throw NexisRefusal("slot_in_the_past")
-        requests[index] = requests[index].copy(quoted = true)
+        DemoQuoteMath.preview(draft)
+        if (!draft.slot.isAfter(Instant.now())) throw NexisRefusal("slot_in_the_past")
+        requests[index] = requests[index].copy(quoted = true, sentQuote = SentQuote(1, 1, draft))
+    }
+
+    override suspend fun reviseQuote(missionId: Int, draft: QuoteDraft) {
+        val index = requests.indexOfFirst { it.missionId == missionId }
+        if (index < 0) throw NexisRefusal("mission_not_open")
+        val sent = requests[index].sentQuote ?: throw NexisRefusal("quote_not_revisable")
+        if (sent.version >= 5) throw NexisRefusal("quote_versions_exhausted")
+        DemoQuoteMath.preview(draft)
+        if (!draft.slot.isAfter(Instant.now())) throw NexisRefusal("slot_in_the_past")
+        requests[index] = requests[index].copy(sentQuote = SentQuote(sent.number, sent.version + 1, draft))
     }
 
     override suspend fun providerJob(missionId: Int): ProviderJob =
@@ -1257,4 +1298,46 @@ object FestivalStory {
 
     /** Créneau proposé : deux heures après la demande. */
     fun slot(requestedAt: Instant): Instant = requestedAt.plus(Duration.ofHours(2))
+}
+
+/** Le calcul du devis dans la démonstration, aux mêmes règles que le serveur
+ * (`backend/app/devis.py`) : total de ligne = quantité × prix unitaire,
+ * arrondi au centime (demi vers le haut) ; commission de 10 % arrondie de
+ * même. En mode serveur, seul le serveur calcule. */
+object DemoQuoteMath {
+    const val COMMISSION_PERCENT = 10L
+
+    fun line(draft: QuoteDraftLine): QuoteLine {
+        val hundredths = draft.quantityHundredths ?: 100L
+        val total = (hundredths * draft.unitPrice.minorUnits + 50) / 100
+        return QuoteLine(draft.description, draft.quantityHundredths, draft.unitPrice,
+            Money(total, draft.unitPrice.currency))
+    }
+
+    fun preview(draft: QuoteDraft): QuotePreview {
+        if (draft.lines.isEmpty()) throw NexisRefusal("quote_lines_empty")
+        if (draft.lines.size > QuoteRules.MAX_LINES) throw NexisRefusal("quote_too_many_lines")
+        val lines = draft.lines.map { drafted ->
+            if (drafted.description.trim().length !in QuoteRules.DESCRIPTION_LENGTH) {
+                throw NexisRefusal("quote_line_description")
+            }
+            if (drafted.quantityHundredths != null && drafted.quantityHundredths <= 0) {
+                throw NexisRefusal("quote_line_quantity")
+            }
+            if (drafted.unitPrice.minorUnits <= 0 || drafted.unitPrice.currency != draft.currency) {
+                throw NexisRefusal("quote_line_price")
+            }
+            // Les francs congolais n'ont pas de centimes : la quantité doit
+            // donner un total entier.
+            if (draft.currency == Currency.CDF &&
+                ((drafted.quantityHundredths ?: 100L) * drafted.unitPrice.minorUnits) % 100 != 0L) {
+                throw NexisRefusal("quote_line_price")
+            }
+            line(drafted)
+        }
+        val total = lines.sumOf { it.total.minorUnits }
+        val commission = (total * COMMISSION_PERCENT + 50) / 100
+        return QuotePreview(lines, Money(total, draft.currency), Money(commission, draft.currency),
+            Money(total - commission, draft.currency))
+    }
 }

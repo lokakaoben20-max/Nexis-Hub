@@ -155,9 +155,18 @@ protocol NexisRepository: AnyObject {
     /// « En service » : reçoit ou non les nouvelles demandes.
     func setInService(_ value: Bool) async throws
     func providerRequest(missionId: Int) async throws -> ProviderRequest
-    /// Envoie un devis. Le serveur refuse un prix nul ou négatif, ou une
-    /// mission qui n'est plus ouverte.
-    func sendQuote(missionId: Int, price: Money, slot: Date) async throws
+    /// Calcule le devis sans rien envoyer (« Vérifier le devis ») : totaux des
+    /// lignes, total, commission NexisHub et net du prestataire. L'app
+    /// n'additionne jamais elle-même.
+    func previewQuote(missionId: Int, draft: QuoteDraft) async throws -> QuotePreview
+    /// Envoie un devis en lignes. Le serveur refuse une ligne invalide, un
+    /// devis sans ligne ou de plus de 30 lignes, ou une mission qui n'est
+    /// plus ouverte.
+    func sendQuote(missionId: Int, draft: QuoteDraft) async throws
+    /// Corrige le devis envoyé : une nouvelle version remplace l'ancienne, que
+    /// le client ne peut plus accepter. Refusé une fois le devis accepté ou
+    /// refusé, ou après 5 versions.
+    func reviseQuote(missionId: Int, draft: QuoteDraft) async throws
     func providerJob(missionId: Int) async throws -> ProviderJob
     func setSharing(missionId: Int, _ value: Bool) async throws -> ProviderJob
     /// « Je suis parti ».
@@ -351,9 +360,14 @@ final class DemoRepository: NexisRepository {
     }
 
     private func quote(_ id: Int, _ name: String, _ initials: String, _ color: UInt32,
-                       _ rating: Double, _ reviews: Int, _ price: Money, _ slot: Date) -> Quote {
-        Quote(id: id, providerName: name, initials: initials, avatarColor: color,
-              rating: rating, reviews: reviews, price: price, slot: slot)
+                       _ rating: Double, _ reviews: Int, _ price: Money, _ slot: Date,
+                       lines: [QuoteDraftLine]? = nil) -> Quote {
+        let drafted = lines ?? [QuoteDraftLine(description: "Travail complet", quantityHundredths: nil, unitPrice: price)]
+        let computed = drafted.map { DemoQuoteMath.line($0) }
+        return Quote(id: id, providerName: name, initials: initials, avatarColor: color,
+                     rating: rating, reviews: reviews,
+                     price: Money(computed.reduce(0) { $0 + $1.total.minorUnits }, price.currency), slot: slot,
+                     lines: computed, number: 1, version: 1, validUntil: ago(hours: 3).addingTimeInterval(72 * 3600))
     }
 
     private lazy var sampleMissions: [Mission] = [
@@ -426,8 +440,17 @@ final class DemoRepository: NexisRepository {
 
     private lazy var quotesByMission: [Int: [Quote]] = [
         52: [
-            quote(521, "Prisca K.", "PK", 0x494C95, 4.9, 128, Money(25_000, .cdf), next(weekday: 7, hour: 9)),
-            quote(522, "Joël M.", "JM", 0x1E7A5C, 4.7, 64, Money(22_000, .cdf), next(weekday: 7, hour: 10)),
+            quote(521, "Prisca K.", "PK", 0x494C95, 4.9, 128, Money(25_000, .cdf), next(weekday: 7, hour: 9),
+                  lines: [
+                      QuoteDraftLine(description: "Main d'œuvre, 3 pièces", quantityHundredths: nil, unitPrice: Money(18_000, .cdf)),
+                      QuoteDraftLine(description: "Produits d'entretien", quantityHundredths: 200, unitPrice: Money(2_500, .cdf)),
+                      QuoteDraftLine(description: "Déplacement", quantityHundredths: nil, unitPrice: Money(2_000, .cdf)),
+                  ]),
+            quote(522, "Joël M.", "JM", 0x1E7A5C, 4.7, 64, Money(22_000, .cdf), next(weekday: 7, hour: 10),
+                  lines: [
+                      QuoteDraftLine(description: "Main d'œuvre", quantityHundredths: nil, unitPrice: Money(17_000, .cdf)),
+                      QuoteDraftLine(description: "Produits d'entretien", quantityHundredths: nil, unitPrice: Money(5_000, .cdf)),
+                  ]),
             quote(523, "Aline L.", "AL", 0xC98200, 4.6, 31, Money(28_000, .cdf), next(weekday: 7, hour: 8)),
         ],
     ]
@@ -842,14 +865,33 @@ final class DemoRepository: NexisRepository {
         return request
     }
 
-    func sendQuote(missionId: Int, price: Money, slot: Date) async throws {
+    func previewQuote(missionId: Int, draft: QuoteDraft) async throws -> QuotePreview {
+        guard requests.contains(where: { $0.missionId == missionId }) else {
+            throw NexisRefusal(code: "mission_not_open")
+        }
+        return try DemoQuoteMath.preview(draft)
+    }
+
+    func sendQuote(missionId: Int, draft: QuoteDraft) async throws {
         guard let index = requests.firstIndex(where: { $0.missionId == missionId }) else {
             throw NexisRefusal(code: "mission_not_open")
         }
         guard !requests[index].quoted else { throw NexisRefusal(code: "quote_already_sent") }
-        guard price.minorUnits > 0 else { throw NexisRefusal(code: "price_must_be_positive") }
-        guard slot > .now else { throw NexisRefusal(code: "slot_in_the_past") }
+        _ = try DemoQuoteMath.preview(draft)
+        guard draft.slot > .now else { throw NexisRefusal(code: "slot_in_the_past") }
         requests[index].quoted = true
+        requests[index].sentQuote = SentQuote(number: 1, version: 1, draft: draft)
+    }
+
+    func reviseQuote(missionId: Int, draft: QuoteDraft) async throws {
+        guard let index = requests.firstIndex(where: { $0.missionId == missionId }) else {
+            throw NexisRefusal(code: "mission_not_open")
+        }
+        guard let sent = requests[index].sentQuote else { throw NexisRefusal(code: "quote_not_revisable") }
+        guard sent.version < 5 else { throw NexisRefusal(code: "quote_versions_exhausted") }
+        _ = try DemoQuoteMath.preview(draft)
+        guard draft.slot > .now else { throw NexisRefusal(code: "slot_in_the_past") }
+        requests[index].sentQuote = SentQuote(number: sent.number, version: sent.version + 1, draft: draft)
     }
 
     func providerJob(missionId: Int) async throws -> ProviderJob {
@@ -1227,5 +1269,49 @@ final class DemoRepository: NexisRepository {
             }
         }
         return org
+    }
+}
+
+/// Le calcul du devis dans la démonstration, aux mêmes règles que le serveur
+/// (`backend/app/devis.py`) : total de ligne = quantité × prix unitaire,
+/// arrondi au centime (demi vers le haut) ; commission de 10 % arrondie de
+/// même. En mode serveur, seul le serveur calcule.
+enum DemoQuoteMath {
+    static let commissionPercent = 10
+
+    static func line(_ draft: QuoteDraftLine) -> QuoteLine {
+        let hundredths = draft.quantityHundredths ?? 100
+        let total = (hundredths * draft.unitPrice.minorUnits + 50) / 100
+        return QuoteLine(description: draft.description, quantityHundredths: draft.quantityHundredths,
+                         unitPrice: draft.unitPrice, total: Money(total, draft.unitPrice.currency))
+    }
+
+    static func preview(_ draft: QuoteDraft) throws -> QuotePreview {
+        guard !draft.lines.isEmpty else { throw NexisRefusal(code: "quote_lines_empty") }
+        guard draft.lines.count <= QuoteRules.maxLines else { throw NexisRefusal(code: "quote_too_many_lines") }
+        var lines: [QuoteLine] = []
+        for drafted in draft.lines {
+            let length = drafted.description.trimmingCharacters(in: .whitespacesAndNewlines).count
+            guard QuoteRules.descriptionLength.contains(length) else {
+                throw NexisRefusal(code: "quote_line_description")
+            }
+            if let quantity = drafted.quantityHundredths, quantity <= 0 {
+                throw NexisRefusal(code: "quote_line_quantity")
+            }
+            guard drafted.unitPrice.minorUnits > 0, drafted.unitPrice.currency == draft.currency else {
+                throw NexisRefusal(code: "quote_line_price")
+            }
+            // Les francs congolais n'ont pas de centimes : la quantité doit
+            // donner un total entier.
+            if draft.currency == .cdf, ((drafted.quantityHundredths ?? 100) * drafted.unitPrice.minorUnits) % 100 != 0 {
+                throw NexisRefusal(code: "quote_line_price")
+            }
+            lines.append(line(drafted))
+        }
+        let total = lines.reduce(0) { $0 + $1.total.minorUnits }
+        let commission = (total * commissionPercent + 50) / 100
+        return QuotePreview(lines: lines, total: Money(total, draft.currency),
+                            commission: Money(commission, draft.currency),
+                            net: Money(total - commission, draft.currency))
     }
 }

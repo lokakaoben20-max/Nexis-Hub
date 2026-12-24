@@ -5,7 +5,8 @@ enum TrackStep: Int, CaseIterable, Hashable {
     case paid, onTheWay, onSite, workDone, confirmed
 }
 
-/// Un devis reçu : le prix et le créneau viennent du serveur tels quels.
+/// Un devis reçu : lignes, total et créneau viennent du serveur tels quels.
+/// L'app n'additionne jamais les lignes : `price` est le total du serveur.
 struct Quote: Identifiable, Hashable {
     let id: Int
     let providerName: String
@@ -14,11 +15,77 @@ struct Quote: Identifiable, Hashable {
     let avatarColor: UInt32
     let rating: Double
     let reviews: Int
+    /// Le total du devis, seul montant que le client paie.
     let price: Money
     let slot: Date
+    /// Les lignes du devis, dans l'ordre du prestataire.
+    var lines: [QuoteLine] = []
+    /// Numéro du devis dans la mission, le même pour toutes ses versions.
+    var number: Int = 1
+    var version: Int = 1
+    /// Fin de validité : 72 h après l'envoi.
+    var validUntil: Date? = nil
 
     /// Prénom seul, pour « Choisir Prisca ».
     var firstName: String { String(providerName.split(separator: " ").first ?? "") }
+
+    /// « NXH-0052-D1 » : la mission et le numéro du devis.
+    func reference(missionId: Int) -> String { QuoteReference.text(missionId: missionId, number: number) }
+}
+
+enum QuoteReference {
+    static func text(missionId: Int, number: Int) -> String {
+        let digits = String(missionId)
+        return "NXH-" + String(repeating: "0", count: max(0, 4 - digits.count)) + digits + "-D\(number)"
+    }
+}
+
+/// Une ligne de devis calculée par le serveur.
+struct QuoteLine: Hashable {
+    let description: String
+    /// Quantité en centièmes (250 = 2,5) ; nil quand le prestataire n'en a
+    /// pas donné (une seule unité).
+    let quantityHundredths: Int?
+    let unitPrice: Money
+    /// Quantité × prix unitaire, arrondi au centime par le serveur.
+    let total: Money
+}
+
+/// Ce que le prestataire tape pour une ligne : jamais de total.
+struct QuoteDraftLine: Hashable {
+    var description: String
+    var quantityHundredths: Int?
+    var unitPrice: Money
+}
+
+/// Un devis prêt à vérifier ou à envoyer.
+struct QuoteDraft: Hashable {
+    let currency: Currency
+    let lines: [QuoteDraftLine]
+    let slot: Date
+}
+
+/// Le devis calculé par le serveur avant l'envoi (« Vérifier le devis ») :
+/// total payé par le client, commission NexisHub et net du prestataire.
+struct QuotePreview: Hashable {
+    let lines: [QuoteLine]
+    let total: Money
+    let commission: Money
+    let net: Money
+}
+
+/// Le devis déjà envoyé pour une demande, que le prestataire peut corriger
+/// tant que le client ne l'a pas accepté.
+struct SentQuote: Hashable {
+    let number: Int
+    let version: Int
+    let draft: QuoteDraft
+}
+
+/// Les limites du devis, les mêmes que le serveur (qui les revérifie).
+enum QuoteRules {
+    static let maxLines = 30
+    static let descriptionLength = 3...120
 }
 
 /// Les opérateurs Mobile Money.
@@ -87,6 +154,8 @@ struct ProviderRequest: Identifiable, Hashable {
     let slotChoices: [Date]
     /// Le devis est déjà parti : le client le compare aux autres.
     var quoted: Bool = false
+    /// Le devis envoyé, tant que le client ne l'a pas accepté.
+    var sentQuote: SentQuote? = nil
 
     var id: Int { missionId }
 }
