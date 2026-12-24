@@ -951,6 +951,7 @@
   },
   "serviceStop": "Stop receiving requests",
   "serviceStopSub": "Until you start again",
+  "serviceStopHold": "Press and hold to stop",
   "serviceResume": "Start again now",
   "serviceResumeSub": "Requests arrive right away",
   "serviceInSettings": "Change in settings",

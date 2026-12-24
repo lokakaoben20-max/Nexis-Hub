@@ -377,9 +377,9 @@ fun Shell(start: Capture?) {
             }
         }
     }
-    // « Changer de profil » : la même fenêtre depuis la carte du Profil,
-    // l'avatar des accueils et le double toucher sur l'onglet Profil.
-    ProfileSwitchSheet()
+    // « Changer de profil » (la carte du Profil, l'avatar des accueils, le
+    // double toucher sur l'onglet Profil) s'ouvre par-dessus tout, depuis
+    // NexisRoot, pour sortir de l'endroit touché.
     // Les profils de la personne, pour l'avatar, le point rouge et le double toucher.
     LaunchedEffect(app.revision) { app.loadProfileSpaces() }
     LaunchedEffect(app.orgCreateRequested) {

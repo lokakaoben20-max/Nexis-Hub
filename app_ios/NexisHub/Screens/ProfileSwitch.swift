@@ -344,8 +344,9 @@ struct ProfileSwitchAvatar: View {
     var body: some View {
         Group {
             if app.profileSpaces.count > 1, let item = app.currentSpaceItem {
-                Button { app.switchingProfile = true } label: {
+                Button { app.openProfileSwitch(from: "space-avatar") } label: {
                     ProfileSpaceAvatar(item: item, size: 34)
+                        .profileSwitchSource("space-avatar")
                         // Sur la barre marine de l'entreprise, un bord blanc le détache.
                         .overlay(RoundedRectangle(cornerRadius: 34 * 0.32, style: .continuous)
                             .strokeBorder(Color.white.opacity(org ? 0.85 : 0), lineWidth: 2))
@@ -429,5 +430,47 @@ struct ProfileToastView: View {
         .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
         .padding(.horizontal, 20)
         .sensoryFeedback(.success, trigger: text)
+    }
+}
+
+// MARK: - La fenêtre qui sort de ce qu'on a touché
+
+private struct ProfileZoomKey: EnvironmentKey {
+    static let defaultValue: Namespace.ID? = nil
+}
+
+extension EnvironmentValues {
+    /// L'espace de noms du zoom « Changer de profil » (posé par ShellView).
+    var profileZoom: Namespace.ID? {
+        get { self[ProfileZoomKey.self] }
+        set { self[ProfileZoomKey.self] = newValue }
+    }
+}
+
+private struct ProfileSwitchSourceModifier: ViewModifier {
+    let id: String
+    @Environment(\.profileZoom) private var namespace
+
+    func body(content: Content) -> some View {
+        if let namespace {
+            content.matchedTransitionSource(id: id, in: namespace)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// Marque ce qu'on touche pour ouvrir « Changer de profil » : la fenêtre
+    /// en sort en grandissant et y retourne en se fermant.
+    func profileSwitchSource(_ id: String) -> some View {
+        modifier(ProfileSwitchSourceModifier(id: id))
+    }
+}
+
+extension AppModel {
+    func openProfileSwitch(from source: String) {
+        profileSwitchSource = source
+        switchingProfile = true
     }
 }

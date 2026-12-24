@@ -326,7 +326,7 @@ struct ProfileView: View {
                 }
             }
             if orgs.contains(where: \.isOpen) {
-                Button { app.switchingProfile = true } label: {
+                Button { app.openProfileSwitch(from: "") } label: {
                     HStack {
                         rowLabel("arrow.left.arrow.right", app.t("orgSwitchRow"), app.t("orgSwitchRowSub"))
                         Spacer()

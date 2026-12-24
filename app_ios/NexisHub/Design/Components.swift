@@ -54,26 +54,66 @@ struct NexisButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary, danger }
 
     var kind: Kind = .primary
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.nexisOrgSpace) private var org
 
     func makeBody(configuration: Configuration) -> some View {
+        NexisButtonBody(configuration: configuration, kind: kind)
+    }
+}
+
+/// Le bouton qui devient barre (choix de Ben du 2026-12-24, maquette
+/// « Transitions NexisHub ») : pendant l'attente (`BusyLabel` avec busy),
+/// le bouton se resserre en une barre de progression, puis revient.
+private struct NexisButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let kind: NexisButtonStyle.Kind
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.nexisOrgSpace) private var org
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var busy = false
+
+    var body: some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         let (fill, lip, text, border) = colors
-        let down = configuration.isPressed && isEnabled
+        let down = configuration.isPressed && isEnabled && !busy
         return configuration.label
+            .environment(\.nexisBarMorph, true)
             .font(.body(16, .bold, relativeTo: .headline))
             .foregroundStyle(text)
             .padding(.vertical, 13)
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .background(shape.fill(fill))
-            .overlay(shape.strokeBorder(border, lineWidth: kind == .secondary && isEnabled ? 2 : 0))
-            .background(shape.fill(lip).offset(y: down ? 0 : 4))
+            .opacity(busy ? 0 : 1)
+            .background {
+                GeometryReader { geo in
+                    let radius: CGFloat = busy ? 6 : 16
+                    let face = RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    ZStack {
+                        face.fill(busy ? barTint.opacity(0.22) : fill)
+                        if busy { NexisBarSweep(tint: barTint) }
+                    }
+                    .overlay(face.strokeBorder(border, lineWidth: kind == .secondary && isEnabled && !busy ? 2 : 0))
+                    .clipShape(face)
+                    .frame(height: busy ? 12 : geo.size.height)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .background(shape.fill(lip).offset(y: down ? 0 : 4).opacity(busy ? 0 : 1))
             .offset(y: down ? 4 : 0)
             .padding(.bottom, 4)
             .animation(.easeOut(duration: 0.08), value: down)
             .contentShape(shape)
+            .onPreferenceChange(NexisBusyKey.self) { value in
+                withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.8)) { busy = value }
+            }
+    }
+
+    /// La couleur de la barre : celle du bouton, même s'il est grisé pendant l'attente.
+    private var barTint: Color {
+        switch kind {
+        case .primary: return org ? Color(hex: 0x0E3A78) : Nexis.brand
+        case .secondary: return Nexis.ink
+        case .danger: return Color(hex: 0xE5484D)
+        }
     }
 
     private var colors: (Color, Color, Color, Color) {
@@ -91,6 +131,44 @@ struct NexisButtonStyle: ButtonStyle {
         case .danger:
             return (Color(hex: 0xE5484D), Color(hex: 0xB3262B), .white, .clear)
         }
+    }
+}
+
+/// Le trait qui va et vient dans la barre tant que l'attente dure.
+private struct NexisBarSweep: View {
+    let tint: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var away = false
+
+    var body: some View {
+        GeometryReader { geo in
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(tint)
+                .frame(width: geo.size.width * (reduceMotion ? 1 : 0.35))
+                .offset(x: away ? geo.size.width * 0.65 : 0)
+        }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { away = true }
+        }
+    }
+}
+
+/// `BusyLabel` dit au bouton qu'il attend.
+struct NexisBusyKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+private struct NexisBarMorphKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Vrai dans un bouton Nexis : c'est le bouton qui montre l'attente, en barre.
+    var nexisBarMorph: Bool {
+        get { self[NexisBarMorphKey.self] }
+        set { self[NexisBarMorphKey.self] = newValue }
     }
 }
 

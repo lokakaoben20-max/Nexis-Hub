@@ -1139,7 +1139,7 @@ struct OrgProfileView: View {
                         row("info.circle", app.t("aboutRow"), app.t("aboutRowSub"), .about)
                     }
                     Section {
-                        Button { app.switchingProfile = true } label: {
+                        Button { app.openProfileSwitch(from: "") } label: {
                             Label { Text(app.t("orgSwitchRow")).font(.body(16)).foregroundStyle(Nexis.ink) } icon: {
                                 Image(systemName: "arrow.left.arrow.right").foregroundStyle(Nexis.accent)
                             }

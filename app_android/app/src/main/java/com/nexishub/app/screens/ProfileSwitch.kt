@@ -6,6 +6,15 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import com.nexishub.app.ui.rememberReduceMotion
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,9 +41,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -168,42 +175,88 @@ fun NewsDot(count: Int, modifier: Modifier = Modifier) {
 fun ProfileSwitchSheet() {
     val app = LocalApp.current
     val p = LocalPalette.current
-    if (!app.switchingProfile) return
-    LaunchedEffect(Unit) { app.loadProfileSpaces() }
-    ModalBottomSheet(
-        onDismissRequest = { app.switchingProfile = false },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = p.bg,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    ) {
+    val reduceMotion = rememberReduceMotion()
+    // La fenêtre qui sort du bouton (choix de Ben du 2026-12-24, maquette
+    // « Transitions NexisHub ») : elle grandit depuis l'endroit touché
+    // (l'avatar, la carte du Profil, l'onglet) et y retourne en se fermant.
+    val progress = remember { Animatable(0f) }
+    var shown by remember { mutableStateOf(false) }
+    var origin by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+    var card by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    LaunchedEffect(app.switchingProfile) {
+        if (app.switchingProfile) {
+            origin = if (app.lastTouchX >= 0f) androidx.compose.ui.geometry.Offset(app.lastTouchX, app.lastTouchY) else null
+            shown = true
+            if (reduceMotion) progress.snapTo(1f) else progress.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 420f))
+        } else if (shown) {
+            if (reduceMotion) progress.snapTo(0f) else progress.animateTo(0f, tween(220))
+            shown = false
+        }
+    }
+    LaunchedEffect(shown) { if (shown) app.loadProfileSpaces() }
+    if (!shown) return
+    androidx.activity.compose.BackHandler { app.switchingProfile = false }
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize()
+                .graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
+                .background(Color(0x66021937))
+                .pointerInput(Unit) { detectTapGestures { app.switchingProfile = false } },
+        )
         Column(
-            Modifier.padding(horizontal = 18.dp).padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(
-                app.t("profileSwitchTitle"), style = title(19, color = p.ink),
-                modifier = Modifier.semantics { heading() },
-            )
-            Column(Modifier.fillMaxWidth().nexisCard(p)) {
-                app.profileSpaces.forEachIndexed { index, item ->
-                    if (index > 0) HorizontalDivider(Modifier.padding(start = 74.dp), color = p.line)
-                    ProfileSpaceRow(item)
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .clickable(role = Role.Button) {
-                        app.switchingProfile = false
-                        app.orgCreateRequested = true
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .navigationBarsPadding().padding(10.dp)
+                .onGloballyPositioned { card = it.boundsInRoot() }
+                .graphicsLayer {
+                    val r = card
+                    val o = origin
+                    transformOrigin = if (r != null && o != null && r.width > 0f && r.height > 0f) {
+                        TransformOrigin((o.x - r.left) / r.width, (o.y - r.top) / r.height)
+                    } else {
+                        TransformOrigin(0.5f, 1f)
                     }
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Box(Modifier.size(48.dp).background(p.soft, RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, tint = p.ink)
+                    val scale = 0.08f + 0.92f * progress.value
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = (progress.value * 2.5f).coerceIn(0f, 1f)
                 }
-                Text(app.t("orgCreateRow"), style = body(16, FontWeight.SemiBold, p.ink))
+                .clip(RoundedCornerShape(28.dp)).background(p.bg)
+                .pointerInput(Unit) { detectTapGestures { } }
+                .semantics { paneTitle = app.t("profileSwitchTitle") },
+        ) {
+            Box(
+                Modifier.padding(top = 10.dp).size(width = 36.dp, height = 5.dp)
+                    .background(p.line, RoundedCornerShape(3.dp)).align(Alignment.CenterHorizontally),
+            )
+            Column(
+                Modifier.padding(horizontal = 18.dp).padding(top = 10.dp, bottom = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    app.t("profileSwitchTitle"), style = title(19, color = p.ink),
+                    modifier = Modifier.semantics { heading() },
+                )
+                Column(Modifier.fillMaxWidth().nexisCard(p)) {
+                    app.profileSpaces.forEachIndexed { index, item ->
+                        if (index > 0) HorizontalDivider(Modifier.padding(start = 74.dp), color = p.line)
+                        ProfileSpaceRow(item)
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .clickable(role = Role.Button) {
+                            app.switchingProfile = false
+                            app.orgCreateRequested = true
+                        }
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(Modifier.size(48.dp).background(p.soft, RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = p.ink)
+                    }
+                    Text(app.t("orgCreateRow"), style = body(16, FontWeight.SemiBold, p.ink))
+                }
             }
         }
     }

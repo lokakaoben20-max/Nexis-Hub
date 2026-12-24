@@ -116,8 +116,12 @@ struct ServicePauseSheet: View {
                        app.t("servicePauseMorningSub", ["time": app.clock(app.tomorrowMorning)])) {
                     await app.setService(false, until: app.tomorrowMorning)
                 }
-                option("xmark", app.t("serviceStop"), app.t("serviceStopSub"), danger: true) {
-                    await app.setService(false)
+                // Maintenir pour confirmer (choix de Ben du 2026-12-24) : on garde
+                // le doigt appuyé, la ligne se remplit de rouge ; lâchée trop
+                // tôt, elle se vide et rien ne s'arrête.
+                HoldToConfirmRow(symbol: "xmark", title: app.t("serviceStop"), subtitle: app.t("serviceStopHold")) {
+                    dismiss()
+                    Task { await app.setService(false) }
                 }
             } else {
                 option("play.fill", app.t("serviceResume"), app.t("serviceResumeSub")) {
@@ -172,6 +176,63 @@ struct ServicePauseSheet: View {
     }
 }
 
+/// Une ligne rouge qui ne s'active qu'en gardant le doigt appuyé 1,2 seconde.
+/// VoiceOver l'active d'un double toucher, comme un bouton.
+struct HoldToConfirmRow: View {
+    let symbol: String
+    let title: String
+    let subtitle: String
+    let onConfirm: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var fill: CGFloat = 0
+    @State private var pressing = false
+    private let duration = 1.2
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(Nexis.danger)
+                .frame(width: 40, height: 40)
+                .background(Nexis.danger.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body(15, .semibold)).foregroundStyle(Nexis.danger)
+                Text(subtitle).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Nexis.surface
+                    Nexis.danger.opacity(0.16).frame(width: geo.size.width * fill)
+                }
+            }
+        }
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Nexis.danger.opacity(pressing ? 0.6 : 0.25), lineWidth: 1))
+        .scaleEffect(pressing ? 0.98 : 1)
+        .animation(.easeOut(duration: 0.12), value: pressing)
+        .contentShape(shape)
+        .onLongPressGesture(minimumDuration: duration, maximumDistance: 40) {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            onConfirm()
+        } onPressingChanged: { now in
+            pressing = now
+            if now {
+                withAnimation(reduceMotion ? nil : .linear(duration: duration * Double(1 - fill))) { fill = 1 }
+            } else {
+                withAnimation(.easeOut(duration: 0.25)) { fill = 0 }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onConfirm() }
+    }
+}
+
 // MARK: - Profil sur le modèle de la capture de Ben (2026-12-23)
 
 /// Le haut du Profil : grand avatar avec l'appareil photo, nom, commune,
@@ -218,12 +279,13 @@ struct ProfileHero: View {
             }
             HStack(spacing: 10) {
                 if canSwitch {
-                    Button { app.switchingProfile = true } label: {
+                    Button { app.openProfileSwitch(from: "profile-card") } label: {
                         Label(app.t("profileSwitchTitle"), systemImage: "arrow.left.arrow.right")
                             .font(.body(15, .bold))
                             .foregroundStyle(Nexis.accent)
                             .frame(maxWidth: .infinity, minHeight: 50)
                             .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .profileSwitchSource("profile-card")
                             .overlay(alignment: .topTrailing) {
                                 if app.otherSpacesNews > 0 { NewsDot(count: app.otherSpacesNews).offset(x: 6, y: -6) }
                             }

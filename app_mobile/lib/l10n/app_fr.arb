@@ -1694,6 +1694,7 @@
   },
   "serviceStop": "Ne plus recevoir de demandes",
   "serviceStopSub": "Jusqu'à ce que vous repreniez",
+  "serviceStopHold": "Gardez le doigt appuyé pour arrêter",
   "serviceResume": "Reprendre maintenant",
   "serviceResumeSub": "Les demandes arrivent tout de suite",
   "serviceInSettings": "Changer dans les réglages",

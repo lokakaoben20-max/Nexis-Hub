@@ -92,6 +92,10 @@ class AppModel(
     /** Fenêtre « Changer de profil » ouverte (carte du Profil, avatar de
      * l'accueil, double toucher sur l'onglet Profil). */
     var switchingProfile by mutableStateOf(false)
+    /** Où le doigt a touché l'écran en dernier (pixels de la fenêtre) : la
+     * fenêtre « Changer de profil » sort de là. Négatif tant qu'on ne sait pas. */
+    var lastTouchX = -1f
+    var lastTouchY = -1f
 
     /** Les profils de la personne : client, prestataire, entreprises. */
     var profileSpaces by mutableStateOf(emptyList<ProfileSpaceItem>())

@@ -24,6 +24,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.nexishub.app.screens.ProfileSwitchSheet
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
@@ -161,9 +165,23 @@ fun NexisRoot(app: AppModel, capture: Capture?) {
         onDispose { lifecycle.removeObserver(observer) }
     }
     val hidden = app.locked || app.covered
-    Box(Modifier.fillMaxSize()) {
-        // Derrière le verrou, rien n'est lu par TalkBack.
-        Box(if (hidden) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
+    Box(
+        Modifier.fillMaxSize().pointerInput(Unit) {
+            // Le dernier endroit touché : « Changer de profil » en sort.
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    event.changes.firstOrNull { it.changedToDown() }?.let {
+                        app.lastTouchX = it.position.x
+                        app.lastTouchY = it.position.y
+                    }
+                }
+            }
+        },
+    ) {
+        // Derrière le verrou, rien n'est lu par TalkBack ; derrière la fenêtre
+        // « Changer de profil » non plus.
+        Box(if (hidden || app.switchingProfile) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
             Crossfade(targetState = app.signedIn, label = "session") { signedIn ->
                 when {
                     !signedIn -> EntryFlow(start)
@@ -172,6 +190,7 @@ fun NexisRoot(app: AppModel, capture: Capture?) {
                 }
             }
         }
+        if (app.signedIn && !hidden) ProfileSwitchSheet()
         AnimatedVisibility(visible = app.signedIn && app.locked, enter = fadeIn(), exit = fadeOut()) {
             LockScreen()
         }

@@ -254,6 +254,8 @@ struct NexisTabBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Deux touchers sur le Profil : « Changer de profil » sort de l'onglet.
+        .profileSwitchSource("tab-\(item.tab)")
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
     }
@@ -278,7 +280,9 @@ struct NexisTabBar: View {
         }
         // Le bord qui part devant arrive le premier : la bulle s'étire puis se resserre.
         let fast = Animation.spring(response: 0.26, dampingFraction: 0.72)
-        let slow = Animation.spring(response: 0.46, dampingFraction: 0.62)
+        // L'onglet glissant (choix de Ben du 2026-12-24) : le bord arrière part
+        // un instant après l'avant, puis le rattrape.
+        let slow = Animation.spring(response: 0.46, dampingFraction: 0.62).delay(0.07)
         if to > from {
             withAnimation(fast) { right = r }
             withAnimation(slow) { left = l }

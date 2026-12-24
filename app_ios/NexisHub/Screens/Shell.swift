@@ -13,6 +13,9 @@ enum AppTab: Hashable {
 struct ShellView: View {
     @Environment(AppModel.self) private var app
     @State private var tab: AppTab = .home
+    /// La fenêtre « Changer de profil » sort de ce qu'on a touché (choix de Ben
+    /// du 2026-12-24, maquette « Transitions NexisHub »).
+    @Namespace private var profileZoom
 
     var body: some View {
         @Bindable var app = app
@@ -81,7 +84,7 @@ struct ShellView: View {
                     NexisTabBar(tab: $tab, items: tabItems, tint: barTint, navy: app.orgSpaceId != nil) { tapped in
                         // Deux touchers sur le Profil : « Changer de profil »,
                         // comme sur Facebook.
-                        if tapped == .profile && app.profileSpaces.count > 1 { app.switchingProfile = true }
+                        if tapped == .profile && app.profileSpaces.count > 1 { app.openProfileSwitch(from: "tab-profile") }
                     }
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -92,6 +95,7 @@ struct ShellView: View {
         // on sent qu'on n'est plus dans son compte personnel.
         .tint(spaceTint)
         .environment(\.nexisOrgSpace, app.orgSpaceId != nil)
+        .environment(\.profileZoom, profileZoom)
         .onAppear {
             switch app.capture {
             case "missions", "missions-empty": tab = .missions
@@ -146,7 +150,14 @@ struct ShellView: View {
         }
         // « Changer de profil » : la même fenêtre depuis la carte du Profil,
         // l'avatar des accueils et le double toucher sur l'onglet Profil.
-        .sheet(isPresented: $app.switchingProfile) { ProfileSwitchSheet() }
+        .sheet(isPresented: $app.switchingProfile, onDismiss: { app.profileSwitchSource = "" }) {
+            if app.profileSwitchSource.isEmpty {
+                ProfileSwitchSheet()
+            } else {
+                ProfileSwitchSheet()
+                    .navigationTransition(.zoom(sourceID: app.profileSwitchSource, in: profileZoom))
+            }
+        }
         // Les profils de la personne, pour l'avatar, le point rouge et le double toucher.
         .task(id: app.revision) { await app.loadProfileSpaces() }
         .overlay {

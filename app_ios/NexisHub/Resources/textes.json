@@ -3450,6 +3450,11 @@
   "fr": "Ne plus recevoir de demandes",
   "ln": "Kozwa lisusu basenga te"
  },
+ "serviceStopHold": {
+  "en": "Press and hold to stop",
+  "fr": "Gardez le doigt appuyé pour arrêter",
+  "ln": "Tia mosapi mpe tika yango mpo na kotelemisa"
+ },
  "serviceStopSub": {
   "en": "Until you start again",
   "fr": "Jusqu'à ce que vous repreniez",

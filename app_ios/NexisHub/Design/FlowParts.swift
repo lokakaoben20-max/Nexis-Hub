@@ -491,12 +491,16 @@ struct BusyLabel: View {
     var systemImage: String? = nil
     var busy = false
     var loaderColor: Color = .white
+    /// Dans un bouton Nexis, le bouton lui-même devient barre pendant l'attente.
+    @Environment(\.nexisBarMorph) private var morph
 
     var body: some View {
         ZStack {
             WideLabel(text: text, systemImage: systemImage).opacity(busy ? 0 : 1)
-            if busy { PictoLoader(size: 22, color: loaderColor, label: text) }
+            if busy && !morph { PictoLoader(size: 22, color: loaderColor, label: text) }
         }
+        .preference(key: NexisBusyKey.self, value: busy)
+        .accessibilityAddTraits(busy ? .updatesFrequently : [])
     }
 }
 
@@ -676,6 +680,9 @@ private struct NexisToggleBody: View {
     let configuration: ToggleStyleConfiguration
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// L'interrupteur écrasé (choix de Ben du 2026-12-24) : le carré blanc
+    /// s'étire pendant qu'il glisse, puis reprend sa forme.
+    @State private var squash = false
     /// `.labelsHidden()` : l'interrupteur seul, sans son texte (le texte est
     /// déjà dans la ligne, comme dans les réglages du Profil).
     @Environment(\.labelsVisibility) private var labelsVisibility
@@ -696,11 +703,18 @@ private struct NexisToggleBody: View {
                         .frame(width: 54, height: 32)
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Color.white)
-                        .frame(width: 24, height: 24)
+                        .frame(width: squash ? 34 : 24, height: 24)
                         .shadow(color: Nexis.navy.opacity(0.18), radius: 0, y: 2)
                         .padding(4)
                 }
-                .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.65), value: on)
+                .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.62), value: on)
+            }
+            .onChange(of: on) {
+                guard !reduceMotion else { return }
+                withAnimation(.easeOut(duration: 0.12)) { squash = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { squash = false }
+                }
             }
             .contentShape(Rectangle())
         }

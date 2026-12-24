@@ -9,6 +9,16 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -243,20 +253,62 @@ fun NexisButton(
         else -> Triple(p.surface, ink, ink)
     }
     val lift by animateDpAsState(if (down) 0.dp else 4.dp, tween(80), label = "relief")
+    // Le bouton qui devient barre (choix de Ben du 2026-12-24, maquette
+    // « Transitions NexisHub ») : pendant l'attente, il se resserre en barre
+    // de progression, puis revient.
+    val busy = kind == NexisButtonKind.LOADING
+    val reduceMotion = rememberReduceMotion()
+    val morph = if (reduceMotion) snap<androidx.compose.ui.unit.Dp>() else spring(dampingRatio = 0.8f, stiffness = 500f)
+    val faceHeight by animateDpAsState(if (busy) 12.dp else 54.dp, morph, label = "barre-hauteur")
+    val radius by animateDpAsState(if (busy) 6.dp else 16.dp, morph, label = "barre-coins")
+    val face = RoundedCornerShape(radius)
+    val barTint = if (LocalOrgSpace.current) Color(0xFF0E3A78) else Nexis.brand
     Box(modifier.fillMaxWidth().height(58.dp)) {
-        Box(Modifier.fillMaxWidth().height(54.dp).offset(y = 4.dp).background(lip, shape))
-        Row(
+        Box(
+            Modifier.fillMaxWidth().height(54.dp).offset(y = 4.dp)
+                .graphicsLayer { alpha = if (busy) 0f else 1f }.background(lip, shape),
+        )
+        Box(
             Modifier.fillMaxWidth().height(54.dp).offset(y = 4.dp - lift)
-                .clip(shape).background(fill, shape)
-                .then(if (kind == NexisButtonKind.SECONDARY && enabled) Modifier.border(2.dp, ink, shape) else Modifier)
-                .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
+                .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
         ) {
-            CompositionLocalProvider(LocalContentColor provides text) { content() }
+            Box(
+                Modifier.fillMaxWidth().height(faceHeight).clip(face)
+                    .background(if (busy) barTint.copy(alpha = 0.22f) else fill, face)
+                    .then(if (kind == NexisButtonKind.SECONDARY && enabled) Modifier.border(2.dp, ink, face) else Modifier),
+            ) {
+                if (busy) NexisBarSweep(barTint, reduceMotion, Modifier.matchParentSize())
+            }
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 16.dp).graphicsLayer { alpha = if (busy) 0f else 1f },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CompositionLocalProvider(LocalContentColor provides text) { content() }
+            }
         }
     }
+}
+
+/** Le trait qui va et vient dans la barre tant que l'attente dure. */
+@Composable
+private fun NexisBarSweep(tint: Color, reduceMotion: Boolean, modifier: Modifier) {
+    val sweep = rememberInfiniteTransition(label = "barre")
+    val t by sweep.animateFloat(
+        0f, 1f, infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "trait",
+    )
+    Box(
+        modifier.drawBehind {
+            val w = if (reduceMotion) size.width else size.width * 0.35f
+            val x = if (reduceMotion) 0f else (size.width - w) * t
+            drawRoundRect(
+                tint, topLeft = androidx.compose.ui.geometry.Offset(x, 0f),
+                size = androidx.compose.ui.geometry.Size(w, size.height),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2),
+            )
+        },
+    )
 }
 
 /** Carte de contenu : surface pleine, coins de 20 et trait fin, sans ombre. */

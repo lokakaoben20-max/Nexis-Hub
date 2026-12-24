@@ -620,7 +620,8 @@ fun NexisRowIcon(icon: ImageVector) {
 // Interrupteur
 
 /** Interrupteur Nexis, le même sur iPhone et Android : carré aux coins doux,
- * bleu Nexis quand il est ouvert. Sans onCheckedChange, c'est la ligne qui
+ * bleu Nexis quand il est ouvert. Interrupteur écrasé (choix de Ben du
+ * 2026-12-24) : le carré blanc s'étire pendant qu'il glisse. Sans onCheckedChange, c'est la ligne qui
  * le porte qui réagit au toucher. */
 @Composable
 fun NexisSwitch(
@@ -648,8 +649,12 @@ fun NexisSwitch(
             )
             .padding(4.dp),
     ) {
+        // Au milieu de sa course, le carré s'étire de 10 dp, puis reprend sa forme.
+        val stretch = (1f - kotlin.math.abs(2f * x - 1f)).coerceIn(0f, 1f)
+        val thumb = 24.dp + 10.dp * stretch
         Box(
-            Modifier.offset(x = 22.dp * x).size(24.dp)
+            Modifier.offset(x = (46.dp - thumb) * x)
+                .size(width = thumb, height = 24.dp)
                 .drawBehind {
                     drawRoundRect(
                         Color(0x2E021937),

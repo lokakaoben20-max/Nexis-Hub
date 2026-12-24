@@ -61,6 +61,8 @@ final class AppModel {
     /// Fenêtre « Changer de profil » ouverte (carte du Profil, avatar de
     /// l'accueil, double toucher sur l'onglet Profil).
     var switchingProfile = false
+    /// Ce qui a été touché pour l'ouvrir : la fenêtre sort de là (zoom d'iOS).
+    var profileSwitchSource = ""
     /// Les profils de la personne : client, prestataire, entreprises.
     var profileSpaces: [ProfileSpaceItem] = []
     /// Profil vers lequel on passe : l'écran de passage le montre.

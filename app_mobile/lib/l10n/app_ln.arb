@@ -951,6 +951,7 @@
   },
   "serviceStop": "Kozwa lisusu basenga te",
   "serviceStopSub": "Tii okozongela",
+  "serviceStopHold": "Tia mosapi mpe tika yango mpo na kotelemisa",
   "serviceResume": "Kozongela sikoyo",
   "serviceResumeSub": "Basenga ekoya noki",
   "serviceInSettings": "Kobongola na ba réglages",

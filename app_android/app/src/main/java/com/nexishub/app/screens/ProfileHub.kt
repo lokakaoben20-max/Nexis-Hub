@@ -3,6 +3,12 @@
 package com.nexishub.app.screens
 
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -192,7 +198,10 @@ fun ServicePauseSheet(inService: Boolean, communes: List<String>, onDismiss: () 
                 PauseOption(Icons.Rounded.Bedtime, app.t("servicePauseMorning"), app.t("servicePauseMorningSub", "time" to app.clock(morning))) {
                     run { app.setService(false, morning) }
                 }
-                PauseOption(Icons.Rounded.Close, app.t("serviceStop"), app.t("serviceStopSub"), danger = true) {
+                // Maintenir pour confirmer (choix de Ben du 2026-12-24) : on garde le
+                // doigt appuyé, la ligne se remplit de rouge ; lâchée trop tôt,
+                // elle se vide et rien ne s'arrête.
+                HoldToConfirmRow(Icons.Rounded.Close, app.t("serviceStop"), app.t("serviceStopHold")) {
                     run { app.setService(false) }
                 }
             } else {
@@ -227,6 +236,62 @@ private fun PauseOption(icon: ImageVector, heading: String, sub: String, danger:
         ) { Icon(icon, contentDescription = null, tint = ink) }
         Column(Modifier.weight(1f)) {
             Text(heading, style = body(15, FontWeight.SemiBold, ink))
+            Text(sub, style = body(13, color = p.muted))
+        }
+    }
+}
+
+/** Une ligne rouge qui ne s'active qu'en gardant le doigt appuyé 1,2 seconde.
+ * TalkBack l'active d'un double toucher, comme un bouton. */
+@Composable
+fun HoldToConfirmRow(icon: ImageVector, heading: String, sub: String, onConfirm: () -> Unit) {
+    val p = LocalPalette.current
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val reduceMotion = com.nexishub.app.ui.rememberReduceMotion()
+    val fill = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var pressing by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth()
+            .graphicsLayer { val s = if (pressing) 0.98f else 1f; scaleX = s; scaleY = s }
+            .clip(shape)
+            .drawBehind {
+                drawRect(p.surface)
+                drawRect(Nexis.danger.copy(alpha = 0.16f), size = size.copy(width = size.width * fill.value))
+            }
+            .border(1.dp, Nexis.danger.copy(alpha = if (pressing) 0.6f else 0.25f), shape)
+            .pointerInput(Unit) {
+                androidx.compose.foundation.gestures.detectTapGestures(onPress = {
+                    pressing = true
+                    val hold = scope.launch {
+                        val left = (1200 * (1f - fill.value)).toInt().coerceAtLeast(1)
+                        if (reduceMotion) kotlinx.coroutines.delay(left.toLong()) else fill.animateTo(1f, tween(left, easing = androidx.compose.animation.core.LinearEasing))
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        onConfirm()
+                    }
+                    tryAwaitRelease()
+                    pressing = false
+                    if (hold.isActive) {
+                        hold.cancel()
+                        scope.launch { fill.animateTo(0f, tween(250)) }
+                    }
+                })
+            }
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                onClick(label = heading) { onConfirm(); true }
+            }
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(40.dp).background(Nexis.danger.copy(alpha = 0.1f), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, contentDescription = null, tint = Nexis.danger) }
+        Column(Modifier.weight(1f)) {
+            Text(heading, style = body(15, FontWeight.SemiBold, Nexis.danger))
             Text(sub, style = body(13, color = p.muted))
         }
     }

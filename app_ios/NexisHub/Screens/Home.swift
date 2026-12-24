@@ -61,9 +61,10 @@ struct HomeView: View {
                 // plusieurs, le Profil sinon.
                 if let profile {
                     Button {
-                        if app.profileSpaces.count > 1 { app.switchingProfile = true } else { onTab(.profile) }
+                        if app.profileSpaces.count > 1 { app.openProfileSwitch(from: "home-avatar") } else { onTab(.profile) }
                     } label: {
                         InitialsAvatar(initials: profile.initials, size: 38, photoKey: "me")
+                            .profileSwitchSource("home-avatar")
                             .overlay(alignment: .topTrailing) {
                                 if app.otherSpacesNews > 0 {
                                     Circle().fill(Nexis.newBadge)
