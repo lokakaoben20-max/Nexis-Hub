@@ -133,6 +133,8 @@ GATED_ROUTES = {
     ("POST", "/api/bot/missions/{mission_id}/payment-intents"): "client",
     ("POST", "/api/me/client-requests"): "client",
     ("POST", "/api/bot/diagnostic-offers/{offer_id}/accept"): "client",
+    ("POST", "/api/bot/diagnostic-offers/{offer_id}/pay"): "client",
+    ("POST", "/api/bot/diagnostic-offers/{offer_id}/payment-intents"): "client",
     # Nouvelles actions de prestataire.
     ("POST", "/api/bot/quotes"): "provider",
     ("POST", "/api/bot/quotes/{quote_id}/revise"): "provider",

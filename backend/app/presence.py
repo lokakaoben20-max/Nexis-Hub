@@ -230,13 +230,14 @@ def report_wrong_person(db: Session, mission_id: int, client_account_id: int) ->
     presence = _presence(db, mission_id)
     if presence is not None and presence.wrong_person_reported_at is not None:
         return PresenceResult(mission, presence)
-    if diagnostic.waiting_on_site(db, mission) is not None and not diagnostic.active_booking(db, mission_id).fee:
-        # Diagnostic offert : aucun argent à geler. La réservation prend fin
-        # et la demande est close ; prestataire et équipe sont prévenus.
+    if diagnostic.waiting_on_site(db, mission) is not None:
+        # Pendant un diagnostic : la réservation prend fin et la demande est
+        # close ; prestataire et équipe sont prévenus. Diagnostic payant :
+        # l'argent reste bloqué, l'équipe tranche (Ben, 24/12/2026).
         presence = presence or _presence(db, mission_id, create=True)
         presence.wrong_person_reported_at = _utcnow()
         diagnostic.end_for_wrong_person(db, mission)
-        evenements.diagnostic_wrong_person(db, mission)
+        evenements.diagnostic_wrong_person(db, mission, held=diagnostic.is_held(db, mission_id))
         transactions.commit(db)
         return PresenceResult(mission, presence, changed=True, events=["wrong_person"])
     presence = presence or _presence(db, mission_id, create=True)

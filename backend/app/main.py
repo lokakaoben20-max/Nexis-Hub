@@ -562,6 +562,18 @@ class PaymentIntentPayload(BaseModel):
     operator: str
 
 
+class DiagnosticPayPayload(BaseModel):
+    """Payer une offre de diagnostic depuis le portefeuille. Montant, devise
+    et prestataire sont ceux de l'offre enregistrée."""
+
+    method: Literal["wallet"]
+
+
+class DiagnosticIntentPayload(BaseModel):
+    phone: str
+    operator: str
+
+
 class PayoutPayload(BaseModel):
     amount: float
     currency: str
@@ -1809,7 +1821,7 @@ def create_diagnostic_offer(mission_id: int, actor: Actor = Depends(current_acto
         }
 
 
-def _diagnostic_decision(request: Request, response: Response, actor: Actor, key: str | None, decide) -> dict:
+def _diagnostic_decision(request: Request, response: Response, actor: Actor, key: str | None, decide, body: dict | None = None) -> dict:
     """Geste du client de la mission sur le diagnostic. Écriture et clé
     d'idempotence (WhatsApp) validées ensemble ; rejoué, même réponse."""
 
@@ -1821,12 +1833,15 @@ def _diagnostic_decision(request: Request, response: Response, actor: Actor, key
             mission = decide(db, client_account_id)
         except diagnostic.DiagnosticRefused as refusal:
             raise _diagnostic_refusal(refusal) from refusal
+        except ledger.MoneyError as error:
+            # Paiement du diagnostic refusé (solde, compte) : rien n'est écrit.
+            raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
         if mission is None:
             raise HTTPException(status_code=404, detail={"code": "diagnostic_offer_not_found"})
         db.flush()
         return jsonable_encoder(_for_channel(actor, {"status": "ok", **_mission_view(db, mission, "client")}))
 
-    return _run_idempotent(request, response, actor, key, {}, action)
+    return _run_idempotent(request, response, actor, key, body or {}, action)
 
 
 def _offer_mission(db, offer) -> BotMission | None:
@@ -1849,6 +1864,89 @@ def accept_diagnostic_offer(
         request, response, actor, idempotency_key,
         lambda db, client: _offer_mission(db, diagnostic.decide_accept_offer(db, offer_id, client)),
     )
+
+
+@router.post("/api/bot/diagnostic-offers/{offer_id}/pay")
+@needs_terms(conditions.CLIENT)
+@open_to(ledger.TELEGRAM, ledger.WHATSAPP)
+@idempotent
+def pay_diagnostic_offer(
+    offer_id: int,
+    payload: DiagnosticPayPayload,
+    request: Request,
+    response: Response,
+    actor: Actor = Depends(current_actor),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+):
+    """Le client choisit une offre de diagnostic payante en la payant depuis
+    son portefeuille : réservation et paiement dans la même transaction."""
+    return _diagnostic_decision(
+        request, response, actor, idempotency_key,
+        lambda db, client: _offer_mission(
+            db, diagnostic.decide_accept_offer(db, offer_id, client, method=payload.method)
+        ),
+        body=payload.model_dump(),
+    )
+
+
+@router.post("/api/bot/diagnostic-offers/{offer_id}/payment-intents")
+@needs_terms(conditions.CLIENT)
+@open_to(ledger.TELEGRAM, ledger.WHATSAPP)
+@idempotent
+def create_diagnostic_payment_intent(
+    offer_id: int,
+    payload: DiagnosticIntentPayload,
+    request: Request,
+    response: Response,
+    actor: Actor = Depends(current_actor),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+):
+    """Paiement Mobile Money d'une offre de diagnostic payante : l'offre est
+    choisie quand l'agrégateur confirme l'argent. Même idempotence que le
+    paiement d'un devis (`create_payment_intent`)."""
+    try:
+        key = idempotency.check_key(idempotency_key, required=actor.channel != ledger.TELEGRAM)
+    except idempotency.IdempotencyError as error:
+        raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+    with SessionLocal() as db:
+        remember = None
+        if key is not None:
+            request_fingerprint = idempotency.fingerprint(
+                route=f"{request.method} {request.scope['route'].path}",
+                channel=actor.channel,
+                actor_id=actor.external_id,
+                path_params=dict(request.path_params),
+                body=payload.model_dump(),
+            )
+            try:
+                replay = idempotency.replay_of(db, channel=actor.channel, key=key, request_fingerprint=request_fingerprint)
+            except idempotency.IdempotencyError as error:
+                db.rollback()
+                raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+            if replay is not None:
+                db.commit()  # rien écrit : libère le verrou de la clé
+                response.headers["Idempotent-Replayed"] = "true"
+                return _for_channel(actor, _intent_response(db, db.get(PaymentIntent, replay["intent_id"])))
+
+            def remember(intent: PaymentIntent) -> None:
+                idempotency.remember(
+                    db, channel=actor.channel, key=key, request_fingerprint=request_fingerprint, body={"intent_id": intent.id}
+                )
+
+        client = ledger.account_id_for(db, actor.channel, actor.external_id)
+        if client is None:
+            raise HTTPException(status_code=404, detail={"code": "diagnostic_offer_not_found"})
+        try:
+            intent = mobile_money.create_diagnostic_intent(
+                db, offer_id, phone=payload.phone, operator=payload.operator, client_account_id=client, also=remember
+            )
+        except ledger.MoneyError as error:
+            db.rollback()
+            raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+        if intent is None:
+            db.rollback()
+            raise HTTPException(status_code=404, detail={"code": "diagnostic_offer_not_found"})
+        return _for_channel(actor, _intent_response(db, intent))
 
 
 @router.post("/api/bot/diagnostic-offers/{offer_id}/reject")
@@ -1982,6 +2080,8 @@ def _intent_to_dict(intent: PaymentIntent) -> dict:
         "failure_reason": intent.failure_reason,
         "received_amount": str(intent.received_amount) if intent.received_amount is not None else None,
         "received_currency": intent.received_currency,
+        "purpose": intent.purpose,
+        "offer_id": intent.offer_id,
     }
 
 

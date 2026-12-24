@@ -37,7 +37,6 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -66,6 +65,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nexishub.app.AppModel
 import com.nexishub.app.LocalApp
+import com.nexishub.app.screens.MaintenanceCard
+import com.nexishub.app.screens.showsMaintenanceCard
 import com.nexishub.app.data.Mission
 import com.nexishub.app.data.MobileOperator
 import com.nexishub.app.data.PaymentState
@@ -271,10 +272,7 @@ fun RoundIconButton(icon: ImageVector, label: String, size: Dp = 42.dp, onClick:
 
 // Étapes
 
-/** WAITING : l'étape en cours se règle dans les secondes ou les minutes qui
- * viennent (une réponse de l'opérateur) ; son point devient un indicateur
- * d'attente. NOW reste pour une étape en cours plus longue. */
-enum class StepState { DONE, NOW, WAITING, TODO }
+enum class StepState { DONE, NOW, TODO }
 
 data class StepItem(val title: String, val sub: String? = null, val time: String? = null, val state: StepState)
 
@@ -322,10 +320,6 @@ private fun StepDot(state: StepState, p: NexisPalette) {
             Modifier.size(22.dp).background(p.surface, CircleShape).border(2.dp, Nexis.brand, CircleShape),
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(8.dp).background(Nexis.brand, CircleShape)) }
-        // Le rond clair reste visible même quand le téléphone coupe les animations.
-        StepState.WAITING -> Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(Modifier.size(20.dp), color = Nexis.brand, strokeWidth = 2.5.dp, trackColor = Nexis.brand.copy(alpha = 0.28f))
-        }
         StepState.TODO -> Box(
             Modifier.size(22.dp).background(p.surface, CircleShape).border(2.dp, pick(0xFFC9D0DB, 0xFF3A4A66), CircleShape),
         )
@@ -512,8 +506,11 @@ fun FlowScaffold(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
                 .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
-            content = content,
-        )
+        ) {
+            // Écran d'argent pendant la maintenance : la carte sous le titre.
+            if (showsMaintenanceCard()) MaintenanceCard()
+            content()
+        }
     }
 }
 

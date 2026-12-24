@@ -393,12 +393,18 @@ fun TabScaffold(heading: String, actions: @Composable () -> Unit = {}, content: 
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         containerColor = p.bg,
         topBar = {
-            LargeTopAppBar(
-                title = { Text(heading, maxLines = 1) },
-                actions = { actions() },
-                colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = p.bg, scrolledContainerColor = p.surface),
-                scrollBehavior = scroll,
-            )
+            Column {
+                LargeTopAppBar(
+                    title = { Text(heading, maxLines = 1) },
+                    actions = { actions() },
+                    colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = p.bg, scrolledContainerColor = p.surface),
+                    scrollBehavior = scroll,
+                )
+                // Écran d'argent pendant la maintenance : la carte sous le titre.
+                if (showsMaintenanceCard()) {
+                    MaintenanceCard(Modifier.background(p.bg).padding(start = 18.dp, end = 18.dp, bottom = 8.dp))
+                }
+            }
         },
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         content = content,
@@ -869,6 +875,11 @@ private fun EmptyMissions(height: androidx.compose.ui.unit.Dp) {
 
 @Composable
 private fun WalletTab() {
+    MoneyScreen { WalletTabContent() }
+}
+
+@Composable
+private fun WalletTabContent() {
     val app = LocalApp.current
     val p = LocalPalette.current
     var wallet by remember { mutableStateOf(Wallet.EMPTY) }

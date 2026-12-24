@@ -175,6 +175,15 @@
   "pendingWaiting": "En attente de confirmation",
   "pendingWithin": "Vous avez 5 minutes",
   "pendingSecured": "Argent sécurisé par NexisHub",
+  "paySecuredTitle": "Paiement sécurisé",
+  "paySecuredText": "{amount} sont gardés par NexisHub jusqu'à la fin de la mission.",
+  "@paySecuredText": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "pendingNotify": "Nous prévenons {name} tout de suite",
   "nothingReceived": "Je n'ai rien reçu",
   "paymentTitle": "Paiement",
@@ -770,6 +779,9 @@
   "noNotifications": "Aucune notification pour l'instant. Vous serez prévenu ici des devis, des missions et de votre argent.",
   "notificationsLoadFailed": "Impossible de charger les notifications. Vérifiez votre connexion.",
   "offlineTitle": "Pas de connexion",
+  "maintenanceTitle": "Maintenance en cours",
+  "maintenanceText": "NexisHub est en maintenance. Votre argent et vos demandes sont en sécurité, et vos délais seront prolongés. Réessayez un peu plus tard.",
+  "maintenanceBanner": "NexisHub est en maintenance. Votre argent est en sécurité ; réessayez un peu plus tard.",
   "notificationUnread": "Non lue",
   "notifWhatTitle": "Ce que NexisHub vous envoie",
   "notifQuotes": "Devis reçus et réponses",

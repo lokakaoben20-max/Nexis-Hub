@@ -318,6 +318,9 @@ class ApiClient(
      * à l'écran de bienvenue. */
     var onSessionLost: (() -> Unit)? = null
 
+    /** Le serveur répond « NexisHub est en maintenance » (503 `maintenance`). */
+    var onMaintenance: (() -> Unit)? = null
+
     val session: StoredSession? get() = vault.load()
 
     fun store(session: StoredSession) = vault.save(session)
@@ -387,6 +390,7 @@ class ApiClient(
             return call(method, path, body, authorized, signedBody, idempotencyKey, retried = true)
         }
         if (authorized && response.status == 401) sessionLost()
+        if (response.status == 503 && code == "maintenance") onMaintenance?.invoke()
         throw NexisRefusal(code)
     }
 

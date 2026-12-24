@@ -121,6 +121,7 @@ struct WalletView: View {
             .scrollContentBackground(.hidden)
             .background(Nexis.bg)
             .navigationTitle(app.t("navWallet"))
+            .moneyScreen()
             .task(id: app.revision) {
                 wallet = (try? await app.repository.wallet()) ?? .empty
                 movements = (try? await app.repository.movements()) ?? []

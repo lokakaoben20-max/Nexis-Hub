@@ -235,6 +235,23 @@ def mismatches(limit: int = 50, nexis_console: str | None = Cookie(default=None,
         return {"intents": [equipe.mismatch_view(db, intent) for intent in equipe.mismatches(db, limit)]}
 
 
+@router.get("/held-diagnostics")
+def held_diagnostics(limit: int = 50, nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, Any]:
+    """Diagnostics payants dont l'argent est bloqué après « Ce n'est pas
+    lui » : l'équipe rembourse le client ou paie le prestataire."""
+    with database.SessionLocal() as db:
+        _session(db, nexis_console)
+        return {"diagnostics": [equipe.held_diagnostic_view(db, mission) for mission in equipe.held_diagnostics(db, limit)]}
+
+
+@router.get("/rate")
+def rate(nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, Any]:
+    """Taux du dollar en francs en vigueur (prix des diagnostics en francs)."""
+    with database.SessionLocal() as db:
+        _session(db, nexis_console)
+        return {"rate": equipe.rate_view(db)}
+
+
 @router.get("/switches")
 def switches(nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, Any]:
     with database.SessionLocal() as db:

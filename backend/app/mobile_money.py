@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from backend.app import destinations, evenements, interrupteurs, ledger
 from backend.app.ledger import CENT, ZERO, MoneyError, to_money
-from backend.app.models import NexisAccount, PaymentIntent, Payout
+from backend.app.models import BotMission, NexisAccount, PaymentIntent, Payout
 from backend.app.payment_gateway import FAILED, NOT_FOUND, PENDING, SUCCEEDED, GatewayUnavailable, get_gateway
 
 OPERATORS = {"mpesa", "airtel", "orange"}
@@ -77,6 +77,23 @@ def check_phone_and_operator(phone: str, operator: str) -> None:
 # --- Encaissement -----------------------------------------------------------------
 
 
+def _fund_diagnostic_intent(db: Session, intent: PaymentIntent, method: str, reference: str | None) -> None:
+    """L'argent d'une offre de diagnostic est arrivé : l'offre est choisie et
+    payée dans la transaction courante (sans valider). Offre plus choisissable
+    (expirée, autre offre choisie, mission close) : `MoneyError`, l'appelant
+    met l'argent au portefeuille du client."""
+    diagnostic = _diagnostic()
+    request = intent.funding_request or {}
+    try:
+        offer = diagnostic.decide_accept_offer(
+            db, intent.offer_id, request["client_account_id"], method=method, reference=reference
+        )
+    except diagnostic.DiagnosticRefused as refusal:
+        raise MoneyError(refusal.code, refusal.http_status) from refusal
+    if offer is None:
+        raise MoneyError("diagnostic_offer_not_found", 404)
+
+
 def _funding_parties(intent: PaymentIntent) -> dict:
     """Client et devis d'une intention : le reste est relu dans le backend au
     moment du paiement. Une intention d'avant le paiement sur devis (montant
@@ -119,8 +136,65 @@ def create_intent(
         "quote_id": terms["quote_id"],
         "provider_account_id": terms["provider_account_id"],
     }
+    return _open_and_send(
+        db, mission, client_account_id=client_account_id, amount=amount, currency=currency,
+        funding_request=funding_request, phone=phone, operator=operator, remember=remember,
+    )
 
+
+def _diagnostic():
+    """Règles du diagnostic (backend/app/diagnostic.py). Import tardif."""
+    from backend.app import diagnostic
+
+    return diagnostic
+
+
+def create_diagnostic_intent(
+    db: Session, offer_id: int, *, phone: str, operator: str, client_account_id: int, also=None
+) -> PaymentIntent | None:
+    """Paiement Mobile Money d'une offre de diagnostic payante. Le montant et
+    la devise sont ceux de l'offre enregistrée. L'offre n'est choisie qu'à
+    l'arrivée de l'argent (`_apply_collection_result`) ; si elle ne peut plus
+    l'être alors, l'argent va au portefeuille du client. None : offre
+    inconnue de ce client."""
+    remember = also or (lambda intent: None)
+    check_phone_and_operator(phone, operator)
+    diagnostic = _diagnostic()
+    try:
+        found = diagnostic.payable_offer(db, offer_id, client_account_id)
+    except diagnostic.DiagnosticRefused as refusal:
+        raise MoneyError(refusal.code, refusal.http_status) from refusal
+    if found is None:
+        return None
+    offer, mission = found
+    return _open_and_send(
+        db, mission, client_account_id=client_account_id, amount=to_money(offer.fee), currency=offer.currency,
+        funding_request={"client_account_id": client_account_id, "offer_id": offer.id},
+        phone=phone, operator=operator, remember=remember, purpose="diagnostic", offer_id=offer.id,
+    )
+
+
+def _open_and_send(
+    db: Session,
+    mission,
+    *,
+    client_account_id: int,
+    amount: Decimal,
+    currency: str,
+    funding_request: dict,
+    phone: str,
+    operator: str,
+    remember,
+    purpose: str = "mission",
+    offer_id: int | None = None,
+) -> PaymentIntent:
+    """Ouvre (ou renvoie) l'intention ouverte de la mission, verrouillée par
+    l'appelant, et demande le paiement à l'agrégateur. Une intention déjà
+    ouverte pour autre chose (devis, autre offre) : refus."""
+    mission_id = mission.mission_id
     existing = _open_intent(db, mission_id)
+    if existing is not None and (existing.purpose != purpose or existing.offer_id != offer_id):
+        raise MoneyError("payment_in_progress", mission=mission)
     if existing is not None:
         remember(existing)
         db.commit()
@@ -138,6 +212,8 @@ def create_intent(
         amount=amount,
         currency=currency,
         funding_request=funding_request,
+        purpose=purpose,
+        offer_id=offer_id,
         status="created",
         expires_at=_utcnow() + INTENT_LIFETIME,
     )
@@ -153,6 +229,8 @@ def create_intent(
         existing = _open_intent(db, mission_id)
         if existing is None:
             raise
+        if existing.purpose != purpose or existing.offer_id != offer_id:
+            raise MoneyError("payment_in_progress", mission=db.get(BotMission, mission_id))
         remember(existing)
         db.commit()
         return existing
@@ -282,9 +360,14 @@ def _apply_collection_result(db: Session, intent: PaymentIntent, result) -> Paym
         evenements.payment_confirmed(db, intent, mission)
 
     try:
-        ledger.fund_mission(
-            db, intent.mission_id, method="mobile_money", reference=reference, also=also, **_funding_parties(intent)
-        )
+        if intent.purpose == "diagnostic":
+            _fund_diagnostic_intent(db, intent, "mobile_money", reference)
+            also(db.get(BotMission, intent.mission_id))
+            db.commit()
+        else:
+            ledger.fund_mission(
+                db, intent.mission_id, method="mobile_money", reference=reference, also=also, **_funding_parties(intent)
+            )
     except MoneyError as error:
         if error.code in ("invalid_amount", "invalid_currency", "invalid_method"):
             raise
@@ -411,7 +494,11 @@ def _resolve_mismatch(
     # Le solde du wallet est relu par `fund_mission` : écritures envoyées
     # d'abord, validées ensemble avec le paiement (ou annulées avec lui).
     db.flush()
-    ledger.fund_mission(db, intent.mission_id, method="wallet", reference=reference, **_funding_parties(intent))
+    if intent.purpose == "diagnostic":
+        _fund_diagnostic_intent(db, intent, "wallet", reference)
+        db.commit()
+    else:
+        ledger.fund_mission(db, intent.mission_id, method="wallet", reference=reference, **_funding_parties(intent))
     intent = db.get(PaymentIntent, intent_id)
     if intent.status != "mismatch_paid":
         # `fund_mission` n'a rien validé (rejeu concurrent impossible sous le

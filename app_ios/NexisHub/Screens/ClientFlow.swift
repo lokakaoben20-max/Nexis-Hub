@@ -57,7 +57,8 @@ enum MissionRoute: Hashable {
         case "tracking": return [.tracking(51)]
         case "quotes", "quotes-empty", ShowcaseDemo.capture: return [.quotes(52)]
         case "pay": return [.quotes(52), .pay(mission: 52, quote: 521)]
-        case "pending": return [.pending(mission: 52, quote: 521, via: .mpesa)]
+        case "pending", "pending-secured", "pending-failed":
+            return [.pending(mission: 52, quote: 521, via: .mpesa)]
         case "confirm": return [.tracking(49), .confirm(49)]
         case "report": return [.report(51)]
         case "mission-done": return [.missionDone(33)]
@@ -440,7 +441,9 @@ struct QuotesView: View {
     /// Monte quand un devis arrive pendant que l'écran est ouvert.
     @State private var arrivals = 0
 
-    var body: some View {
+    var body: some View { moneyContent.moneyScreen() }
+
+    @ViewBuilder private var moneyContent: some View {
         Group {
             if let mission {
                 ScrollView {
@@ -656,7 +659,9 @@ struct PayView: View {
     @State private var accounts: [PayAccount] = []
     @State private var picked: MobileOperator?
 
-    var body: some View {
+    var body: some View { moneyContent.moneyScreen() }
+
+    @ViewBuilder private var moneyContent: some View {
         Group {
             if let mission, let quote { content(mission, quote) } else { FlowLoading(label: app.t("payTitle")) }
         }
@@ -739,60 +744,90 @@ struct PaymentPendingView: View {
     let quoteId: Int
     let mobileOperator: MobileOperator
     @State private var quote: Quote?
-    @State private var failed = false
+    @State private var seal: PaymentSeal.Phase = .waiting
     @State private var started = false
     @State private var sentAt = Date.now
 
-    var body: some View {
+    /// Temps laissé pour lire « Paiement sécurisé » avant le suivi.
+    static let securedPause: Duration = .milliseconds(1600)
+
+    var body: some View { moneyContent.moneyScreen() }
+
+    @ViewBuilder private var moneyContent: some View {
+        let amount = quote.map { app.money($0.price) } ?? ""
         ScrollView {
             VStack(spacing: 16) {
-                // La tuile seule : l'attente se lit dans l'étape qui tourne.
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(Nexis.brand)
-                    .frame(width: 84, height: 84)
-                    .overlay(Image(systemName: "iphone.gen3").font(.system(size: 36)).foregroundStyle(.white))
+                PaymentSeal(phase: seal, size: 120)
                     .frame(width: 180, height: 180)
-                    .accessibilityHidden(true)
-                Text(app.t("pendingTitle"))
+                Text(seal == .secured ? app.t("paySecuredTitle") : app.t("pendingTitle"))
                     .font(.title(21)).foregroundStyle(Nexis.ink).multilineTextAlignment(.center)
-                Text(failed ? app.t("actionFailed")
-                            : app.t("pendingText", ["operator": mobileOperator.displayName,
-                                                    "amount": quote.map { app.money($0.price) } ?? ""]))
-                    .font(.body(15)).foregroundStyle(failed ? Nexis.danger : Nexis.muted)
+                    .contentTransition(.opacity)
+                Text(message(amount))
+                    .font(.body(15)).foregroundStyle(seal == .failed ? Nexis.danger : Nexis.muted)
                     .multilineTextAlignment(.center).lineSpacing(3)
+                    .contentTransition(.opacity)
+                if seal == .secured {
+                    Pill(tone: .secured, systemImage: "checkmark.shield.fill", text: app.t("paySecured"))
+                        .transition(.opacity)
+                }
                 StepList(items: [
                     StepItem(title: app.t("pendingSent", ["operator": mobileOperator.displayName]),
                              time: app.clock(sentAt), state: .done),
-                    StepItem(title: app.t("pendingWaiting"), sub: app.t("pendingWithin"), state: .waiting),
+                    StepItem(title: app.t("pendingWaiting"), sub: app.t("pendingWithin"),
+                             state: seal == .secured ? .done : .now),
                     StepItem(title: app.t("pendingSecured"),
-                             sub: app.t("pendingNotify", ["name": quote?.firstName ?? ""]), state: .todo),
+                             sub: app.t("pendingNotify", ["name": quote?.firstName ?? ""]),
+                             state: seal == .secured ? .done : .todo),
                 ])
                 .nxCard()
             }
+            .animation(NexisMotion.quick, value: seal)
             .flowScreen()
         }
         .bottomActions {
-            Button { flow.comingSoon = SheetTitle(app.t("nothingReceived")) } label: {
-                Text(app.t("nothingReceived")).font(.body(16, .semibold))
+            if seal != .secured {
+                Button { flow.comingSoon = SheetTitle(app.t("nothingReceived")) } label: {
+                    Text(app.t("nothingReceived")).font(.body(16, .semibold))
+                }
+                .buttonStyle(OutlineButtonStyle())
             }
-            .buttonStyle(OutlineButtonStyle())
         }
         .flowTitle(app.t("paymentTitle"))
-        .navigationBarBackButtonHidden(!failed)
+        .navigationBarBackButtonHidden(seal != .failed)
+        // Une vibration pour un vrai événement : la réponse du serveur.
+        .sensoryFeedback(.success, trigger: seal) { _, new in new == .secured }
+        .sensoryFeedback(.error, trigger: seal) { _, new in new == .failed }
         .task {
             quote = (try? await app.repository.quotes(missionId: missionId))?.first { $0.id == quoteId }
-            // Un seul envoi par écran ; la capture de la CI montre l'attente.
-            guard !started, app.capture != "pending" else { return }
+            // Un seul envoi par écran ; les captures de la CI montrent chaque état sans payer.
+            guard !started else { return }
             started = true
+            switch app.capture {
+            case "pending": return
+            case "pending-secured": seal = .secured; return
+            case "pending-failed": seal = .failed; return
+            default: break
+            }
             sentAt = .now
             do {
                 let paid = try await app.repository.pay(missionId: missionId, quoteId: quoteId,
                                                         mobileOperator: mobileOperator)
                 app.dataChanged()
+                seal = .secured
+                // Interrompu, l'écran passe au suivi tout de suite : le paiement est fait.
+                try? await Task.sleep(for: Self.securedPause)
                 flow.restart(at: .tracking(paid.id))
             } catch {
-                failed = true
+                seal = .failed
             }
+        }
+    }
+
+    private func message(_ amount: String) -> String {
+        switch seal {
+        case .waiting: app.t("pendingText", ["operator": mobileOperator.displayName, "amount": amount])
+        case .secured: app.t("paySecuredText", ["amount": amount])
+        case .failed: app.t("actionFailed")
         }
     }
 }
@@ -806,7 +841,9 @@ struct ConfirmView: View {
     @State private var mission: Mission?
     @State private var busy = false
 
-    var body: some View {
+    var body: some View { moneyContent.moneyScreen() }
+
+    @ViewBuilder private var moneyContent: some View {
         Group {
             if let mission { content(mission) } else { FlowLoading(label: app.t("confirmAction")) }
         }
@@ -1144,7 +1181,9 @@ struct DisputeView: View {
     @State private var dispute: Dispute?
     @State private var loaded = false
 
-    var body: some View {
+    var body: some View { moneyContent.moneyScreen() }
+
+    @ViewBuilder private var moneyContent: some View {
         Group {
             if let mission, loaded {
                 if let dispute {

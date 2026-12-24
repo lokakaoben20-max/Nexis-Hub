@@ -58,6 +58,11 @@ final class ServerRepository: NexisRepository {
         cgu = (terms.version, terms.effectiveAt)
     }
 
+    func serviceInMaintenance() async throws -> Bool {
+        let config: ConfigBody = try await api.get("/config")
+        return config.maintenance ?? false
+    }
+
     func restoreSession() async -> Bool {
         guard api.session != nil else { return false }
         do {
@@ -362,6 +367,7 @@ final class ServerRepository: NexisRepository {
 
 private struct ConfigBody: Decodable {
     let channels: [String]
+    let maintenance: Bool?
 }
 
 private struct CatalogBody: Decodable {
