@@ -1,0 +1,2856 @@
+{
+  "schema_version": 1,
+  "source": {
+    "repository": "lokakaoben20-max/Nexis-Hub",
+    "pull_request": 78,
+    "commit": "3791b6422f5f2411e05a754fee441f4c8778726c",
+    "path": "docs/catalogue_specialites_proposition.json"
+  },
+  "fiches": [
+    {
+      "service_key": "service_plomberie",
+      "code": "fuites",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "De l’eau s’échappe d’un tuyau, d’un raccord ou d’un équipement de plomberie. Le prestataire cherche l’origine de la fuite et vous propose une réparation adaptée.",
+          "included": [
+            "Repérage du point de fuite sur une installation accessible",
+            "Réparation localisée du raccord ou du tuyau selon le diagnostic"
+          ],
+          "excluded": [
+            "Débouchage d’une évacuation",
+            "Recherche d’une fuite encastrée nécessitant une ouverture importante sans accord préalable"
+          ]
+        },
+        "ln": {
+          "description": "Mai ezali kobima na tuyau, na esika batuyau ekangani to na appareil ya plomberie. Mosali akoluka esika mai euti mpe akopesa yo ndenge ya kobongisa yango.",
+          "included": [
+            "Koluka esika mai ezali kobima na installation oyo mosali akoki kokóma",
+            "Kobongisa kaka eteni ya tuyau to raccord, na kotalela oyo diagnostic emonisi"
+          ],
+          "excluded": [
+            "Kofungola tuyau ya évacuation oyo ekangami",
+            "Koluka fuite oyo ebombami soki esengeli kofungola eteni monene ya mur to ya sol mpe boyokanaki na yango liboso te"
+          ]
+        },
+        "en": {
+          "description": "Water is leaking from a pipe, fitting or plumbing fixture. The provider finds the source and recommends a suitable repair.",
+          "included": [
+            "Find the source of the leak on accessible plumbing",
+            "Repair the affected fitting or pipe section as indicated by the assessment"
+          ],
+          "excluded": [
+            "Clear a blocked drain",
+            "Investigate a concealed leak that requires major opening-up work without prior agreement"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_plomberie",
+      "code": "debouchage",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "L’eau s’évacue lentement ou ne s’évacue plus dans un évier, une douche ou des toilettes. Le prestataire recherche le bouchon et vérifie l’écoulement après son intervention.",
+          "included": [
+            "Recherche du bouchon dans l’évacuation concernée",
+            "Débouchage et vérification de l’écoulement"
+          ],
+          "excluded": [
+            "Réparation d’un tuyau percé",
+            "Remplacement complet du réseau d’évacuation"
+          ]
+        },
+        "ln": {
+          "description": "Mai ezali kokita malɛmbɛ to ezali kokita lisusu te na évier, na douche to na WC. Mosali akoluka eloko oyo ekangi nzela mpe akotala soki mai ezali kokita nsima ya mosala.",
+          "included": [
+            "Koluka eloko oyo ekangi tuyau ya évacuation",
+            "Kofungola nzela mpe kotala soki mai ezali kokita malamu"
+          ],
+          "excluded": [
+            "Kobongisa tuyau oyo etoboki",
+            "Kobongola système mobimba ya évacuation"
+          ]
+        },
+        "en": {
+          "description": "Water drains slowly or backs up in a sink, shower or toilet. The provider looks for the blockage and checks that water drains properly after the work.",
+          "included": [
+            "Locate the blockage in the affected drain",
+            "Clear the blockage and check the flow"
+          ],
+          "excluded": [
+            "Repair a leaking pipe",
+            "Replace the entire drainage system"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_plomberie",
+      "code": "robinets_sanitaires",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour poser ou réparer un robinet, une douche, un lavabo ou des toilettes. Une canalisation bouchée relève du débouchage.",
+          "included": [
+            "Dépose et pose du sanitaire convenu",
+            "Raccordement et contrôle d’étanchéité"
+          ],
+          "excluded": [
+            "Débouchage de l’évacuation",
+            "Création d’un nouveau réseau d’alimentation"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kotya to kobongisa robinet, douche, lavabo to WC. Soki tuyau ekangami, poná mosala ya kofungola tuyau.",
+          "included": [
+            "Kolongola mpe kotya appareil sanitaire oyo boyokanaki",
+            "Kokangisa yango na batuyau mpe kotala soki mai ezali kobima te"
+          ],
+          "excluded": [
+            "Kofungola tuyau ya évacuation oyo ekangami",
+            "Kosala réseau ya sika ya kokɔtisa mai"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to install or repair a tap, shower, basin or toilet. If your drain is blocked, choose drain unblocking instead.",
+          "included": [
+            "Remove and fit the agreed plumbing fixture",
+            "Connect it and check for leaks"
+          ],
+          "excluded": [
+            "Clear the drain",
+            "Install a new water supply system"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_plomberie",
+      "code": "pompes_eau",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour poser, remplacer ou dépanner une pompe qui fait circuler ou remonter l’eau. Une fuite de tuyau sans problème de pompe relève de la recherche de fuites.",
+          "included": [
+            "Diagnostic de la pompe et de ses raccords accessibles",
+            "Pose, remplacement ou dépannage selon le modèle"
+          ],
+          "excluded": [
+            "Forage d’un puits",
+            "Réparation du réseau d’eau du bâtiment hors raccordement de la pompe"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kotya, kobongola to kobongisa pompe oyo etindaka to ematisaka mai. Soki kaka tuyau nde ezali kobimisa mai mpe pompe ezali kosala malamu, poná mosala ya koluka fuite.",
+          "included": [
+            "Kotala panne ya pompe mpe ba raccord oyo mosali akoki kokóma",
+            "Kotya, kobongola to kobongisa pompe na kotalela modèle na yango"
+          ],
+          "excluded": [
+            "Kotimola libulu ya mai",
+            "Kobongisa réseau ya mai ya bâtiment, longola kaka esika pompe ekangani"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to install, replace or troubleshoot a pump that moves or lifts water. For a leaking pipe with no pump issue, choose leak detection and repair.",
+          "included": [
+            "Assess the pump and accessible connections",
+            "Install, replace or troubleshoot the pump as appropriate for the model"
+          ],
+          "excluded": [
+            "Drill a well",
+            "Repair the building’s water supply beyond the pump connections"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_plomberie",
+      "code": "chauffe_eau",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour poser ou dépanner un appareil qui chauffe l’eau du logement. Pour un simple robinet d’eau chaude qui fuit, choisissez la réparation de robinets.",
+          "included": [
+            "Vérification du chauffe-eau et de ses raccords accessibles",
+            "Pose, mise en service ou réparation selon le diagnostic"
+          ],
+          "excluded": [
+            "Réparation du robinet seul",
+            "Remplacement de la tuyauterie du bâtiment"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kotya to kobongisa chauffe-eau, appareil oyo ekómisaka mai ya ndako molunge. Soki kaka robinet ya mai ya molunge nde ezali kotangisa mai, poná kobongisa robinet.",
+          "included": [
+            "Kotala chauffe-eau mpe ba raccords oyo mosali akoki kokóma",
+            "Kotya, kopelisa mpo na komeka, to kobongisa chauffe-eau na kolanda diagnostic"
+          ],
+          "excluded": [
+            "Kobongisa kaka robinet",
+            "Kobongola batuyau ya bâtiment"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to install or troubleshoot the appliance that heats water in your home. For a leaking hot-water tap alone, choose tap and fixture repair.",
+          "included": [
+            "Check the water heater and its accessible connections",
+            "Install, start up or repair the heater as indicated by the assessment"
+          ],
+          "excluded": [
+            "Repair the tap alone",
+            "Replace the building’s plumbing"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_electricite",
+      "code": "depannage",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour identifier la cause d’une coupure, d’un court-circuit ou d’une panne de circuit. Pour ajouter une prise sur une installation qui fonctionne, choisissez la pose de prises.",
+          "included": [
+            "Recherche de l’origine de la panne",
+            "Remise en service du circuit si la réparation convenue le permet"
+          ],
+          "excluded": [
+            "Installation d’un nouveau réseau électrique",
+            "Réparation d’un onduleur"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na koyeba ntina ya coupure, court-circuit to panne ya circuit. Soki courant ezali kosala mpe olingi kaka kobakisa prise, poná mosala ya kotya prise.",
+          "included": [
+            "Koluka esika panne euti",
+            "Kozongisa courant na circuit soki réparation oyo boyokanaki epesi nzela"
+          ],
+          "excluded": [
+            "Kotya réseau électrique ya sika",
+            "Kobongisa onduleur"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to diagnose a power outage, short circuit or circuit fault. To add an outlet to a system that works, choose outlet and switch installation.",
+          "included": [
+            "Find the cause of the fault",
+            "Restore power to the circuit if the agreed repair allows"
+          ],
+          "excluded": [
+            "Install a new electrical system",
+            "Repair an inverter"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_electricite",
+      "code": "prises_interrupteurs",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour ajouter, remplacer ou réparer une prise ou un interrupteur. Le remplacement d’un tableau entier relève de « Tableaux électriques et disjoncteurs ».",
+          "included": [
+            "Pose ou remplacement des prises et interrupteurs convenus",
+            "Vérification de leur fonctionnement"
+          ],
+          "excluded": [
+            "Remplacement du tableau électrique",
+            "Recâblage complet du bâtiment"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kobakisa, kobongola to kobongisa prise to interrupteur. Soki olingi kobongola tableau mobimba, poná mosala ya tableau électrique mpe ba disjoncteur.",
+          "included": [
+            "Kotya to kobongola ba prise mpe ba interrupteur oyo boyokanaki",
+            "Kotala soki ezali kosala malamu"
+          ],
+          "excluded": [
+            "Kobongola tableau électrique",
+            "Kobongola ba câble nyonso ya bâtiment"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to add, replace or repair an electrical outlet or switch. To replace the entire panel, choose electrical panels and circuit breakers.",
+          "included": [
+            "Fit or replace the agreed outlets and switches",
+            "Check that they work"
+          ],
+          "excluded": [
+            "Replace the electrical panel",
+            "Rewire the entire building"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_electricite",
+      "code": "luminaires",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Vous souhaitez poser ou remplacer un plafonnier, une applique ou un autre luminaire. Si plusieurs points d’éclairage tombent en panne en même temps, choisissez plutôt « Dépannage électrique ».",
+          "included": [
+            "Montage du luminaire sur le point prévu",
+            "Raccordement et essai d’allumage"
+          ],
+          "excluded": [
+            "Création d’un circuit d’éclairage complet",
+            "Recherche d’une panne générale"
+          ]
+        },
+        "ln": {
+          "description": "Olingi kotya to kobongola lampe ya plafond, ya mur to luminaire mosusu. Soki miinda ebele ebebi na mbala moko, poná mosala ya koluka mpe kobongisa panne électrique.",
+          "included": [
+            "Kotya luminaire na esika oyo ebongisami mpo na yango",
+            "Kokangisa yango na courant mpe komeka kopelisa yango"
+          ],
+          "excluded": [
+            "Kosala circuit mobimba ya éclairage",
+            "Koluka ntina ya panne ya courant na installation mobimba"
+          ]
+        },
+        "en": {
+          "description": "You want to fit or replace a ceiling light, wall light or other fixture. If several lights stop working at the same time, choose electrical troubleshooting instead.",
+          "included": [
+            "Mount the fixture at the agreed point",
+            "Connect it and check that it turns on"
+          ],
+          "excluded": [
+            "Install a complete new lighting circuit",
+            "Diagnose a wider electrical fault"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_electricite",
+      "code": "tableaux_disjoncteurs",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour intervenir sur le tableau de distribution ou un disjoncteur. Pour la pose ou la réparation d’un onduleur, choisissez « Onduleurs et alimentation de secours ».",
+          "included": [
+            "Vérification du tableau et des protections existantes",
+            "Remplacement ou ajout des disjoncteurs convenus"
+          ],
+          "excluded": [
+            "Installation d’un onduleur",
+            "Réfection du câblage de tout le bâtiment"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo soki olingi mosali asala na tableau électrique to na disjoncteur. Mpo na kotya to kobongisa onduleur, poná mosala ya onduleur mpe courant ya secours.",
+          "included": [
+            "Kotala tableau mpe biloko ya protection oyo ezali",
+            "Kobongola to kobakisa ba disjoncteur oyo boyokanaki"
+          ],
+          "excluded": [
+            "Kotya onduleur",
+            "Kobongola ba câble nyonso ya bâtiment"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty for work on a distribution panel or circuit breaker. To install or repair an inverter, choose inverters and backup power.",
+          "included": [
+            "Check the electrical panel and existing protective devices",
+            "Replace or add the agreed circuit breakers"
+          ],
+          "excluded": [
+            "Install an inverter",
+            "Rewire the entire building"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_electricite",
+      "code": "onduleurs_secours",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour installer ou dépanner un onduleur ou une alimentation de secours. Un circuit domestique en panne sans équipement de secours relève du dépannage électrique.",
+          "included": [
+            "Vérification de l’équipement de secours",
+            "Pose ou dépannage de l’onduleur selon le devis"
+          ],
+          "excluded": [
+            "Réparation du circuit électrique général",
+            "Fourniture de batteries sauf si prévue au devis"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kotya to kobongisa onduleur to appareil oyo epesaka courant ya secours. Soki circuit ya ndako ebebi mpe ezali na appareil ya secours te, poná dépannage électrique.",
+          "included": [
+            "Kotala appareil ya secours",
+            "Kotya to kobongisa onduleur ndenge ekomami na devis"
+          ],
+          "excluded": [
+            "Kobongisa circuit électrique ya bâtiment mobimba",
+            "Kopesa ba batterie soki ekomami te na devis"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to install or troubleshoot an inverter or backup power supply. For a household circuit fault unrelated to backup equipment, choose electrical troubleshooting.",
+          "included": [
+            "Check the backup equipment",
+            "Install or troubleshoot the inverter as quoted"
+          ],
+          "excluded": [
+            "Repair the main electrical system",
+            "Supply batteries unless included in the quote"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_climatisation",
+      "code": "installation",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour poser un climatiseur et vérifier son fonctionnement après la mise en service. Pour un appareil déjà installé qui ne refroidit plus, choisissez « Diagnostic et réparation ».",
+          "included": [
+            "Pose des unités aux emplacements convenus",
+            "Raccordement et vérification de la mise en service"
+          ],
+          "excluded": [
+            "Réparation d’un climatiseur déjà en panne",
+            "Travaux de maçonnerie importants"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kotya climatiseur mpe kotala soki ezali kosala malamu na mbala ya liboso. Soki climatiseur oyo batyá liboso ezali lisusu kopesa malili te, poná diagnostic mpe réparation.",
+          "included": [
+            "Kotya ba unité ya climatiseur na bisika oyo boyokanaki",
+            "Kokangisa yango mpe kotala soki ebandi kosala malamu"
+          ],
+          "excluded": [
+            "Kobongisa climatiseur oyo ebebi déjà",
+            "Misala minene ya kotonga to kobuka mur"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to install an air conditioner and verify that it works after startup. If your existing unit no longer cools, choose air conditioner diagnosis and repair.",
+          "included": [
+            "Fit the units in the agreed positions",
+            "Connect the units and check that they work after startup"
+          ],
+          "excluded": [
+            "Repair an existing air conditioner that is already faulty",
+            "Carry out major masonry work"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_climatisation",
+      "code": "entretien",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour nettoyer et entretenir un climatiseur qui fonctionne encore. En cas de panne, de fuite ou d’absence de froid, choisissez « Diagnostic et réparation ».",
+          "included": [
+            "Nettoyage des filtres et des parties accessibles",
+            "Contrôle du fonctionnement après l’entretien"
+          ],
+          "excluded": [
+            "Recherche d’une fuite de réfrigérant",
+            "Remplacement de pièces défectueuses"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kosukola mpe kosala entretien ya climatiseur oyo ezali naino kosala. Soki ebebi, ezali na fuite to ezali lisusu kopesa malili te, poná diagnostic mpe réparation.",
+          "included": [
+            "Kosukola ba filtre mpe biteni oyo mosali akoki kokóma",
+            "Kotala soki climatiseur ezali kosala malamu nsima ya entretien"
+          ],
+          "excluded": [
+            "Koluka esika gaz ya climatiseur ezali kobima",
+            "Kobongola biteni oyo ebebi"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to clean and service an air conditioner that still works. If it breaks down, leaks or stops cooling, choose air conditioner diagnosis and repair.",
+          "included": [
+            "Clean the filters and accessible components",
+            "Check that the unit works after servicing"
+          ],
+          "excluded": [
+            "Trace a refrigerant leak",
+            "Replace faulty parts"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_climatisation",
+      "code": "diagnostic_reparation",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour identifier et réparer la panne d’un climatiseur déjà installé. Pour un simple entretien sans panne, choisissez « Entretien et nettoyage ».",
+          "included": [
+            "Recherche de la cause d’une panne ou d’un défaut de refroidissement",
+            "Réparation ciblée selon le devis"
+          ],
+          "excluded": [
+            "Première installation d’un appareil",
+            "Déplacement du climatiseur"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na koluka mpe kobongisa panne ya climatiseur oyo batyaki déjà. Soki climatiseur ezali kosala malamu mpe olingi kaka entretien, poná entretien mpe kosukola.",
+          "included": [
+            "Koluka ntina ya panne to ntina oyo climatiseur ezali kopesa malili malamu te",
+            "Kobongisa kaka eteni oyo etali panne ndenge ekomami na devis"
+          ],
+          "excluded": [
+            "Kotya climatiseur mpo na mbala ya liboso",
+            "Kolongola climatiseur mpo na kotya yango na esika mosusu"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to find and repair a fault in an installed air conditioner. For routine servicing without a fault, choose air conditioner cleaning and maintenance.",
+          "included": [
+            "Find the cause of the fault or poor cooling",
+            "Carry out the specific repair agreed in the quote"
+          ],
+          "excluded": [
+            "Install an air conditioner for the first time",
+            "Move the air conditioner"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_climatisation",
+      "code": "deplacement_reinstallation",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour démonter un climatiseur existant et le réinstaller à l’emplacement prévu. Pour la première pose d’un climatiseur, choisissez « Installation et mise en service ».",
+          "included": [
+            "Dépose de l’appareil existant",
+            "Repose à l’emplacement convenu et essai"
+          ],
+          "excluded": [
+            "Réparation d’une panne antérieure",
+            "Gros travaux pour préparer le nouvel emplacement"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kolongola climatiseur oyo ezali mpe kotya yango na esika oyo boyokanaki. Soki ezali mbala ya liboso ya kotya climatiseur yango, poná installation mpe mise en service.",
+          "included": [
+            "Kolongola climatiseur oyo ezali",
+            "Kotya yango na esika oyo boyokanaki mpe komeka yango"
+          ],
+          "excluded": [
+            "Kobongisa panne oyo ezalaki liboso",
+            "Misala minene mpo na kobongisa esika ya sika"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to remove an existing air conditioner and reinstall it at the agreed location. For a first-time fit, choose air conditioner installation and startup.",
+          "included": [
+            "Remove the existing unit",
+            "Refit it at the agreed location and test it"
+          ],
+          "excluded": [
+            "Repair an existing fault",
+            "Carry out major work to prepare the new location"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_coiffure",
+      "code": "coupe",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour couper les cheveux et demander les finitions habituelles d’une coupe. Pour des tresses ou un soin ciblé, choisissez la spécialité correspondante.",
+          "included": [
+            "Coupe au style convenu",
+            "Finitions de la coupe"
+          ],
+          "excluded": [
+            "Réalisation de tresses",
+            "Coloration ou défrisage"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kokata nsuki mpe kosala ba finitions ya coupe. Soki olingi kotonga nsuki to kosala soin moko ya sikisiki, poná mosala oyo ekokani.",
+          "included": [
+            "Kokata nsuki na style oyo boyokanaki",
+            "Kosilisa mpe kosembola coupe"
+          ],
+          "excluded": [
+            "Kotonga nsuki",
+            "Kotya langi to kosala défrisage"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty for a haircut and the usual finishing touches. For braids or a specific hair treatment, choose the relevant specialty.",
+          "included": [
+            "Cut hair in the agreed style",
+            "Apply the finishing touches to the cut"
+          ],
+          "excluded": [
+            "Braid hair",
+            "Colour or chemically straighten hair"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_coiffure",
+      "code": "tresses_nattes",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour réaliser des tresses ou des nattes selon la coiffure convenue. La pose ou le coiffage d’une perruque relève d’une autre spécialité.",
+          "included": [
+            "Tresses ou nattes selon le style convenu",
+            "Finitions et mise en forme"
+          ],
+          "excluded": [
+            "Pose de perruque",
+            "Fourniture de mèches sauf si convenue"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kotonga nsuki na style oyo boyokanaki. Kotya to kosala coiffure ya perruque ezali mosala mosusu.",
+          "included": [
+            "Kotonga nsuki na motindo oyo boyokanaki",
+            "Kosilisa mpe kobongisa forme ya coiffure"
+          ],
+          "excluded": [
+            "Kotya perruque",
+            "Kopesa mèches soki boyokanaki yango te"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty for braids or cornrows in the agreed style. Fitting or styling a wig is a separate specialty.",
+          "included": [
+            "Braid hair or create cornrows in the agreed style",
+            "Shape and finish the hairstyle"
+          ],
+          "excluded": [
+            "Fit a wig",
+            "Supply hair extensions unless agreed"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_coiffure",
+      "code": "perruques",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour poser, ajuster ou coiffer une perruque. Une coupe de cheveux naturels relève de « Coupe et entretien des cheveux ».",
+          "included": [
+            "Ajustement et pose de la perruque",
+            "Coiffage selon le style convenu"
+          ],
+          "excluded": [
+            "Fourniture de la perruque sauf si convenue",
+            "Coupe des cheveux naturels"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kotya, koajuster to kosala coiffure ya perruque. Soki olingi kokata nsuki na yo ya naturel, poná mosala ya kokata mpe kobatela nsuki.",
+          "included": [
+            "Koajuster mpe kotya perruque",
+            "Kosala coiffure na style oyo boyokanaki"
+          ],
+          "excluded": [
+            "Kopesa perruque soki boyokanaki yango te",
+            "Kokata nsuki ya naturel"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to fit, adjust or style a wig. For a cut on natural hair, choose haircuts and maintenance.",
+          "included": [
+            "Adjust and fit the wig",
+            "Style it as agreed"
+          ],
+          "excluded": [
+            "Supply the wig unless agreed",
+            "Cut natural hair"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_coiffure",
+      "code": "ceremonie",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour préparer une coiffure de mariage, de fête ou d’un autre événement. Précisez le style et la date souhaités.",
+          "included": [
+            "Choix du style et préparation selon l’événement",
+            "Réalisation de la coiffure convenue"
+          ],
+          "excluded": [
+            "Maquillage ou habillage",
+            "Essai préalable non réservé"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kobongisa coiffure ya libala, fɛti to molulu mosusu. Yebisa style mpe mokolo oyo olingi.",
+          "included": [
+            "Kopona style mpe komibongisa na kotalela molulu",
+            "Kosala coiffure oyo boyokanaki"
+          ],
+          "excluded": [
+            "Maquillage to kosalisa yo kolata",
+            "Essai ya liboso oyo o réservaki te"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty for a wedding, party or other event hairstyle. Tell the provider the style and date you want.",
+          "included": [
+            "Plan the style and preparation for the event",
+            "Create the agreed hairstyle"
+          ],
+          "excluded": [
+            "Provide makeup or help with dressing",
+            "Provide a trial session that was not booked"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_coiffure",
+      "code": "soins_capillaires",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour faire un soin cosmétique des cheveux ou du cuir chevelu, comme un masque ou un soin hydratant. Un problème médical du cuir chevelu n’entre pas dans cette prestation.",
+          "included": [
+            "Application du soin cosmétique convenu",
+            "Hydratation ou soin de la fibre selon les produits utilisés"
+          ],
+          "excluded": [
+            "Diagnostic ou traitement médical",
+            "Coloration ou défrisage"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na soin ya kitoko ya nsuki to ya loposo ya motó, lokola masque to soin hydratant. Soki ezali maladi ya loposo ya motó, mosala oyo etali yango te.",
+          "included": [
+            "Kotya produit ya soin oyo boyokanaki",
+            "Kosala soin mpo nsuki ekauka mingi te, to soin mosusu na kolanda produit oyo basaleli"
+          ],
+          "excluded": [
+            "Diagnostic to traitement ya monganga",
+            "Kotya langi to kosala défrisage"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty for cosmetic hair or scalp care, such as a mask or moisturising treatment. It does not cover medical scalp conditions.",
+          "included": [
+            "Apply the agreed cosmetic treatment",
+            "Moisturise or condition the hair shaft according to the products used"
+          ],
+          "excluded": [
+            "Diagnose or treat a medical condition",
+            "Colour or chemically straighten hair"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_nettoyage",
+      "code": "entretien_courant",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour nettoyer régulièrement les sols, les surfaces accessibles et les sanitaires. Pour un logement très encrassé, choisissez « Nettoyage en profondeur ».",
+          "included": [
+            "Dépoussiérage des surfaces accessibles",
+            "Lavage des sols et nettoyage des sanitaires convenus"
+          ],
+          "excluded": [
+            "Nettoyage après un chantier",
+            "Shampouinage de tapis ou de canapé"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kosukola mbala na mbala sol ya kati, bisika oyo mosali akoki kokóma mpe ba sanitaires. Soki esika ezali na bosɔtɔ mingi, poná nettoyage en profondeur.",
+          "included": [
+            "Kolongola putulu na bisika oyo mosali akoki kokóma",
+            "Kosukola sol mpe ba sanitaires oyo boyokanaki"
+          ],
+          "excluded": [
+            "Kosukola nsima ya chantier",
+            "Kosukola tapis to canapé na shampoing"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty for routine cleaning of floors, accessible surfaces and bathroom fixtures. For a home with heavy dirt buildup, choose deep cleaning.",
+          "included": [
+            "Dust accessible surfaces",
+            "Wash floors and clean the agreed bathroom fixtures"
+          ],
+          "excluded": [
+            "Clean up after construction work",
+            "Shampoo carpets or sofas"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_nettoyage",
+      "code": "nettoyage_profond",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour nettoyer en détail un espace encrassé ou peu entretenu. Les traces et poussières d’un chantier récent relèvent du « Nettoyage après travaux ».",
+          "included": [
+            "Nettoyage détaillé des surfaces convenues",
+            "Traitement des salissures accumulées sur les surfaces compatibles"
+          ],
+          "excluded": [
+            "Évacuation des gravats",
+            "Décontamination spécialisée"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kosukola na mozindo esika oyo ezali na bosɔtɔ mingi to esika oyo esukolamaka malamu te. Mpo na bilembo mpe putulu ya chantier ya sika, poná mosala ya kosukola nsima ya chantier.",
+          "included": [
+            "Kosukola na mozindo ba surface oyo boyokanaki",
+            "Kolongola bosɔtɔ oyo eyanganá na bisika oyo ekoki kosukolama na ndenge wana"
+          ],
+          "excluded": [
+            "Komema gravats oyo etikali na chantier",
+            "Kosukola esika oyo ekɔti na biloko ya likama na ndenge ya spécial"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty for a thorough clean of a heavily soiled or neglected space. For dust and marks from recent construction, choose post-construction cleaning.",
+          "included": [
+            "Thoroughly clean the agreed surfaces",
+            "Remove accumulated dirt from suitable surfaces"
+          ],
+          "excluded": [
+            "Remove construction rubble",
+            "Provide specialist decontamination"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_nettoyage",
+      "code": "apres_travaux",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour enlever les poussières et traces de chantier après des travaux. L’évacuation des gravats ne fait pas partie du nettoyage.",
+          "included": [
+            "Retrait des poussières de chantier sur les surfaces accessibles",
+            "Nettoyage des sols et traces superficielles compatibles"
+          ],
+          "excluded": [
+            "Évacuation des gravats",
+            "Retrait de matériaux dangereux"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kolongola putulu mpe bilembo oyo etikali nsima ya chantier. Komema gravats ya chantier ezali na kati ya mosala oyo te.",
+          "included": [
+            "Kolongola putulu ya chantier na bisika oyo mosali akoki kokóma",
+            "Kosukola sol mpe kolongola bilembo oyo efandi likoló mpe ekoki kosukolama"
+          ],
+          "excluded": [
+            "Komema gravats oyo etikali na chantier",
+            "Kolongola biloko oyo ezali likama"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to remove dust and surface marks after construction or renovation. Removing rubble is not part of the cleaning.",
+          "included": [
+            "Remove construction dust from accessible surfaces",
+            "Clean floors and remove superficial marks where the surface allows"
+          ],
+          "excluded": [
+            "Remove rubble",
+            "Remove hazardous materials"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_nettoyage",
+      "code": "vitres",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Cette spécialité couvre le lavage des vitrages et surfaces vitrées accessibles en sécurité. Si une vitre est fissurée ou si le cadre est abîmé, il s’agit d’une réparation et non d’un nettoyage.",
+          "included": [
+            "Lavage des vitrages accessibles en sécurité",
+            "Nettoyage des rebords et cadres accessibles convenus"
+          ],
+          "excluded": [
+            "Remplacement d’un vitrage fissuré",
+            "Accès spécialisé en hauteur non prévu"
+          ]
+        },
+        "ln": {
+          "description": "Mosala oyo ezali ya kosukola vitre mpe ba surface ya verre oyo mosali akoki kokóma kozanga likama. Soki vitre epasuki to cadre ebebi, esengeli kobongisa yango, kasi kosukola te.",
+          "included": [
+            "Kosukola ba vitre oyo mosali akoki kokóma kozanga likama",
+            "Kosukola pembeni mpe ba cadre oyo mosali akoki kokóma mpe oyo boyokanaki"
+          ],
+          "excluded": [
+            "Kobongola vitre oyo epasuki",
+            "Komata na likoló na matériel spécial soki yango ebongisami te"
+          ]
+        },
+        "en": {
+          "description": "This specialty covers washing windows and glass surfaces that can be reached safely. Cracked glass or a damaged frame needs repair, not cleaning.",
+          "included": [
+            "Wash safely accessible glass",
+            "Clean the agreed accessible sills and frames"
+          ],
+          "excluded": [
+            "Replace cracked glass",
+            "Provide specialist access at height that was not planned"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_nettoyage",
+      "code": "canapes_tapis_matelas",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour nettoyer un canapé, un tapis ou un matelas en fonction de son revêtement. Pour un nettoyage général des pièces, choisissez l’entretien courant ou en profondeur.",
+          "included": [
+            "Nettoyage adapté au revêtement de l’article",
+            "Traitement local des taches compatibles"
+          ],
+          "excluded": [
+            "Réparation du tissu ou du rembourrage",
+            "Garantie de disparition de toutes les taches"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kosukola canapé, tapis to matelas na ndenge oyo ebongi na revêtement na yango. Mpo na kosukola ba chambre mobimba, poná nettoyage ya mbala na mbala to ya mozindo.",
+          "included": [
+            "Kosukola eloko yango na ndenge oyo ebongi na revêtement na yango",
+            "Kolongola tache na esika ezali soki revêtement endimi traitement yango"
+          ],
+          "excluded": [
+            "Kobongisa tissu to mousse ya kati",
+            "Garantie ete ba tache nyonso ekolongwa"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to clean a sofa, rug or mattress using a method suited to its material. For cleaning entire rooms, choose routine or deep cleaning.",
+          "included": [
+            "Clean the item using a method suited to its covering",
+            "Spot-treat stains where the material allows"
+          ],
+          "excluded": [
+            "Repair fabric or upholstery padding",
+            "Guarantee that every stain will come out"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_jardinage",
+      "code": "tonte",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour tondre la pelouse et entretenir ses bordures. Pour les haies et les buissons, choisissez « Taille de haies et arbustes ».",
+          "included": [
+            "Tonte de la zone convenue",
+            "Coupe des bordures accessibles"
+          ],
+          "excluded": [
+            "Taille de haies ou d’arbustes",
+            "Évacuation des déchets verts sauf si convenue"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kokata matiti ya pelouse mpe kobongisa pembeni na yango. Mpo na haie to mwa banzete, poná mosala ya kokata yango.",
+          "included": [
+            "Kokata matiti ya pelouse na esika oyo boyokanaki",
+            "Kokata matiti na pembeni oyo mosali akoki kokóma"
+          ],
+          "excluded": [
+            "Kokata haie to mwa banzete",
+            "Komema matiti mpe bitape oyo bakataki soki boyokanaki yango te"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to mow the lawn and maintain its edges. For hedges and bushes, choose hedge and shrub trimming.",
+          "included": [
+            "Mow the agreed area",
+            "Trim accessible lawn edges"
+          ],
+          "excluded": [
+            "Trim hedges or shrubs",
+            "Take away green waste unless agreed"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_jardinage",
+      "code": "taille_haies",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour tailler ou remettre en forme une haie ou un arbuste. L’abattage d’un grand arbre n’est pas compris dans cette spécialité.",
+          "included": [
+            "Taille de la haie ou de l’arbuste",
+            "Mise en forme des sections accessibles"
+          ],
+          "excluded": [
+            "Abattage d’un arbre",
+            "Tonte de la pelouse"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kokata to kozongisela haie to mwa nzete forme na yango. Kokweisa nzete ya monene ekɔti na mosala oyo te.",
+          "included": [
+            "Kokata haie to mwa nzete",
+            "Kopesa forme na biteni oyo mosali akoki kokóma"
+          ],
+          "excluded": [
+            "Kokweisa nzete",
+            "Kokata matiti ya pelouse"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to trim or reshape a hedge or shrub. Cutting down a large tree is not included.",
+          "included": [
+            "Trim the hedge or shrub",
+            "Shape the sections that can be reached"
+          ],
+          "excluded": [
+            "Cut down a tree",
+            "Mow the lawn"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_jardinage",
+      "code": "plantation",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour planter ou entretenir des fleurs, des plantes et des massifs. Pour dégager un terrain envahi, choisissez « Désherbage et remise en état ».",
+          "included": [
+            "Préparation légère de la terre dans le massif convenu",
+            "Mise en terre ou entretien des plantations"
+          ],
+          "excluded": [
+            "Terrassement ou aménagement complet du jardin",
+            "Fourniture des plantes sauf si convenue"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kolona to kobatela bafololo, banzete ya elanga mpe bisika baloni yango. Soki matiti mabe etondi na terrain, poná mosala ya kolongola matiti mabe mpe kobongisa esika yango.",
+          "included": [
+            "Kobongisa mabele mwa moke na esika ya kolona oyo boyokanaki",
+            "Kolona to kobatela oyo balonaki"
+          ],
+          "excluded": [
+            "Kobongola niveau ya mabele to kobongisa jardin mobimba",
+            "Kopesa banzete ya kolona soki boyokanaki yango te"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to plant or care for flowers, plants and garden beds. To clear an overgrown area, choose weeding and garden cleanup.",
+          "included": [
+            "Lightly prepare soil in the agreed bed",
+            "Plant or care for the plants"
+          ],
+          "excluded": [
+            "Do earthworks or completely redesign the garden",
+            "Supply plants unless agreed"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_jardinage",
+      "code": "desherbage",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour retirer les mauvaises herbes et remettre en état une zone envahie. Pour une pelouse déjà entretenue qui doit seulement être raccourcie, choisissez la tonte.",
+          "included": [
+            "Retrait des mauvaises herbes sur la zone convenue",
+            "Dégagement léger des zones envahies"
+          ],
+          "excluded": [
+            "Abattage d’arbres",
+            "Terrassement ou enlèvement de gravats"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kolongola matiti mabe mpe kobongisa esika oyo etondi na yango. Soki pelouse ebatelami malamu mpe olingi kaka kokómisa matiti mokuse, poná kokata pelouse.",
+          "included": [
+            "Kolongola matiti mabe na esika oyo boyokanaki",
+            "Kopɛtola mwa moke bisika oyo etondi na matiti mabe"
+          ],
+          "excluded": [
+            "Kokweisa banzete",
+            "Kobongola niveau ya mabele to komema biloko minene oyo etikali na chantier"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to remove weeds and clean up an overgrown area. If a maintained lawn only needs cutting, choose lawn mowing.",
+          "included": [
+            "Remove weeds from the agreed area",
+            "Lightly clear overgrown areas"
+          ],
+          "excluded": [
+            "Cut down trees",
+            "Do earthworks or remove rubble"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_jardinage",
+      "code": "arrosage",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour vérifier et entretenir un système d’arrosage de jardin. Une fuite de la plomberie du logement relève de « Recherche et réparation de fuites ».",
+          "included": [
+            "Contrôle des tuyaux et arroseurs accessibles",
+            "Nettoyage et réglage des éléments d’arrosage convenus"
+          ],
+          "excluded": [
+            "Réparation de la plomberie intérieure",
+            "Création complète d’un réseau d’arrosage sans devis distinct"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kotala mpe kosala entretien ya système ya komwangisa mai na jardin. Soki fuite ezali na plomberie ya ndako, poná mosala ya koluka mpe kobongisa fuite.",
+          "included": [
+            "Kotala batuyau mpe ba arroseurs oyo mosali akoki kokóma",
+            "Kosukola mpe kobongisa ndenge biteni ya arrosage oyo boyokanaki ezali kosala"
+          ],
+          "excluded": [
+            "Kobongisa plomberie ya kati ya ndako",
+            "Kosala réseau mobimba ya arrosage soki devis ya yango ezali te"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to check and maintain a garden watering system. For a leak in the home’s plumbing, choose leak detection and repair.",
+          "included": [
+            "Check accessible hoses, pipes and sprinklers",
+            "Clean and adjust the agreed watering system components"
+          ],
+          "excluded": [
+            "Repair indoor plumbing",
+            "Install an entire new watering system without a separate quote"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_peinture",
+      "code": "interieure",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour peindre les murs ou plafonds à l’intérieur d’un bâtiment. Si le besoin principal est de rendre le support prêt à peindre, choisissez la préparation.",
+          "included": [
+            "Protection des surfaces proches de la zone",
+            "Application de la peinture sur les murs ou plafonds convenus"
+          ],
+          "excluded": [
+            "Réfection de murs fortement dégradés",
+            "Traitement d’une infiltration d’eau"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kopakola peinture na bamur to plafond ya kati ya bâtiment. Soki olingi libosoliboso kobongisa esika liboso ya kopakola peinture, poná mosala ya préparation.",
+          "included": [
+            "Kobatela ba surface oyo ezali pembeni ya esika ya mosala",
+            "Kopakola peinture na bamur to ba plafond oyo boyokanaki"
+          ],
+          "excluded": [
+            "Kozongisa na malamu bamur oyo ebebi mingi",
+            "Kobongisa esika mai ezali kokɔta"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to paint interior walls or ceilings. If the main job is getting a surface ready to paint, choose wall and ceiling preparation.",
+          "included": [
+            "Protect nearby surfaces",
+            "Paint the agreed walls or ceilings"
+          ],
+          "excluded": [
+            "Rebuild severely damaged walls",
+            "Fix the cause of water ingress"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_peinture",
+      "code": "exterieure",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour peindre les surfaces extérieures convenues, comme un mur de façade. Pour les pièces à l’intérieur, choisissez « Peinture intérieure ».",
+          "included": [
+            "Préparation légère des surfaces extérieures compatibles",
+            "Application de la peinture sur la zone convenue"
+          ],
+          "excluded": [
+            "Réparation structurelle de la façade",
+            "Accès en hauteur nécessitant du matériel non prévu"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kopakola peinture na bisika ya libándá oyo boyokanaki, lokola mur ya façade. Mpo na ba chambre ya kati, poná peinture ya kati.",
+          "included": [
+            "Kobongisa mwa moke ba surface ya libándá oyo ekoki kopakolama peinture",
+            "Kopakola peinture na esika oyo boyokanaki"
+          ],
+          "excluded": [
+            "Kobongisa eteni ya façade oyo esimbaka bâtiment",
+            "Komata na likoló soki esengi matériel oyo ebongisami te"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to paint agreed outdoor surfaces, such as an exterior wall. For rooms inside the building, choose interior painting.",
+          "included": [
+            "Lightly prepare suitable outdoor surfaces",
+            "Paint the agreed area"
+          ],
+          "excluded": [
+            "Carry out structural repairs to the exterior",
+            "Provide access at height that needs unplanned equipment"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_peinture",
+      "code": "preparation_murs_plafonds",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour préparer les surfaces : reboucher les petits défauts, lisser ou poncer avant finition. Pour refaire la couleur de toute une pièce déjà prête, choisissez « Peinture intérieure ».",
+          "included": [
+            "Rebouchage de petits trous et défauts",
+            "Ponçage ou lissage de la surface convenue"
+          ],
+          "excluded": [
+            "Mise en peinture finale",
+            "Traitement de la cause d’une infiltration ou d’une fissure structurelle"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kobongisa esika liboso ya finition, na kokanga mabulu ya mike, kosembola to koponcer yango. Soki chambre mobimba ebongisami déjà mpe olingi kobongola langi, poná peinture ya kati.",
+          "included": [
+            "Kokanga mabulu ya mike mpe kobongisa bilema ya mike",
+            "Koponcer to kosembola surface oyo boyokanaki"
+          ],
+          "excluded": [
+            "Kopakola peinture ya suka",
+            "Kobongisa ntina oyo mai ezali kokɔta to oyo partie ya bâtiment epasuki"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to fill minor defects, smooth or sand surfaces before finishing. To repaint a whole room that is already prepared, choose interior painting.",
+          "included": [
+            "Fill small holes and surface defects",
+            "Sand or smooth the agreed surface"
+          ],
+          "excluded": [
+            "Apply the final coat of paint",
+            "Fix the cause of water ingress or a structural crack"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_peinture",
+      "code": "retouches_finitions",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour corriger des défauts visibles ou reprendre une petite zone peinte. Pour repeindre plusieurs murs, choisissez la peinture intérieure ou extérieure.",
+          "included": [
+            "Reprise localisée de la peinture",
+            "Correction de petites marques, bordures ou finitions"
+          ],
+          "excluded": [
+            "Repeindre entièrement une pièce ou une façade",
+            "Réparation de fissures structurelles"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kobongisa mwa bilema oyo ezali komonana to kozongela peinture na esika ya moke. Mpo na kopakola lisusu bamur ebele, poná peinture ya kati to ya libándá.",
+          "included": [
+            "Kozongela peinture kaka na esika ya moke",
+            "Kobongisa bilembo ya mike, pembeni to ba finitions"
+          ],
+          "excluded": [
+            "Kopenta lisusu bamur mingi to façade mobimba",
+            "Kobongisa fissure na eteni oyo esimbaka bâtiment"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to fix visible imperfections or touch up a small painted area. To repaint several walls, choose interior or exterior painting.",
+          "included": [
+            "Touch up small painted areas",
+            "Correct minor marks, edges or finishing details"
+          ],
+          "excluded": [
+            "Repaint a whole room or exterior wall",
+            "Repair structural cracks"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_demenagement",
+      "code": "residentiel",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour déplacer les affaires et les meubles d’un logement vers un autre lieu. Pour transférer une entreprise ou un espace de travail, choisissez le déménagement de bureaux.",
+          "included": [
+            "Chargement et transport des biens convenus",
+            "Déchargement à l’adresse de destination"
+          ],
+          "excluded": [
+            "Emballage ou remontage non convenu",
+            "Garde-meubles"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na komema biloko mpe bameuble ya ndako na adresse mosusu. Mpo na komema biloko ya entreprise to ya esika ya mosala, poná déménagement ya biro.",
+          "included": [
+            "Kotya na motuka mpe komema biloko oyo boyokanaki",
+            "Kokitisa biloko na adresse ya sika"
+          ],
+          "excluded": [
+            "Kotya biloko na emballage to kozongisa ba meubles oyo boyokanaki te",
+            "Kobomba biloko na dépôt"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to move household belongings and furniture to a new address. To move a business or workspace, choose office moving.",
+          "included": [
+            "Load and transport the agreed items",
+            "Unload them at the destination"
+          ],
+          "excluded": [
+            "Pack or reassemble items unless agreed",
+            "Provide storage"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_demenagement",
+      "code": "bureaux",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour organiser le transfert de mobilier et d’équipements d’un bureau. Pour les affaires personnelles d’un logement, choisissez le déménagement résidentiel.",
+          "included": [
+            "Préparation du transfert des biens convenus",
+            "Chargement, transport et déchargement du mobilier et des équipements"
+          ],
+          "excluded": [
+            "Reconfiguration du réseau informatique",
+            "Transfert de machines lourdes sans accord spécifique"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na komema bameuble mpe bisaleli ya biro na esika mosusu. Mpo na biloko na yo ya ndako, poná déménagement ya ndako.",
+          "included": [
+            "Kobongisa bokumbi ya biloko oyo boyokanaki",
+            "Kotya bameuble mpe bisaleli na motuka, komema mpe kokitisa yango"
+          ],
+          "excluded": [
+            "Kobongisa lisusu réseau ya baordinateurs",
+            "Komema bamasini ya kilo soki boyokanaki na yango te"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to arrange the move of office furniture and equipment. For a household move, choose residential moving.",
+          "included": [
+            "Prepare the agreed office items for transfer",
+            "Load, transport and unload furniture and equipment"
+          ],
+          "excluded": [
+            "Reconfigure the IT network",
+            "Move heavy machinery without a specific agreement"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_demenagement",
+      "code": "emballage",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Les biens sont protégés et mis en cartons, ou déballés à destination selon ce que vous demandez. Choisissez le déménagement si vous souhaitez aussi faire transporter vos biens.",
+          "included": [
+            "Protection des biens et mise en cartons",
+            "Déballage des biens si demandé"
+          ],
+          "excluded": [
+            "Chargement et transport",
+            "Fourniture de cartons sauf si convenue"
+          ]
+        },
+        "ln": {
+          "description": "Bakobatela biloko mpe bakotya yango na bakartɔ, to bakobimisa yango na bakartɔ na esika ekokende, na kolanda bosenga na yo. Soki olingi bámema mpe biloko yango, poná déménagement.",
+          "included": [
+            "Kobatela biloko mpe kotya yango na bakartɔ",
+            "Kobimisa biloko na bakartɔ soki osengi"
+          ],
+          "excluded": [
+            "Kotya biloko na motuka mpe komema yango",
+            "Kopesa bakartɔ soki boyokanaki na yango te"
+          ]
+        },
+        "en": {
+          "description": "The provider protects and packs your belongings, or unpacks them at the destination, as requested. Choose a moving service if you also need your belongings transported.",
+          "included": [
+            "Protect and box up belongings",
+            "Unpack belongings if requested"
+          ],
+          "excluded": [
+            "Load and transport belongings",
+            "Supply boxes unless agreed"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_demenagement",
+      "code": "montage_mobilier",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour démonter un meuble existant pour le déplacer, puis le remonter. Pour assembler un meuble neuf sans déménagement, choisissez « Montage de meubles ».",
+          "included": [
+            "Démontage d’un meuble compatible",
+            "Remontage à destination si prévu"
+          ],
+          "excluded": [
+            "Montage d’un meuble neuf hors déménagement",
+            "Réparation d’un meuble abîmé"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kokabola meuble oyo ezali, komema yango mpe kosangisa yango lisusu. Mpo na kosangisa meuble ya sika kozanga kosala déménagement, poná « Kosangisa bameuble ».",
+          "included": [
+            "Kokabola meuble oyo ekoki kokabolama",
+            "Kosangisa yango lisusu na esika ekokende soki boyokanaki"
+          ],
+          "excluded": [
+            "Kosangisa meuble ya sika oyo ezali na kati ya déménagement te",
+            "Kobongisa meuble oyo ebebi"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to take apart existing furniture for a move and put it back together. For new furniture without a move, choose furniture assembly.",
+          "included": [
+            "Take apart a piece of furniture suitable for disassembly",
+            "Put it back together at the destination if agreed"
+          ],
+          "excluded": [
+            "Assemble new furniture outside a move",
+            "Repair damaged furniture"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_informatique",
+      "code": "reseaux_wifi_cables",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour installer ou dépanner le réseau Wi-Fi local ou un câblage réseau. Une panne de l’ordinateur sans problème de connexion relève du dépannage informatique.",
+          "included": [
+            "Recherche de la cause d’une mauvaise connexion locale",
+            "Installation ou réglage du Wi-Fi et raccordements réseau convenus"
+          ],
+          "excluded": [
+            "Dépannage d’un ordinateur sans lien avec le réseau",
+            "Réparation de la ligne du fournisseur Internet"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kotya to kobongisa réseau Wi-Fi ya esika yango to bansinga ya réseau. Soki ordinateur ezali na panne kasi connexion ezali malamu, poná kobongisa ordinateur.",
+          "included": [
+            "Koluka ntina oyo connexion ya réseau wana ezali malamu te",
+            "Kotya to kobongisa Wi-Fi mpe kokangisa réseau ndenge boyokanaki"
+          ],
+          "excluded": [
+            "Kobongisa ordinateur oyo panne na yango etali réseau te",
+            "Kobongisa ligne ya société oyo epesaka Internet"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to install or troubleshoot a local Wi-Fi or wired network. If the computer itself is faulty and the connection works, choose computer troubleshooting.",
+          "included": [
+            "Find the cause of a local connection problem",
+            "Install or configure Wi-Fi and the agreed wired connections"
+          ],
+          "excluded": [
+            "Fix a computer fault unrelated to the network",
+            "Repair the internet provider’s line"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_informatique",
+      "code": "installation_peripheriques",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour brancher et installer sur place une imprimante, un scanner ou un périphérique. Si le matériel est déjà installé et seul le logiciel bloque, choisissez « Configuration d’imprimantes et de périphériques ».",
+          "included": [
+            "Mise en place et branchement du périphérique",
+            "Vérification de la connexion physique"
+          ],
+          "excluded": [
+            "Réparation interne du périphérique",
+            "Configuration à distance d’un matériel déjà branché"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo mosali aya kotya mpe kokangisa imprimante, scanner to appareil mosusu oyo esalaka na ordinateur. Soki appareil ekangami déjà mpe mokakatano ezali kaka na logiciel, poná configuration ya imprimante to ya appareil yango.",
+          "included": [
+            "Kotya appareil na esika na yango mpe kokangisa yango",
+            "Kotala soki bansinga ekangami malamu"
+          ],
+          "excluded": [
+            "Kobongisa biloko ya kati ya appareil",
+            "Kosala configuration na mosika ya appareil oyo bakangisi déjà"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to set up and connect a printer, scanner or other device on site. If the equipment is already in place and only the software is causing trouble, choose printer and peripheral configuration.",
+          "included": [
+            "Set up and connect the device",
+            "Verify the physical connection"
+          ],
+          "excluded": [
+            "Repair the device internally",
+            "Remotely configure an already connected device"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_informatique",
+      "code": "recuperation_support",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Votre disque ou un autre support est devenu illisible. Le prestataire évalue son état et tente de récupérer les fichiers, sans garantie de résultat.",
+          "included": [
+            "Évaluation de l’état du support",
+            "Tentative de récupération et copie des fichiers récupérables"
+          ],
+          "excluded": [
+            "Récupération garantie",
+            "Réparation durable du support défectueux"
+          ]
+        },
+        "ln": {
+          "description": "Disque to support mosusu oyo obombaki ba fichiers na yo ezali lisusu kotángama te. Mosali akotala état na yango mpe akomeka kozongisa ba fichiers, kasi akozala na likoki ya kolaka yo te ete ekozonga.",
+          "included": [
+            "Kotala état ya disque to ya support mosusu ya kobomba ba fichiers",
+            "Komeka kozongisa ba fichiers mpe kosala copie ya oyo mosali azwi"
+          ],
+          "excluded": [
+            "Garantie ya kozongisa ba fichiers",
+            "Kobongisa mpo na libela disque to appareil ya kobomba ba fichiers oyo ebebi"
+          ]
+        },
+        "en": {
+          "description": "Your disk or other storage device can no longer be read. The provider assesses it and attempts to recover the files, but success is not guaranteed.",
+          "included": [
+            "Assess the condition of the storage device",
+            "Attempt recovery and copy any recoverable files"
+          ],
+          "excluded": [
+            "Guarantee recovery",
+            "Permanently repair the faulty device"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_informatique",
+      "code": "depannage_logiciel",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "L’ordinateur démarre mal, ralentit ou un programme se ferme tout seul. Si l’écran est cassé ou qu’une pièce est en cause, choisissez « Dépannage matériel d’ordinateurs ».",
+          "included": [
+            "Diagnostic d’un problème de système ou de programme",
+            "Correction logicielle compatible avec le problème constaté"
+          ],
+          "excluded": [
+            "Remplacement d’un composant",
+            "Récupération de données sur un disque défectueux"
+          ]
+        },
+        "ln": {
+          "description": "Ordinateur ezali kobanda kosala malamu te, ezali kosala malɛmbɛ to programme ezali komikanga yango moko. Soki écran ebukani to pièce moko nde ebebi, poná kobongisa matériel ya ordinateur.",
+          "included": [
+            "Koluka problème oyo ezali na système to na programme",
+            "Kobongisa logiciel na ndenge oyo ebongi na problème oyo bamoni"
+          ],
+          "excluded": [
+            "Kotya pièce mosusu",
+            "Kozongisa ba fichiers na disque oyo ebebi"
+          ]
+        },
+        "en": {
+          "description": "Your computer has trouble starting, runs slowly or a program closes unexpectedly. If the screen is broken or a part is at fault, choose computer hardware troubleshooting.",
+          "included": [
+            "Diagnose an operating system or software problem",
+            "Apply a software fix appropriate to the fault"
+          ],
+          "excluded": [
+            "Replace a physical component",
+            "Recover data from a faulty drive"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_informatique",
+      "code": "configuration_logiciels",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour installer, mettre à jour ou régler un logiciel choisi. Pour un système déjà en panne, choisissez « Dépannage logiciel d’ordinateurs ».",
+          "included": [
+            "Installation ou mise à jour du logiciel convenu",
+            "Réglage des options de base"
+          ],
+          "excluded": [
+            "Fourniture d’une licence payante sauf si convenue",
+            "Réparation matérielle de l’ordinateur"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kotya logiciel oyo oponi, kosala mise à jour na yango to kobongisa ba réglages na yango. Soki système ezali déjà na panne, poná « Kobongisa logiciel ya ordinateur ».",
+          "included": [
+            "Kotya logiciel oyo boyokanaki to kosala mise à jour na yango",
+            "Kobongisa ba réglages ya moboko"
+          ],
+          "excluded": [
+            "Kopesa licence ya kofuta soki boyokanaki na yango te",
+            "Kobongisa matériel ya ordinateur"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to install, update or configure a software application. If the system already has a fault, choose computer software troubleshooting.",
+          "included": [
+            "Install or update the agreed software",
+            "Configure basic settings"
+          ],
+          "excluded": [
+            "Supply a paid licence unless agreed",
+            "Repair the computer hardware"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_informatique",
+      "code": "configuration_peripheriques",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour régler les pilotes ou la connexion d’une imprimante ou d’un périphérique déjà installé. Pour le brancher et le mettre en place physiquement, choisissez l’installation sur place.",
+          "included": [
+            "Installation ou réglage du pilote",
+            "Test de la connexion et d’une impression ou numérisation si possible"
+          ],
+          "excluded": [
+            "Branchement physique sur place non convenu",
+            "Réparation mécanique du matériel"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kobongisa pilote to connexion ya imprimante to appareil mosusu oyo ekangami déjà. Soki olingi mosali aya kotya mpe kokangisa appareil, poná installation sur place.",
+          "included": [
+            "Kotya pilote to kobongisa ba réglages na yango",
+            "Komeka connexion mpe, soki likoki ezali, komeka imprimer to scanner"
+          ],
+          "excluded": [
+            "Kokangisa appareil na esika na yango soki boyokanaki na yango te",
+            "Kobongisa biteni ya mécanique ya appareil"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to set up drivers or the connection for a printer or other device already in place. For physically setting it up and plugging it in, choose on-site installation.",
+          "included": [
+            "Install or configure the driver",
+            "Test the connection and print or scan if possible"
+          ],
+          "excluded": [
+            "Physically connect the device on site unless agreed",
+            "Repair the equipment mechanically"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_informatique",
+      "code": "sauvegarde_restaurations",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour copier des fichiers accessibles ou les restaurer depuis une sauvegarde disponible. Si le support est défectueux ou illisible, choisissez « Récupération de données sur support défectueux ».",
+          "included": [
+            "Copie des fichiers accessibles vers un support convenu",
+            "Restauration depuis une sauvegarde lisible"
+          ],
+          "excluded": [
+            "Récupération sur un support défectueux",
+            "Restauration de fichiers absents de toute sauvegarde"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kosala copie ya ba fichiers oyo ezali kofungwama to kozongisa yango na sauvegarde oyo ozali na yango. Soki disque to support oyo obombaki yango ebebi to ezali kotángama te, poná kozongisa ba fichiers na support oyo ebebi.",
+          "included": [
+            "Kosala copie ya ba fichiers oyo ekoki kofungwama na esika oyo boyokanaki",
+            "Kozongisa ba fichiers na sauvegarde oyo ekoki kofungwama"
+          ],
+          "excluded": [
+            "Kozongisa ba fichiers na disque to support oyo ebebi",
+            "Kozongisa ba fichiers oyo ezali na sauvegarde moko te"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to copy accessible files or restore them from an existing backup. If a device is faulty or unreadable, choose data recovery from faulty storage.",
+          "included": [
+            "Copy accessible files to the agreed storage destination",
+            "Restore files from a readable backup"
+          ],
+          "excluded": [
+            "Recover files from faulty storage",
+            "Restore files that are not in any backup"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_informatique",
+      "code": "depannage_materiel",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Votre écran, clavier, batterie ou un autre composant semble en panne. Pour un problème de système ou de programme sans défaut matériel apparent, choisissez « Dépannage logiciel d’ordinateurs ».",
+          "included": [
+            "Diagnostic du composant suspect",
+            "Réparation ou remplacement de la pièce selon le devis"
+          ],
+          "excluded": [
+            "Fourniture de pièces non prévue au devis",
+            "Réparation purement logicielle"
+          ]
+        },
+        "ln": {
+          "description": "Écran, clavier, batterie to pièce mosusu ya ordinateur emonani ete ebebi. Soki mokakatano ezali na système to na programme mpe matériel emonani ete ezali malamu, poná kobongisa logiciel ya ordinateur.",
+          "included": [
+            "Koluka soki pièce wana nde ebebi",
+            "Kobongisa to kotya pièce mosusu na kolanda devis"
+          ],
+          "excluded": [
+            "Kopesa ba pièces oyo ezali na devis te",
+            "Kobongisa kaka logiciel"
+          ]
+        },
+        "en": {
+          "description": "Your screen, keyboard, battery or another component may be faulty. For an operating system or app issue with no apparent hardware fault, choose computer software troubleshooting.",
+          "included": [
+            "Diagnose the suspected component",
+            "Repair or replace the part as quoted"
+          ],
+          "excluded": [
+            "Supply parts not in the quote",
+            "Fix a software-only issue"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_graphisme",
+      "code": "logo_identite",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour concevoir un logo et les éléments visuels de base d’une marque. Pour un visuel unique destiné à une publication, choisissez la spécialité adaptée.",
+          "included": [
+            "Création du logo",
+            "Choix de couleurs et de typographies selon le brief"
+          ],
+          "excluded": [
+            "Dépôt de marque",
+            "Impression de supports"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kosala logo mpe kopona ndenge marque na yo ekomonana. Soki ozali kaka na mposa ya elilingi moko mpo na publication, poná spécialité oyo ebongi na yango.",
+          "included": [
+            "Kosala logo",
+            "Kopona balangi mpe lolenge ya makomi na kolanda bosenga na yo"
+          ],
+          "excluded": [
+            "Kokɔtisa marque na registre officiel",
+            "Kosala impression ya ba supports"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to create a logo and the core visual elements of a brand. For a one-off image for a post, choose the relevant design specialty.",
+          "included": [
+            "Create the logo",
+            "Choose colours and typefaces in line with the brief"
+          ],
+          "excluded": [
+            "Register a trademark",
+            "Print materials"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_graphisme",
+      "code": "affiches_flyers",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour créer la maquette d’une affiche ou d’un flyer à partir du contenu fourni. L’impression et la livraison ne sont pas incluses d’office.",
+          "included": [
+            "Composition du texte et des visuels fournis",
+            "Livraison du fichier au format convenu"
+          ],
+          "excluded": [
+            "Impression ou distribution",
+            "Création d’un logo complet"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kosala maquette ya affiche to ya flyer na makomi mpe bililingi oyo opesi. Impression mpe livraison ezali te soki boyokanaki na yango te.",
+          "included": [
+            "Kobongisa ndenge makomi mpe bililingi oyo opesi ekomonana",
+            "Kopesa fichier na format oyo boyokanaki"
+          ],
+          "excluded": [
+            "Koprimer to kokabola affiche mpe flyer",
+            "Kosala logo mobimba"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to design a poster or flyer using the content you provide. Printing and delivery are not automatically included.",
+          "included": [
+            "Lay out the supplied text and images",
+            "Deliver the file in the agreed format"
+          ],
+          "excluded": [
+            "Print or distribute the materials",
+            "Create a full logo"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_graphisme",
+      "code": "visuels_sociaux",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour créer des images adaptées aux formats des réseaux sociaux. Publier ou gérer le compte n’est pas compris dans la création des visuels.",
+          "included": [
+            "Création des visuels à partir du brief",
+            "Adaptation aux dimensions convenues par réseau"
+          ],
+          "excluded": [
+            "Publication ou gestion des comptes",
+            "Achat d’espace publicitaire"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kosala bililingi na ba formats ya ba réseaux sociaux. Kobimisa yango na réseau to kotambwisa compte ezali na kati te.",
+          "included": [
+            "Kosala bililingi na kolanda bosenga na yo",
+            "Kobongisa taille ya bililingi mpo na réseau mokomoko oyo boyokanaki"
+          ],
+          "excluded": [
+            "Kobimisa bililingi na réseau to kotambwisa ba comptes",
+            "Kosomba esika ya publicité"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to create images for social media formats. Publishing them or managing the account is not included.",
+          "included": [
+            "Create images based on the brief",
+            "Adapt them to the agreed dimensions for each platform"
+          ],
+          "excluded": [
+            "Publish or manage accounts",
+            "Buy advertising space"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_graphisme",
+      "code": "brochures",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour mettre en page un contenu en brochure, livret ou document graphique. Pour une simple mise en forme de texte sans conception graphique, choisissez la bureautique.",
+          "included": [
+            "Organisation graphique des textes et visuels fournis",
+            "Livraison de la mise en page au format convenu"
+          ],
+          "excluded": [
+            "Rédaction intégrale du contenu",
+            "Impression et reliure"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kobongisa makomi mpe bililingi na kati ya brochure, mwa buku to document oyo esengeli na design. Soki olingi kaka kobongisa ndenge makomi ekomonana, kozanga kosala design, poná bureautique.",
+          "included": [
+            "Kobongisa ndenge makomi mpe bililingi oyo opesi ekomonana",
+            "Kopesa document oyo ebongisami na format oyo boyokanaki"
+          ],
+          "excluded": [
+            "Kokoma makomi nyonso",
+            "Koprimer mpe kokangisa nkasa"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to lay out content for a brochure, booklet or other designed document. For simple text formatting without graphic design, choose office document services.",
+          "included": [
+            "Lay out the supplied text and images",
+            "Deliver the design in the agreed format"
+          ],
+          "excluded": [
+            "Write all the content",
+            "Print and bind materials"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_graphisme",
+      "code": "emballages_etiquettes",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour créer le visuel d’une étiquette ou d’un emballage à partir des dimensions fournies. La fabrication de l’emballage n’est pas comprise.",
+          "included": [
+            "Création du graphisme selon les dimensions convenues",
+            "Livraison d’une maquette au format convenu"
+          ],
+          "excluded": [
+            "Fabrication ou impression de l’emballage",
+            "Validation réglementaire des mentions"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kosala elilingi ya étiquette to ya emballage na bamezire oyo opesi. Kosala emballage yango moko ezali na kati te.",
+          "included": [
+            "Kosala design na bamezire oyo boyokanaki",
+            "Kopesa maquette na format oyo boyokanaki"
+          ],
+          "excluded": [
+            "Kosala to koprimer emballage",
+            "Kondimisa ete makomi oyo ezali likoló etosi mibeko"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to design a label or packaging artwork using the dimensions you provide. Manufacturing the packaging is not included.",
+          "included": [
+            "Design the artwork to the agreed dimensions",
+            "Deliver a mock-up in the agreed format"
+          ],
+          "excluded": [
+            "Manufacture or print the packaging",
+            "Verify that package statements meet regulatory requirements"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_bureautique",
+      "code": "cv",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour créer ou mettre en forme un CV à partir des informations fournies. Le prestataire ne crée pas de diplômes ni d’expériences fictives.",
+          "included": [
+            "Organisation et mise en valeur des informations réelles fournies",
+            "Mise en page et remise au format convenu"
+          ],
+          "excluded": [
+            "Invention de diplômes ou d’expériences",
+            "Dépôt de candidatures au nom du client"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kosala to kobongisa CV na makambo oyo opesi. Mosali akobakisa te diplômes to expérience ya mosala oyo ozali na yango te.",
+          "included": [
+            "Kobongisa mpe komonisa malamu makambo ya solo oyo opesi",
+            "Kobongisa lokasa mpe kopesa CV na format oyo boyokanaki"
+          ],
+          "excluded": [
+            "Kokela badiplôme to expérience ya lokuta",
+            "Kotinda ba candidatures na nkombo na yo"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to create or format a CV using the information you provide. The provider does not invent qualifications or work experience.",
+          "included": [
+            "Organise and present the real information provided",
+            "Format the CV and deliver it in the agreed format"
+          ],
+          "excluded": [
+            "Invent qualifications or work experience",
+            "Submit applications on your behalf"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_bureautique",
+      "code": "tableurs",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour construire un tableau de suivi, de synthèse ou de calcul convenu dans Excel ou Google Sheets. Une application sur mesure ou un audit comptable n’est pas compris.",
+          "included": [
+            "Création des colonnes, formules ou synthèses convenues",
+            "Mise en forme dans Excel ou Google Sheets"
+          ],
+          "excluded": [
+            "Développement d’une application métier",
+            "Audit comptable"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kosala tableau ya kolandela makambo, ya bokuse to ya calcul na Excel to na Google Sheets. Kosala application kaka mpo na yo to kotala comptabilité mobimba na audit ezali na kati te.",
+          "included": [
+            "Kosala ba colonnes, ba formules to ba synthèses oyo boyokanaki",
+            "Kobongisa ndenge tableau ekomonana na Excel to Google Sheets"
+          ],
+          "excluded": [
+            "Kosala application mpo na mosala ya entreprise",
+            "Kosala audit comptable"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to build an agreed tracker, summary or calculator in Excel or Google Sheets. A custom app or accounting audit is not included.",
+          "included": [
+            "Create the agreed columns, formulas or summaries",
+            "Format the spreadsheet in Excel or Google Sheets"
+          ],
+          "excluded": [
+            "Develop a business application",
+            "Conduct an accounting audit"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_bureautique",
+      "code": "saisie_mise_en_forme",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour saisir du contenu et le mettre proprement en forme dans un document. Pour réécrire ou corriger le texte en profondeur, choisissez la rédaction ou la correction.",
+          "included": [
+            "Saisie du contenu fourni",
+            "Mise en forme du document selon le modèle convenu"
+          ],
+          "excluded": [
+            "Rédaction de fond",
+            "Traduction du contenu"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kokɔtisa mpe kobongisa makomi na kati ya document. Soki olingi bákoma makomi yango lisusu to bábongisa yango na bozindo, poná rédaction to correction.",
+          "included": [
+            "Kokɔtisa makomi oyo opesi",
+            "Kobongisa document na kolanda modèle oyo boyokanaki"
+          ],
+          "excluded": [
+            "Kokoma makomi ya document yango moko",
+            "Kobongola makomi na monɔkɔ mosusu"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to enter content and format it neatly in a document. For substantial rewriting or correction, choose writing or proofreading.",
+          "included": [
+            "Enter the content provided",
+            "Format the document to match the agreed template"
+          ],
+          "excluded": [
+            "Write original content",
+            "Translate the content"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_bureautique",
+      "code": "presentations",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour créer des diapositives claires à partir d’un plan ou d’un contenu fourni. La prise de parole ou l’animation de l’événement n’est pas comprise.",
+          "included": [
+            "Organisation du contenu en diapositives",
+            "Mise en page et harmonisation des éléments visuels"
+          ],
+          "excluded": [
+            "Présentation orale",
+            "Recherche documentaire non convenue"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kosala ba slides ya polele na plan to na makambo oyo opesi. Koloba liboso ya bato to kotambwisa molulu ezali na kati te.",
+          "included": [
+            "Kokabola makambo na ba slides",
+            "Kobongisa nkasa mpe kosala ete bililingi mpe makomi eyokana"
+          ],
+          "excluded": [
+            "Kosala présentation liboso ya bato",
+            "Koluka mikanda soki boyokanaki na yango te"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to create clear slides from an outline or content you provide. Delivering the talk or hosting the event is not included.",
+          "included": [
+            "Organise the supplied content into slides",
+            "Lay out the slides and make the visuals consistent"
+          ],
+          "excluded": [
+            "Deliver the presentation",
+            "Carry out research that was not agreed"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_bureautique",
+      "code": "conversion_organisation",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Faites convertir, renommer ou classer des fichiers que vous pouvez déjà ouvrir. Pour des fichiers perdus sur un support défectueux, choisissez la récupération de données.",
+          "included": [
+            "Conversion vers les formats compatibles convenus",
+            "Tri, classement ou renommage des fichiers fournis"
+          ],
+          "excluded": [
+            "Récupération de fichiers sur un support défectueux",
+            "Numérisation physique non prévue"
+          ]
+        },
+        "ln": {
+          "description": "Sengá bábongola format, bápesa bankombo ya sika to bátya na molɔngɔ ba fichiers oyo okoki déjà kofungola. Soki ba fichiers ebungi na disque oyo ebebi, poná spécialité ya kozongisa ba fichiers.",
+          "included": [
+            "Kobongola ba fichiers na ba formats oyo boyokanaki mpe oyo ekoki kosalelama",
+            "Kokabola ba fichiers, kotya yango na molɔngɔ to kopesa yango bankombo ya sika"
+          ],
+          "excluded": [
+            "Kozongisa ba fichiers na disque to support oyo ebebi",
+            "Kosala scan ya mikanda ya papier soki boyokanaki na yango te"
+          ]
+        },
+        "en": {
+          "description": "Get files that you can already open converted, renamed or organised. For files lost on damaged storage, choose data recovery instead.",
+          "included": [
+            "Convert files to the agreed compatible formats",
+            "Sort, file or rename the supplied files"
+          ],
+          "excluded": [
+            "Recover files from faulty storage",
+            "Scan physical documents unless agreed"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_redaction_et_correction",
+      "code": "correction",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour relire un texte et corriger l’orthographe, la grammaire et les formulations convenues. Pour écrire un courrier à partir de zéro, choisissez « Rédaction de lettres et courriers ».",
+          "included": [
+            "Correction de l’orthographe et de la grammaire",
+            "Amélioration des formulations dans le périmètre convenu"
+          ],
+          "excluded": [
+            "Traduction",
+            "Rédaction intégrale d’un texte nouveau"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kotánga makomi lisusu, kosembola orthographe, grammaire mpe ndenge bafraze mosusu ekomami. Soki olingi bákomela yo mokanda banda na ebandeli, poná « Kokoma mikanda ».",
+          "included": [
+            "Kosembola orthographe mpe grammaire",
+            "Kobongisa ndenge bafraze ekomami na ndelo oyo boyokanaki"
+          ],
+          "excluded": [
+            "Kobongola makomi na monɔkɔ mosusu",
+            "Kokoma makomi ya sika banda na ebandeli"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to proofread a text and fix spelling, grammar and agreed wording. To write a letter from scratch, choose letter writing.",
+          "included": [
+            "Correct spelling and grammar",
+            "Improve the wording within the agreed scope"
+          ],
+          "excluded": [
+            "Translate the text",
+            "Write a new text from scratch"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_redaction_et_correction",
+      "code": "lettres_courriers",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour rédiger une lettre à partir du contexte et des informations fournis. La représentation officielle ou le conseil juridique ne fait pas partie de la rédaction.",
+          "included": [
+            "Rédaction du courrier à partir des éléments fournis",
+            "Mise en forme et remise du texte"
+          ],
+          "excluded": [
+            "Envoi ou signature à la place du client",
+            "Conseil juridique"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kokoma mokanda na kolanda makambo oyo oyebisi. Kopesa toli ya mibeko mpe kozala momonisi na yo na ndenge officiel ezali na kati ya mosala oyo te.",
+          "included": [
+            "Kokoma mokanda na makambo oyo opesi",
+            "Kobongisa ndenge mokanda ekomonana mpe kopesa yo yango"
+          ],
+          "excluded": [
+            "Kotinda to kotya sinyatire na esika na yo",
+            "Kopesa toli ya mibeko"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to draft a letter based on the context and information you provide. Official representation and legal advice are not included.",
+          "included": [
+            "Draft the letter from the details provided",
+            "Format and deliver the letter"
+          ],
+          "excluded": [
+            "Send or sign it on your behalf",
+            "Give legal advice"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_redaction_et_correction",
+      "code": "transcription_audio",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour transformer un enregistrement audio fourni en texte. Une traduction dans une autre langue doit faire l’objet d’une demande distincte.",
+          "included": [
+            "Transcription des passages audibles de l’enregistrement",
+            "Remise du texte au format convenu"
+          ],
+          "excluded": [
+            "Traduction",
+            "Reconstitution des passages inaudibles"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kokoma maloba ya audio oyo opesi. Soki olingi ete bábongola makomi yango na monɔkɔ mosusu, osengeli kosɛnga yango na demande mosusu.",
+          "included": [
+            "Kokoma biteni ya audio oyo eyokani",
+            "Kopesa makomi na format oyo boyokanaki"
+          ],
+          "excluded": [
+            "Kobongola makomi na monɔkɔ mosusu",
+            "Kokela maloba na biteni ya audio oyo moto akoki koyoka te"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to turn an audio recording you provide into text. Translation into another language requires a separate request.",
+          "included": [
+            "Transcribe the audible sections of the recording",
+            "Deliver the text in the agreed format"
+          ],
+          "excluded": [
+            "Translate the transcript",
+            "Reconstruct inaudible passages"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_creation_web",
+      "code": "pages_vitrines",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour créer des pages de présentation pour une activité ou une organisation. Une boutique avec paiement ou une application web dépasse cette spécialité.",
+          "included": [
+            "Création des pages de présentation convenues",
+            "Intégration des textes, images et coordonnées fournis"
+          ],
+          "excluded": [
+            "Paiement en ligne ou boutique complète",
+            "Hébergement et nom de domaine sauf si convenus"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kosala ba pages ya web oyo ekolakisa mosala to organisation na yo. Boutique oyo ezwaka paiement mpe application web ezali na kati ya mosala oyo te.",
+          "included": [
+            "Kosala ba pages ya présentation oyo boyokanaki",
+            "Kotya makomi, bililingi mpe ba coordonnées oyo opesi"
+          ],
+          "excluded": [
+            "Paiement en ligne to boutique mobimba",
+            "Hébergement ya site mpe nkombo ya domaine soki boyokanaki na yango te"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to create pages that introduce a business, activity or organisation. An online store with payments or a web application is outside this specialty.",
+          "included": [
+            "Create the agreed informational pages",
+            "Add the supplied text, images and contact details"
+          ],
+          "excluded": [
+            "Add online payments or build a complete store",
+            "Provide hosting or a domain name unless agreed"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_creation_web",
+      "code": "mise_a_jour",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour mettre à jour les textes, images ou éléments convenus d’un site existant. Pour un nouveau site, choisissez « Création de pages vitrines ».",
+          "included": [
+            "Remplacement des textes ou visuels convenus",
+            "Petites modifications sur les pages existantes selon les accès disponibles"
+          ],
+          "excluded": [
+            "Refonte complète du site",
+            "Ajout d’une boutique ou d’un module de paiement"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kosala mise à jour ya makomi, bililingi to biteni oyo boyokanaki na site oyo ezali déjà. Soki olingi site ya sika, poná « Kosala ba pages ya présentation ».",
+          "included": [
+            "Kotya makomi to bililingi mosusu ndenge boyokanaki",
+            "Kobongola mwa makambo na ba pages oyo ezali, na kolanda accès oyo opesi"
+          ],
+          "excluded": [
+            "Kosala lisusu site mobimba",
+            "Kobakisa boutique to système ya paiement"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to update agreed text, images or other elements on an existing website. To create a new site, choose informational website pages.",
+          "included": [
+            "Replace the agreed text or images",
+            "Make small changes to existing pages where access allows"
+          ],
+          "excluded": [
+            "Redesign the entire website",
+            "Add a store or payment module"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_creation_web",
+      "code": "formulaires",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour créer un formulaire en ligne pour recueillir des réponses ou des inscriptions. Une intégration complexe à un système métier doit être précisée séparément.",
+          "included": [
+            "Création des champs et messages convenus",
+            "Essai de l’envoi du formulaire et de la réception des réponses"
+          ],
+          "excluded": [
+            "Connexion complexe à un logiciel métier",
+            "Gestion continue des réponses"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kosala formulaire en ligne oyo ekozwa biyano to ba inscriptions. Soki esengeli kokangisa formulaire na système ya mosala mpe ekosɛnga misala mingi, limbolá yango na demande mosusu.",
+          "included": [
+            "Kosala biteni ya kotondisa mpe bamesaje oyo boyokanaki",
+            "Komeka kotinda formulaire mpe kozwa biyano"
+          ],
+          "excluded": [
+            "Kokangisa formulaire na logiciel ya mosala soki ekosɛnga misala mingi",
+            "Kolandela biyano ntango nyonso"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to build an online form for responses or registrations. Any complex connection to a business system must be scoped separately.",
+          "included": [
+            "Create the agreed fields and messages",
+            "Test form submission and receipt of responses"
+          ],
+          "excluded": [
+            "Build a complex connection to business software",
+            "Manage responses on an ongoing basis"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_montage_et_sous_titrage",
+      "code": "montage_court",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour assembler et mettre en forme une vidéo courte à partir des images fournies. Le tournage n’est pas inclus, et le sous-titrage doit être convenu.",
+          "included": [
+            "Sélection et assemblage des séquences fournies",
+            "Export de la vidéo au format convenu"
+          ],
+          "excluded": [
+            "Tournage des séquences",
+            "Sous-titrage non prévu"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kosangisa mpe kobongisa vidéo ya mokuse na biteni oyo opesi. Kokanga ba images ya sika ezali na kati te mpe bosengeli koyokana soki olingi sous-titres.",
+          "included": [
+            "Kopona mpe kosangisa biteni ya vidéo oyo opesi",
+            "Kopesa vidéo na format oyo boyokanaki"
+          ],
+          "excluded": [
+            "Kokanga ba images ya sika",
+            "Kotya sous-titres soki boyokanaki na yango te"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to assemble and edit a short video using footage you provide. Filming is not included and subtitles must be agreed separately.",
+          "included": [
+            "Select and assemble the supplied footage",
+            "Export the video in the agreed format"
+          ],
+          "excluded": [
+            "Film footage",
+            "Add subtitles that were not agreed"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_montage_et_sous_titrage",
+      "code": "sous_titrage",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Choisissez cette spécialité pour créer ou synchroniser des sous-titres à partir d’une vidéo fournie. Pour refaire aussi le montage, choisissez « Montage vidéo court » et précisez le besoin.",
+          "included": [
+            "Création des sous-titres ou synchronisation d’un texte fourni",
+            "Remise d’un fichier de sous-titres ou incrustation selon accord"
+          ],
+          "excluded": [
+            "Traduction non prévue",
+            "Remontage de la vidéo"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo mpo na kosala sous-titres to kosala ete eyokana na ntango ya vidéo oyo opesi. Soki olingi mpe bábongola montage, poná « Montage ya vidéo ya mokuse » mpe yebisá oyo olingi.",
+          "included": [
+            "Kosala sous-titres to kotya makomi oyo opesi na ntango oyo ebongi",
+            "Kopesa fichier ya sous-titres to kotya yango na vidéo, ndenge boyokanaki"
+          ],
+          "excluded": [
+            "Kobongola na monɔkɔ mosusu soki boyokanaki na yango te",
+            "Kosala montage ya vidéo lisusu"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty to create or sync subtitles for a video you provide. If you also need the video re-edited, choose short video editing and explain what you need.",
+          "included": [
+            "Create subtitles or sync the text you provide",
+            "Deliver a subtitle file or embed the subtitles as agreed"
+          ],
+          "excluded": [
+            "Translate unless agreed",
+            "Re-edit the video"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_montage_et_petites_reparations",
+      "code": "montage_meubles",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Le prestataire assemble sur place le meuble à partir des éléments et de la notice fournis. Pour faire démonter puis remonter un meuble pendant un transfert, choisissez la spécialité correspondante dans « Déménagement ».",
+          "included": [
+            "Assemblage des éléments fournis selon la notice",
+            "Vérification de la stabilité du meuble monté"
+          ],
+          "excluded": [
+            "Fabrication d’un meuble sur mesure",
+            "Fourniture des pièces manquantes sauf si convenue"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akosangisa meuble na esika yango, na biteni mpe malako oyo opesi. Soki olingi bákabola mpe básangisa lisusu meuble ntango bozali komema yango, poná spécialité oyo ebongi na « Déménagement ».",
+          "included": [
+            "Kosangisa biteni oyo opesi na kolanda malako",
+            "Kotala soki meuble etɛlɛmi malamu mpe ezali koningana te"
+          ],
+          "excluded": [
+            "Kosala meuble na bamezire na yo",
+            "Kopesa biteni oyo ezangi soki boyokanaki na yango te"
+          ]
+        },
+        "en": {
+          "description": "The provider assembles the furniture on site using the parts and instructions supplied. For taking furniture apart and putting it back together during a move, choose the matching moving specialty.",
+          "included": [
+            "Assemble the supplied parts according to the instructions",
+            "Check that the assembled furniture is stable"
+          ],
+          "excluded": [
+            "Build custom furniture",
+            "Supply missing parts unless agreed"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_montage_et_petites_reparations",
+      "code": "rideaux_etageres",
+      "version": "2026-12-04.2",
+      "content": {
+        "fr": {
+          "description": "Le prestataire installe les tringles, rideaux ou étagères convenus sur un support adapté. Si le mur doit être renforcé ou transformé, cela relève de travaux distincts.",
+          "included": [
+            "Repérage des points de fixation accessibles",
+            "Pose des éléments convenus sur un support adapté"
+          ],
+          "excluded": [
+            "Fabrication des éléments",
+            "Travaux structurels sur le support"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akotya ba tringles, barido to ba étagères oyo boyokanaki na esika oyo ekoki kosimba yango. Soki esengeli kolendisa to kobongola efelo, wana ezali mosala mosusu.",
+          "included": [
+            "Koluka bisika oyo ekoki kosimba eloko mpe oyo bakoki kokóma",
+            "Kotya biloko oyo boyokanaki na esika oyo ebongi"
+          ],
+          "excluded": [
+            "Kosala biloko yango moko",
+            "Kobongola structure ya esika oyo esimbi yango"
+          ]
+        },
+        "en": {
+          "description": "The provider installs the agreed rods, curtains or shelves on a suitable surface. Reinforcing or altering the wall is separate work.",
+          "included": [
+            "Find suitable, accessible fixing points",
+            "Fit the agreed items on a suitable surface"
+          ],
+          "excluded": [
+            "Manufacture the items",
+            "Carry out structural work on the mounting surface"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_montage_et_petites_reparations",
+      "code": "portes_poignees",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Cette spécialité convient à une porte qui frotte, ferme mal ou dont la poignée bouge. Elle ne couvre ni l’ouverture forcée ni le remplacement d’une serrure.",
+          "included": [
+            "Réglage des charnières accessibles",
+            "Resserrement ou ajustement de la poignée"
+          ],
+          "excluded": [
+            "Ouverture forcée",
+            "Remplacement d’une serrure"
+          ]
+        },
+        "ln": {
+          "description": "Poná mosala oyo soki ekuke ezali kokangama na cadre ntango ozali kofungola yango, ezali kokangama malamu te to poignée na yango ezali koningana. Kofungola ekuke na makasi to kotya serrure mosusu ezali na kati te.",
+          "included": [
+            "Kobongisa ba charnières oyo mosali akoki kokóma",
+            "Kokanga poignée makasi to kobongisa yango"
+          ],
+          "excluded": [
+            "Kofungola ekuke na makasi",
+            "Kotya serrure mosusu"
+          ]
+        },
+        "en": {
+          "description": "Choose this specialty for a door that rubs, does not close properly or has a loose handle. It does not cover forced entry or lock replacement.",
+          "included": [
+            "Adjust accessible hinges",
+            "Tighten or adjust the handle"
+          ],
+          "excluded": [
+            "Force a door open",
+            "Replace a lock"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_electromenager",
+      "code": "machines_laver",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Le prestataire recherche pourquoi la machine à laver ne démarre plus, ne vidange plus ou fonctionne mal. Après le diagnostic, il propose une réparation adaptée et précise si des pièces sont nécessaires.",
+          "included": [
+            "Recherche de la panne et proposition de réparation",
+            "Réparation convenue et essai lorsque possible"
+          ],
+          "excluded": [
+            "Fourniture de pièces non prévue au devis",
+            "Transport de la machine"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akoluka ntina oyo machine ya kosukola bilamba ezali kobanda lisusu te, ezali kobimisa mai nsima ya kosukola te to ezali kosala malamu te. Nsima ya diagnostic, akoyebisa yo ndenge ya kobongisa yango mpe soki esengeli kozwa ba pièces.",
+          "included": [
+            "Koluka panne mpe kolobela ndenge ya kobongisa yango",
+            "Kosala réparation oyo boyokanaki mpe komeka machine soki likoki ezali"
+          ],
+          "excluded": [
+            "Kopesa ba pièces oyo ezali na devis te",
+            "Komema machine"
+          ]
+        },
+        "en": {
+          "description": "The provider checks why the washing machine will not start, will not drain or is not working properly. After diagnosing the fault, they recommend a suitable repair and explain whether parts are needed.",
+          "included": [
+            "Diagnose the fault and recommend a repair",
+            "Carry out the agreed repair and test it where possible"
+          ],
+          "excluded": [
+            "Supply parts not included in the quote",
+            "Transport the washing machine"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_electromenager",
+      "code": "refrigerateurs",
+      "version": "2026-12-04.3",
+      "content": {
+        "fr": {
+          "description": "Le prestataire recherche pourquoi le réfrigérateur ne refroidit plus correctement ou présente un autre défaut. Après le diagnostic, il propose une réparation adaptée et précise si des pièces sont nécessaires.",
+          "included": [
+            "Recherche de la cause du défaut de refroidissement ou de fonctionnement",
+            "Réparation convenue et contrôle du fonctionnement lorsque possible"
+          ],
+          "excluded": [
+            "Fourniture de pièces non prévue au devis",
+            "Transport de l’appareil"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akoluka ntina oyo frigo ezali lisusu kopesa malili ndenge esengeli te to ezali na mokakatano mosusu. Nsima ya diagnostic, akoyebisa yo ndenge ya kobongisa yango mpe soki esengeli kozwa ba pièces.",
+          "included": [
+            "Koluka ntina oyo frigo ezali kopesa malili te to ezali kosala malamu te",
+            "Kosala réparation oyo boyokanaki mpe komeka frigo soki likoki ezali"
+          ],
+          "excluded": [
+            "Kopesa ba pièces oyo ezali na devis te",
+            "Komema appareil"
+          ]
+        },
+        "en": {
+          "description": "The provider checks why the refrigerator is not cooling properly or has another fault. After diagnosing it, they recommend a suitable repair and explain whether parts are needed.",
+          "included": [
+            "Find the cause of the cooling or operating problem",
+            "Carry out the agreed repair and check operation where possible"
+          ],
+          "excluded": [
+            "Supply parts not included in the quote",
+            "Transport the refrigerator"
+          ]
+        }
+      }
+    }
+  ],
+  "aides": {
+    "mode_prestation": {
+      "fr": {
+        "title": "Où se fait la prestation ?",
+        "description": "Sur place, le prestataire se déplace à votre adresse. À distance, la prestation se fait en ligne ou par téléphone, sans déplacement. Ce choix apparaît uniquement si la spécialité est proposée dans les deux modes."
+      },
+      "ln": {
+        "title": "Mosala ekosalema wapi ?",
+        "description": "Soki mosala ezali na esika, mosali akoya na adresse na yo. Soki ezali na mosika, mosala ekosalema na Internet to na telefone, mpe mosali akoya te. Okomona liponi oyo kaka soki mosala yango ekoki kosalema na ndenge nyonso mibale."
+      },
+      "en": {
+        "title": "Where does the service take place?",
+        "description": "For on-site services, the provider comes to your address. Remote services take place online or over the phone, with no travel required. You only see this choice if the specialty is offered both ways."
+      }
+    },
+    "type_batiment": {
+      "fr": {
+        "title": "Quel type de bâtiment ?",
+        "description": "Le type de bâtiment aide à trouver un prestataire qui intervient dans ce cadre. Il lui permet aussi de mieux anticiper l’accès et le matériel à prévoir.",
+        "examples": [
+          {
+            "key": "house",
+            "label": "Maison",
+            "example": "Maison individuelle ou maison dans une parcelle"
+          },
+          {
+            "key": "apartment",
+            "label": "Appartement",
+            "example": "Logement dans un immeuble ou une résidence"
+          },
+          {
+            "key": "office",
+            "label": "Bureau",
+            "example": "Cabinet, agence ou espace administratif"
+          },
+          {
+            "key": "shop",
+            "label": "Commerce",
+            "example": "Boutique, restaurant ou salon"
+          },
+          {
+            "key": "industrial_site",
+            "label": "Site industriel",
+            "example": "Usine, atelier de production ou entrepôt industriel"
+          }
+        ]
+      },
+      "ln": {
+        "title": "Ezali ndako ya lolenge nini ?",
+        "description": "Lolenge ya ndako esalisaka biso tózwa mosali oyo asalaka na esika ya ndenge wana. Esalisaka mpe mosali ayeba liboso ndenge ya kokɔta mpe bisaleli oyo asengeli komema.",
+        "examples": [
+          {
+            "key": "house",
+            "label": "Ndako",
+            "example": "Ndako oyo etɛlɛmi yango moko to ndako na kati ya lopango"
+          },
+          {
+            "key": "apartment",
+            "label": "Appartement",
+            "example": "Esika ya kofanda na kati ya immeuble to résidence"
+          },
+          {
+            "key": "office",
+            "label": "Biro",
+            "example": "Cabinet, agence to biro ya administration"
+          },
+          {
+            "key": "shop",
+            "label": "Esika ya mombongo",
+            "example": "Magazini, restaurant to salon"
+          },
+          {
+            "key": "industrial_site",
+            "label": "Esika ya industrie",
+            "example": "Usine, atelier oyo babimisaka biloko, to entrepôt ya industrie"
+          }
+        ]
+      },
+      "en": {
+        "title": "What type of building is it?",
+        "description": "The building type helps find a provider who works in that setting. It also helps them plan access and decide what equipment to bring.",
+        "examples": [
+          {
+            "key": "house",
+            "label": "House",
+            "example": "A standalone house or a house on a shared plot"
+          },
+          {
+            "key": "apartment",
+            "label": "Apartment",
+            "example": "A home in an apartment building or residential complex"
+          },
+          {
+            "key": "office",
+            "label": "Office",
+            "example": "A professional practice, agency or administrative workspace"
+          },
+          {
+            "key": "shop",
+            "label": "Commercial premises",
+            "example": "A shop, restaurant or salon"
+          },
+          {
+            "key": "industrial_site",
+            "label": "Industrial site",
+            "example": "A factory, production workshop or industrial warehouse"
+          }
+        ]
+      }
+    }
+  },
+  "libelles": {
+    "fr": {
+      "included": "Inclus",
+      "excluded": "Non inclus"
+    },
+    "ln": {
+      "included": "Oyo ezali na kati",
+      "excluded": "Oyo ezali na kati te"
+    },
+    "en": {
+      "included": "Included",
+      "excluded": "Not included"
+    }
+  }
+}

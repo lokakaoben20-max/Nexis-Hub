@@ -1,0 +1,754 @@
+[
+  {
+    "service_key": "service_plomberie",
+    "code": "fuites",
+    "name_fr": "Recherche et réparation de fuites",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_plomberie",
+    "code": "debouchage",
+    "name_fr": "Débouchage de canalisations",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_plomberie",
+    "code": "robinets_sanitaires",
+    "name_fr": "Installation et réparation de robinets et sanitaires",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_plomberie",
+    "code": "pompes_eau",
+    "name_fr": "Installation et réparation de pompes à eau",
+    "position": 4,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_plomberie",
+    "code": "chauffe_eau",
+    "name_fr": "Installation et réparation de chauffe-eau",
+    "position": 5,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_electricite",
+    "code": "depannage",
+    "name_fr": "Dépannage électrique",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_electricite",
+    "code": "prises_interrupteurs",
+    "name_fr": "Installation de prises et d’interrupteurs",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_electricite",
+    "code": "luminaires",
+    "name_fr": "Installation de luminaires",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_electricite",
+    "code": "tableaux_disjoncteurs",
+    "name_fr": "Tableaux électriques et disjoncteurs",
+    "position": 4,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_electricite",
+    "code": "onduleurs_secours",
+    "name_fr": "Onduleurs et alimentation de secours",
+    "position": 5,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_climatisation",
+    "code": "installation",
+    "name_fr": "Installation et mise en service",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_climatisation",
+    "code": "entretien",
+    "name_fr": "Entretien et nettoyage",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_climatisation",
+    "code": "diagnostic_reparation",
+    "name_fr": "Diagnostic et réparation",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_climatisation",
+    "code": "deplacement_reinstallation",
+    "name_fr": "Déplacement et réinstallation",
+    "position": 4,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_coiffure",
+    "code": "coupe",
+    "name_fr": "Coupe et entretien des cheveux",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_coiffure",
+    "code": "tresses_nattes",
+    "name_fr": "Tresses et nattes",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_coiffure",
+    "code": "perruques",
+    "name_fr": "Pose et coiffage de perruques",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_coiffure",
+    "code": "ceremonie",
+    "name_fr": "Coiffure de cérémonie",
+    "position": 4,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_coiffure",
+    "code": "soins_capillaires",
+    "name_fr": "Soins capillaires",
+    "position": 5,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_nettoyage",
+    "code": "entretien_courant",
+    "name_fr": "Entretien courant",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "devis_direct",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_nettoyage",
+    "code": "nettoyage_profond",
+    "name_fr": "Nettoyage en profondeur",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "devis_direct",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_nettoyage",
+    "code": "apres_travaux",
+    "name_fr": "Nettoyage après travaux",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "devis_direct",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_nettoyage",
+    "code": "vitres",
+    "name_fr": "Nettoyage de vitres",
+    "position": 4,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "devis_direct",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_nettoyage",
+    "code": "canapes_tapis_matelas",
+    "name_fr": "Nettoyage de canapés, tapis et matelas",
+    "position": 5,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "devis_direct",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_jardinage",
+    "code": "tonte",
+    "name_fr": "Tonte et entretien des pelouses",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "devis_direct",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_jardinage",
+    "code": "taille_haies",
+    "name_fr": "Taille de haies et arbustes",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "devis_direct",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_jardinage",
+    "code": "plantation",
+    "name_fr": "Plantation et entretien des massifs",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "devis_direct",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_jardinage",
+    "code": "desherbage",
+    "name_fr": "Désherbage et remise en état",
+    "position": 4,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "devis_direct",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_jardinage",
+    "code": "arrosage",
+    "name_fr": "Entretien de l’arrosage",
+    "position": 5,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "devis_direct",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_peinture",
+    "code": "interieure",
+    "name_fr": "Peinture intérieure",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_confirme"
+  },
+  {
+    "service_key": "service_peinture",
+    "code": "exterieure",
+    "name_fr": "Peinture extérieure",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_confirme"
+  },
+  {
+    "service_key": "service_peinture",
+    "code": "preparation_murs_plafonds",
+    "name_fr": "Préparation des murs et plafonds",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_confirme"
+  },
+  {
+    "service_key": "service_peinture",
+    "code": "retouches_finitions",
+    "name_fr": "Retouches et finitions",
+    "position": 4,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_confirme"
+  },
+  {
+    "service_key": "service_demenagement",
+    "code": "residentiel",
+    "name_fr": "Déménagement résidentiel",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_confirme"
+  },
+  {
+    "service_key": "service_demenagement",
+    "code": "bureaux",
+    "name_fr": "Déménagement de bureaux",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_confirme"
+  },
+  {
+    "service_key": "service_demenagement",
+    "code": "emballage",
+    "name_fr": "Emballage et déballage",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_confirme"
+  },
+  {
+    "service_key": "service_demenagement",
+    "code": "montage_mobilier",
+    "name_fr": "Démontage et remontage de mobilier",
+    "position": 4,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_confirme"
+  },
+  {
+    "service_key": "service_informatique",
+    "code": "reseaux_wifi_cables",
+    "name_fr": "Réseaux Wi-Fi et câblés",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_informatique",
+    "code": "installation_peripheriques",
+    "name_fr": "Installation physique d’imprimantes et de périphériques",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_informatique",
+    "code": "recuperation_support",
+    "name_fr": "Récupération de données sur support défectueux",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_informatique",
+    "code": "depannage_logiciel",
+    "name_fr": "Dépannage logiciel d’ordinateurs",
+    "position": 4,
+    "modes": [
+      "sur_place",
+      "a_distance"
+    ],
+    "diagnostic": "selon_besoin_sur_place",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_informatique",
+    "code": "configuration_logiciels",
+    "name_fr": "Installation et configuration de logiciels",
+    "position": 5,
+    "modes": [
+      "sur_place",
+      "a_distance"
+    ],
+    "diagnostic": "selon_besoin_sur_place",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_informatique",
+    "code": "configuration_peripheriques",
+    "name_fr": "Configuration d’imprimantes et de périphériques",
+    "position": 6,
+    "modes": [
+      "sur_place",
+      "a_distance"
+    ],
+    "diagnostic": "selon_besoin_sur_place",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_informatique",
+    "code": "sauvegarde_restaurations",
+    "name_fr": "Sauvegarde et restauration de données accessibles",
+    "position": 7,
+    "modes": [
+      "sur_place",
+      "a_distance"
+    ],
+    "diagnostic": "selon_besoin_sur_place",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_informatique",
+    "code": "depannage_materiel",
+    "name_fr": "Dépannage matériel d’ordinateurs",
+    "position": 8,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_graphisme",
+    "code": "logo_identite",
+    "name_fr": "Logo et identité visuelle",
+    "position": 1,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_graphisme",
+    "code": "affiches_flyers",
+    "name_fr": "Affiches et flyers",
+    "position": 2,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_graphisme",
+    "code": "visuels_sociaux",
+    "name_fr": "Visuels pour réseaux sociaux",
+    "position": 3,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_graphisme",
+    "code": "brochures",
+    "name_fr": "Mise en page graphique et brochures",
+    "position": 4,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_graphisme",
+    "code": "emballages_etiquettes",
+    "name_fr": "Maquettes d’emballages et d’étiquettes",
+    "position": 5,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "catalogue_de_base"
+  },
+  {
+    "service_key": "service_bureautique",
+    "code": "cv",
+    "name_fr": "Création et mise en forme de CV",
+    "position": 1,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_bureautique",
+    "code": "tableurs",
+    "name_fr": "Création de tableaux Excel ou Google Sheets",
+    "position": 2,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_bureautique",
+    "code": "saisie_mise_en_forme",
+    "name_fr": "Saisie et mise en forme de documents",
+    "position": 3,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_bureautique",
+    "code": "presentations",
+    "name_fr": "Création de présentations",
+    "position": 4,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_bureautique",
+    "code": "conversion_organisation",
+    "name_fr": "Conversion et organisation de documents",
+    "position": 5,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_redaction_et_correction",
+    "code": "correction",
+    "name_fr": "Correction de textes",
+    "position": 1,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "extension_proposee"
+  },
+  {
+    "service_key": "service_redaction_et_correction",
+    "code": "lettres_courriers",
+    "name_fr": "Rédaction de lettres et courriers",
+    "position": 2,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "extension_proposee"
+  },
+  {
+    "service_key": "service_redaction_et_correction",
+    "code": "transcription_audio",
+    "name_fr": "Transcription audio",
+    "position": 3,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "extension_proposee"
+  },
+  {
+    "service_key": "service_creation_web",
+    "code": "pages_vitrines",
+    "name_fr": "Création de pages vitrines",
+    "position": 1,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "extension_proposee"
+  },
+  {
+    "service_key": "service_creation_web",
+    "code": "mise_a_jour",
+    "name_fr": "Mise à jour de sites",
+    "position": 2,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "extension_proposee"
+  },
+  {
+    "service_key": "service_creation_web",
+    "code": "formulaires",
+    "name_fr": "Création de formulaires en ligne",
+    "position": 3,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "extension_proposee"
+  },
+  {
+    "service_key": "service_montage_et_sous_titrage",
+    "code": "montage_court",
+    "name_fr": "Montage vidéo court",
+    "position": 1,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "extension_proposee"
+  },
+  {
+    "service_key": "service_montage_et_sous_titrage",
+    "code": "sous_titrage",
+    "name_fr": "Sous-titrage vidéo",
+    "position": 2,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "extension_proposee"
+  },
+  {
+    "service_key": "service_montage_et_petites_reparations",
+    "code": "montage_meubles",
+    "name_fr": "Montage de meubles",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "extension_proposee"
+  },
+  {
+    "service_key": "service_montage_et_petites_reparations",
+    "code": "rideaux_etageres",
+    "name_fr": "Pose de rideaux et d’étagères",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "extension_proposee"
+  },
+  {
+    "service_key": "service_montage_et_petites_reparations",
+    "code": "portes_poignees",
+    "name_fr": "Réglage de portes et poignées",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "extension_proposee"
+  },
+  {
+    "service_key": "service_electromenager",
+    "code": "machines_laver",
+    "name_fr": "Diagnostic et réparation de machines à laver",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "si_panne",
+    "statut_produit": "extension_proposee"
+  },
+  {
+    "service_key": "service_electromenager",
+    "code": "refrigerateurs",
+    "name_fr": "Diagnostic et réparation de réfrigérateurs",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "si_panne",
+    "statut_produit": "extension_proposee"
+  }
+]
