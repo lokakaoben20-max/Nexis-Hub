@@ -324,7 +324,7 @@ private fun StepDot(state: StepState, p: NexisPalette) {
         ) { Box(Modifier.size(8.dp).background(Nexis.brand, CircleShape)) }
         // Le rond clair reste visible même quand le téléphone coupe les animations.
         StepState.WAITING -> Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(Modifier.size(20.dp), color = Nexis.brand, strokeWidth = 2.5.dp, trackColor = p.soft)
+            CircularProgressIndicator(Modifier.size(20.dp), color = Nexis.brand, strokeWidth = 2.5.dp, trackColor = Nexis.brand.copy(alpha = 0.28f))
         }
         StepState.TODO -> Box(
             Modifier.size(22.dp).background(p.surface, CircleShape).border(2.dp, pick(0xFFC9D0DB, 0xFF3A4A66), CircleShape),
