@@ -1667,6 +1667,18 @@
   "teamRowAsked": "Demandé",
   "teamRowReceived": "Reçu",
   "teamRowMission": "Mission",
+  "teamRateTitle": "Passer le taux à {rate} ?",
+  "@teamRateTitle": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "teamRowRateNew": "Nouveau taux",
+  "teamRowRateCurrent": "Taux en vigueur",
+  "teamRateNone": "Aucun",
+  "teamRowHeld": "Diagnostic bloqué",
   "quoteLinesIntro": "Détaillez votre prix ligne par ligne : main d'œuvre, matériel, déplacement… Un devis simple peut n'avoir qu'une ligne.",
   "quoteCurrency": "Devise du devis",
   "quoteLineTitle": "Ligne {number}",

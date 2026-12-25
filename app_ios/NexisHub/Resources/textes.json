@@ -3959,6 +3959,16 @@
   "fr": "Choisissez d'abord le nombre.",
   "ln": "Pona liboso motango."
  },
+ "teamRateNone": {
+  "en": "None",
+  "fr": "Aucun",
+  "ln": "Ezali te"
+ },
+ "teamRateTitle": {
+  "en": "Change the rate to {rate}?",
+  "fr": "Passer le taux à {rate} ?",
+  "ln": "Kotya taux na {rate} ?"
+ },
  "teamRefuse": {
   "en": "Refuse, it's not me",
   "fr": "Refuser, ce n'est pas moi",
@@ -3984,6 +3994,11 @@
   "fr": "Depuis",
   "ln": "Uta"
  },
+ "teamRowHeld": {
+  "en": "Diagnostic on hold",
+  "fr": "Diagnostic bloqué",
+  "ln": "Diagnostic ekangami"
+ },
  "teamRowMission": {
   "en": "Mission",
   "fr": "Mission",
@@ -3998,6 +4013,16 @@
   "en": "Provider",
   "fr": "Prestataire",
   "ln": "Mosali"
+ },
+ "teamRowRateCurrent": {
+  "en": "Current rate",
+  "fr": "Taux en vigueur",
+  "ln": "Taux oyo ezali kosala"
+ },
+ "teamRowRateNew": {
+  "en": "New rate",
+  "fr": "Nouveau taux",
+  "ln": "Taux ya sika"
  },
  "teamRowReason": {
   "en": "Reason",
