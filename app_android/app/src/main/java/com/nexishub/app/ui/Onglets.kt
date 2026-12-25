@@ -175,23 +175,22 @@ fun NexisBarreOnglets(
             val pos = items.indexOfFirst { it.index == selected }.coerceAtLeast(0)
             var previous by remember { mutableIntStateOf(pos) }
             val movingRight = pos >= previous
-            val fast = spring<Float>(dampingRatio = 0.72f, stiffness = 700f)
-            val slow = spring<Float>(dampingRatio = 0.6f, stiffness = 260f)
+            // Pastille douce (choix de Ben du 2026-12-24, maquette « Concordance
+            // NexisHub », version A) : elle glisse d'un bloc, sans s'étirer ni rebondir.
+            val douce = spring<Float>(dampingRatio = 1f, stiffness = 420f)
             val left by animateFloatAsState(
-                w * pos + 6f, if (reduceMotion) snap<Float>() else if (movingRight) slow else fast, label = "bulle-gauche",
+                w * pos + 6f, if (reduceMotion) snap<Float>() else douce, label = "bulle-gauche",
             )
             val right by animateFloatAsState(
-                w * (pos + 1) - 6f, if (reduceMotion) snap<Float>() else if (movingRight) fast else slow, label = "bulle-droite",
+                w * (pos + 1) - 6f, if (reduceMotion) snap<Float>() else douce, label = "bulle-droite",
             )
             // La pastille gonfle un instant comme du verre, puis se pose.
             val gonfle = remember { Animatable(0f) }
             LaunchedEffect(pos) {
                 val from = previous
                 previous = pos
-                if (!reduceMotion && pos != from) {
-                    gonfle.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 900f))
-                    gonfle.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 320f))
-                }
+                // Sur Android, pas d'effet de verre : la pastille glisse seulement.
+
             }
             val dark = p == NexisPalette.Dark
             val shape = RoundedCornerShape(24.dp)
@@ -251,17 +250,10 @@ fun OngletIcone(onglet: Onglet, on: Boolean, tint: Color, off: Color = LocalPale
     val pop = remember { Animatable(1f) }
     // L'avancée du geste, de 0 à 1 ; au repos, 1.
     val phase = remember { Animatable(1f) }
-    LaunchedEffect(on) {
-        if (on && !reduceMotion) {
-            launch {
-                pop.snapTo(0.85f)
-                pop.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 520f))
-            }
-            phase.snapTo(0f)
-            phase.animateTo(1f, tween(800, easing = FastOutSlowInEasing))
-        }
-    }
-    val couleur = if (on) tint else off
+    // Onglets sobres (version A) : l'icône change seulement de couleur, sans geste ni rebond.
+    val couleur by androidx.compose.animation.animateColorAsState(
+        if (on) tint else off, if (reduceMotion) snap() else tween(200), label = "onglet-couleur",
+    )
     val g = onglet.geste
     Canvas(
         Modifier.size(27.dp).graphicsLayer {

@@ -106,30 +106,17 @@ struct OngletIcone: View {
     let tint: Color
     /// La couleur des onglets fermés (blanc sur la barre marine).
     var off: Color = Nexis.ink
-    @State private var gestes = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        // Onglets sobres (choix de Ben du 2026-12-24, maquette « Concordance
+        // NexisHub », version A) : l'icône change seulement de couleur, sans
+        // geste ni rebond ; c'est la pastille de verre qui bouge.
         let couleur = on ? tint : off
-        KeyframeAnimator(initialValue: ValeursGeste(), trigger: gestes) { v in
-            dessin(couleur, phase: v.phase)
-                .scaleEffect(v.scale)
-        } keyframes: { _ in
-            KeyframeTrack(\.scale) {
-                CubicKeyframe(0.85, duration: 0.08)
-                SpringKeyframe(1.12, duration: 0.18)
-                SpringKeyframe(1.0, duration: 0.22)
-            }
-            KeyframeTrack(\.phase) {
-                LinearKeyframe(0, duration: 0.01)
-                CubicKeyframe(1, duration: 0.8)
-            }
-        }
-        .frame(width: 27, height: 27)
-        .onChange(of: on) { _, now in
-            if now && !reduceMotion { gestes += 1 }
-        }
-        .accessibilityHidden(true)
+        dessin(couleur, phase: 1)
+            .frame(width: 27, height: 27)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: on)
+            .accessibilityHidden(true)
     }
 
     private func dessin(_ couleur: Color, phase: Double) -> some View {
@@ -278,17 +265,11 @@ struct NexisTabBar: View {
             right = r
             return
         }
-        // Le bord qui part devant arrive le premier : la bulle s'étire puis se resserre.
-        let fast = Animation.spring(response: 0.26, dampingFraction: 0.72)
-        // L'onglet glissant (choix de Ben du 2026-12-24) : le bord arrière part
-        // un instant après l'avant, puis le rattrape.
-        let slow = Animation.spring(response: 0.46, dampingFraction: 0.62).delay(0.07)
-        if to > from {
-            withAnimation(fast) { right = r }
-            withAnimation(slow) { left = l }
-        } else {
-            withAnimation(fast) { left = l }
-            withAnimation(slow) { right = r }
+        // Pastille douce (choix de Ben du 2026-12-24, version A) : elle glisse
+        // d'un bloc, sans s'étirer ni rebondir ; l'effet de verre reste.
+        withAnimation(.spring(response: 0.36, dampingFraction: 1)) {
+            left = l
+            right = r
         }
         // La pastille gonfle un instant comme du verre, puis se pose.
         withAnimation(.spring(response: 0.18, dampingFraction: 0.6)) { pressed = true }
