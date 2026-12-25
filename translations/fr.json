@@ -1005,5 +1005,15 @@
   "quote_pdf_diagnostic": "Diagnostic déjà payé : {amount} (non compris dans ce total).",
   "quote_pdf_message": "Message du prestataire",
   "quote_pdf_note": "Ce document est un devis établi par le prestataire sur NexisHub. Ce n'est ni une facture, ni une preuve d'acceptation ou de paiement. L'acceptation et le paiement se font uniquement dans NexisHub. Heures de Kinshasa.",
-  "quote_pdf_page": "Page"
+  "quote_pdf_page": "Page",
+  "identity_verified": "✅ <b>Votre identité est vérifiée</b>\n\nL'équipe NexisHub a vérifié votre pièce d'identité et votre vidéo. Vous n'aurez plus à le refaire.",
+  "identity_rejected": "❌ <b>Votre vérification d'identité n'a pas été acceptée</b>\n\nOuvrez l'app NexisHub pour voir pourquoi et envoyer un nouveau dossier.",
+  "identity_revoked": "⚠️ <b>Votre vérification d'identité a été retirée</b>\n\nL'équipe NexisHub a retiré la vérification de votre identité. Contactez l'équipe depuis l'app pour en savoir plus.",
+  "admin_identity_pending": "🪪 <b>Nouveau dossier d'identité à revoir</b>\n\nDossier {reference}. Ouvrez la console de l'équipe, rubrique « Identités ».",
+  "app_notification_identity_verified_title": "Identité vérifiée",
+  "app_notification_identity_verified_body": "L'équipe NexisHub a vérifié votre pièce et votre vidéo.",
+  "app_notification_identity_rejected_title": "Vérification non acceptée",
+  "app_notification_identity_rejected_body": "Voyez pourquoi et envoyez un nouveau dossier.",
+  "app_notification_identity_revoked_title": "Vérification retirée",
+  "app_notification_identity_revoked_body": "Contactez l'équipe NexisHub pour en savoir plus."
 }

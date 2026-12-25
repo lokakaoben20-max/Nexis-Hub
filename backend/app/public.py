@@ -46,7 +46,9 @@ from backend.app import (
     crud,
     destinations,
     equipe,
+    fichiers,
     idempotency,
+    identite,
     interrupteurs,
     ledger,
     maintenance,
@@ -868,6 +870,179 @@ def remove_my_payout_destination(
         return {"status": "ok", "removed": destination_id}
 
     return _signed_destination_change(request, b"", headers, remove)
+
+
+# --- Vérification d'identité (backend/app/identite.py) ---------------------------
+# Dans l'app seulement, depuis un téléphone vérifié par Apple ou Google
+# (décisions de Ben du 25/12/2026). Chaque envoi est une demande signée par la
+# clé du téléphone : l'usage est dans le chemin, qui est signé.
+
+IDENTITY_UPLOAD_USAGES = {"recto": "identity_recto", "verso": "identity_verso", "video": "identity_video"}
+
+
+async def _bounded_body(request: Request, limit: int) -> bytes:
+    """Corps de la requête, sans jamais garder plus de `limit` octets."""
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > limit:
+        raise HTTPException(status_code=413, detail={"code": "file_too_large"})
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            raise HTTPException(status_code=413, detail={"code": "file_too_large"})
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _identity_refusal(error: identite.IdentityRefused) -> HTTPException:
+    return HTTPException(status_code=error.http_status, detail={"code": error.code})
+
+
+def _require_identity_terms(db, account_id: int) -> None:
+    """Les conditions en vigueur du profil de la personne (prestataire s'il
+    existe, sinon client) sont acceptées."""
+    role = conditions.PROVIDER if profils.provider_profile(db, account_id) is not None else conditions.CLIENT
+    try:
+        conditions.require(db, account_id, role)
+    except conditions.ConditionsError as error:
+        raise _terms_error(error) from error
+
+
+def _signed_identity_principal(db, request: Request, body: bytes, headers: dict) -> app_sessions.AppPrincipal:
+    principal = app_sessions.verify_signed_request(
+        db,
+        access_token=_bearer(headers["authorization"]),
+        method=request.method,
+        path=request.url.path,
+        body=body,
+        timestamp=headers["timestamp"],
+        nonce=headers["nonce"],
+        signature=headers["signature"],
+    )
+    try:
+        identite.require_attested_device(db, principal.device_id, datetime.utcnow())
+    except identite.IdentityRefused as error:
+        raise _identity_refusal(error) from error
+    _require_identity_terms(db, principal.account_id)
+    return principal
+
+
+@router.get("/me/identity")
+def my_identity(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """État de la vérification d'identité de la personne."""
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        return identite.status_for_person(db, principal.account_id)
+
+
+@router.post("/me/identity-files/{usage}")
+async def upload_identity_file(
+    usage: str,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Un fichier du dossier (`recto`, `verso` : JPEG ; `video` : MP4 sans
+    son), envoyé tel quel dans le corps. Renvoie son identifiant, à mettre
+    ensuite dans le dossier. Le fichier n'est encore rattaché à rien."""
+    purpose = IDENTITY_UPLOAD_USAGES.get(usage)
+    if purpose is None:
+        raise HTTPException(status_code=404, detail={"code": "invalid_usage"})
+    limit = identite.MAX_VIDEO_BYTES if usage == "video" else identite.MAX_IMAGE_BYTES
+    body = await _bounded_body(request, limit)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def store() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = _signed_identity_principal(db, request, body, headers)
+            try:
+                stored = identite.store_file(db, principal.account_id, purpose, body)
+                db.commit()
+            except identite.IdentityRefused as error:
+                db.rollback()
+                raise _identity_refusal(error) from error
+            except fichiers.StorageNotConfigured as error:
+                db.rollback()
+                logger.error("Coffre des pièces d'identité non configuré : %s", error)
+                raise HTTPException(status_code=503, detail={"code": "file_storage_unavailable"}) from error
+            return {"file": {"id": stored.id, "usage": usage, "size_bytes": stored.size_bytes}}
+
+    return await run_in_threadpool(store)
+
+
+class IdentitySubmissionPayload(BaseModel):
+    document_type: Literal["voter_card", "driving_licence", "passport"]
+    recto_file_id: str = Field(min_length=32, max_length=32)
+    verso_file_id: str | None = Field(default=None, min_length=32, max_length=32)
+    video_file_id: str = Field(min_length=32, max_length=32)
+    head_turns: list[Literal["left", "right"]] = Field(min_length=2, max_length=2)
+
+
+@router.post("/me/identity-submissions")
+async def submit_identity(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_app_version: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+) -> dict[str, Any]:
+    """Dépose le dossier avec les identifiants des fichiers envoyés. Clé
+    d'idempotence obligatoire : un double appui ou un nouvel essai après une
+    coupure ne crée jamais deux dossiers (même réponse rejouée). Un dossier
+    encore en attente est remplacé par celui-ci."""
+    body = await request.body()
+    try:
+        payload = IdentitySubmissionPayload.model_validate_json(body or b"{}")
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail={"code": "invalid_request"}) from error
+    try:
+        key = idempotency.check_key(idempotency_key, required=True)
+    except idempotency.IdempotencyError as error:
+        raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def deposit() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = _signed_identity_principal(db, request, body, headers)
+            request_fingerprint = idempotency.fingerprint(
+                route=f"{request.method} {request.scope['route'].path}",
+                channel=ledger.APP,
+                actor_id=principal.identity_id,
+                path_params={},
+                body=payload.model_dump(mode="json"),
+            )
+
+            def action() -> dict:
+                submission = identite.submit(
+                    db,
+                    account_id=principal.account_id,
+                    device_id=principal.device_id,
+                    app_version=x_app_version or "",
+                    document_type=payload.document_type,
+                    recto_file_id=payload.recto_file_id,
+                    verso_file_id=payload.verso_file_id,
+                    video_file_id=payload.video_file_id,
+                    head_turns=list(payload.head_turns),
+                )
+                return {"submission": {"id": submission.id, "status": submission.status}}
+
+            try:
+                outcome = idempotency.run(
+                    db, channel=ledger.APP, key=key, request_fingerprint=request_fingerprint, action=action
+                )
+            except idempotency.IdempotencyError as error:
+                db.rollback()
+                raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+            except identite.IdentityRefused as error:
+                db.rollback()
+                raise _identity_refusal(error) from error
+            return outcome.body
+
+    return await run_in_threadpool(deposit)
 
 
 @router.get("/me/missions")

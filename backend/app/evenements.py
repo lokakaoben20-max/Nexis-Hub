@@ -897,6 +897,36 @@ def provider_decided(db: Session, provider: ProviderProfile, action: str, decide
     )
 
 
+def identity_submitted(db: Session, submission) -> None:
+    """Dossier d'identité à revoir : les admins sont prévenus, sans aucune
+    donnée de la personne (le dossier s'ouvre dans la console, pour les
+    vérificateurs seulement)."""
+    enqueue_admins(
+        db,
+        event_key=f"admin_identity_pending:{submission.id}",
+        message_key="admin_identity_pending",
+        params={"reference": f"ID-{submission.id:05d}"},
+    )
+
+
+IDENTITY_DECISION_MESSAGES = {
+    "approved": "identity_verified",
+    "rejected": "identity_rejected",
+    "revoked": "identity_revoked",
+}
+
+
+def identity_decided(db: Session, submission) -> None:
+    """La personne apprend la décision ; le motif d'un refus se lit dans
+    l'app (état du dossier), jamais dans le message."""
+    enqueue(
+        db,
+        event_key=f"identity_{submission.status}:{submission.id}",
+        account_id=submission.account_id,
+        message_key=IDENTITY_DECISION_MESSAGES[submission.status],
+    )
+
+
 def client_request_decided(db: Session, request: ClientServiceRequest) -> None:
     enqueue(
         db,

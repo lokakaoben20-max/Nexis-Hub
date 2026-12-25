@@ -999,5 +999,15 @@
   "quote_pdf_diagnostic": "Diagnostic esili kofutama : {amount} (ezali na kati ya nyonso oyo te).",
   "quote_pdf_message": "Nsango ya mosali",
   "quote_pdf_note": "Mokanda oyo ezali devis oyo mosali asali na NexisHub. Ezali facture te, mpe elakisi te ete devis endimami to efutami. Kondima mpe kofuta esalemaka kaka na NexisHub. Ngonga ya Kinshasa.",
-  "quote_pdf_page": "Page"
+  "quote_pdf_page": "Page",
+  "identity_verified": "✅ <b>Bomoto na yo endimami</b>\n\nEkipi ya NexisHub etali karte na yo mpe video na yo. Okozongela yango lisusu te.",
+  "identity_rejected": "❌ <b>Botaleli ya bomoto na yo endimami te</b>\n\nFungola app NexisHub mpo na koyeba ntina mpe kotinda dosie ya sika.",
+  "identity_revoked": "⚠️ <b>Bandimi ya bomoto na yo elongolami</b>\n\nEkipi ya NexisHub elongoli bandimi ya bomoto na yo. Solola na ekipi na app mpo na koyeba makambo mosusu.",
+  "admin_identity_pending": "🪪 <b>Dosie ya sika ya bomoto ya kotala</b>\n\nDosie {reference}. Fungola console ya ekipi, esika « Identités ».",
+  "app_notification_identity_verified_title": "Bomoto endimami",
+  "app_notification_identity_verified_body": "Ekipi ya NexisHub etali karte na yo mpe video na yo.",
+  "app_notification_identity_rejected_title": "Botaleli endimami te",
+  "app_notification_identity_rejected_body": "Tala ntina mpe tinda dosie ya sika.",
+  "app_notification_identity_revoked_title": "Bandimi elongolami",
+  "app_notification_identity_revoked_body": "Solola na ekipi ya NexisHub mpo na koyeba makambo mosusu."
 }

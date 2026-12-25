@@ -524,7 +524,7 @@ def test_team_reviews_answer_once(client, browser, env, admin, qr):
     connect(client, browser, env, admin, qr)
 
     waiting = browser.get(f"{CONSOLE}/team-summary").json()["waiting"]
-    assert waiting == {"providers": 0, "service_additions": 1, "client_requests": 1, "service_requests": 1}
+    assert waiting == {"providers": 0, "service_additions": 1, "client_requests": 1, "service_requests": 1, "identities": 0}
     [listed] = browser.get(f"{CONSOLE}/client-requests").json()["client_requests"]
     assert listed["client_name"] == "Ana" and listed["reference"] == f"BES-{need_id:04d}"
 

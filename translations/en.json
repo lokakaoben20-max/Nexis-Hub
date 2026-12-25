@@ -997,5 +997,15 @@
   "quote_pdf_diagnostic": "Diagnostic already paid: {amount} (not included in this total).",
   "quote_pdf_message": "Message from the provider",
   "quote_pdf_note": "This document is a quote prepared by the provider on NexisHub. It is neither an invoice nor proof of acceptance or payment. Acceptance and payment only take place in NexisHub. Kinshasa time.",
-  "quote_pdf_page": "Page"
+  "quote_pdf_page": "Page",
+  "identity_verified": "✅ <b>Your identity is verified</b>\n\nThe NexisHub team checked your ID document and your video. You will not have to do it again.",
+  "identity_rejected": "❌ <b>Your identity check was not accepted</b>\n\nOpen the NexisHub app to see why and send a new file.",
+  "identity_revoked": "⚠️ <b>Your identity verification was withdrawn</b>\n\nThe NexisHub team withdrew the verification of your identity. Contact the team from the app to learn more.",
+  "admin_identity_pending": "🪪 <b>New identity file to review</b>\n\nFile {reference}. Open the team console, “Identities” section.",
+  "app_notification_identity_verified_title": "Identity verified",
+  "app_notification_identity_verified_body": "The NexisHub team checked your ID and your video.",
+  "app_notification_identity_rejected_title": "Check not accepted",
+  "app_notification_identity_rejected_body": "See why and send a new file.",
+  "app_notification_identity_revoked_title": "Verification withdrawn",
+  "app_notification_identity_revoked_body": "Contact the NexisHub team to learn more."
 }

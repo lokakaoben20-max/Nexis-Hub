@@ -39,12 +39,17 @@ ROLES = {
         "FILES_DIR",
         "FILES_ENCRYPTION_KEY",
     ),
-    "taches": ("DATABASE_URL", "BOT_TOKEN", "PAYMENT_GATEWAY"),
+    # La tâche `purge-identite` efface les pièces d'identité.
+    "taches": ("DATABASE_URL", "BOT_TOKEN", "PAYMENT_GATEWAY", "IDENTITY_FILES_DIR", "IDENTITY_FILES_ENCRYPTION_KEY"),
     "migration": ("DATABASE_URL",),
     "bot": ("BOT_TOKEN", "BACKEND_BASE_URL", "BACKEND_API_KEY_TELEGRAM", "REDIS_URL", "MINI_APP_URL", "BOT_RUN_MODE"),
     "miniapp": ("BOT_TOKEN", "BACKEND_BASE_URL", "BACKEND_API_KEY_TELEGRAM"),
     # API publique de l'application mobile (backend/app/public.py).
-    "public": ("DATABASE_URL", "APP_CODE_HMAC_KEY", "NEXIS_BOT_USERNAME"),
+    # Pièces d'identité et vidéos du visage reçues de l'app et lues dans la
+    # console (backend/app/identite.py) : leur propre coffre.
+    "public": (
+        "DATABASE_URL", "APP_CODE_HMAC_KEY", "NEXIS_BOT_USERNAME", "IDENTITY_FILES_DIR", "IDENTITY_FILES_ENCRYPTION_KEY",
+    ),
 }
 SECRETS = ("BACKEND_API_KEY_TELEGRAM", "APP_CODE_HMAC_KEY", "WEBHOOK_SECRET_TOKEN")
 ROLES_ARGENT = ("backend", "taches")
@@ -136,14 +141,19 @@ def problemes(role: str) -> list[str]:
         if nom in requises and valeur and urlparse(valeur).scheme != "https":
             erreurs.append(f"{nom} doit être en https")
 
-    cle_fichiers = os.getenv("FILES_ENCRYPTION_KEY", "").strip()
-    if "FILES_ENCRYPTION_KEY" in requises and cle_fichiers:
-        try:
-            longueur = len(base64.urlsafe_b64decode(cle_fichiers))
-        except (binascii.Error, ValueError):
-            longueur = 0
-        if longueur != 32:
-            erreurs.append("FILES_ENCRYPTION_KEY doit être 32 octets en base64 (python -m backend.app.fichiers)")
+    for nom_cle in ("FILES_ENCRYPTION_KEY", "IDENTITY_FILES_ENCRYPTION_KEY"):
+        cle_fichiers = os.getenv(nom_cle, "").strip()
+        if nom_cle in requises and cle_fichiers:
+            try:
+                longueur = len(base64.urlsafe_b64decode(cle_fichiers))
+            except (binascii.Error, ValueError):
+                longueur = 0
+            if longueur != 32:
+                erreurs.append(f"{nom_cle} doit être 32 octets en base64 (python -m backend.app.fichiers)")
+    cle_identite = os.getenv("IDENTITY_FILES_ENCRYPTION_KEY", "").strip()
+    if cle_identite and cle_identite == os.getenv("FILES_ENCRYPTION_KEY", "").strip():
+        # Décision de Ben du 25/12/2026 : une clé à part pour les pièces.
+        erreurs.append("IDENTITY_FILES_ENCRYPTION_KEY doit être différente de FILES_ENCRYPTION_KEY")
 
     if role in ROLES_ARGENT:
         passerelle = os.getenv("PAYMENT_GATEWAY", "").strip()

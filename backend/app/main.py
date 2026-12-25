@@ -3703,11 +3703,13 @@ def admin_decide_client_request(request_id: int, payload: ClientRequestDecisionP
 @router.get("/api/admin/files/{file_id}")
 @terms_exempt
 def admin_read_file(file_id: str, actor: Actor = Depends(current_actor)):
-    """Contenu déchiffré d'un fichier, pour un admin seulement."""
+    """Contenu déchiffré d'un fichier, pour un admin seulement. Jamais une
+    pièce d'identité ni une vidéo du visage : elles ne s'ouvrent que dans la
+    console, pour un vérificateur d'identité (backend/app/identite.py)."""
     _require_admin(actor)
     with SessionLocal() as db:
         stored = db.get(StoredFile, file_id) if len(file_id) == 32 else None
-        if stored is None:
+        if stored is None or fichiers.is_identity(stored):
             raise HTTPException(status_code=404, detail={"code": "file_not_found"})
         try:
             data = fichiers.read(stored)

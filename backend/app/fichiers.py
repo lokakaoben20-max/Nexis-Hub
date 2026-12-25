@@ -25,6 +25,12 @@ Emplacement : `FILES_DIR`. En développement, défaut `var/fichiers` à la racin
 du dépôt, et une clé créée une fois dans ce dossier (`.cle`). Hors
 développement, `FILES_DIR` et `FILES_ENCRYPTION_KEY` sont obligatoires
 (nexis_config) ; hébergé, `FILES_DIR` est un bucket monté dans le conteneur.
+
+Pièces d'identité et vidéos du visage (backend/app/identite.py) : même
+mécanisme, mais **coffre à part** (décision de Ben du 25/12/2026) : leur propre
+clé `IDENTITY_FILES_ENCRYPTION_KEY` et leur propre emplacement
+`IDENTITY_FILES_DIR`. Une fuite de la clé des photos de service n'ouvre pas les
+pièces ; leurs sauvegardes peuvent avoir leur propre durée de vie.
 """
 
 from __future__ import annotations
@@ -35,6 +41,7 @@ import hashlib
 import os
 import secrets
 import tempfile
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -42,7 +49,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.app.models import STORED_FILE_PURPOSES, StoredFile
+from backend.app.models import IDENTITY_FILE_PURPOSES, STORED_FILE_PURPOSES, StoredFile
 
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 # Photos envoyées mais pas encore jointes à une demande : au plus autant par
@@ -89,29 +96,48 @@ def _development() -> bool:
     return nexis_config.environnement() == "developpement"
 
 
-def storage_dir() -> Path:
-    configured = os.getenv("FILES_DIR", "").strip()
+@dataclass(frozen=True)
+class Coffre:
+    """Un emplacement et sa clé de chiffrement."""
+
+    dir_env: str
+    key_env: str
+    dev_dir: str
+
+
+PHOTOS = Coffre("FILES_DIR", "FILES_ENCRYPTION_KEY", "fichiers")
+IDENTITE = Coffre("IDENTITY_FILES_DIR", "IDENTITY_FILES_ENCRYPTION_KEY", "identite")
+
+
+def coffre_of(purpose: str) -> Coffre:
+    return IDENTITE if purpose in IDENTITY_FILE_PURPOSES else PHOTOS
+
+
+def storage_dir(coffre: Coffre = PHOTOS) -> Path:
+    configured = os.getenv(coffre.dir_env, "").strip()
     if configured:
         return Path(configured)
     if not _development():
-        raise StorageNotConfigured("FILES_DIR manquant")
-    return _repo_root() / "var" / "fichiers"
+        raise StorageNotConfigured(f"{coffre.dir_env} manquant")
+    return _repo_root() / "var" / coffre.dev_dir
 
 
-def _key() -> bytes:
-    configured = os.getenv("FILES_ENCRYPTION_KEY", "").strip()
+def _key(coffre: Coffre = PHOTOS) -> bytes:
+    configured = os.getenv(coffre.key_env, "").strip()
     if configured:
         try:
             key = base64.urlsafe_b64decode(configured)
         except (binascii.Error, ValueError) as exc:
-            raise StorageNotConfigured("FILES_ENCRYPTION_KEY illisible (base64 de 32 octets attendu)") from exc
+            raise StorageNotConfigured(f"{coffre.key_env} illisible (base64 de 32 octets attendu)") from exc
         if len(key) != KEY_BYTES:
-            raise StorageNotConfigured("FILES_ENCRYPTION_KEY doit faire 32 octets")
+            raise StorageNotConfigured(f"{coffre.key_env} doit faire 32 octets")
+        if coffre is IDENTITE and configured == os.getenv(PHOTOS.key_env, "").strip():
+            raise StorageNotConfigured(f"{coffre.key_env} doit être différente de {PHOTOS.key_env}")
         return key
     if not _development():
-        raise StorageNotConfigured("FILES_ENCRYPTION_KEY manquant")
+        raise StorageNotConfigured(f"{coffre.key_env} manquant")
     # Développement : une clé créée une fois, gardée à côté des fichiers.
-    directory = storage_dir()
+    directory = storage_dir(coffre)
     directory.mkdir(parents=True, exist_ok=True)
     key_file = directory / ".cle"
     if not key_file.exists():
@@ -127,22 +153,23 @@ def _key() -> bytes:
 
 
 def new_key() -> str:
-    """Clé à mettre dans FILES_ENCRYPTION_KEY : python -m backend.app.fichiers"""
+    """Clé à mettre dans FILES_ENCRYPTION_KEY ou IDENTITY_FILES_ENCRYPTION_KEY
+    (une clé différente pour chacune) : python -m backend.app.fichiers"""
     return base64.urlsafe_b64encode(secrets.token_bytes(KEY_BYTES)).decode()
 
 
-def _path(file_id: str) -> Path:
+def _path(file_id: str, coffre: Coffre = PHOTOS) -> Path:
     # Deux niveaux de dossiers : pas des milliers de fichiers dans un seul.
-    return storage_dir() / file_id[:2] / file_id
+    return storage_dir(coffre) / file_id[:2] / file_id
 
 
-def _encrypt(file_id: str, data: bytes) -> bytes:
+def _encrypt(file_id: str, data: bytes, coffre: Coffre = PHOTOS) -> bytes:
     nonce = secrets.token_bytes(NONCE_BYTES)
-    return nonce + AESGCM(_key()).encrypt(nonce, data, file_id.encode())
+    return nonce + AESGCM(_key(coffre)).encrypt(nonce, data, file_id.encode())
 
 
-def _decrypt(file_id: str, blob: bytes) -> bytes:
-    return AESGCM(_key()).decrypt(blob[:NONCE_BYTES], blob[NONCE_BYTES:], file_id.encode())
+def _decrypt(file_id: str, blob: bytes, coffre: Coffre = PHOTOS) -> bytes:
+    return AESGCM(_key(coffre)).decrypt(blob[:NONCE_BYTES], blob[NONCE_BYTES:], file_id.encode())
 
 
 def _write_atomically(path: Path, blob: bytes) -> None:
@@ -159,11 +186,42 @@ def _write_atomically(path: Path, blob: bytes) -> None:
         raise
 
 
+def write_new(
+    db: Session,
+    owner_account_id: int,
+    purpose: str,
+    content_type: str,
+    data: bytes,
+    *,
+    duration_ms: int | None = None,
+) -> StoredFile:
+    """Chiffre et écrit un fichier déjà vérifié par l'appelant, dans le coffre
+    de son usage, puis ajoute sa ligne à la session (sans valider)."""
+    if purpose not in STORED_FILE_PURPOSES:
+        raise ValueError(f"usage inconnu : {purpose}")
+    coffre = coffre_of(purpose)
+    file_id = secrets.token_hex(16)
+    _write_atomically(_path(file_id, coffre), _encrypt(file_id, data, coffre))
+    stored = StoredFile(
+        id=file_id,
+        owner_account_id=owner_account_id,
+        purpose=purpose,
+        content_type=content_type,
+        size_bytes=len(data),
+        sha256=hashlib.sha256(data).hexdigest(),
+        duration_ms=duration_ms,
+        created_at=datetime.utcnow(),
+    )
+    db.add(stored)
+    db.flush()
+    return stored
+
+
 def store_photo(db: Session, owner_account_id: int, data: bytes, purpose: str = "service_photo") -> StoredFile:
     """Vérifie, chiffre et écrit une photo ; ajoute sa ligne à la session.
     L'appelant valide (`commit`) : sans validation, le fichier écrit reste
     orphelin et n'est jamais servi."""
-    if purpose not in STORED_FILE_PURPOSES:
+    if purpose != "service_photo":
         raise ValueError(f"usage inconnu : {purpose}")
     if not data:
         raise FileRefused("empty_file")
@@ -178,40 +236,44 @@ def store_photo(db: Session, owner_account_id: int, data: bytes, purpose: str = 
         .select_from(StoredFile)
         .where(
             StoredFile.owner_account_id == owner_account_id,
+            StoredFile.purpose == "service_photo",
             StoredFile.service_addition_id.is_(None),
             StoredFile.created_at >= since,
         )
     ) or 0
     if recent >= MAX_UNATTACHED_PER_DAY:
         raise FileRefused("too_many_files", 429)
+    return write_new(db, owner_account_id, purpose, content_type, data)
 
-    file_id = secrets.token_hex(16)
-    _write_atomically(_path(file_id), _encrypt(file_id, data))
-    stored = StoredFile(
-        id=file_id,
-        owner_account_id=owner_account_id,
-        purpose=purpose,
-        content_type=content_type,
-        size_bytes=len(data),
-        sha256=hashlib.sha256(data).hexdigest(),
-        created_at=datetime.utcnow(),
-    )
-    db.add(stored)
-    db.flush()
-    return stored
+
+def is_identity(stored: StoredFile) -> bool:
+    """Pièce d'identité ou vidéo du visage : ne se lit que par les routes des
+    vérificateurs (backend/app/identite.py), jamais par les routes générales."""
+    return stored.purpose in IDENTITY_FILE_PURPOSES
 
 
 def read(stored: StoredFile) -> bytes:
     """Contenu déchiffré, vérifié contre l'empreinte enregistrée."""
     if stored.deleted_at is not None:
         raise FileRefused("file_deleted", 410)
+    coffre = coffre_of(stored.purpose)
     try:
-        data = _decrypt(stored.id, _path(stored.id).read_bytes())
+        data = _decrypt(stored.id, _path(stored.id, coffre).read_bytes(), coffre)
     except FileNotFoundError as exc:
         raise FileRefused("file_missing", 500) from exc
     if hashlib.sha256(data).hexdigest() != stored.sha256:
         raise FileRefused("file_corrupted", 500)
     return data
+
+
+def erase(stored: StoredFile, now: datetime) -> None:
+    """Effacement réel : le fichier chiffré disparaît du disque, la ligne
+    garde seulement qu'il a existé (`deleted_at`), sans son empreinte.
+    Idempotent : un fichier déjà effacé ne change pas. L'appelant valide."""
+    _path(stored.id, coffre_of(stored.purpose)).unlink(missing_ok=True)
+    if stored.deleted_at is None:
+        stored.deleted_at = now
+    stored.sha256 = None
 
 
 def attach_to_addition(db: Session, owner_account_id: int, file_ids, addition_id: int) -> list[StoredFile]:
