@@ -222,8 +222,8 @@ fun ServiceFanLayer(
                             shown.animateTo(1f, if (reduceMotion) tween(0) else spring(dampingRatio = 0.78f, stiffness = 320f))
                         } else shown.animateTo(0f, if (reduceMotion) tween(0) else tween(160))
                     }
-                    val angle = Math.toRadians(90.0 + index * 24.0)
-                    val radius = 160f * shown.value
+                    val angle = Math.toRadians(90.0 + index * 20.0)
+                    val radius = 200f * shown.value
                     val bubble = 56.dp
                     Box(
                         Modifier.size(bubble).offset {
@@ -260,7 +260,8 @@ fun ServiceFanLayer(
                         }
                         Text(
                             name, style = body(12, FontWeight.Bold, Color.White), maxLines = 1, softWrap = false,
-                            modifier = Modifier.align(Alignment.TopCenter).wrapContentWidth(unbounded = true).offset(y = bubble + 4.dp),
+                            modifier = Modifier.align(Alignment.TopCenter).wrapContentWidth(unbounded = true).offset(y = bubble + 4.dp)
+                                .background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
                         )
                     }
                 }

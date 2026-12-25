@@ -380,14 +380,14 @@ private struct ServiceFan: View {
     @State private var query = ""
     @FocusState private var searching: Bool
 
-    private static let radius: CGFloat = 160
+    private static let radius: CGFloat = 200
     private static let bubble: CGFloat = 56
 
     var body: some View {
         let open = app.serviceFanOpen
         ZStack(alignment: .bottomTrailing) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                let angle = Angle.degrees(90 + Double(index) * 24)
+                let angle = Angle.degrees(90 + Double(index) * 20)
                 bubbleView(entry)
                     .offset(x: open ? cos(angle.radians) * Self.radius : 0,
                             y: open ? -sin(angle.radians) * Self.radius : 0)
@@ -465,7 +465,8 @@ private struct ServiceFan: View {
                 }
             }
             .frame(width: Self.bubble, height: Self.bubble)
-            .modifier(FanBubbleGlass())
+            .background(Nexis.surface, in: Circle())
+            .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
             .overlay(alignment: .topTrailing) {
                 if entry.item?.isNew == true {
                     Circle().fill(Nexis.danger)
@@ -480,10 +481,11 @@ private struct ServiceFan: View {
                 Text(name)
                     .font(.body(12, .bold, relativeTo: .caption1))
                     .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
                     .lineLimit(1)
                     .fixedSize()
-                    .offset(y: 20)
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(Color.black.opacity(0.45), in: Capsule())
+                    .offset(y: 24)
             }
             .contentShape(Circle())
         }
