@@ -282,6 +282,20 @@ et recopient l'état renvoyé, sans aucune copie locale. Backend injoignable = a
 rattachés à un compte Nexis (`accounts` + `channel_identities`), jamais à un
 canal. Détails : `CONCEPTION_ARGENT.md`.
 
+### Comptes entreprises (règle de structure)
+
+Une entreprise est un compte `accounts` de type `organization` (`accounts.kind`),
+avec son propre portefeuille dans le même grand livre ; elle ne se connecte
+jamais, ses membres (des personnes) agissent pour elle. Seule source des règles :
+`backend/app/organisations.py` (rôles, droits par personne, nom et numéros
+légaux normalisés et uniques, noms réservés). `channel_identities`, `devices` et
+`admin_roles` ont une clé composée vers `accounts(id, kind)` figée à `person` :
+la base refuse qu'une entreprise se connecte ou soit admin. Toute table qui ne
+doit désigner qu'une personne ou qu'une entreprise suit le même modèle. La
+vérification d'une personne se lit seulement par `organisations.person_verified`.
+Toute action pour une entreprise passe par `organisations.require_right` (relu
+sous le verrou de l'entreprise, dans la transaction de l'action).
+
 ### Conditions d'utilisation (règle de structure)
 
 La case « J'ai lu et j'accepte » est obligatoire sur tous les canaux, à

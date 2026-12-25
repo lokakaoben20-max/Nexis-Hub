@@ -437,6 +437,29 @@ class BotReview(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+# Types de compte (comptes entreprises, conception du 27/11/2026).
+PERSON_KIND = "person"
+ORGANIZATION_KIND = "organization"
+ACCOUNT_KINDS = (PERSON_KIND, ORGANIZATION_KIND)
+
+
+def _person_only(table: str) -> tuple:
+    """Colonne `account_kind` figée à `person` et clé composée vers
+    accounts(id, kind) : la ligne ne peut désigner qu'une personne."""
+    return (
+        CheckConstraint("account_kind = 'person'", name=f"ck_{table}_person_only"),
+        ForeignKeyConstraint(
+            ["account_id", "account_kind"],
+            ["accounts.id", "accounts.kind"],
+            name=f"fk_{table}_person_account",
+        ),
+    )
+
+
+def _person_kind_column() -> Mapped[str]:
+    return mapped_column(String(12), default=PERSON_KIND, server_default=PERSON_KIND)
+
+
 class NexisAccount(Base):
     """Une personne pour Nexis Hub, indépendamment du canal (architecture du
     canal WhatsApp : table `accounts`). Elle peut être cliente, prestataire,
@@ -454,9 +477,24 @@ class NexisAccount(Base):
             postgresql_where=text("phone_verified_at IS NOT NULL"),
             sqlite_where=text("phone_verified_at IS NOT NULL"),
         ),
+        CheckConstraint(_in("kind", ACCOUNT_KINDS), name="ck_accounts_kind"),
+        # Une entreprise n'a jamais de numéro de connexion : ce sont ses
+        # membres, des personnes, qui se connectent et agissent pour elle.
+        CheckConstraint(
+            "kind = 'person' OR (phone_e164 IS NULL AND phone_verified_at IS NULL)",
+            name="ck_accounts_organization_without_phone",
+        ),
+        # Cible des clés composées (id, kind) : une table qui n'accepte que des
+        # personnes (connexion, appareils, admin) ou que des entreprises le
+        # garantit par la base elle-même, pas seulement par le code.
+        UniqueConstraint("id", "kind", name="uq_accounts_id_kind"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # `person` (toutes les lignes d'avant les comptes entreprises) ou
+    # `organization` : une entreprise, compte à part avec son propre
+    # portefeuille, qui ne se connecte jamais elle-même (backend/app/organisations.py).
+    kind: Mapped[str] = mapped_column(String(12), default=PERSON_KIND, server_default=PERSON_KIND)
     roles: Mapped[list[str]] = mapped_column(JSON, default=list)
     # Les numéros saisis avant la vérification multicanal restent sur les
     # profils legacy. Seul un numéro dont la preuve a été vérifiée remplit
@@ -487,10 +525,12 @@ class AdminRole(Base):
             postgresql_where=text("revoked_at IS NULL"),
             sqlite_where=text("revoked_at IS NULL"),
         ),
+        *_person_only("admin_roles"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    account_kind: Mapped[str] = _person_kind_column()
     granted_at: Mapped[datetime] = mapped_column(DateTime)
     granted_reason: Mapped[str] = mapped_column(Text)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -510,10 +550,12 @@ class ChannelIdentity(Base):
             postgresql_where=text("channel <> 'whatsapp' OR suspended_at IS NULL"),
             sqlite_where=text("channel <> 'whatsapp' OR suspended_at IS NULL"),
         ),
+        *_person_only("channel_identities"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    account_kind: Mapped[str] = _person_kind_column()
     channel: Mapped[str] = mapped_column(String(20))
     # Telegram : l'identifiant numérique. WhatsApp : le BSUID de Meta (code
     # pays de 2 lettres, un point, puis jusqu'à 128 caractères).
@@ -1020,10 +1062,12 @@ class Device(Base):
         ),
         CheckConstraint(_in("attestation_source", DEVICE_ATTESTATION_SOURCES), name="ck_devices_attestation_source"),
         UniqueConstraint("key_thumbprint", name="uq_devices_key_thumbprint"),
+        *_person_only("devices"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    account_kind: Mapped[str] = _person_kind_column()
     platform: Mapped[str] = mapped_column(String(10))
     # Clé publique P-256 (SubjectPublicKeyInfo, DER en base64) et son empreinte
     # SHA-256 en hexadécimal, par laquelle l'appareil est retrouvé.
@@ -1939,3 +1983,205 @@ class ConsoleConfirmation(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+# --- Comptes entreprises (conception du 27/11/2026, décisions de Ben du 27-28/11) ---
+
+ORGANIZATION_STATUSES = (
+    "draft",
+    "pending_verification",
+    "correction_requested",
+    "verified",
+    "rejected",
+    "suspended",
+    "closed",
+)
+# Statuts d'une entreprise vérifiée par l'équipe (badge, nom définitif).
+ORGANIZATION_VERIFIED_STATUSES = ("verified", "suspended")
+# Statuts qui libèrent le nom et les numéros légaux : une entreprise refusée
+# ou fermée ne les garde pas.
+ORGANIZATION_RELEASED_STATUSES = ("rejected", "closed")
+ORGANIZATION_LEGAL_FORMS = ("sarl", "sarlu", "sa", "establishment", "other")
+ORGANIZATION_ACTIVITIES = ("provides", "orders", "both")
+ORGANIZATION_ROLES = ("representative", "manager", "accountant", "worker")
+ORGANIZATION_MEMBER_STATUSES = ("invited", "active", "declined", "revoked")
+# Liens qui comptent : une personne n'a qu'un lien vivant par entreprise.
+ORGANIZATION_LIVE_MEMBER_STATUSES = ("invited", "active")
+
+
+def _not_released() -> str:
+    return f"status NOT IN {_sql_in(ORGANIZATION_RELEASED_STATUSES)}"
+
+
+class Organization(Base):
+    """Une entreprise : un compte `accounts` de type `organization`, avec son
+    propre portefeuille dans le grand livre, géré par des personnes
+    (`organization_members`) qui gardent leur compte personnel.
+
+    Le nom et les numéros légaux sont gardés sous une forme normalisée
+    (`*_key`, backend/app/organisations.py) qui sert à l'unicité : deux
+    entreprises encore en vie ne peuvent pas avoir le même nom, RCCM, IDNAT ou
+    NIF. Le nom devient définitif (`name_locked_at`) quand l'équipe valide le
+    RCCM. Une ligne n'est jamais effacée : une entreprise fermée garde son
+    historique."""
+
+    __tablename__ = "organizations"
+    __table_args__ = (
+        CheckConstraint("account_kind = 'organization'", name="ck_organizations_organization_only"),
+        ForeignKeyConstraint(
+            ["account_id", "account_kind"],
+            ["accounts.id", "accounts.kind"],
+            name="fk_organizations_organization_account",
+        ),
+        ForeignKeyConstraint(
+            ["created_by_account_id", "created_by_kind"],
+            ["accounts.id", "accounts.kind"],
+            name="fk_organizations_created_by_person",
+        ),
+        CheckConstraint("created_by_kind = 'person'", name="ck_organizations_created_by_person"),
+        CheckConstraint(_in("status", ORGANIZATION_STATUSES), name="ck_organizations_status"),
+        CheckConstraint(_in("legal_form", ORGANIZATION_LEGAL_FORMS), name="ck_organizations_legal_form"),
+        CheckConstraint(_in("activity", ORGANIZATION_ACTIVITIES), name="ck_organizations_activity"),
+        # Vérifiée <=> statut vérifié (ou suspendue après vérification) ; une
+        # entreprise vérifiée a toujours un nom définitif.
+        CheckConstraint(
+            f"(verified_at IS NOT NULL AND status IN {_sql_in(ORGANIZATION_VERIFIED_STATUSES)})"
+            f" OR (verified_at IS NULL AND status NOT IN {_sql_in(ORGANIZATION_VERIFIED_STATUSES)})",
+            name="ck_organizations_verified_status",
+        ),
+        CheckConstraint("verified_at IS NULL OR name_locked_at IS NOT NULL", name="ck_organizations_name_locked"),
+        CheckConstraint(
+            "(status = 'closed' AND closed_at IS NOT NULL) OR (status <> 'closed' AND closed_at IS NULL)",
+            name="ck_organizations_closed",
+        ),
+        CheckConstraint(
+            "length(trim(legal_name)) > 0 AND length(name_key) > 0 AND length(rccm_key) > 0"
+            " AND length(idnat_key) > 0 AND length(nif_key) > 0",
+            name="ck_organizations_not_blank",
+        ),
+        *(
+            Index(
+                f"uq_organizations_{key}",
+                key,
+                unique=True,
+                postgresql_where=text(_not_released()),
+                sqlite_where=text(_not_released()),
+            )
+            for key in ("name_key", "rccm_key", "idnat_key", "nif_key")
+        ),
+        Index("ix_organizations_status", "status"),
+    )
+
+    account_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    account_kind: Mapped[str] = mapped_column(
+        String(12), default=ORGANIZATION_KIND, server_default=ORGANIZATION_KIND
+    )
+    # Raison sociale telle que l'entreprise l'a écrite (« Kasa Services SARLU »).
+    legal_name: Mapped[str] = mapped_column(String(200))
+    name_key: Mapped[str] = mapped_column(String(200))
+    legal_form: Mapped[str] = mapped_column(String(20))
+    activity: Mapped[str] = mapped_column(String(10))
+    rccm: Mapped[str] = mapped_column(String(64))
+    rccm_key: Mapped[str] = mapped_column(String(64))
+    idnat: Mapped[str] = mapped_column(String(64))
+    idnat_key: Mapped[str] = mapped_column(String(64))
+    nif: Mapped[str] = mapped_column(String(64))
+    nif_key: Mapped[str] = mapped_column(String(64))
+    commune: Mapped[str] = mapped_column(ForeignKey("communes.name"))
+    email: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="draft")
+    created_by_account_id: Mapped[int] = mapped_column(Integer, index=True)
+    created_by_kind: Mapped[str] = _person_kind_column()
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+    name_locked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class OrganizationMember(Base):
+    """Lien entre une personne et une entreprise : son rôle, ses droits et où
+    en est l'invitation. Jamais effacé : un refus ou un retrait remplit sa
+    date, et une nouvelle invitation crée une nouvelle ligne.
+
+    `rights` : droits adaptés par le représentant pour cette personne (liste
+    de noms, backend/app/organisations.py) ; vide, ceux du rôle."""
+
+    __tablename__ = "organization_members"
+    __table_args__ = (
+        CheckConstraint("person_kind = 'person'", name="ck_organization_members_person_only"),
+        ForeignKeyConstraint(
+            ["person_account_id", "person_kind"],
+            ["accounts.id", "accounts.kind"],
+            name="fk_organization_members_person",
+        ),
+        CheckConstraint(_in("role", ORGANIZATION_ROLES), name="ck_organization_members_role"),
+        CheckConstraint(_in("status", ORGANIZATION_MEMBER_STATUSES), name="ck_organization_members_status"),
+        CheckConstraint(
+            "(status = 'invited' AND responded_at IS NULL AND revoked_at IS NULL)"
+            " OR (status IN ('active', 'declined') AND responded_at IS NOT NULL AND revoked_at IS NULL)"
+            " OR (status = 'revoked' AND revoked_at IS NOT NULL)",
+            name="ck_organization_members_dates",
+        ),
+        CheckConstraint(
+            "(revoked_at IS NULL AND revoked_by_account_id IS NULL AND revoked_reason IS NULL)"
+            " OR (revoked_at IS NOT NULL AND revoked_reason IS NOT NULL)",
+            name="ck_organization_members_revocation",
+        ),
+        # Un seul lien vivant (invité ou actif) par personne et entreprise.
+        Index(
+            "uq_organization_members_live",
+            "organization_account_id",
+            "person_account_id",
+            unique=True,
+            postgresql_where=text(f"status IN {_sql_in(ORGANIZATION_LIVE_MEMBER_STATUSES)}"),
+            sqlite_where=text(f"status IN {_sql_in(ORGANIZATION_LIVE_MEMBER_STATUSES)}"),
+        ),
+        # Un seul représentant actif, et une seule invitation de représentant
+        # en attente (changement de représentant), par entreprise.
+        Index(
+            "uq_organization_members_active_representative",
+            "organization_account_id",
+            unique=True,
+            postgresql_where=text("role = 'representative' AND status = 'active'"),
+            sqlite_where=text("role = 'representative' AND status = 'active'"),
+        ),
+        Index(
+            "uq_organization_members_invited_representative",
+            "organization_account_id",
+            unique=True,
+            postgresql_where=text("role = 'representative' AND status = 'invited'"),
+            sqlite_where=text("role = 'representative' AND status = 'invited'"),
+        ),
+        Index("ix_organization_members_person_status", "person_account_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_account_id: Mapped[int] = mapped_column(ForeignKey("organizations.account_id"))
+    person_account_id: Mapped[int] = mapped_column(Integer)
+    person_kind: Mapped[str] = _person_kind_column()
+    role: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(10), default="invited")
+    rights: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    invited_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    invited_at: Mapped[datetime] = mapped_column(DateTime)
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    revoked_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
+class OrganizationEvent(Base):
+    """Journal d'une entreprise : chaque changement (création, invitation,
+    rôle, droits, statut), qui l'a fait et quand. Écrit dans la transaction du
+    changement, jamais modifié ni effacé."""
+
+    __tablename__ = "organization_events"
+    __table_args__ = (Index("ix_organization_events_organization_id", "organization_account_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_account_id: Mapped[int] = mapped_column(ForeignKey("organizations.account_id"))
+    actor_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(40))
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
