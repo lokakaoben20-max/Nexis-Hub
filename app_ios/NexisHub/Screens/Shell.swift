@@ -388,7 +388,7 @@ private struct ServiceFan: View {
         ZStack(alignment: .bottomTrailing) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                 let angle = Angle.degrees(90 + Double(index) * 20)
-                bubbleView(entry)
+                bubbleView(entry, edge: index == 0)
                     .offset(x: open ? cos(angle.radians) * Self.radius : 0,
                             y: open ? -sin(angle.radians) * Self.radius : 0)
                     .scaleEffect(open ? 1 : 0.3)
@@ -445,7 +445,7 @@ private struct ServiceFan: View {
     static func pick(_ catalog: [CatalogService]) -> [CatalogService] { ServiceFanOrder.pick(catalog) }
 
     @ViewBuilder
-    private func bubbleView(_ entry: Entry) -> some View {
+    private func bubbleView(_ entry: Entry, edge: Bool) -> some View {
         let name = entry.item?.name(app.language) ?? app.t("describeNeed")
         Button {
             app.serviceFanOpen = false
@@ -476,8 +476,9 @@ private struct ServiceFan: View {
                         .accessibilityHidden(true)
                 }
             }
-            // Le nom sous la bulle, sans changer sa place dans l'arc.
-            .overlay(alignment: .bottom) {
+            // Le nom sous la bulle, sans changer sa place dans l'arc ; celui de
+            // la bulle du haut s'aligne à droite pour rester dans l'écran.
+            .overlay(alignment: edge ? .bottomTrailing : .bottom) {
                 Text(name)
                     .font(.body(12, .bold, relativeTo: .caption1))
                     .foregroundStyle(.white)

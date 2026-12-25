@@ -260,7 +260,8 @@ fun ServiceFanLayer(
                         }
                         Text(
                             name, style = body(12, FontWeight.Bold, Color.White), maxLines = 1, softWrap = false,
-                            modifier = Modifier.align(Alignment.TopCenter).wrapContentWidth(unbounded = true).offset(y = bubble + 4.dp)
+                            modifier = Modifier.align(if (index == 0) Alignment.TopEnd else Alignment.TopCenter)
+                                .wrapContentWidth(if (index == 0) Alignment.End else Alignment.CenterHorizontally, unbounded = true).offset(y = bubble + 4.dp)
                                 .background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
                         )
                     }
