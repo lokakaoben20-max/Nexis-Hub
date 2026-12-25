@@ -161,7 +161,8 @@ struct MovementRow: View {
             Text(app.amountsHidden ? "•••" : (movement.amount.minorUnits > 0 ? "+" : "")
                  + app.money(movement.amount))
                 .font(.title(14, .semibold, relativeTo: .subheadline))
-                .foregroundStyle(movement.amount.minorUnits > 0 ? Nexis.ok : Nexis.ink)
+                // Les « + » en vert, les « − » en rouge (choix de Ben du 2026-12-25).
+                .foregroundStyle(movement.amount.minorUnits > 0 ? Nexis.ok : movement.amount.minorUnits < 0 ? Nexis.danger : Nexis.ink)
                 .monospacedDigit()
                 .fixedSize()
         }

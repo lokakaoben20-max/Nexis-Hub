@@ -1158,7 +1158,8 @@ fun MovementRow(movement: Movement, app: AppModel, p: NexisPalette) {
         val positive = movement.amount.minorUnits > 0
         Text(
             if (app.amountsHidden) "•••" else (if (positive) "+" else "") + app.money(movement.amount),
-            style = title(14, color = if (positive) Nexis.ok else p.ink),
+            // Les « + » en vert, les « − » en rouge (choix de Ben du 2026-12-25).
+            style = title(14, color = if (positive) Nexis.ok else if (movement.amount.minorUnits < 0) Nexis.danger else p.ink),
         )
     }
 }
