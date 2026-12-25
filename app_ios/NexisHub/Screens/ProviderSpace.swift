@@ -113,10 +113,10 @@ struct ProviderHomeView: View {
             // Ben du 2026-12-23) : il ouvre la fenêtre de pause.
             .greetingHeader(greeting) {
                 if let home { ServiceSign(inService: home.inService) { pausing = true } }
-                // La cloche en bleu Nexis (choix de Ben du 2026-12-25).
+                // La cloche, comme sur l'accueil du client (choix de Ben du 2026-12-25).
                 if app.has(.bell) {
                     HeaderIconButton(systemImage: "bell", label: app.t("notifications"),
-                                     dot: notifications.unreadCount > 0, tint: Nexis.brand) {
+                                     dot: notifications.unreadCount > 0) {
                         showingNotifications = true
                     }
                 }

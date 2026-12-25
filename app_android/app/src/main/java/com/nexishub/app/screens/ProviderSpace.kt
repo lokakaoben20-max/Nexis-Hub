@@ -238,7 +238,7 @@ fun ProviderHomeTab(onTab: (Int) -> Unit) {
         greeting,
         actions = {
             home?.let { ServiceSign(it.inService) { pausing = true } }
-            // La cloche en bleu Nexis (choix de Ben du 2026-12-25).
+            // La cloche, comme sur l'accueil du client (choix de Ben du 2026-12-25).
             if (app.has(AppFeature.BELL)) {
                 var bellTaps by remember { mutableIntStateOf(0) }
                 val unread = notifications.unreadCount > 0
@@ -248,7 +248,7 @@ fun ProviderHomeTab(onTab: (Int) -> Unit) {
                     modifier = Modifier.semantics { contentDescription = app.t("notifications") },
                 ) {
                     BadgedBox(badge = { if (unread) Badge(containerColor = Nexis.danger) }) {
-                        BulleIcone(Bulle.CLOCHE, bellT, size = 24.dp, brush = SolidColor(Nexis.brand))
+                        BulleIcone(Bulle.CLOCHE, bellT, size = 24.dp, brush = SolidColor(p.ink))
                     }
                 }
             }
