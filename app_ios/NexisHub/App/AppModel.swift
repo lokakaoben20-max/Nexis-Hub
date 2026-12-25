@@ -80,6 +80,11 @@ final class AppModel {
     var profileToast: String?
     /// « Créer un espace entreprise » touché dans la fenêtre des profils.
     var orgCreateRequested = false
+    /// « Devenir prestataire » touché dans la fenêtre des profils.
+    var providerCreateRequested = false
+    /// Le compte n'a pas encore de profil prestataire : la fenêtre des
+    /// profils propose d'en créer un.
+    var canBecomeProvider = false
     /// Fenêtre « Réglages » du Profil ouverte (roue en haut du Profil, ou
     /// « Changer dans les réglages » depuis le signe « En service »).
     var settingsOpen = false

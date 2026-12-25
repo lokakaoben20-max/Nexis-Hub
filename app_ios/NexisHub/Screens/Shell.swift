@@ -202,7 +202,7 @@ struct ShellView: View {
         }
         .animation(.easeInOut(duration: 0.22), value: app.profilePassing)
         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: app.profileToast)
-        .onChange(of: app.orgCreateRequested) { _, requested in
+        .onChange(of: app.orgCreateRequested || app.providerCreateRequested) { _, requested in
             guard requested else { return }
             // « Créer un espace entreprise » se fait depuis le Profil du compte.
             Task { @MainActor in

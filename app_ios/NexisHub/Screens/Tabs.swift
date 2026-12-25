@@ -291,6 +291,11 @@ struct ProfileView: View {
             app.orgCreateRequested = false
             flow.path = [.orgCreate]
         }
+        .onChange(of: app.providerCreateRequested, initial: true) { _, requested in
+            guard requested else { return }
+            app.providerCreateRequested = false
+            flow.path = [.becomeProvider]
+        }
         .onAppear {
             if app.capture == "org-switch" || app.capture == "profile-switch" { app.switchingProfile = true }
             if app.capture == "profile-settings" { app.settingsOpen = true }

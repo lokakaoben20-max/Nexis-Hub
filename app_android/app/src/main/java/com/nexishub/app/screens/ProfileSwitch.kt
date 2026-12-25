@@ -39,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -99,6 +100,7 @@ import com.nexishub.app.ui.title
 suspend fun AppModel.loadProfileSpaces() {
     val profile = attempt { repository.profile() } ?: return
     val name = "${profile.firstName} ${profile.lastName}"
+    canBecomeProvider = has(AppFeature.PROVIDER) && profile.providerStatus == null
     val items = mutableListOf(
         ProfileSpaceItem(ProfileSpace.Client, name, t("spaceClient"), profile.commune, profile.initials),
     )
@@ -242,23 +244,36 @@ fun ProfileSwitchSheet() {
                         ProfileSpaceRow(item)
                     }
                 }
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                        .clickable(role = Role.Button) {
-                            app.switchingProfile = false
-                            app.orgCreateRequested = true
-                        }
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Box(Modifier.size(48.dp).background(p.soft, RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, tint = p.ink)
+                // Pour un compte seul, la fenêtre propose les profils à créer.
+                if (app.canBecomeProvider) {
+                    CreateProfileRow(Icons.Rounded.Work, app.t("becomeProvider")) {
+                        app.switchingProfile = false
+                        app.providerCreateRequested = true
                     }
-                    Text(app.t("orgCreateRow"), style = body(16, FontWeight.SemiBold, p.ink))
+                }
+                CreateProfileRow(Icons.Rounded.Add, app.t("orgCreateRow")) {
+                    app.switchingProfile = false
+                    app.orgCreateRequested = true
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CreateProfileRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.size(48.dp).background(p.soft, RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = p.ink)
+        }
+        Text(label, style = body(16, FontWeight.SemiBold, p.ink))
     }
 }
 

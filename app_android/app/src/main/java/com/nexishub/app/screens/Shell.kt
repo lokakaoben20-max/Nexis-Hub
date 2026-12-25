@@ -405,9 +405,9 @@ fun Shell(start: Capture?) {
     // NexisRoot, pour sortir de l'endroit touché.
     // Les profils de la personne, pour l'avatar, le point rouge et le double toucher.
     LaunchedEffect(app.revision) { app.loadProfileSpaces() }
-    LaunchedEffect(app.orgCreateRequested) {
-        if (!app.orgCreateRequested) return@LaunchedEffect
-        // « Créer un espace entreprise » se fait depuis le Profil du compte.
+    LaunchedEffect(app.orgCreateRequested, app.providerCreateRequested) {
+        if (!app.orgCreateRequested && !app.providerCreateRequested) return@LaunchedEffect
+        // « Créer un espace entreprise » et « Devenir prestataire » se font depuis le Profil du compte.
         if (app.orgSpaceId != null || app.providerSpace) {
             app.openClientSpace()
             kotlinx.coroutines.delay(80)
@@ -1156,6 +1156,11 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
         if (!app.orgCreateRequested) return@LaunchedEffect
         app.orgCreateRequested = false
         flow.push(MissionRoute.OrgCreate)
+    }
+    LaunchedEffect(app.providerCreateRequested) {
+        if (!app.providerCreateRequested) return@LaunchedEffect
+        app.providerCreateRequested = false
+        flow.push(MissionRoute.BecomeProvider)
     }
     val scope = rememberCoroutineScope()
     ProfileSettingsSheet(isProvider = profile?.isProvider == true, devicesCount = devicesCount) { route ->

@@ -4,6 +4,7 @@ package com.nexishub.app.screens
 
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Work
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.animation.core.tween
@@ -74,6 +75,7 @@ import com.nexishub.app.AppModel
 import com.nexishub.app.LocalApp
 import com.nexishub.app.data.AppFeature
 import com.nexishub.app.data.Mission
+import com.nexishub.app.data.MissionStatus
 import com.nexishub.app.data.Profile
 import com.nexishub.app.data.ProviderStatus
 import com.nexishub.app.data.Wallet
@@ -309,7 +311,6 @@ fun ProfileHero(me: Profile, onEdit: () -> Unit, onPhoto: () -> Unit, onLongPres
     val app = LocalApp.current
     val p = LocalPalette.current
     LaunchedEffect(app.revision) { app.loadProfileSpaces() }
-    val canSwitch = app.profileSpaces.size > 1
     Column(Modifier.fillMaxWidth().nexisCard(p).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -344,20 +345,20 @@ fun ProfileHero(me: Profile, onEdit: () -> Unit, onPhoto: () -> Unit, onLongPres
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (canSwitch) {
-                Box(Modifier.weight(1.6f)) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(16.dp)).background(p.soft)
-                            .clickable(role = Role.Button) { app.switchingProfile = true },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    ) {
-                        Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = p.accent)
-                        Text(app.t("profileSwitchTitle"), style = body(15, FontWeight.Bold, p.accent), maxLines = 1)
-                    }
-                    if (app.otherSpacesNews > 0) {
-                        NewsDot(app.otherSpacesNews, Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp))
-                    }
+            // Toujours là, comme sur les captures : avec un seul profil,
+            // la fenêtre propose de devenir prestataire ou de créer un espace.
+            Box(Modifier.weight(1.6f)) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(16.dp)).background(p.soft)
+                        .clickable(role = Role.Button) { app.switchingProfile = true },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                ) {
+                    Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = p.accent)
+                    Text(app.t("profileSwitchTitle"), style = body(15, FontWeight.Bold, p.accent), maxLines = 1)
+                }
+                if (app.otherSpacesNews > 0) {
+                    NewsDot(app.otherSpacesNews, Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp))
                 }
             }
             Box(
@@ -401,6 +402,14 @@ private fun ProfileStats() {
                 Stat(
                     app.t("profileStatWallet"), if (app.amountsHidden) "•••" else app.money(available),
                     if (dark) Color(0xFF16233B) else Color(0xFFF3F6FB), p.ink, Icons.Rounded.AccountBalanceWallet, Nexis.ok,
+                )
+            } else if (app.has(AppFeature.REQUESTS)) {
+                // Sans portefeuille branché : les missions en cours, jamais un montant inventé.
+                val ongoing = missions.orEmpty().count { it.status != MissionStatus.COMPLETED && it.status != MissionStatus.CANCELLED }
+                Stat(
+                    app.t("tabOngoing"), "$ongoing",
+                    if (dark) Color(0xFF16233B) else Color(0xFFF3F6FB), p.ink, Icons.Rounded.Schedule,
+                    if (dark) Color(0xFFF2C36B) else Color(0xFFD98200),
                 )
             }
         }

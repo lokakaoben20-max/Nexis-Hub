@@ -109,6 +109,13 @@ class AppModel(
     /** « Créer un espace entreprise » touché dans la fenêtre des profils. */
     var orgCreateRequested by mutableStateOf(false)
 
+    /** « Devenir prestataire » touché dans la fenêtre des profils. */
+    var providerCreateRequested by mutableStateOf(false)
+
+    /** Le compte n'a pas encore de profil prestataire : la fenêtre des
+     * profils propose d'en créer un. */
+    var canBecomeProvider by mutableStateOf(false)
+
     /** Fenêtre « Réglages » du Profil ouverte (roue en haut du Profil, ou
      * « Changer dans les réglages » depuis le signe « En service »). */
     var settingsOpen by mutableStateOf(false)

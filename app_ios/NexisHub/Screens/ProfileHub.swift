@@ -243,7 +243,6 @@ struct ProfileHero: View {
     let onEdit: () -> Void
     let onPhoto: () -> Void
 
-    private var canSwitch: Bool { app.profileSpaces.count > 1 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -278,25 +277,25 @@ struct ProfileHero: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 10) {
-                if canSwitch {
-                    Button { app.openProfileSwitch(from: "profile-card") } label: {
-                        Label(app.t("profileSwitchTitle"), systemImage: "arrow.left.arrow.right")
-                            .font(.body(15, .bold))
-                            .foregroundStyle(Nexis.accent)
-                            .frame(maxWidth: .infinity, minHeight: 50)
-                            .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .profileSwitchSource("profile-card")
-                            .overlay(alignment: .topTrailing) {
-                                if app.otherSpacesNews > 0 { NewsDot(count: app.otherSpacesNews).offset(x: 6, y: -6) }
-                            }
-                    }
-                    .buttonStyle(.plain)
+                // Toujours là, comme sur les captures : avec un seul profil,
+                // la fenêtre propose de devenir prestataire ou de créer un espace.
+                Button { app.openProfileSwitch(from: "profile-card") } label: {
+                    Label(app.t("profileSwitchTitle"), systemImage: "arrow.left.arrow.right")
+                        .font(.body(15, .bold))
+                        .foregroundStyle(Nexis.accent)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .profileSwitchSource("profile-card")
+                        .overlay(alignment: .topTrailing) {
+                            if app.otherSpacesNews > 0 { NewsDot(count: app.otherSpacesNews).offset(x: 6, y: -6) }
+                        }
                 }
+                .buttonStyle(.plain)
                 Button(action: onEdit) {
                     Text(app.t("editProfile"))
                         .font(.body(15, .bold))
                         .foregroundStyle(Nexis.ink)
-                        .frame(maxWidth: canSwitch ? 130 : .infinity, minHeight: 50)
+                        .frame(maxWidth: 130, minHeight: 50)
                         .background(Color(light: 0xEDF0F5, dark: 0x1D2A42),
                                     in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
@@ -352,6 +351,10 @@ struct ProfileStats: View {
                 if app.has(.money), let available = wallet?.available[app.walletCurrency] {
                     stat(app.t("profileStatWallet"), app.amountsHidden ? "•••" : app.money(available),
                          Color(light: 0xF3F6FB, dark: 0x16233B), Nexis.ink, icon: "wallet.bifold.fill", iconTint: Nexis.ok)
+                } else if app.has(.requests) {
+                    // Sans portefeuille branché : les missions en cours, jamais un montant inventé.
+                    stat(app.t("tabOngoing"), "\(ongoing)", Color(light: 0xF3F6FB, dark: 0x16233B), Nexis.ink,
+                         icon: "clock.fill", iconTint: Color(light: 0xD98200, dark: 0xF2C36B))
                 }
             }
             if app.has(.money), let secured = wallet?.secured[app.walletCurrency], !secured.isZero {
@@ -367,6 +370,10 @@ struct ProfileStats: View {
             if app.has(.requests) { missions = try? await app.repository.missions() }
             if app.has(.money) { wallet = try? await app.repository.wallet() }
         }
+    }
+
+    private var ongoing: Int {
+        (missions ?? []).filter { ![.completed, .cancelled].contains($0.status) }.count
     }
 
     /// Un chiffre clé, avec son icône de couleur (modèles de Ben du 2026-12-25).

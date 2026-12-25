@@ -78,6 +78,7 @@ extension AppModel {
     func loadProfileSpaces() async {
         guard let profile = try? await repository.profile() else { return }
         let name = "\(profile.firstName) \(profile.lastName)"
+        canBecomeProvider = has(.provider) && profile.providerStatus == nil
         var items = [ProfileSpaceItem(space: .client, title: name, kind: t("spaceClient"), detail: profile.commune,
                                       initials: profile.initials, photoKey: "me")]
         if profile.isProvider {
@@ -196,25 +197,17 @@ struct ProfileSwitchSheet: View {
             }
             .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Nexis.line, lineWidth: 1))
-            Button {
+            // Pour un compte seul, la fenêtre propose les profils à créer.
+            if app.canBecomeProvider {
+                createRow("briefcase", app.t("becomeProvider")) {
+                    app.switchingProfile = false
+                    app.providerCreateRequested = true
+                }
+            }
+            createRow("plus", app.t("orgCreateRow")) {
                 app.switchingProfile = false
                 app.orgCreateRequested = true
-            } label: {
-                HStack(spacing: 14) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Nexis.ink)
-                        .frame(width: 48, height: 48)
-                        .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                    Text(app.t("orgCreateRow"))
-                        .font(.body(16, .semibold))
-                        .foregroundStyle(Nexis.ink)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 14)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 18)
@@ -228,7 +221,26 @@ struct ProfileSwitchSheet: View {
     }
 
     private var sheetHeight: CGFloat {
-        CGFloat(150 + max(app.profileSpaces.count, 2) * 76)
+        CGFloat(150 + max(app.profileSpaces.count, 2) * 76 + (app.canBecomeProvider ? 62 : 0))
+    }
+
+    private func createRow(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(Nexis.ink)
+                    .frame(width: 48, height: 48)
+                    .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                Text(label)
+                    .font(.body(16, .semibold))
+                    .foregroundStyle(Nexis.ink)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func row(_ item: ProfileSpaceItem) -> some View {
