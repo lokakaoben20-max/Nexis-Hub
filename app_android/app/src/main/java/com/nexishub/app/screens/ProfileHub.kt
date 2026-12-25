@@ -437,7 +437,8 @@ private fun androidx.compose.foundation.layout.RowScope.Stat(
         Spacer(Modifier.width(10.dp))
         Column {
             Text(heading, style = body(13, color = p.muted))
-            Text(value, style = title(18, color = ink), maxLines = 1)
+            // Un grand montant se resserre pour rester entier.
+            Text(value, style = title(if (value.length > 8) 15 else 18, color = ink), maxLines = 1, softWrap = false)
         }
     }
 }
