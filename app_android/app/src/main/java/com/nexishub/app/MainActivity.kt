@@ -239,6 +239,10 @@ enum class Capture(
     SERVICES_KEPT(true, tab = 0, picker = true),
     SERVICES_SEARCH(true, tab = 0, picker = true),
     SERVICES_NOMATCH(true, tab = 0, picker = true),
+    // L'éventail du « × » : ouvert, avec une recherche, sans résultat.
+    FAN(true, tab = 0),
+    FAN_SEARCH(true, tab = 0),
+    FAN_NOMATCH(true, tab = 0),
 
     // Écrans de mission (voir MissionRoute.forCapture).
     TRACKING(true, tab = 1),

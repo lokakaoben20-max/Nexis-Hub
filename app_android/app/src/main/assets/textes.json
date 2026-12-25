@@ -675,6 +675,11 @@
   "fr": "Bonsoir, {name}",
   "ln": "Mbote, {name}"
  },
+ "fanNewService": {
+  "en": "{service}, new",
+  "fr": "{service}, nouveau",
+  "ln": "{service}, ya sika"
+ },
  "faqContestA": {
   "en": "Yes, once, within 3 days of the decision. Another person at NexisHub then reviews the case.",
   "fr": "Oui, une fois, dans les 3 jours qui suivent la décision. Une autre personne de NexisHub revoit alors le dossier.",

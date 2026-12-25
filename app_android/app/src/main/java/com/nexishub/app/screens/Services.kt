@@ -107,10 +107,16 @@ fun ServicePickerSheet(onDismiss: () -> Unit, onRequested: () -> Unit) {
     // Ce que le bouton « Reprendre » ou la liste des missions demande de rouvrir.
     var step by remember {
         val failed = app.resumption as? RequestResumption.Failed
-        mutableStateOf<PickerStep>(failed?.let { PickerStep.Resume(it.draft, it.refusal) } ?: PickerStep.Grid)
+        mutableStateOf<PickerStep>(
+            when {
+                failed != null -> PickerStep.Resume(failed.draft, failed.refusal)
+                app.resumption is RequestResumption.Describe -> PickerStep.Describe
+                else -> PickerStep.Grid
+            },
+        )
     }
     // La demande gardée se rouvre depuis la grille, une fois le catalogue lu.
-    LaunchedEffect(Unit) { if (app.resumption is RequestResumption.Failed) app.resumption = null }
+    LaunchedEffect(Unit) { if (app.resumption is RequestResumption.Failed || app.resumption is RequestResumption.Describe) app.resumption = null }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = p.bg) {
         AnimatedContent(targetState = step, label = "picker") { current ->
             when (current) {
@@ -180,6 +186,8 @@ private fun ServiceGrid(
         if (app.capture == "services-search") query = "fuite"
         if (app.capture == "services-nomatch") query = "zzzz"
         (app.resumption as? RequestResumption.Kept)?.let { resume(it.request) }
+        // Un service touché dans l'éventail du « × » : sa demande s'ouvre directement.
+        (app.resumption as? RequestResumption.Service)?.let { s -> catalog.firstOrNull { it.id == s.id }?.let(onPick) }
         app.resumption = null
     }
     // La première fois (une seule fois par appareil), chaque carré fait un tour

@@ -18,7 +18,7 @@ shoot() { # nom, apparence (yes = sombre), langue
   adb exec-out screencap -p > "captures/android-$1-$([ "$2" = yes ] && echo dark || echo light)-$3.png"
 }
 
-for screen in welcome phone code signup home missions wallet profile profile-switch profile-pass profile-settings services outgoing kept services-kept services-search; do
+for screen in welcome phone code signup home missions wallet profile profile-switch profile-pass profile-settings services fan fan-search fan-nomatch outgoing kept services-kept services-search; do
   shoot "$screen" no fr
 done
 for screen in tracking quotes showcase pay pending confirm report mission-done review review-sent dispute decision provider request job info devices alerts help legal become become-identity become-wrong-side become-verso become-selfie become-review become-passport become-wrong-page become-portfolio portfolio portfolio-locked; do
@@ -36,6 +36,7 @@ shoot org-photo yes en
 shoot org-photo no ln
 shoot tracking yes fr
 shoot home yes fr
+shoot fan yes fr
 shoot home no ln
 shoot welcome no en
 shoot lock yes fr

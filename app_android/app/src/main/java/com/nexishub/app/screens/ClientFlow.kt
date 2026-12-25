@@ -153,6 +153,8 @@ import com.nexishub.app.ui.Pill
 import com.nexishub.app.ui.PillTone
 import com.nexishub.app.ui.PlaceLine
 import com.nexishub.app.ui.PrimaryButton
+import com.nexishub.app.ui.NexisButtonKind
+import com.nexishub.app.ui.NexisButton
 import com.nexishub.app.ui.RoundIconButton
 import com.nexishub.app.ui.SectionTitle
 import com.nexishub.app.ui.ServiceTile
@@ -665,12 +667,10 @@ private fun QuoteCard(quote: Quote, best: Boolean, onShowcase: (() -> Unit)?, on
             if (best) {
                 PrimaryButton(label, onChoose)
             } else {
-                FilledTonalButton(
-                    onClick = onChoose,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = CircleShape,
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = p.soft, contentColor = p.softInk),
-                ) { Text(label, style = body(16, FontWeight.SemiBold)) }
+                // Le même bouton blanc à bord marine que sur iPhone.
+                NexisButton(onClick = onChoose, kind = NexisButtonKind.SECONDARY) {
+                    Text(label, style = body(16, FontWeight.SemiBold))
+                }
             }
         }
         if (best) {

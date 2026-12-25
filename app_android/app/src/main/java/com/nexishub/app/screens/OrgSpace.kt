@@ -2,6 +2,14 @@
 
 package com.nexishub.app.screens
 
+import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.PrivacyTip
+import com.nexishub.app.ui.NexisRowIcon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PhonelinkLock
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -999,30 +1007,30 @@ fun OrgProfileTab(orgId: Int) {
             item {
                 val rows = buildList {
                     if (shown.can(OrgRight.SEE_TEAM)) {
-                        add(Triple(app.t("orgQuickTeam"), app.roleName(shown.myRole)) { flow.push(MissionRoute.OrgTeam(shown.id)) })
+                        add(OrgRowItem(Icons.Rounded.Groups, app.t("orgQuickTeam"), app.roleName(shown.myRole)) { flow.push(MissionRoute.OrgTeam(shown.id)) })
                     }
                     if (shown.myRole.can(OrgRight.MANAGE_NUMBERS)) {
-                        add(Triple(app.t("orgNumbersTitle"), null as String?) { flow.push(MissionRoute.OrgNumbers(shown.id)) })
+                        add(OrgRowItem(Icons.Rounded.PhonelinkLock, app.t("orgNumbersTitle"), null) { flow.push(MissionRoute.OrgNumbers(shown.id)) })
                     }
-                    add(Triple(app.t("orgRolesTitle"), null as String?) { flow.push(MissionRoute.OrgRoles) })
+                    add(OrgRowItem(Icons.Rounded.Tune, app.t("orgRolesTitle"), null) { flow.push(MissionRoute.OrgRoles) })
                 }
                 Column(Modifier.fillMaxWidth().nexisCard(p)) {
-                    rows.forEachIndexed { index, (heading, sub, action) ->
-                        if (index > 0) HorizontalDivider(Modifier.padding(start = 16.dp), color = p.line)
-                        OrgRow(heading, sub, action)
+                    rows.forEachIndexed { index, row ->
+                        if (index > 0) HorizontalDivider(Modifier.padding(start = 66.dp), color = p.line)
+                        OrgRow(row.icon, row.heading, row.sub, row.onOpen)
                     }
                 }
             }
             item {
                 Column(Modifier.fillMaxWidth().nexisCard(p)) {
-                    OrgRow(app.t("aboutRow"), app.t("aboutRowSub")) { flow.push(MissionRoute.About) }
+                    OrgRow(Icons.Rounded.Info, app.t("aboutRow"), app.t("aboutRowSub")) { flow.push(MissionRoute.About) }
                 }
             }
             item {
                 Column(Modifier.fillMaxWidth().nexisCard(p)) {
-                    OrgRow(app.t("orgSwitchRow"), null) { app.switchingProfile = true }
-                    HorizontalDivider(Modifier.padding(start = 16.dp), color = p.line)
-                    OrgRow(app.t("orgBackPersonal"), null) { app.openClientSpace() }
+                    OrgRow(Icons.Rounded.SwapHoriz, app.t("orgSwitchRow"), null) { app.switchingProfile = true }
+                    HorizontalDivider(Modifier.padding(start = 66.dp), color = p.line)
+                    OrgRow(Icons.Rounded.AccountCircle, app.t("orgBackPersonal"), null) { app.openClientSpace() }
                 }
             }
         }
@@ -1039,16 +1047,23 @@ private fun InfoLine(label: String, value: String) {
     }
 }
 
+private data class OrgRowItem(val icon: ImageVector, val heading: String, val sub: String?, val onOpen: () -> Unit)
+
+/** Une ligne de l'espace entreprise, avec son icône carrée Nexis, comme sur iPhone. */
 @Composable
-private fun OrgRow(heading: String, sub: String?, onOpen: () -> Unit) {
+private fun OrgRow(icon: ImageVector, heading: String, sub: String?, onOpen: () -> Unit) {
     val p = LocalPalette.current
-    ListItem(
-        headlineContent = { Text(heading, style = body(16, color = p.ink)) },
-        supportingContent = sub?.let { text -> { Text(text, style = body(13, color = p.muted)) } },
-        trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = p.muted) },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable(role = Role.Button, onClick = onOpen),
-    )
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NexisRowIcon(icon)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(heading, style = body(16, FontWeight.SemiBold, p.ink))
+            if (sub != null) Text(sub, style = body(13, color = p.muted))
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = p.muted)
+    }
 }
 
 // À propos (particuliers et entreprises)
@@ -1075,9 +1090,9 @@ fun AboutScreen() {
         }
         Text(app.t("aboutText"), style = body(15, color = p.muted))
         Column(Modifier.fillMaxWidth().nexisCard(p)) {
-            OrgRow(app.t("legalTerms"), null) { flow.push(MissionRoute.Legal) }
+            OrgRow(Icons.Rounded.Gavel, app.t("legalTerms"), null) { flow.push(MissionRoute.Legal) }
             HorizontalDivider(Modifier.padding(start = 16.dp), color = p.line)
-            OrgRow(app.t("legalPrivacy"), null) { flow.comingSoon = app.t("legalPrivacy") }
+            OrgRow(Icons.Rounded.PrivacyTip, app.t("legalPrivacy"), null) { flow.comingSoon = app.t("legalPrivacy") }
         }
     }
 }

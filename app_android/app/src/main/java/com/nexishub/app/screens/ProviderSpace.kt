@@ -631,7 +631,7 @@ fun ProviderJobScreen(missionId: Int) {
                     checked = shown.sharing,
                     enabled = !busy,
                     onCheckedChange = { value -> perform { repo.setSharing(missionId, value) } },
-                    tint = Nexis.ok,
+                    tint = Nexis.brand,
                     modifier = Modifier.semantics { contentDescription = app.t("shareLocation") },
                 )
             }

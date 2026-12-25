@@ -66,6 +66,10 @@ final class AppModel {
     /// Augmente quand on fait défiler l'Accueil ou Missions : « Demander un
     /// service » se replie alors en « + ».
     var contentScrolls = 0
+    /// L'éventail des services autour du « × » (choix de Ben du 2026-12-25).
+    var serviceFanOpen = false
+    /// La carte « De quoi avez-vous besoin ? » est à l'écran : le bouton du bas se cache.
+    var firstRequestCardShown = false
     /// Les profils de la personne : client, prestataire, entreprises.
     var profileSpaces: [ProfileSpaceItem] = []
     /// Profil vers lequel on passe : l'écran de passage le montre.

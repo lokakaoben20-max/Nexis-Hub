@@ -212,6 +212,10 @@ fun Shell(start: Capture?) {
             else -> Unit
         }
         if (start?.picker == true) app.pickService()
+        if (start == Capture.FAN || start == Capture.FAN_SEARCH || start == Capture.FAN_NOMATCH) {
+            kotlinx.coroutines.delay(1500)
+            app.serviceFanOpen = true
+        }
         if (start == Capture.PROFILE_SWITCH) app.switchingProfile = true
         if (start == Capture.PROFILE_SETTINGS) app.settingsOpen = true
         if (start == Capture.PROFILE_PASS) {
@@ -264,9 +268,11 @@ fun Shell(start: Capture?) {
         }
     }
     if (!shown(tab)) tab = 0
+    LaunchedEffect(tab) { app.serviceFanOpen = false }
     // Côté prestataire, rien à demander : pas de bouton « + ». Sans demandes
     // branchées, l'accueil ouvre seulement le catalogue.
-    val showFab = tab <= 1 && !app.providerSpace && app.orgSpaceId == null && app.has(AppFeature.REQUESTS)
+    val showFab = tab <= 1 && !app.providerSpace && app.orgSpaceId == null && app.has(AppFeature.REQUESTS) &&
+        !(tab == 0 && app.firstRequestCardShown)
     // Une demande laissée en route se reprend du même bouton, ouvert.
     val kept = app.keptRequest
     // « Demander un service » reste un « + » compact. Il s'ouvre quelques
@@ -295,7 +301,7 @@ fun Shell(start: Capture?) {
         delay(FAB_FIRST_HINT_MS)
         repeat(FAB_MAX_HINTS) { round ->
             if (round > 0) delay(FAB_HINT_EVERY_MS)
-            openFabFor(FAB_HINT_SHOWN_MS)
+            if (!app.serviceFanOpen) openFabFor(FAB_HINT_SHOWN_MS)
             delay(FAB_HINT_SHOWN_MS)
         }
     }
@@ -309,6 +315,7 @@ fun Shell(start: Capture?) {
                     hintJob?.cancel()
                     fabOpen = false
                 }
+                if (available.y != 0f && app.serviceFanOpen) app.serviceFanOpen = false
                 return androidx.compose.ui.geometry.Offset.Zero
             }
         }
@@ -325,6 +332,7 @@ fun Shell(start: Capture?) {
     // Espace entreprise : le marine du portefeuille partout dans l'espace.
     androidx.compose.runtime.CompositionLocalProvider(LocalOrgSpace provides (app.orgSpaceId != null)) {
         MissionFlowHost(flow) {
+          Box(Modifier.fillMaxSize()) {
             Scaffold(
                 containerColor = p.bg,
                 bottomBar = {
@@ -337,33 +345,6 @@ fun Shell(start: Capture?) {
                         onDoubleTap = { if (it == 3 && app.profileSpaces.size > 1) app.switchingProfile = true },
                         onSelect = { tab = it },
                     )
-                },
-                floatingActionButton = {
-                    if (showFab) {
-                        val label = kept?.let { app.t("reqResumeKept", "service" to it.serviceName(app.language)) }
-                            ?: app.t("requestService")
-                        var plusTaps by remember { mutableIntStateOf(0) }
-                        val plusT by rememberGeste(plusTaps)
-                        ExtendedFloatingActionButton(
-                            onClick = { plusTaps++; app.pickService(kept?.let { RequestResumption.Kept(it) }) },
-                            expanded = fabOpen || kept != null,
-                            icon = {
-                                if (kept != null) {
-                                    Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = null)
-                                } else {
-                                    // Le plus « Bulle de verre » tourne d'un demi-tour au toucher.
-                                    BulleIcone(
-                                        Bulle.PLUS, plusT, size = 24.dp, brush = SolidColor(Color.White),
-                                        modifier = if (fabOpen) Modifier else Modifier.semantics { contentDescription = label },
-                                    )
-                                }
-                            },
-                            text = { Text(label, style = body(15, FontWeight.SemiBold), maxLines = 1) },
-                            containerColor = Nexis.brand,
-                            contentColor = Color.White,
-                            shape = RoundedCornerShape(20.dp),
-                        )
-                    }
                 },
             ) { padding ->
                 Box(
@@ -394,6 +375,29 @@ fun Shell(start: Capture?) {
                     }
                 }
             }
+            // « Demander un service » et l'éventail du « × » (choix de Ben du
+            // 2026-12-25), par-dessus la barre : le fond s'assombrit partout.
+            if (showFab) {
+                val label = kept?.let { app.t("reqResumeKept", "service" to it.serviceName(app.language)) }
+                    ?: app.t("requestService")
+                ServiceFanLayer(app, app.serviceFanOpen, onClose = { app.serviceFanOpen = false }) {
+                    RequestServiceFab(
+                        label = if (app.serviceFanOpen) app.t("close") else label,
+                        expanded = fabOpen || kept != null,
+                        fanOpen = app.serviceFanOpen,
+                        resuming = kept != null,
+                        onClick = {
+                            if (kept != null) app.pickService(RequestResumption.Kept(kept))
+                            else {
+                                hintJob?.cancel()
+                                fabOpen = false
+                                app.serviceFanOpen = !app.serviceFanOpen
+                            }
+                        },
+                    )
+                }
+            }
+          }
         }
     }
     // « Changer de profil » (la carte du Profil, l'avatar des accueils, le
@@ -648,6 +652,11 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
+                        // Cette carte porte déjà « Demander un service » : le bouton du bas se cache.
+                        androidx.compose.runtime.DisposableEffect(Unit) {
+                            app.firstRequestCardShown = true
+                            onDispose { app.firstRequestCardShown = false }
+                        }
                         Text(app.t("firstRequestTitle"), style = title(20, color = p.ink), textAlign = TextAlign.Center)
                         Text(app.t("pickServiceHint"), style = body(15, color = p.muted), textAlign = TextAlign.Center)
                         PrimaryButton(app.t("requestService"), onPick, icon = Icons.Rounded.Add)
@@ -1233,7 +1242,7 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
                                 flow.push(MissionRoute.OrgStatus(org.id))
                             })
                         }
-                        if (hasOrgs) add(SettingsRow(app.t("orgSwitchRow"), app.t("orgSwitchRowSub"), icon = Icons.Rounded.SwapHoriz) { app.switchingProfile = true })
+                        // « Changer d'espace » faisait doublon avec la carte « Changer de profil ».
                         add(SettingsRow(app.t("orgCreateRow"), app.t("orgCreateRowSub"), icon = Icons.Rounded.AddBusiness) { flow.push(MissionRoute.OrgCreate) })
                     })
                 }

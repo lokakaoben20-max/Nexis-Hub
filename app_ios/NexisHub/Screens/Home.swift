@@ -171,6 +171,9 @@ struct HomeView: View {
         }
         .frame(maxWidth: .infinity)
         .nxCard(padding: 22)
+        // Cette carte porte déjà « Demander un service » : le bouton du bas se cache.
+        .onAppear { app.firstRequestCardShown = true }
+        .onDisappear { app.firstRequestCardShown = false }
     }
 
     private var lastServices: some View {

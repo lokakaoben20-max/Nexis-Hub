@@ -483,7 +483,7 @@ struct OrgWalletView: View {
                             }
                             ForEach(movements) { movement in MovementRow(movement: movement) }
                         } header: {
-                            Text(app.t("recentMovements")).font(.body(13, .semibold))
+                            Text(app.t("recentMovements")).font(.title(18)).foregroundStyle(Nexis.ink).textCase(nil)
                         }
                     } else {
                         Section {

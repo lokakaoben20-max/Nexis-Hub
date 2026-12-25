@@ -217,6 +217,10 @@ class AppModel(
     /** Feuille « Demander un service » ouverte, et ce qu'elle doit reprendre. */
     var pickingService by mutableStateOf(false)
     var resumption by mutableStateOf<RequestResumption?>(null)
+    /** L'éventail des services autour du « × » (choix de Ben du 2026-12-25). */
+    var serviceFanOpen by mutableStateOf(false)
+    /** La carte « De quoi avez-vous besoin ? » est à l'écran : le bouton du bas se cache. */
+    var firstRequestCardShown by mutableStateOf(false)
 
     /** Demande commencée puis laissée, gardée sur ce téléphone. */
     var keptRequest by mutableStateOf(keptStore.load()?.let { KeptRequest.fromJson(it) })

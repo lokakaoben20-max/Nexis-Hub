@@ -74,9 +74,9 @@ struct ServicePickerView: View {
             .background(Nexis.bg)
             .navigationTitle(app.t("whichService"))
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, prompt: app.t("searchService"))
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: app.t("searchService"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button(role: .cancel) { dismiss() } label: {
                         Image(systemName: "xmark")
                     }
@@ -166,6 +166,10 @@ struct ServicePickerView: View {
         case .failed(let draft, let refusal):
             resumed = Resumed(draft: draft, refusal: refusal)
             path = [.resume]
+        case .service(let id):
+            if catalog.contains(where: { $0.id == id }) { path = [.request(id)] }
+        case .describe:
+            path = [.describe]
         }
     }
 

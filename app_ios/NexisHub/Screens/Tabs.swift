@@ -112,7 +112,7 @@ struct WalletView: View {
                         MovementRow(movement: movement)
                     }
                 } header: {
-                    Text(app.t("recentMovements")).font(.body(13, .semibold))
+                    Text(app.t("recentMovements")).font(.title(18)).foregroundStyle(Nexis.ink).textCase(nil)
                 }
             }
             .scrollContentBackground(.hidden)
@@ -326,18 +326,7 @@ struct ProfileView: View {
                         .orgStatus(org.id))
                 }
             }
-            if orgs.contains(where: \.isOpen) {
-                Button { app.openProfileSwitch(from: "") } label: {
-                    HStack {
-                        rowLabel("arrow.left.arrow.right", app.t("orgSwitchRow"), app.t("orgSwitchRowSub"))
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Color(light: 0xC4CAD4, dark: 0x4A5A75))
-                    }
-                    .contentShape(Rectangle())
-                }
-            }
+            // « Changer d'espace » faisait doublon avec la carte « Changer de profil ».
             row("building.2.crop.circle", app.t("orgCreateRow"), app.t("orgCreateRowSub"), .orgCreate)
                 .id("org-create")
         }
