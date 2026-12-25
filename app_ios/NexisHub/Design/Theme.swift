@@ -38,7 +38,7 @@ enum Nexis {
     static let surface = Color(light: 0xFFFFFF, dark: 0x121E33)
     static let ink = Color(light: 0x021937, dark: 0xEAF0FA)
     static let muted = Color(light: 0x6F7584, dark: 0x8F9BB0)
-    static let line = Color(light: 0xE6E8EE, dark: 0x243149)
+    static let line = Color(light: 0xD5DBE5, dark: 0x2A3A57)
     static let soft = Color(light: 0xE8F0FE, dark: 0x1A2B4D)
     static let softInk = Color(light: 0x0A63F0, dark: 0x8DB4FF)
     /// Bleu lisible sur le fond du thème (le bleu Nexis est trop sombre
@@ -48,6 +48,11 @@ enum Nexis {
     static let tileLine = Color(light: 0xDCE4F2, dark: 0x22314B)
     /// Gris des boutons secondaires et des tuiles (style Winix).
     static let grey = Color(light: 0xF0F1F4, dark: 0x1C273C)
+    /// Contour fin mais visible des cartes et des boutons blancs, et le
+    /// rebord un peu plus foncé dessous (choix de Ben du 2026-12-25,
+    /// maquette « Nouvel aspect NexisHub »).
+    static let edge = Color(light: 0xB8C2D1, dark: 0x3A4C6B)
+    static let edgeRim = Color(light: 0xA3AFC2, dark: 0x2C3B57)
 }
 
 /// Vrai dans l'espace entreprise : barres, carrés d'action, boutons et
@@ -102,16 +107,6 @@ enum NexisFont {
         return UIFontMetrics(forTextStyle: style).scaledFont(for: base)
     }
 
-    /// Les titres étaient en Unbounded demi-gras ; en Nunito, il faut un
-    /// cran de plus pour garder le même poids à l'œil.
-    static func titleWeight(_ weight: Font.Weight) -> Font.Weight {
-        switch weight {
-        case .regular, .light, .thin, .ultraLight: return .bold
-        case .medium, .semibold, .bold: return .heavy
-        default: return weight
-        }
-    }
-
     static func value(_ weight: Font.Weight) -> CGFloat {
         switch weight {
         case .ultraLight: return 200
@@ -128,16 +123,16 @@ enum NexisFont {
 }
 
 extension Font {
-    /// Titres et montants : Nunito, ronde et grasse (style Winix choisi
-    /// par Ben le 2026-12-25, maquette « Nexis sur Winix »).
+    /// Unbounded : titres, montants importants, boutons de marque. Le style
+    /// Winix garde les polices de la charte (choix de Ben du 2026-12-25).
     static func title(_ size: CGFloat, _ weight: Font.Weight = .semibold,
                       relativeTo style: UIFont.TextStyle = .title2) -> Font {
-        Font(NexisFont.ui("Nunito", size, NexisFont.titleWeight(weight), relativeTo: style))
+        Font(NexisFont.ui("Unbounded", size, weight, relativeTo: style))
     }
 
-    /// Texte courant, descriptions, formulaires : Nunito.
+    /// Inter : texte courant, descriptions, formulaires.
     static func body(_ size: CGFloat, _ weight: Font.Weight = .regular,
                      relativeTo style: UIFont.TextStyle = .body) -> Font {
-        Font(NexisFont.ui("Nunito", size, weight, relativeTo: style))
+        Font(NexisFont.ui("Inter", size, weight, relativeTo: style))
     }
 }

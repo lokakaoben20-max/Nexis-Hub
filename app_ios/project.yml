@@ -58,7 +58,6 @@ targets:
         UIAppFonts:
           - Inter.ttf
           - Unbounded.ttf
-          - Nunito.ttf
         UILaunchScreen:
           UIColorName: LaunchBackground
           UIImageRespectsSafeAreaInsets: true

@@ -37,19 +37,27 @@ extension View {
         self.buttonStyle(NexisButtonStyle(kind: .secondary))
     }
 
-    /// Carte de contenu : surface pleine, coins de 20 et trait fin, sans ombre.
+    /// Carte de contenu : surface pleine, coins de 16, contour fin mais
+    /// visible et rebord de 2 points dessous (maquette « Nouvel aspect
+    /// NexisHub », choix de Ben du 2026-12-25).
     func nxCard(padding: CGFloat = 16) -> some View {
-        self.padding(padding)
-            .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Nexis.line, lineWidth: 1))
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return self.padding(padding)
+            .background {
+                ZStack {
+                    shape.fill(Nexis.edgeRim).offset(y: 2)
+                    shape.fill(Nexis.surface)
+                }
+            }
+            .overlay(shape.strokeBorder(Nexis.edge, lineWidth: 1))
     }
 }
 
 // MARK: - Boutons Nexis
 
-/// Bouton de Nexis, le même sur iPhone et Android : plat, aux coins doux,
-/// comme la maquette « Nexis sur Winix » choisie par Ben le 2026-12-25.
+/// Bouton de Nexis, le même sur iPhone et Android : aux coins doux, avec un
+/// rebord plus foncé dessous ; à l'appui, il descend sur son rebord (maquette
+/// « Nouvel aspect NexisHub », choix de Ben du 2026-12-25).
 struct NexisButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary, danger }
 
@@ -73,7 +81,7 @@ private struct NexisButtonBody: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        let (fill, _, text, border) = colors
+        let (fill, rim, text, border) = colors
         let down = configuration.isPressed && isEnabled && !busy
         return configuration.label
             .environment(\.nexisBarMorph, true)
@@ -83,6 +91,7 @@ private struct NexisButtonBody: View {
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 50)
             .opacity(busy ? 0 : 1)
+            .offset(y: down ? 3 : 0)
             .background {
                 GeometryReader { geo in
                     let radius: CGFloat = busy ? 6 : 14
@@ -91,14 +100,19 @@ private struct NexisButtonBody: View {
                         face.fill(busy ? barTint.opacity(0.22) : fill)
                         if busy { NexisBarSweep(tint: barTint) }
                     }
-                    .overlay(face.strokeBorder(border, lineWidth: 0))
+                    .overlay(face.strokeBorder(border, lineWidth: busy ? 0 : 1))
                     .clipShape(face)
                     .frame(height: busy ? 12 : geo.size.height)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .offset(y: down ? 3 : 0)
+                    .background {
+                        if !busy {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(rim).offset(y: 4)
+                        }
+                    }
                 }
             }
-            .opacity(down ? 0.82 : 1)
-            .scaleEffect(down ? 0.98 : 1)
+            .padding(.bottom, 4)
             .animation(.easeOut(duration: 0.08), value: down)
             .contentShape(shape)
             .onPreferenceChange(NexisBusyKey.self) { value in
@@ -126,7 +140,8 @@ private struct NexisButtonBody: View {
             if org { return (Color(hex: 0x0E3A78), Color(hex: 0x021937), .white, .clear) }
             return (Nexis.brand, Color(hex: 0x0645B8), .white, .clear)
         case .secondary:
-            return (Nexis.grey, Nexis.grey, Nexis.ink, .clear)
+            // Bouton blanc : contour fin, comme les cartes.
+            return (Nexis.surface, Nexis.edgeRim, Nexis.ink, Nexis.edge)
         case .danger:
             return (Color(hex: 0xE5484D), Color(hex: 0xB3262B), .white, .clear)
         }
