@@ -237,7 +237,7 @@ fun ProviderHomeTab(onTab: (Int) -> Unit) {
             item { ProviderMoneyCard(shown) }
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(app.t("newRequests"), style = title(17, color = p.ink), modifier = Modifier.weight(1f))
+                    Text(app.t("newRequests"), style = title(18, color = p.ink), modifier = Modifier.weight(1f))
                     TextButton(onClick = { onTab(1) }) { Text(app.t("seeAll"), style = body(14, FontWeight.SemiBold, p.accent)) }
                 }
             }
@@ -247,7 +247,7 @@ fun ProviderHomeTab(onTab: (Int) -> Unit) {
                 else -> items(shown.requests, key = { "r${it.missionId}" }) { RequestCard(it) }
             }
             if (shown.jobs.isNotEmpty()) {
-                item { Text(app.t("jobsInProgress"), style = title(17, color = p.ink), modifier = Modifier.padding(top = 6.dp)) }
+                item { Text(app.t("jobsInProgress"), style = title(18, color = p.ink), modifier = Modifier.padding(top = 6.dp)) }
                 items(shown.jobs, key = { "j${it.missionId}" }) { JobCard(it) }
             }
         }
@@ -322,10 +322,10 @@ fun ProviderMissionsTab() {
                     }
                 }
             }
-            item { Text(app.t("jobsInProgress"), style = title(17, color = p.ink)) }
+            item { Text(app.t("jobsInProgress"), style = title(18, color = p.ink)) }
             if (shown.jobs.isEmpty()) item { EmptyLine(app.t("noMissions")) }
             items(shown.jobs, key = { "j${it.missionId}" }) { JobCard(it) }
-            item { Text(app.t("newRequests"), style = title(17, color = p.ink), modifier = Modifier.padding(top = 6.dp)) }
+            item { Text(app.t("newRequests"), style = title(18, color = p.ink), modifier = Modifier.padding(top = 6.dp)) }
             if (shown.requests.isEmpty()) item { EmptyLine(app.t("noRequests")) }
             items(shown.requests, key = { "r${it.missionId}" }) { RequestCard(it) }
         }

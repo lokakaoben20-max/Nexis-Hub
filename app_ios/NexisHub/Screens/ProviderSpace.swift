@@ -146,7 +146,7 @@ struct ProviderHomeView: View {
             VStack(alignment: .leading, spacing: 14) {
                 moneyCard(home)
                 HStack(alignment: .firstTextBaseline) {
-                    Text(app.t("newRequests")).font(.title(17)).foregroundStyle(Nexis.ink)
+                    Text(app.t("newRequests")).font(.title(18)).foregroundStyle(Nexis.ink)
                     Spacer()
                     Button(app.t("seeAll")) { onTab(.missions) }
                         .font(.body(14, .semibold))
@@ -161,7 +161,7 @@ struct ProviderHomeView: View {
                     ForEach(home.requests) { request in RequestCard(request: request) }
                 }
                 if !home.jobs.isEmpty {
-                    Text(app.t("jobsInProgress")).font(.title(17)).foregroundStyle(Nexis.ink).padding(.top, 6)
+                    Text(app.t("jobsInProgress")).font(.title(18)).foregroundStyle(Nexis.ink).padding(.top, 6)
                     ForEach(home.jobs) { job in JobCard(job: job) }
                 }
             }
@@ -225,10 +225,10 @@ struct ProviderMissionsView: View {
                             Illustration.rienIci.image(height: 170)
                                 .frame(maxWidth: .infinity).padding(.top, 8)
                         }
-                        Text(app.t("jobsInProgress")).font(.title(17)).foregroundStyle(Nexis.ink)
+                        Text(app.t("jobsInProgress")).font(.title(18)).foregroundStyle(Nexis.ink)
                         if home.jobs.isEmpty { EmptyLine(text: app.t("noMissions")) }
                         ForEach(home.jobs) { job in JobCard(job: job) }
-                        Text(app.t("newRequests")).font(.title(17)).foregroundStyle(Nexis.ink).padding(.top, 6)
+                        Text(app.t("newRequests")).font(.title(18)).foregroundStyle(Nexis.ink).padding(.top, 6)
                         if home.requests.isEmpty { EmptyLine(text: app.t("noRequests")) }
                         ForEach(home.requests) { request in RequestCard(request: request) }
                     }
