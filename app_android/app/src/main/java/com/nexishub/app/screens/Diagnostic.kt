@@ -236,8 +236,11 @@ private fun DiagnosticPayContent(missionId: Int, offerId: Int) {
         val found = offers.firstOrNull { it.id == offerId }
         if (found == null) {
             // Retirée, expirée ou déjà choisie : jamais de paiement pour elle.
-            flow.back()
-            flow.say(app.t("diagClosed"))
+            // Sous l'attente de l'opérateur, cet écran ne bouge pas.
+            if (flow.path.lastOrNull() == MissionRoute.DiagnosticPay(missionId, offerId)) {
+                flow.back()
+                flow.say(app.t("diagClosed"))
+            }
             return@LaunchedEffect
         }
         mission = readMission

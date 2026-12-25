@@ -61,7 +61,7 @@ class DiagnosticTest {
 
     @Test
     fun findingsAreCountedLikeTheServer() {
-        assertNull(DiagnosticRules.findings("   trop   court  "))
+        assertNull(DiagnosticRules.findings("   a   b  "))
         assertEquals("Le tuyau est percé", DiagnosticRules.findings("  Le tuyau \n est   percé "))
         assertNull(DiagnosticRules.findings("a".repeat(2_001)))
     }
