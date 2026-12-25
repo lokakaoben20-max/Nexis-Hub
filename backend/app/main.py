@@ -25,6 +25,7 @@ from backend.app import (
     destinations,
     diagnostic,
     devis,
+    devis_pdf,
     evenements,
     fichiers,
     idempotency,
@@ -567,6 +568,13 @@ class DiagnosticPayPayload(BaseModel):
     et prestataire sont ceux de l'offre enregistrée."""
 
     method: Literal["wallet"]
+
+
+class DiagnosticCancelPayload(BaseModel):
+    """Ce que le client a confirmé : annuler avant l'arrivée, ou ne pas
+    poursuivre une fois le diagnostic fait."""
+
+    outcome: Literal["cancel", "stop"]
 
 
 class DiagnosticIntentPayload(BaseModel):
@@ -1680,6 +1688,20 @@ def _quote_decision(quote_id: int, request: Request, response: Response, actor: 
     return _run_idempotent(request, response, actor, key, {}, action)
 
 
+def _readable_quote(db, quote_id: int, actor: Actor) -> tuple[BotQuote, bool]:
+    """Le devis, et si son lecteur en voit la commission et le net (auteur ou
+    équipe). 404 pour toute personne étrangère au devis."""
+    quote = db.get(BotQuote, quote_id)
+    if quote is not None:
+        if _is_admin(actor):
+            return quote, True
+        account_id = ledger.account_id_for(db, actor.channel, actor.external_id)
+        mission = db.get(BotMission, quote.mission_id)
+        if account_id is not None and account_id in (mission.client_account_id, quote.provider_account_id):
+            return quote, account_id == quote.provider_account_id
+    raise HTTPException(status_code=404, detail={"code": "quote_not_found"})
+
+
 @router.get("/api/bot/quotes/{quote_id}")
 @terms_exempt
 @open_to(ledger.TELEGRAM, ledger.WHATSAPP)
@@ -1687,21 +1709,29 @@ def get_quote(quote_id: int, actor: Actor = Depends(current_actor)):
     """Lisible par le client de la mission et par l'auteur du devis (et
     l'admin) ; pour tout autre, le devis n'existe pas."""
     with SessionLocal() as db:
-        quote = db.get(BotQuote, quote_id)
-        for_provider = False
-        if quote is not None:
-            if _is_admin(actor):
-                for_provider = True
-            else:
-                account_id = ledger.account_id_for(db, actor.channel, actor.external_id)
-                mission = db.get(BotMission, quote.mission_id)
-                if account_id is None or account_id not in (mission.client_account_id, quote.provider_account_id):
-                    quote = None
-                else:
-                    for_provider = account_id == quote.provider_account_id
-        if quote is None:
-            raise HTTPException(status_code=404, detail={"code": "quote_not_found"})
+        quote, for_provider = _readable_quote(db, quote_id, actor)
         return _for_channel(actor, _quote_view(db, quote, for_provider=for_provider))
+
+
+@router.get("/api/bot/quotes/{quote_id}/pdf")
+@terms_exempt
+@open_to(ledger.TELEGRAM, ledger.WHATSAPP)
+def get_quote_pdf(quote_id: int, actor: Actor = Depends(current_actor)):
+    """Le même devis en PDF, pour les mêmes personnes, dans la langue de qui
+    le demande. Le document est le même pour les deux parties : ni commission,
+    ni net, ni identité du client (backend/app/devis_pdf.py)."""
+    with SessionLocal() as db:
+        quote, _ = _readable_quote(db, quote_id, actor)
+        lang = profils.language_of(db, ledger.account_id_for(db, actor.channel, actor.external_id))
+        return Response(
+            content=devis_pdf.quote_pdf(db, quote, lang),
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="{devis_pdf.file_name(quote)}"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
 
 @router.get("/api/bot/missions/{mission_id}/quotes")
@@ -1988,16 +2018,19 @@ def reject_diagnostic_offer(
 @idempotent
 def cancel_diagnostic(
     mission_id: int,
+    payload: DiagnosticCancelPayload,
     request: Request,
     response: Response,
     actor: Actor = Depends(current_actor),
     idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
 ):
     """Le client arrête la demande : sur place avant « je suis arrivé », ou
-    une fois le diagnostic fait, tant qu'aucun devis n'est payé."""
+    une fois le diagnostic fait, tant qu'aucun devis n'est payé. Si ce qu'il
+    a confirmé ne correspond plus : 409 `diagnostic_state_changed`."""
     return _diagnostic_decision(
         request, response, actor, idempotency_key,
-        lambda db, client: diagnostic.cancel_by_client(db, mission_id, client),
+        lambda db, client: diagnostic.cancel_by_client(db, mission_id, client, payload.outcome),
+        body=payload.model_dump(),
     )
 
 

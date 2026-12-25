@@ -407,17 +407,17 @@ def test_the_client_cancels_on_site_before_the_arrival_only(api, backend, catalo
     assert mission_view(api, mission_id)["diagnostic"]["booking"]["client_can_cancel"] is True
     with backend.database.SessionLocal() as db:
         presence.declare_arrival(db, mission_id, provider_account)
-    refused = api.post(f"/api/bot/missions/{mission_id}/diagnostic/cancel", headers=tg(CLIENT))
+    refused = api.post(f"/api/bot/missions/{mission_id}/diagnostic/cancel", json={"outcome": "cancel"}, headers=tg(CLIENT))
     assert (refused.status_code, code(refused)) == (409, "provider_already_arrived")
     assert mission_view(api, mission_id)["diagnostic"]["booking"]["client_can_cancel"] is False
 
 
 def test_a_cancelled_diagnostic_closes_the_request(api, backend, catalogue):
     mission_id, provider_account = _booked(api)
-    other = api.post(f"/api/bot/missions/{mission_id}/diagnostic/cancel", headers=tg(11))
+    other = api.post(f"/api/bot/missions/{mission_id}/diagnostic/cancel", json={"outcome": "cancel"}, headers=tg(11))
     assert (other.status_code, code(other)) == (403, "not_mission_client")
     for _ in range(2):  # rejoué : même réponse
-        cancelled = api.post(f"/api/bot/missions/{mission_id}/diagnostic/cancel", headers=tg(CLIENT))
+        cancelled = api.post(f"/api/bot/missions/{mission_id}/diagnostic/cancel", json={"outcome": "cancel"}, headers=tg(CLIENT))
         assert cancelled.status_code == 200, cancelled.text
         assert cancelled.json()["mission"]["status"] == "cancelled"
     with backend.database.SessionLocal() as db:
@@ -430,7 +430,7 @@ def test_a_cancelled_diagnostic_closes_the_request(api, backend, catalogue):
 
 def test_a_remote_diagnostic_is_not_cancellable_by_the_client(api, catalogue):
     mission_id, _ = _booked(api, mode="a_distance")
-    refused = api.post(f"/api/bot/missions/{mission_id}/diagnostic/cancel", headers=tg(CLIENT))
+    refused = api.post(f"/api/bot/missions/{mission_id}/diagnostic/cancel", json={"outcome": "cancel"}, headers=tg(CLIENT))
     assert (refused.status_code, code(refused)) == (409, "diagnostic_not_cancellable")
 
 
@@ -561,7 +561,7 @@ def test_after_the_diagnostic_the_client_may_stop(api, backend, catalogue, mode)
     assert quote(api, mission_id, 11, findings=FINDINGS).status_code == 200
     assert mission_view(api, mission_id)["diagnostic"]["booking"]["client_can_cancel"] is True
     for _ in range(2):  # rejoué : même réponse
-        stopped = api.post(f"/api/bot/missions/{mission_id}/diagnostic/cancel", headers=tg(CLIENT))
+        stopped = api.post(f"/api/bot/missions/{mission_id}/diagnostic/cancel", json={"outcome": "stop"}, headers=tg(CLIENT))
         assert stopped.status_code == 200, stopped.text
         assert stopped.json()["mission"]["status"] == "cancelled"
     with backend.database.SessionLocal() as db:

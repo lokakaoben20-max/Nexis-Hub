@@ -297,6 +297,12 @@ def clavier_suivi(mission_id: int, lang: str):
 async def _show_chosen(callback: CallbackQuery, view: dict, lang: str) -> None:
     mission_id = view["mission"]["mission_id"]
     booking = (view.get("diagnostic") or {}).get("booking") or {}
+    if view["mission"]["status"] != "diagnostic_booked":
+        # Ancien bouton, choix déjà fait : l'argent a pu bouger depuis.
+        await callback.message.edit_text(
+            get_message("mission_moved_on_client", lang, mission_id=mission_id), parse_mode="HTML", reply_markup=clavier_suivi(mission_id, lang)
+        )
+        return
     key = "diagnostic_chosen_client" if booking.get("offered", True) else "diagnostic_chosen_paid_client"
     await callback.message.edit_text(
         get_message(
@@ -322,7 +328,7 @@ async def client_choisit_diagnostic(callback: CallbackQuery):
         await callback.answer(money_failure_text(0, error, lang), show_alert=True)
         return
     offer = read["offer"]
-    if offer["status"] != "pending":
+    if not offer["open"]:
         code = "diagnostic_offer_expired" if offer["status"] == "expired" else "diagnostic_offer_not_open"
         await callback.answer(get_message(f"money_error_{code}", lang), show_alert=True)
         return
@@ -379,7 +385,7 @@ async def _payable_offer(callback: CallbackQuery, offer_id: int, lang: str) -> d
     if offer["offered"]:
         await callback.answer(get_message("money_error_diagnostic_offered", lang), show_alert=True)
         return None
-    if offer["status"] != "pending":
+    if not offer["open"]:
         code = "diagnostic_offer_expired" if offer["status"] == "expired" else "diagnostic_offer_not_open"
         await callback.answer(get_message(f"money_error_{code}", lang), show_alert=True)
         return None
@@ -500,10 +506,14 @@ async def client_voit_diagnostic(callback: CallbackQuery):
 
 @router.callback_query(F.data.startswith("diag_end_"))
 async def client_demande_arret(callback: CallbackQuery):
-    """Confirmation avant d'annuler (avant l'arrivée) ou de ne pas
-    poursuivre (diagnostic fait) : la demande est close."""
     mission_id = int(callback.data.removeprefix("diag_end_"))
-    lang = await get_language(callback.from_user)
+    await _ask_end(callback, mission_id, await get_language(callback.from_user))
+
+
+async def _ask_end(callback: CallbackQuery, mission_id: int, lang: str, alert: str | None = None) -> None:
+    """Confirmation avant d'annuler (avant l'arrivée) ou de ne pas
+    poursuivre (diagnostic fait) : la demande est close. Le bouton porte ce
+    qui est confirmé, le serveur refuse si la demande a changé depuis."""
     found = await _client_booking(callback, mission_id, lang)
     if found is None:
         return
@@ -511,27 +521,32 @@ async def client_demande_arret(callback: CallbackQuery):
     if not booking.get("client_can_cancel"):
         await callback.answer(get_message("money_error_diagnostic_not_cancellable", lang), show_alert=True)
         return
-    if booking.get("done"):
+    outcome = "stop" if booking.get("done") else "cancel"
+    if outcome == "stop":
         key = "diagnostic_stop_confirm"
     else:
         key = "diagnostic_cancel_confirm" if booking.get("offered", True) else "diagnostic_cancel_paid_confirm"
     builder = InlineKeyboardBuilder()
-    builder.button(text=get_message("button_diagnostic_end_confirm", lang), callback_data=f"diag_endok_{mission_id}")
+    builder.button(text=get_message("button_diagnostic_end_confirm", lang), callback_data=f"diag_endok_{outcome}_{mission_id}")
     builder.button(text=button_label("back", lang), callback_data=f"diag_view_{mission_id}")
     builder.adjust(1)
     await callback.message.edit_text(
         get_message(key, lang, mission_id=mission_id), parse_mode="HTML", reply_markup=builder.as_markup()
     )
-    await callback.answer()
+    await callback.answer(alert, show_alert=alert is not None)
 
 
-@router.callback_query(F.data.startswith("diag_endok_"))
+@router.callback_query(F.data.startswith(("diag_endok_cancel_", "diag_endok_stop_")))
 async def client_confirme_arret(callback: CallbackQuery):
-    mission_id = int(callback.data.removeprefix("diag_endok_"))
+    outcome, _, mission_part = callback.data.removeprefix("diag_endok_").partition("_")
+    mission_id = int(mission_part)
     lang = await get_language(callback.from_user)
     try:
-        result = await backend_client.cancel_diagnostic(mission_id, callback.from_user.id)
+        result = await backend_client.cancel_diagnostic(mission_id, callback.from_user.id, outcome)
     except (BackendUnavailable, MoneyRefused) as error:
+        if isinstance(error, MoneyRefused) and error.code == "diagnostic_state_changed":
+            await _ask_end(callback, mission_id, lang, get_message("money_error_diagnostic_state_changed", lang))
+            return
         await callback.answer(money_failure_text(mission_id, error, lang, "service_unavailable"), show_alert=True)
         return
     booking = (result.get("diagnostic") or {}).get("booking") or {}

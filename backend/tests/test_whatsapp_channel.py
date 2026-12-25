@@ -42,6 +42,7 @@ WHATSAPP_ROUTES = {
     # Devis d'une mission : lire, accepter, refuser (étape 6), parité : test_whatsapp_quotes.py.
     ("GET", "/api/bot/missions/{mission_id}/quotes"),
     ("GET", "/api/bot/quotes/{quote_id}"),
+    ("GET", "/api/bot/quotes/{quote_id}/pdf"),
     ("POST", "/api/bot/quotes/{quote_id}/accept"),
     ("POST", "/api/bot/quotes/{quote_id}/reject"),
     # Diagnostic avant devis : choisir ou écarter une offre, annuler sur place,

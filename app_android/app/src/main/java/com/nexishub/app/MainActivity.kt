@@ -255,6 +255,18 @@ enum class Capture(
     JOB_FINISHED(true, tab = 0, provider = true),
     JOB_RELEASED(true, tab = 0, provider = true),
 
+    // Diagnostic offert ou payant (voir Diagnostic.kt).
+    DIAGNOSTIC_OFFERS(true, tab = 1),
+    DIAGNOSTIC_PAY(true, tab = 1),
+    DIAGNOSTIC_BOOKED(true, tab = 1),
+    DIAGNOSTIC_ONGOING(true, tab = 1),
+    DIAGNOSTIC_REPORT(true, tab = 1),
+    DIAGNOSTIC_PROPOSE(true, tab = 0, provider = true),
+    DIAGNOSTIC_JOB(true, tab = 0, provider = true),
+    DIAGNOSTIC_JOB_DONE(true, tab = 0, provider = true),
+    DIAGNOSTIC_FINDINGS(true, tab = 0, provider = true),
+    DIAGNOSTIC_SETTING(true, tab = 3, provider = true),
+
     // Écrans vides (illustrations) : aucune mission, aucune notification, demande sans devis.
     MISSIONS_EMPTY(true, tab = 1),
     NOTIFICATIONS_EMPTY(true, tab = 0),
@@ -331,6 +343,7 @@ enum class Capture(
 private val EMPTY_CAPTURES = setOf(
     "missions-empty", "quotes-empty", "provider-empty", "notifications-offline",
     "job-code", "job-onsite", "job-finished", "job-released",
+    "diagnostic-booked", "diagnostic-ongoing", "diagnostic-report", "diagnostic-job-done", "diagnostic-findings",
 )
 
 /** Captures en mode maintenance (voir AppModel.maintenance). */

@@ -216,7 +216,7 @@ extension MissionStatus {
     var tint: Color {
         switch self {
         case .pending, .quoted: return Nexis.wait
-        case .confirmed, .inProgress: return Nexis.accent
+        case .confirmed, .inProgress, .diagnosticBooked, .diagnosing: return Nexis.accent
         case .awaitingConfirmation: return Nexis.wait
         case .completed: return Nexis.ok
         case .cancelled: return Nexis.muted
@@ -228,7 +228,11 @@ extension MissionStatus {
 extension AppModel {
     func statusLabel(_ mission: Mission) -> String {
         switch mission.status {
-        case .pending: return t("statusPending")
+        case .pending:
+            guard let offers = mission.diagnosticOffers else { return t("statusPending") }
+            return offers == 0 ? t("diagOffersNone") : plural("diagOffersReady", count: offers)
+        case .diagnosticBooked: return t("diagStatusBooked")
+        case .diagnosing: return t("diagStatusOngoing")
         case .quoted: return t("statusQuoted", ["count": String(mission.quotesCount)])
         case .confirmed: return t("statusConfirmed")
         case .inProgress: return t("statusInProgress", ["name": mission.providerName ?? ""])

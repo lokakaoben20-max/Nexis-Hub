@@ -81,13 +81,16 @@ MAX_BUTTON_TITLE = 20
 MAX_LIST_ROWS = 10
 MAX_ROW_TITLE = 24
 
-# Boutons que le service WhatsApp sait traiter (whatsapp_bot/devis.py,
+# Boutons que le service WhatsApp sait traiter (whatsapp_bot/devis.py, diagnostic.py,
 # suivi.py, litige.py, conversation.py ; vérifié par
 # whatsapp_bot/tests/test_whatsapp_notifications_service.py). Un autre bouton (action
 # de Telegram seulement) n'est pas montré : la personne retrouve tout par le menu.
 WHATSAPP_ACTIONS = (
     "quote_accept_",
     "quote_reject_",
+    "diagnostic_accept_",
+    "diagnostic_reject_",
+    "quote_pdf_",
     "client_confirm_done_",
     "client_report_issue_",
     "presence_yes_",

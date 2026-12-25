@@ -86,6 +86,11 @@ extension AppModel {
 
     func jobStatus(_ job: ProviderJob) -> String {
         let name = job.clientFirstName
+        if job.diagnostic != nil {
+            if job.steps[.finished] != nil { return t("diagJobSent") }
+            if job.steps[.arrived] != nil { return t("diagJobReport") }
+            if job.steps[.leftHome] == nil { return t("diagJobToDo") }
+        }
         if job.releasedAt != nil { return t("jobReleasedTitle") }
         if job.steps[.finished] != nil { return t("jobWaitingClient", ["name": name]) }
         if job.steps[.arrived] != nil { return t("jobOnSite") }
@@ -277,6 +282,7 @@ struct RequestCard: View {
 
     var body: some View {
         let fresh = Date.now.timeIntervalSince(request.receivedAt) < 600 && !request.quoted
+        let open = !request.quoted && !request.waitsForClient
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 ServiceTile(request.service, size: 44)
@@ -289,6 +295,8 @@ struct RequestCard: View {
                 Spacer(minLength: 8)
                 if request.quoted {
                     Pill(tone: .ok, systemImage: "checkmark", text: app.t("quoteSentPill"))
+                } else if request.waitsForClient {
+                    Pill(tone: .ok, systemImage: "checkmark", text: app.t("diagProposed"))
                 } else if fresh {
                     Text(app.t("newPill"))
                         .font(.body(11, .bold, relativeTo: .caption2))
@@ -299,7 +307,9 @@ struct RequestCard: View {
                     Pill(tone: .wait, systemImage: "clock", text: app.requestAge(request.receivedAt))
                 }
             }
-            if fresh {
+            if request.diagnostic != nil {
+                if open { DiagnosticRequestButtons(request: request) }
+            } else if fresh {
                 Button { flow.push(.sendQuote(request.missionId)) } label: { WideLabel(text: app.t("sendAQuote")) }
                     .nxProminentButton()
             }
@@ -310,9 +320,9 @@ struct RequestCard: View {
         }
         .nxCard(padding: 14)
         .contentShape(Rectangle())
-        .onTapGesture { if !request.quoted { flow.push(.sendQuote(request.missionId)) } }
+        .onTapGesture { if open { flow.push(request.nextRoute) } }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(request.quoted ? [] : .isButton)
+        .accessibilityAddTraits(open ? .isButton : [])
     }
 }
 
@@ -333,7 +343,11 @@ struct JobCard: View {
                         .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                PaymentPill(state: job.releasedAt == nil ? .secured : .released, text: app.money(job.amount))
+                if let diagnostic = job.diagnostic {
+                    DiagnosticPricePill(diagnostic: diagnostic)
+                } else {
+                    PaymentPill(state: job.releasedAt == nil ? .secured : .released, text: app.money(job.amount))
+                }
             }
             .nxCard(padding: 14)
             .contentShape(Rectangle())
@@ -377,6 +391,8 @@ struct SendQuoteView: View {
     @State private var preview: QuotePreview?
     /// Le devis envoyé a déjà rempli les champs (correction).
     @State private var filled = false
+    /// Le constat, demandé avec le premier devis après un diagnostic.
+    @State private var findings = ""
     @FocusState private var focused: UUID?
 
     var body: some View { moneyContent.moneyScreen() }
@@ -422,6 +438,8 @@ struct SendQuoteView: View {
             ]
             slot = request.slotChoices.first
             Task { await check() }
+        } else if app.capture == DiagnosticDemo.findings {
+            findings = "Le disjoncteur du salon est grillé et deux prises ont chauffé. Il faut les remplacer et refaire le raccord."
         }
     }
 
@@ -450,7 +468,7 @@ struct SendQuoteView: View {
     }
 
     private func editor(_ request: ProviderRequest) -> some View {
-        let ready = draftLines != nil && slot != nil && (!request.quoted || revising)
+        let ready = draft != nil && request.quoteOpen && (!request.quoted || revising)
         let slots = request.slotChoices + [custom].compactMap { $0 }
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -474,6 +492,9 @@ struct SendQuoteView: View {
                 .nxCard()
                 if revising {
                     InfoNote(text: app.t("quoteReviseNote"), kind: .violet, systemImage: "pencil.circle.fill")
+                }
+                if request.diagnostic?.needsFindings == true {
+                    FindingsField(text: $findings).disabled(busy)
                 }
                 HStack {
                     Text(app.t("yourPrice")).font(.body(16, .semibold, relativeTo: .headline)).foregroundStyle(Nexis.ink)
@@ -613,6 +634,9 @@ struct SendQuoteView: View {
     private func review(_ request: ProviderRequest, _ preview: QuotePreview) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if request.diagnostic?.needsFindings == true {
+                    FindingsCard(title: app.t("diagWrite"), text: DiagnosticRules.findings(findings) ?? "")
+                }
                 QuoteLinesList(lines: preview.lines, total: preview.total, totalLabel: app.t("quoteTotalClient"))
                     .nxCard()
                 VStack(spacing: 10) {
@@ -688,7 +712,11 @@ struct SendQuoteView: View {
 
     private var draft: QuoteDraft? {
         guard let lines = draftLines, let slot else { return nil }
-        return QuoteDraft(currency: currency, lines: lines, slot: slot)
+        guard request?.diagnostic?.needsFindings == true else {
+            return QuoteDraft(currency: currency, lines: lines, slot: slot)
+        }
+        guard let report = DiagnosticRules.findings(findings) else { return nil }
+        return QuoteDraft(currency: currency, lines: lines, slot: slot, findings: report)
     }
 
     /// « Vérifier le devis » : le serveur calcule, l'app montre.
@@ -809,7 +837,9 @@ struct ProviderJobView: View {
                         }
                     }
                     Group {
-                        if released {
+                        if let diagnostic = job.diagnostic {
+                            DiagnosticPricePill(diagnostic: diagnostic, detailed: true)
+                        } else if released {
                             PaymentPill(state: .released)
                         } else {
                             PaymentPill(state: .secured, text: app.t("securedAmount", ["amount": app.money(job.amount)]))
@@ -842,13 +872,13 @@ struct ProviderJobView: View {
                     .nxCard(padding: 14)
                 }
                 StepList(items: [
-                    item(app.t("pStepPaid"), .clientPaid),
+                    item(app.t(job.diagnostic == nil ? "pStepPaid" : "diagJobChosen"), .clientPaid),
                     item(app.t("pStepLeft"), .leftHome),
                     item(app.t(arrived ? "pStepOnSite" : "pStepArrive"),
                          sub: arrived ? app.t("arrivalConfirmed")
                              : (waitingArrival ? app.t("arrivalWaitingSub", ["name": name]) : nil),
                          .arrived),
-                    item(app.t("pStepDone"), .finished),
+                    item(app.t(job.diagnostic == nil ? "pStepDone" : "diagJobReport"), .finished),
                 ])
                 .nxCard()
                 if waitingArrival {
@@ -861,7 +891,7 @@ struct ProviderJobView: View {
                 }
                 if released {
                     releasedCard.transition(Self.cardTransition)
-                } else if finished {
+                } else if finished, job.diagnostic == nil {
                     waitCard(name: name).transition(Self.cardTransition)
                 }
             }
@@ -870,8 +900,13 @@ struct ProviderJobView: View {
         .scrollDismissesKeyboard(.interactively)
         .bottomActions {
             if finished {
-                DoneBar(text: app.t("stepWorkDone"))
+                DoneBar(text: app.t(job.diagnostic == nil ? "stepWorkDone" : "diagJobSent"))
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            } else if arrived, job.diagnostic != nil {
+                Button { flow.push(.sendQuote(job.missionId)) } label: {
+                    WideLabel(text: app.t("diagJobWrite"), systemImage: "pencil")
+                }
+                .nxProminentButton()
             } else if arrived {
                 HoldToConfirmButton(title: app.t("btnFinished"), hint: app.t("holdHint"),
                                     confirmTitle: app.t("finishConfirmTitle"),

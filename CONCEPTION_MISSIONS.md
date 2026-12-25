@@ -39,6 +39,17 @@ Plan complet : `/mnt/project-files/socle/plan-socle-missions-devis-2026-11-06.md
   `quote_not_open`. Un devis accepté ne se refuse plus.
 - `GET /api/bot/quotes/{id}` : client de la mission, auteur du devis, admin.
   Pour tout autre : `quote_not_found` (404), comme un numéro inconnu.
+- `GET /api/bot/quotes/{id}/pdf` (`backend/app/devis_pdf.py`) : le même devis
+  en PDF, pour les mêmes personnes, dans la langue de qui le demande. Il ne
+  montre ni commission, ni net, ni identité du client. Il ne lit que des
+  faits figés à l'envoi (`bot_quotes.document_facts` : nom de l'auteur,
+  service, commune, date de validité promise, versions des conditions qu'il
+  avait acceptées) et les lignes du devis : un nom changé ensuite ne change
+  aucun PDF, deux lectures donnent le même fichier. Mise en page Typst
+  (`backend/app/pdf/devis.typ`), où un texte écrit par une personne arrive
+  comme une donnée, jamais comme du code. Bouton « Devis en PDF »
+  (`quote_pdf_<n>`) sur Telegram (client et prestataire) et WhatsApp (client).
+  Les devis d'entreprise (en-tête légal figé) attendent les comptes entreprises.
 - Paiement (wallet `POST /api/bot/missions/{id}/fund`, Mobile Money
   `POST /api/bot/missions/{id}/payment-intents`) : le canal n'envoie que le
   numéro du devis. Montant, devise, prestataire et urgence sont relus dans le
@@ -200,7 +211,10 @@ Décisions de Ben du 11 et du 23 décembre 2026. Règles : `backend/app/diagnost
   arrivé » (`POST /api/bot/missions/{id}/diagnostic/cancel`). La même route
   sert au client qui ne poursuit pas une fois le diagnostic fait (sur place
   ou à distance), tant qu'aucun devis n'est payé : devis ouverts refusés,
-  demande close, prestataire prévenu (`client_stopped`). Une mission
+  demande close, prestataire prévenu (`client_stopped`). Le canal envoie ce
+  que le client a confirmé (`outcome` : `cancel` ou `stop`) ; si le
+  diagnostic a été fait entre-temps, rien n'est écrit
+  (`diagnostic_state_changed`) et la question est reposée. Une mission
   réservée ne reprend plus d'offre d'un autre prestataire, et seuls le
   client, l'équipe et le prestataire du diagnostic lisent le constat. « Ce n'est pas
   lui » pendant un diagnostic offert : demande close, équipe prévenue, pas de
@@ -255,4 +269,15 @@ Décisions de Ben du 11/12, du 23/12 et du 24/12/2026. Règles :
 - Prestataire : « 🔎 Mon diagnostic » dans son menu (et « Mon diagnostic » dans le profil de la Mini App) règle offert ou payant, prix tapé en dollars, vérifié par le serveur. À « J'accepte » sur une alerte, le bot lit la politique de la mission : obligatoire = seulement « Proposer le diagnostic » ; au choix = diagnostic ou « Envoyer un devis directement » ; sans = devis habituel. Sans réglage, il le choisit puis propose.
 - Après le diagnostic (`diagnostic_report_<mission>`), le constat d'abord, puis le devis habituel ; le constat part avec le premier devis et s'affiche sur l'écran « Vérifiez ». Constat déjà envoyé : directement le devis.
 - Client : « Choisir ce prestataire » choisit une offre offerte ; payante, écran de paiement (portefeuille, ou Mobile Money : l'offre n'est choisie qu'à l'arrivée de l'argent). « Mes demandes » montre un bouton par diagnostic à suivre : constat, annulation sur place avant l'arrivée (remboursée si payée), « Ne pas poursuivre » une fois le diagnostic fait. Le bot n'envoie jamais de prix.
-- WhatsApp (clients) : PR 3b. Apps natives : PR 4.
+- WhatsApp (clients) : ci-dessous. Apps natives : PR 4.
+
+### Diagnostic côté client WhatsApp (PR 3b)
+
+`whatsapp_bot/diagnostic.py`. Mêmes règles et mêmes routes que Telegram ; aucun prix n'est envoyé, chaque écriture porte le wamid du message.
+
+- « Mes demandes » montre une carte par proposition ouverte (prestataire, avis, prix ou « offert »), ou le diagnostic réservé : état, constat entier, code de présence. La notification d'une proposition porte les mêmes boutons (`diagnostic_accept_<n>`, `diagnostic_reject_<n>`).
+- « Choisir » réserve une proposition offerte ; payante, la carte de paiement propose Mobile Money, et le portefeuille s'il suffit. Le prestataire n'est choisi qu'à l'arrivée de l'argent.
+- Avant l'arrivée du prestataire sur place : « Annuler » (remboursé si payé). Diagnostic fait : « Ne pas poursuivre ». Une confirmation est demandée dans les deux cas.
+- « Ce n'est pas lui » pendant un diagnostic annonce que la demande sera close ; l'argent d'un diagnostic payé reste bloqué jusqu'à la décision de l'équipe.
+- Ancien bouton (« Choisir », portefeuille, « Vérifier ») après la fin du diagnostic : la demande est montrée avec le sort réel de l'argent, jamais « payé, argent bloqué ».
+- Devis payé alors que le travail démarre aussitôt (à distance, ou après un diagnostic sur place) : le message ne dit plus que le prestataire « peut venir ».

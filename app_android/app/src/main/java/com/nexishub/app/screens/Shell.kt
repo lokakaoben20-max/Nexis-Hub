@@ -133,6 +133,7 @@ import com.nexishub.app.Capture
 import com.nexishub.app.LocalApp
 import com.nexishub.app.data.Currency
 import com.nexishub.app.data.DemoRepository
+import com.nexishub.app.data.DiagnosticChoice
 import com.nexishub.app.data.OrgStatus
 import com.nexishub.app.data.Organization
 import com.nexishub.app.data.DrcPhone
@@ -953,6 +954,7 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
     var profile by remember { mutableStateOf<Profile?>(null) }
     var devicesCount by remember { mutableStateOf(1) }
     var worksAsked by remember { mutableStateOf(false) }
+    var diagnosticChoice by remember { mutableStateOf<DiagnosticChoice?>(null) }
     var orgs by remember { mutableStateOf(emptyList<Organization>()) }
     var switching by remember { mutableStateOf(false) }
     var team by remember { mutableStateOf(false) }
@@ -962,7 +964,10 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
         if (app.has(AppFeature.ORGANIZATIONS)) orgs = attempt { app.repository.organizations() }.orEmpty()
         devicesCount = attempt { app.repository.devices() }?.size ?: 1
         team = attempt { app.repository.isTeamMember() } ?: team
-        if (app.has(AppFeature.PROVIDER)) worksAsked = attempt { app.repository.portfolioRequest() } != null
+        if (app.has(AppFeature.PROVIDER)) {
+            worksAsked = attempt { app.repository.portfolioRequest() } != null
+            diagnosticChoice = attempt { app.repository.diagnosticChoice() }
+        }
     }
     TabScaffold(app.t("navProfile"), actions = { LanguageMenu() }) { padding ->
         LazyColumn(
@@ -1036,6 +1041,10 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
                     SettingsGroup(p, listOf(
                         SettingsRow(app.t("myWorks"), app.t(if (worksAsked) "worksAskedShort" else "myWorksSub")) {
                             flow.push(MissionRoute.Works)
+                        },
+                        // Diagnostic offert ou payant : au choix du prestataire.
+                        SettingsRow(app.t("diagSetting"), app.diagnosticChoiceText(diagnosticChoice)) {
+                            flow.push(MissionRoute.DiagnosticSetting)
                         },
                     ))
                 }

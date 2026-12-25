@@ -31,6 +31,10 @@ enum Service: String, CaseIterable, Hashable {
 enum MissionStatus: Hashable {
     case pending, quoted, confirmed, inProgress, awaitingConfirmation
     case completed, cancelled, disputed
+    /// Diagnostic choisi, pas encore fait.
+    case diagnosticBooked
+    /// Diagnostic commencé : constat et devis attendus.
+    case diagnosing
 }
 
 /// Les six états de l'argent de la charte.
@@ -48,6 +52,8 @@ struct Mission: Identifiable, Hashable {
     var amount: Money? = nil
     var providerName: String? = nil
     var quotesCount: Int = 0
+    /// Propositions de diagnostic reçues ; `nil` si ce travail n'en demande pas.
+    var diagnosticOffers: Int? = nil
     var when: Date? = nil
     var rated: Bool = false
     var detail: String? = nil
@@ -72,7 +78,8 @@ struct Mission: Identifiable, Hashable {
 
     var isActive: Bool {
         switch status {
-        case .pending, .quoted, .confirmed, .inProgress, .awaitingConfirmation, .disputed:
+        case .pending, .quoted, .confirmed, .inProgress, .awaitingConfirmation, .disputed,
+             .diagnosticBooked, .diagnosing:
             return true
         case .completed, .cancelled:
             return false

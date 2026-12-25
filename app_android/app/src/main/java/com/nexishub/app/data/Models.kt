@@ -24,7 +24,15 @@ enum class Service(private val fr: String, private val ln: String, private val e
 }
 
 /** États d'une mission vus par le client (mêmes valeurs que le serveur). */
-enum class MissionStatus { PENDING, QUOTED, CONFIRMED, IN_PROGRESS, AWAITING_CONFIRMATION, COMPLETED, CANCELLED, DISPUTED }
+enum class MissionStatus {
+    PENDING, QUOTED, CONFIRMED, IN_PROGRESS, AWAITING_CONFIRMATION, COMPLETED, CANCELLED, DISPUTED,
+
+    /** Diagnostic choisi, pas encore fait. */
+    DIAGNOSTIC_BOOKED,
+
+    /** Diagnostic commencé : constat et devis attendus. */
+    DIAGNOSING,
+}
 
 /** Les six états de l'argent de la charte. */
 enum class PaymentState { NONE, SECURED, RELEASED, REFUNDED, BLOCKED, AVAILABLE }
@@ -39,6 +47,8 @@ data class Mission(
     val amount: Money? = null,
     val providerName: String? = null,
     val quotesCount: Int = 0,
+    /** Propositions de diagnostic reçues ; `null` si ce travail n'en demande pas. */
+    val diagnosticOffers: Int? = null,
     val at: Instant? = null,
     val rated: Boolean = false,
     val detail: String? = null,

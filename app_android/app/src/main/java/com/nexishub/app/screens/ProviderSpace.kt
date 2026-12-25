@@ -99,6 +99,7 @@ import androidx.compose.ui.unit.dp
 import com.nexishub.app.AppModel
 import com.nexishub.app.LocalApp
 import com.nexishub.app.data.Currency
+import com.nexishub.app.data.DiagnosticRules
 import com.nexishub.app.data.Money
 import com.nexishub.app.data.PaymentState
 import com.nexishub.app.data.PresenceResult
@@ -229,6 +230,9 @@ fun AppModel.requestAge(at: Instant): String {
 fun AppModel.jobStatus(job: ProviderJob): String {
     val name = job.clientFirstName
     return when {
+        job.diagnostic != null && ProviderStep.FINISHED in job.steps -> t("diagJobSent")
+        job.diagnostic != null && ProviderStep.ARRIVED in job.steps -> t("diagJobReport")
+        job.diagnostic != null && ProviderStep.LEFT_HOME !in job.steps -> t("diagJobToDo")
         job.releasedAt != null -> t("jobReleasedTitle")
         ProviderStep.FINISHED in job.steps -> t("jobWaitingClient", "name" to name)
         ProviderStep.ARRIVED in job.steps -> t("jobOnSite")
@@ -396,7 +400,7 @@ private fun RequestCard(request: ProviderRequest) {
     val fresh = Duration.between(request.receivedAt, Instant.now()).toMinutes() < 10 && !request.quoted
     Column(
         Modifier.fillMaxWidth().nexisCard(p)
-            .clickable(enabled = !request.quoted, role = Role.Button) { flow.push(MissionRoute.SendQuote(request.missionId)) }
+            .clickable(enabled = !request.quoted && !request.waitsForClient, role = Role.Button) { flow.push(request.nextRoute) }
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -411,6 +415,7 @@ private fun RequestCard(request: ProviderRequest) {
             }
             when {
                 request.quoted -> Pill(PillTone.OK, app.t("quoteSentPill"), Icons.Rounded.Check)
+                request.waitsForClient -> Pill(PillTone.OK, app.t("diagProposed"), Icons.Rounded.Check)
                 fresh -> Text(
                     app.t("newPill"),
                     style = body(11, FontWeight.Bold, Nexis.ok),
@@ -419,7 +424,11 @@ private fun RequestCard(request: ProviderRequest) {
                 else -> Pill(PillTone.WAIT, app.requestAge(request.receivedAt), Icons.Rounded.Schedule)
             }
         }
-        if (fresh) PrimaryButton(app.t("sendAQuote"), { flow.push(MissionRoute.SendQuote(request.missionId)) })
+        if (request.diagnostic != null) {
+            if (!request.quoted && !request.waitsForClient) DiagnosticRequestButtons(request)
+        } else if (fresh) {
+            PrimaryButton(app.t("sendAQuote"), { flow.push(MissionRoute.SendQuote(request.missionId)) })
+        }
         if (request.quoted && request.sentQuote != null) {
             OutlineButton(app.t("quoteRevise"), { flow.push(MissionRoute.SendQuote(request.missionId)) })
         }
@@ -444,7 +453,11 @@ private fun JobCard(job: ProviderJob) {
             )
             Text(app.jobStatus(job), style = body(13, color = p.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        PaymentPill(if (job.releasedAt == null) PaymentState.SECURED else PaymentState.RELEASED, app.money(job.amount))
+        if (job.diagnostic != null) {
+            DiagnosticPricePill(job.diagnostic)
+        } else {
+            PaymentPill(if (job.releasedAt == null) PaymentState.SECURED else PaymentState.RELEASED, app.money(job.amount))
+        }
     }
 }
 
@@ -497,6 +510,8 @@ private fun SendQuoteScreenContent(missionId: Int) {
     var preview by remember { mutableStateOf<QuotePreview?>(null) }
     /** Le devis envoyé a déjà rempli les champs (correction). */
     var filled by remember { mutableStateOf(false) }
+    /** Le constat, demandé avec le premier devis après un diagnostic. */
+    var findings by remember { mutableStateOf("") }
 
     fun draftLines(): List<QuoteDraftLine>? {
         val out = lines.map { line ->
@@ -512,7 +527,8 @@ private fun SendQuoteScreenContent(missionId: Int) {
     fun draft(): QuoteDraft? {
         val drafted = draftLines() ?: return null
         val chosen = slot ?: return null
-        return QuoteDraft(currency, drafted, chosen)
+        val report = if (request?.diagnostic?.needsFindings == true) DiagnosticRules.findings(findings) ?: return null else null
+        return QuoteDraft(currency, drafted, chosen, report)
     }
 
     /** « Vérifier le devis » : le serveur calcule, l'app montre. */
@@ -555,6 +571,8 @@ private fun SendQuoteScreenContent(missionId: Int) {
             lines.add(LineInput(nextId++, "Déplacement", price = "2 000"))
             slot = read.slotChoices.firstOrNull()
             check()
+        } else if (app.capture == DIAGNOSTIC_FINDINGS_CAPTURE) {
+            findings = "Le disjoncteur du salon est grillé et deux prises ont chauffé. Il faut les remplacer et refaire le raccord."
         }
     }
     val shown = request ?: return FlowLoading(app.t("sendAQuote"))
@@ -588,6 +606,7 @@ private fun SendQuoteScreenContent(missionId: Int) {
                 OutlineButton(app.t("quoteEdit"), { preview = null }, enabled = !busy)
             },
         ) {
+            if (shown.diagnostic?.needsFindings == true) FindingsCard(app.t("diagWrite"), DiagnosticRules.findings(findings).orEmpty())
             Column(Modifier.fillMaxWidth().nexisCard(p).padding(16.dp)) {
                 QuoteLinesList(reviewed.lines, reviewed.total, totalLabel = app.t("quoteTotalClient"))
             }
@@ -612,7 +631,7 @@ private fun SendQuoteScreenContent(missionId: Int) {
         }
         return
     }
-    val ready = draftLines() != null && slot != null && (!shown.quoted || revising)
+    val ready = draft() != null && shown.quoteOpen && (!shown.quoted || revising)
     val slots = shown.slotChoices + listOfNotNull(custom)
     FlowScaffold(
         app.t(if (revising) "quoteRevise" else "sendAQuote"), onBack = flow::back, subtitle = subtitle,
@@ -635,6 +654,7 @@ private fun SendQuoteScreenContent(missionId: Int) {
             }
         }
         if (revising) InfoNote(app.t("quoteReviseNote"), NoteKind.VIOLET, Icons.Rounded.Edit)
+        if (shown.diagnostic?.needsFindings == true) FindingsField(findings, enabled = !busy) { findings = it }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { SectionTitle(app.t("yourPrice")) }
             Box {
@@ -917,8 +937,10 @@ fun ProviderJobScreen(missionId: Int) {
         app.t("jobTitle"), onBack = flow::back, subtitle = "${shown.service.label(app.language)} · ${shown.commune}",
         bottom = {
             when {
-                finished -> DoneBar(app.t("stepWorkDone"))
+                finished -> DoneBar(app.t(if (shown.diagnostic != null) "diagJobSent" else "stepWorkDone"))
                 waitingArrival -> Unit
+                arrived && shown.diagnostic != null ->
+                    PrimaryButton(app.t("diagJobWrite"), { flow.push(MissionRoute.SendQuote(missionId)) }, icon = Icons.Rounded.Edit)
                 arrived -> HoldToConfirmButton(
                     app.t("btnFinished"), app.t("holdHint"), app.t("finishConfirmTitle"),
                     app.t("finishConfirmYes"), app.t("cancel"), busy,
@@ -935,7 +957,9 @@ fun ProviderJobScreen(missionId: Int) {
             PersonHeader(shown.clientInitials, shown.clientColor, shown.clientName, subtitle = shown.place) {
                 RoundIconButton(Icons.AutoMirrored.Rounded.Chat, app.t("messageLabel")) { flow.comingSoon = app.t("messageLabel") }
             }
-            if (released) {
+            if (shown.diagnostic != null) {
+                DiagnosticPricePill(shown.diagnostic, detailed = true)
+            } else if (released) {
                 PaymentPill(PaymentState.RELEASED)
             } else {
                 PaymentPill(PaymentState.SECURED, app.t("securedAmount", "amount" to app.money(shown.amount)))
@@ -962,7 +986,7 @@ fun ProviderJobScreen(missionId: Int) {
         Box(Modifier.fillMaxWidth().nexisCard(p).padding(16.dp)) {
             StepList(
                 listOf(
-                    item(app.t("pStepPaid"), ProviderStep.CLIENT_PAID),
+                    item(app.t(if (shown.diagnostic != null) "diagJobChosen" else "pStepPaid"), ProviderStep.CLIENT_PAID),
                     item(app.t("pStepLeft"), ProviderStep.LEFT_HOME),
                     item(
                         app.t(if (arrived) "pStepOnSite" else "pStepArrive"), ProviderStep.ARRIVED,
@@ -972,7 +996,7 @@ fun ProviderJobScreen(missionId: Int) {
                             else -> null
                         },
                     ),
-                    item(app.t("pStepDone"), ProviderStep.FINISHED),
+                    item(app.t(if (shown.diagnostic != null) "diagJobReport" else "pStepDone"), ProviderStep.FINISHED),
                 ),
             )
         }
@@ -998,7 +1022,7 @@ fun ProviderJobScreen(missionId: Int) {
                 InfoNote(app.t("codeLocked", "name" to name), NoteKind.DANGER, Icons.Rounded.Lock)
             }
         }
-        AnimatedVisibility(finished && !released, enter = JobCardEnter, exit = fadeOut(tween(160))) {
+        AnimatedVisibility(finished && !released && shown.diagnostic == null, enter = JobCardEnter, exit = fadeOut(tween(160))) {
             JobStateCard(app.t("finishedWaitTitle", "name" to name), app.t("finishedWaitText")) {
                 Box(Modifier.size(84.dp).border(4.dp, Nexis.brand, CircleShape), contentAlignment = Alignment.Center) {
                     Text(app.t("finishedWaitBadge"), style = title(17, color = p.ink))

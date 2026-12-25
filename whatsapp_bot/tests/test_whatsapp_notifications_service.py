@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from whatsapp_bot import conversation, devis, litige, paiement, suivi
+from whatsapp_bot import conversation, devis, diagnostic, litige, paiement, suivi
 from whatsapp_bot.fake_meta import DEFAULT_BSUID, DEFAULT_PHONE
 from whatsapp_bot.tests.conftest import ACCESS_TOKEN, GRAPH_URL, PHONE_NUMBER_ID, provider_quote, run, verified_provider
 from whatsapp_bot.tests.test_whatsapp_demande import _choices
@@ -101,7 +101,7 @@ def test_inside_the_window_the_quote_arrives_with_its_buttons_and_works(bench, m
             quote_id = provider_quote(bench.main, mission_id, telegram_id=7, amount=40)
             (card,) = bench.fake.sent[before:]
             assert card.kind == "button" and card.callback
-            assert _choices([card]) == [f"quote_accept_{quote_id}", f"quote_reject_{quote_id}"]
+            assert _choices([card]) == [f"quote_accept_{quote_id}", f"quote_reject_{quote_id}", f"quote_pdf_{quote_id}"]
             assert "*NXH-0001*" in card.text and "40.00 USD" in card.text and "<b>" not in card.text
             accepted = await bench.tap(f"quote_accept_{quote_id}")
             assert accepted[0].text.startswith("✅")
@@ -131,7 +131,7 @@ def test_outside_the_window_the_template_opens_the_request(bench, monkeypatch):
             assert (await bench.post(bench.fake.template_reply(payload))).status_code == 200
             shown = bench.fake.sent[before:]
             assert "NXH-0001" in shown[0].text
-            assert [f"quote_accept_{quote_id}", f"quote_reject_{quote_id}"] in [_choices([m]) for m in shown if m.kind == "button"]
+            assert [f"quote_accept_{quote_id}", f"quote_reject_{quote_id}", f"quote_pdf_{quote_id}"] in [_choices([m]) for m in shown if m.kind == "button"]
             assert datetime.utcnow() - _last_inbound(bench.main) < timedelta(minutes=1)
             # Statut « remis » relayé : rien ne change, rien n'est renvoyé.
             assert (await bench.post(bench.fake.status_webhook())).status_code == 200
@@ -218,5 +218,5 @@ def test_every_button_sent_in_a_notification_is_understood_by_the_service(action
         return
     choice = f"{action}7"
     assert any(
-        (devis.handles(choice, {}), suivi.handles(choice, {}), litige.handles(choice, {}), paiement.handles(choice))
+        (devis.handles(choice, {}), suivi.handles(choice, {}), litige.handles(choice, {}), paiement.handles(choice), diagnostic.handles(choice))
     ), action

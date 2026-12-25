@@ -162,7 +162,7 @@ def test_inside_the_window_the_full_text_leaves_with_its_buttons(env):
 
     (sent,) = env.fake.sent
     assert sent.kind == "button" and sent.to == PHONE
-    assert [action for action, _label in sent.choices] == ["quote_accept_7", "quote_reject_7"]
+    assert [action for action, _label in sent.choices] == ["quote_accept_7", "quote_reject_7", "quote_pdf_7"]
     assert all(len(label) <= 20 for _action, label in sent.choices)
     # Gras de Telegram converti, valeur écrite par une personne gardée telle quelle.
     assert "*NXH-0042*" in sent.text and "Jean <b>& fils</b>" in sent.text and "<b>Nouveau" not in sent.text
