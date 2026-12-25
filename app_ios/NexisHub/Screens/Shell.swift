@@ -234,6 +234,8 @@ private struct RequestServiceButton: View {
     let tab: AppTab
     @State private var open = false
     @State private var plusTaps = 0
+    @State private var titleWidth: CGFloat = 0
+    @State private var lastScroll = Date.distantPast
 
     var body: some View {
         let expanded = open || app.keptRequest != nil
@@ -245,44 +247,62 @@ private struct RequestServiceButton: View {
                 app.pickService()
             }
         } label: {
-            HStack(spacing: 10) {
-                // Le plus « Bulle de verre » tourne d'un demi-tour au toucher.
-                if symbol == "plus" {
-                    BulleAnimee(joue: plusTaps) { t in
-                        BulleIcone(bulle: .plus, t: t, size: 20, style: Color.white)
+            // Le « + » reste à la même place, collé au bord droit : seule la
+            // largeur s'ouvre vers la gauche, et le texte arrive en fondu dans
+            // l'espace qui s'ouvre. Rien n'est ajouté ni retiré de la mise en
+            // page, pour que le verre se déforme au lieu d'être recréé
+            // (retour de Ben du 25/12 sur iPhone : le bouton « sautait »).
+            HStack(spacing: 0) {
+                Text(title)
+                    .font(.body(15, .bold, relativeTo: .headline))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { titleWidth = $0 }
+                    .frame(width: expanded ? titleWidth : 0, alignment: .trailing)
+                    .clipped()
+                    // Le fondu a sa propre courbe ; la largeur suit celle du bouton.
+                    .animation(reduceMotion ? nil : .easeOut(duration: expanded ? 0.28 : 0.12).delay(expanded ? 0.08 : 0)) {
+                        $0.opacity(expanded ? 1 : 0)
                     }
-                } else {
-                    Image(systemName: symbol).font(.system(size: 18, weight: .bold))
+                    .padding(.leading, expanded ? 20 : 0)
+                    .accessibilityHidden(true)
+                Group {
+                    // Le plus « Bulle de verre » tourne d'un demi-tour au toucher.
+                    if symbol == "plus" {
+                        BulleAnimee(joue: plusTaps) { t in
+                            BulleIcone(bulle: .plus, t: t, size: 20, style: Color.white)
+                        }
+                    } else {
+                        Image(systemName: symbol).font(.system(size: 18, weight: .bold))
+                    }
                 }
-                if expanded {
-                    Text(title)
-                        .font(.body(15, .bold, relativeTo: .headline))
-                        .lineLimit(1)
-                        .fixedSize()
-                        .transition(.opacity.combined(with: .move(edge: .trailing)))
-                }
+                .frame(width: 58, height: 58)
             }
             .foregroundStyle(.white)
-            .padding(.horizontal, expanded ? 20 : 0)
-            .frame(minWidth: 58, minHeight: 58)
             .modifier(RequestGlass())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.82), value: expanded)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.38), value: expanded)
         // À chaque arrivée sur l'Accueil ou Missions : 3 secondes allongé, puis
-        // encore trois fois, toutes les 90 secondes.
+        // encore trois fois, toutes les 90 secondes. Pas d'allongement juste
+        // après un défilement, pour qu'il ne clignote pas.
         .task(id: tab) {
             for round in 0..<4 {
                 try? await Task.sleep(for: .seconds(round == 0 ? 0.6 : 90))
                 if Task.isCancelled { return }
+                if Date().timeIntervalSince(lastScroll) < 2 { continue }
                 open = true
                 try? await Task.sleep(for: .seconds(3))
+                if Task.isCancelled { return }
                 open = false
             }
         }
-        .onChange(of: app.contentScrolls) { open = false }
+        .onChange(of: app.contentScrolls) {
+            lastScroll = Date()
+            if open { open = false }
+        }
     }
 
     private var title: String {
