@@ -1,0 +1,228 @@
+"""Comptes entreprises sur un vrai Postgres : migration c0e1a2b3d4f5 sur une
+base qui a déjà des personnes, retour arrière, et demandes simultanées.
+
+Ne s'exécute que si `NEXIS_TEST_POSTGRES_URL` désigne un serveur Postgres de
+test (base neuve créée pour chaque test).
+"""
+
+import os
+import threading
+from datetime import datetime
+
+import pytest
+from sqlalchemy import create_engine, func, inspect, select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import sessionmaker
+
+from backend.app import organisations
+from backend.tests import profils_de_test
+from backend.tests.test_app_devices_migration import alembic
+
+URL = os.getenv("NEXIS_TEST_POSTGRES_URL", "")
+REVISION = "c0e1a2b3d4f5"
+PREVIOUS = "f3a4b5c6d7e8"
+NOW = datetime(2026, 12, 25, 9, 0, 0)
+
+pytestmark = pytest.mark.skipif(not URL, reason="NEXIS_TEST_POSTGRES_URL absent : pas de Postgres de test")
+
+
+@pytest.fixture
+def engine(monkeypatch, postgres_db_url):
+    monkeypatch.setenv("DATABASE_URL", postgres_db_url)
+    engine = create_engine(postgres_db_url, future=True)
+    yield engine
+    engine.dispose()
+
+
+def run(engine, sql, **params):
+    with engine.begin() as connection:
+        return connection.execute(text(sql), params)
+
+
+def _person_with_identity_device_and_admin(engine):
+    account = run(
+        engine, "INSERT INTO accounts (roles, language, created_at) VALUES ('[]', 'fr', now()) RETURNING id"
+    ).scalar_one()
+    run(
+        engine,
+        "INSERT INTO channel_identities (account_id, channel, external_id, verified_at, created_at)"
+        " VALUES (:a, 'telegram', '42', now(), now())",
+        a=account,
+    )
+    run(
+        engine,
+        "INSERT INTO devices (account_id, platform, public_key, key_thumbprint, attestation, app_version,"
+        " money_unlocked_at, created_at) VALUES (:a, 'ios', 'k', :t, 'unverified', '1.0', now(), now())",
+        a=account,
+        t="a" * 64,
+    )
+    run(
+        engine,
+        "INSERT INTO admin_roles (account_id, granted_at, granted_reason) VALUES (:a, now(), 'équipe')",
+        a=account,
+    )
+    return account
+
+
+# --- Migration ----------------------------------------------------------------
+
+
+def test_existing_rows_become_people_and_the_downgrade_restores_the_schema(engine):
+    alembic("upgrade", PREVIOUS)
+    account = _person_with_identity_device_and_admin(engine)
+
+    alembic("upgrade", REVISION)
+
+    assert run(engine, "SELECT kind FROM accounts WHERE id = :a", a=account).scalar_one() == "person"
+    for table in ("channel_identities", "devices", "admin_roles"):
+        assert run(engine, f"SELECT account_kind FROM {table} WHERE account_id = :a", a=account).scalar_one() == "person"
+    assert {"organizations", "organization_members", "organization_events"} <= set(inspect(engine).get_table_names())
+
+    alembic("downgrade", PREVIOUS)
+
+    assert "organizations" not in inspect(engine).get_table_names()
+    assert "kind" not in {column["name"] for column in inspect(engine).get_columns("accounts")}
+    assert run(engine, "SELECT count(*) FROM channel_identities WHERE account_id = :a", a=account).scalar_one() == 1
+
+    alembic("upgrade", "head")
+
+
+def test_the_database_refuses_a_login_for_an_organization_after_migration(engine):
+    alembic("upgrade", REVISION)
+    organization = run(
+        engine,
+        "INSERT INTO accounts (roles, language, created_at, kind) VALUES ('[]', 'fr', now(), 'organization') RETURNING id",
+    ).scalar_one()
+
+    with pytest.raises(IntegrityError):
+        run(
+            engine,
+            "INSERT INTO channel_identities (account_id, channel, external_id, verified_at, created_at)"
+            " VALUES (:a, 'telegram', '43', now(), now())",
+            a=organization,
+        )
+    with pytest.raises(IntegrityError):
+        run(
+            engine,
+            "INSERT INTO admin_roles (account_id, granted_at, granted_reason) VALUES (:a, now(), 'x')",
+            a=organization,
+        )
+
+
+def test_the_downgrade_is_refused_once_an_organization_exists(engine):
+    alembic("upgrade", REVISION)
+    run(engine, "INSERT INTO accounts (roles, language, created_at, kind) VALUES ('[]', 'fr', now(), 'organization')")
+
+    with pytest.raises(RuntimeError, match="compte\\(s\\) entreprise"):
+        alembic("downgrade", PREVIOUS)
+
+    assert run(engine, "SELECT count(*) FROM accounts WHERE kind = 'organization'").scalar_one() == 1
+
+
+# --- Demandes simultanées -------------------------------------------------------
+
+
+@pytest.fixture
+def sessions(engine):
+    organisations.NexisAccount.metadata.create_all(bind=engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    with factory() as db:
+        profils_de_test.ensure_catalogue(db)
+        db.commit()
+    return factory
+
+
+def _together(count, work):
+    barrier = threading.Barrier(count)
+    results = [None] * count
+
+    def worker(index):
+        barrier.wait()
+        try:
+            results[index] = work(index)
+        except Exception as error:  # noqa: BLE001 - le résultat est examiné par le test
+            results[index] = error
+
+    threads = [threading.Thread(target=worker, args=(index,)) for index in range(count)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    return results
+
+
+def test_two_simultaneous_requests_for_the_same_name_create_one_organization(sessions):
+    with sessions() as db:
+        people = [profils_de_test.provider(db, 100 + index, f"P{index}").account_id for index in range(4)]
+
+    def create(index):
+        with sessions() as db:
+            organisations.create_organization(
+                db,
+                creator_account_id=people[index],
+                legal_name="Kasa Services" if index % 2 else "KASA SERVICES SARL",
+                legal_form="sarl",
+                activity="provides",
+                rccm=f"R{index}",
+                idnat=f"I{index}",
+                nif=f"N{index}",
+                commune="Gombe",
+                now=NOW,
+            )
+            db.commit()
+            return "created"
+
+    results = _together(len(people), create)
+
+    assert results.count("created") == 1
+    refusals = [result for result in results if result != "created"]
+    assert all(isinstance(result, organisations.OrganizationRefused) for result in refusals), refusals
+    assert {result.code for result in refusals} == {"name_taken"}
+    with sessions() as db:
+        assert db.scalar(select(func.count()).select_from(organisations.Organization)) == 1
+        # Aucun compte entreprise orphelin : la création est tout ou rien.
+        kinds = select(func.count()).select_from(organisations.NexisAccount).where(
+            organisations.NexisAccount.kind == "organization"
+        )
+        assert db.scalar(kinds) == 1
+
+
+def test_two_simultaneous_representatives_are_refused_by_the_database(sessions):
+    with sessions() as db:
+        founder = profils_de_test.provider(db, 200, "Fondateur").account_id
+        organization = organisations.create_organization(
+            db,
+            creator_account_id=founder,
+            legal_name="Kasa",
+            legal_form="sarl",
+            activity="provides",
+            rccm="R",
+            idnat="I",
+            nif="N",
+            commune="Gombe",
+            now=NOW,
+        ).account_id
+        link = db.scalar(select(organisations.OrganizationMember))
+        link.status, link.revoked_at, link.revoked_reason = "revoked", NOW, "changement"
+        db.commit()
+        candidates = [profils_de_test.provider(db, 201 + index, f"C{index}").account_id for index in range(3)]
+
+    def activate(index):
+        with sessions() as db:
+            db.add(
+                organisations.OrganizationMember(
+                    organization_account_id=organization,
+                    person_account_id=candidates[index],
+                    role="representative",
+                    status="active",
+                    invited_at=NOW,
+                    responded_at=NOW,
+                )
+            )
+            db.commit()
+            return "active"
+
+    results = _together(len(candidates), activate)
+
+    assert results.count("active") == 1
+    assert all(isinstance(result, IntegrityError) for result in results if result != "active")
