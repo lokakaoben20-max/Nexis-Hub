@@ -336,6 +336,18 @@ def purge_login_failures() -> int:
         db.close()
 
 
+def purge_identity_files() -> int:
+    """Efface pour de bon les pièces d'identité et vidéos arrivées au bout de
+    leur conservation (identite.CONSERVATION), sauf blocage légal."""
+    from backend.app import identite
+
+    db = SessionLocal()
+    try:
+        return identite.purge(db)
+    finally:
+        db.close()
+
+
 def purge_idempotency_keys() -> int:
     """Efface les clés d'idempotence de plus de 30 jours (idempotency.RETENTION)."""
     db = SessionLocal()

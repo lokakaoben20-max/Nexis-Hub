@@ -1200,8 +1200,19 @@ PROVIDER_VERIFIED_STATUSES = ("available", "offline", "paused")
 PROVIDER_BADGES = ("pending", "verified", "premium", "expert", "partner")
 SERVICE_REQUEST_STATUSES = ("pending", "accepted", "rejected")
 SERVICE_ADDITION_STATUSES = ("pending", "approved", "rejected", "cancelled")
-STORED_FILE_PURPOSES = ("service_photo",)
-STORED_FILE_TYPES = ("image/jpeg", "image/png", "image/webp")
+# Pièce d'identité et vidéo du visage (backend/app/identite.py) : chiffrées
+# avec leur propre clé, lues par les vérificateurs d'identité seulement.
+IDENTITY_FILE_PURPOSES = ("identity_recto", "identity_verso", "identity_video")
+STORED_FILE_PURPOSES = ("service_photo",) + IDENTITY_FILE_PURPOSES
+STORED_FILE_TYPES = ("image/jpeg", "image/png", "image/webp", "video/mp4")
+# Vérification d'identité d'une personne (décisions de Ben du 25/12/2026).
+IDENTITY_DOCUMENT_TYPES = ("voter_card", "driving_licence", "passport")
+IDENTITY_SUBMISSION_STATUSES = ("submitted", "approved", "rejected", "superseded", "revoked")
+IDENTITY_REJECTION_REASONS = ("unreadable", "document_expired", "face_mismatch", "video_incomplete", "name_mismatch", "other")
+IDENTITY_HEAD_TURNS = ("left,right", "right,left")
+IDENTITY_EVENT_ACTIONS = (
+    "submitted", "superseded", "approved", "rejected", "revoked", "hold_set", "hold_cleared", "purged",
+)
 
 
 def _sql_in(values) -> str:
@@ -1540,6 +1551,16 @@ class StoredFile(Base):
         CheckConstraint(f"purpose IN {_sql_in(STORED_FILE_PURPOSES)}", name="ck_stored_files_purpose"),
         CheckConstraint(f"content_type IN {_sql_in(STORED_FILE_TYPES)}", name="ck_stored_files_content_type"),
         CheckConstraint("size_bytes > 0", name="ck_stored_files_size"),
+        # Vidéo <=> durée lue par le serveur.
+        CheckConstraint(
+            "(content_type = 'video/mp4') = (duration_ms IS NOT NULL)", name="ck_stored_files_duration"
+        ),
+        # La vidéo du visage est le seul fichier vidéo, et toujours une vidéo.
+        CheckConstraint(
+            "(content_type = 'video/mp4') = (purpose = 'identity_video')", name="ck_stored_files_video_purpose"
+        ),
+        # Empreinte vidée à l'effacement réel d'un fichier d'identité.
+        CheckConstraint("sha256 IS NOT NULL OR deleted_at IS NOT NULL", name="ck_stored_files_sha256"),
         Index("ix_stored_files_owner_created", "owner_account_id", "created_at"),
     )
 
@@ -1548,12 +1569,155 @@ class StoredFile(Base):
     purpose: Mapped[str] = mapped_column(String(30))
     content_type: Mapped[str] = mapped_column(String(30))
     size_bytes: Mapped[int] = mapped_column(Integer)
-    sha256: Mapped[str] = mapped_column(String(64))
+    sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     service_addition_id: Mapped[int | None] = mapped_column(
         ForeignKey("provider_service_additions.id"), nullable=True, index=True
     )
+    # Vidéo : durée lue par le serveur dans le fichier (boîte `mvhd`), jamais
+    # celle annoncée par l'app.
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class IdentitySubmission(Base):
+    """Dossier d'identité d'une personne (n'importe quel compte, client
+    compris) : pièce et vidéo du visage, revus par un vérificateur de
+    l'équipe. Une personne est vérifiée quand elle a un dossier `approved`
+    (`identite.personne_verifiee`, seule source de cette règle).
+
+    Au plus un dossier en attente et un dossier accepté par compte (index
+    partiels). Un fichier n'appartient qu'à un dossier (uniques)."""
+
+    __tablename__ = "identity_submissions"
+    __table_args__ = (
+        CheckConstraint(f"document_type IN {_sql_in(IDENTITY_DOCUMENT_TYPES)}", name="ck_identity_submissions_document_type"),
+        CheckConstraint(f"status IN {_sql_in(IDENTITY_SUBMISSION_STATUSES)}", name="ck_identity_submissions_status"),
+        CheckConstraint(f"head_turns IN {_sql_in(IDENTITY_HEAD_TURNS)}", name="ck_identity_submissions_head_turns"),
+        CheckConstraint(
+            f"reason_code IS NULL OR reason_code IN {_sql_in(IDENTITY_REJECTION_REASONS)}",
+            name="ck_identity_submissions_reason_code",
+        ),
+        # Passeport : la seule page photo. Carte ou permis : recto et verso.
+        CheckConstraint(
+            "(document_type = 'passport') = (verso_file_id IS NULL)", name="ck_identity_submissions_verso"
+        ),
+        CheckConstraint("video_duration_ms > 0", name="ck_identity_submissions_video_duration"),
+        # Une décision de l'équipe porte son auteur et sa date ; un refus, son motif.
+        CheckConstraint(
+            "(status IN ('submitted', 'superseded') AND decided_by_account_id IS NULL AND decided_at IS NULL)"
+            " OR (status IN ('approved', 'rejected', 'revoked') AND decided_by_account_id IS NOT NULL AND decided_at IS NOT NULL)",
+            name="ck_identity_submissions_decision",
+        ),
+        CheckConstraint(
+            "(status IN ('rejected', 'revoked')) = (reason_code IS NOT NULL)", name="ck_identity_submissions_reason"
+        ),
+        CheckConstraint(
+            "(status = 'superseded') = (superseded_at IS NOT NULL)", name="ck_identity_submissions_superseded"
+        ),
+        CheckConstraint(
+            "(legal_hold_reason IS NULL) = (legal_hold_at IS NULL)"
+            " AND (legal_hold_reason IS NULL) = (legal_hold_by_account_id IS NULL)",
+            name="ck_identity_submissions_legal_hold",
+        ),
+        Index(
+            "uq_identity_submissions_one_pending", "account_id", unique=True,
+            postgresql_where=text("status = 'submitted'"), sqlite_where=text("status = 'submitted'"),
+        ),
+        Index(
+            "uq_identity_submissions_one_approved", "account_id", unique=True,
+            postgresql_where=text("status = 'approved'"), sqlite_where=text("status = 'approved'"),
+        ),
+        Index("ix_identity_submissions_status_created", "status", "created_at"),
+        Index("ix_identity_submissions_account_created", "account_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    document_type: Mapped[str] = mapped_column(String(20))
+    recto_file_id: Mapped[str] = mapped_column(ForeignKey("stored_files.id"), unique=True)
+    verso_file_id: Mapped[str | None] = mapped_column(ForeignKey("stored_files.id"), unique=True, nullable=True)
+    video_file_id: Mapped[str] = mapped_column(ForeignKey("stored_files.id"), unique=True)
+    # Ordre des mouvements de tête demandé par l'app (tiré au sort).
+    head_turns: Mapped[str] = mapped_column(String(12))
+    video_duration_ms: Mapped[int] = mapped_column(Integer)
+    # D'où vient l'envoi : un téléphone vérifié par Apple ou Google, toujours.
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"))
+    platform: Mapped[str] = mapped_column(String(10))
+    app_version: Mapped[str] = mapped_column(String(20))
+    attestation_source: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(12), default="submitted")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    superseded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decided_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reason_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Phrase montrée à la personne avec un refus ; note interne pour un retrait.
+    reason_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Suspension de l'effacement (fraude signalée, enquête), posée par un
+    # vérificateur avec une raison, inscrite au journal.
+    legal_hold_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    legal_hold_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    legal_hold_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+
+
+class IdentitySubmissionEvent(Base):
+    """Journal d'un dossier d'identité : envoi, décisions, blocage légal,
+    effacement. Jamais modifié ni effacé."""
+
+    __tablename__ = "identity_submission_events"
+    __table_args__ = (
+        CheckConstraint(f"action IN {_sql_in(IDENTITY_EVENT_ACTIONS)}", name="ck_identity_submission_events_action"),
+        Index("ix_identity_submission_events_submission", "submission_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("identity_submissions.id"))
+    action: Mapped[str] = mapped_column(String(20))
+    # Vide pour ce que fait le serveur seul (remplacement, effacement).
+    actor_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class IdentityFileRead(Base):
+    """Chaque ouverture d'une pièce ou d'une vidéo par l'équipe : qui, quand,
+    quel fichier. Écrite avant que le fichier ne parte ; jamais effacée."""
+
+    __tablename__ = "identity_file_reads"
+    __table_args__ = (
+        Index("ix_identity_file_reads_submission", "submission_id", "read_at"),
+        Index("ix_identity_file_reads_reader", "reader_account_id", "read_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("identity_submissions.id"))
+    file_id: Mapped[str] = mapped_column(ForeignKey("stored_files.id"))
+    reader_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    channel: Mapped[str] = mapped_column(String(12))
+    read_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class IdentityReviewer(Base):
+    """Admin autorisé à ouvrir les pièces et les vidéos, et à décider des
+    dossiers (décision de Ben du 25/12/2026 : rôle dédié). Donné et retiré par
+    `python -m backend.app.identite`, jamais par l'API. Ne vaut que pour un
+    admin actif. Une ligne n'est jamais effacée."""
+
+    __tablename__ = "identity_reviewers"
+    __table_args__ = (
+        Index(
+            "uq_identity_reviewers_active_account", "account_id", unique=True,
+            postgresql_where=text("revoked_at IS NULL"), sqlite_where=text("revoked_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    granted_at: Mapped[datetime] = mapped_column(DateTime)
+    granted_reason: Mapped[str] = mapped_column(Text)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class ClientServiceRequest(Base):

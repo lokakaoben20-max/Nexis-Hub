@@ -1,9 +1,57 @@
-# Conception : pièce d'identité et vidéo du prestataire (côté serveur)
+# Conception : pièce d'identité et vidéo du visage (côté serveur)
 
-**Statut : proposition, à valider par Ben. Rien n'est codé côté serveur.**
-La durée de conservation, celle de la vidéo surtout, est **à voir avec le
-juriste** avant tout code. Rédigé le 2026-11-26, après les écrans des apps
-natives (`docs/APPS_NATIVES.md`, « Pièce d'identité et vidéo du visage »).
+**Statut (2026-12-25) : serveur codé** (`backend/app/identite.py`,
+`identite_formats.py`, routes de l'app et de la console, effacement
+programmé). Les sections 1 à 7 plus bas sont la proposition d'origine du
+2026-11-26 ; là où elles diffèrent, la section 0 fait foi. Les durées de
+conservation restent **à confirmer par l'avocat** avant le lancement.
+
+## 0. Ce qui est codé (décisions de Ben du 2026-12-25)
+
+- **Affaire de personne, pas de prestataire.** Tout compte peut faire vérifier
+  son identité (un simple client aussi, pour devenir représentant ou
+  intervenant d'une entreprise). Table `identity_submissions` ; la règle
+  « personne vérifiée » a **une seule source** : `identite.personne_verifiee(db,
+  account_id)` (un dossier `approved` existe). Une personne vérifiée ne
+  renvoie jamais de dossier.
+- **Dans l'app seulement.** Le bot Telegram ne prendra plus ni pièce ni selfie
+  et renverra vers l'app (PR suivante).
+- **Téléphone vérifié par Google ou Apple obligatoire** (`attestation.py`) :
+  un envoi depuis un téléphone non attesté est refusé (`device_not_attested`).
+- **Coffre et clé à part** : `IDENTITY_FILES_DIR` et
+  `IDENTITY_FILES_ENCRYPTION_KEY` (AES-256-GCM), refusée si elle est égale à
+  la clé des photos. Les routes générales des fichiers répondent 404 pour une
+  pièce d'identité.
+- **Fichiers contrôlés et nettoyés avant d'être gardés** : JPEG seulement,
+  EXIF/XMP/commentaires et octets en fin de fichier retirés (le GPS ne reste
+  jamais), image non réencodée ; MP4 sans son, 1 à 25,5 s, une seule piste
+  vidéo, 1920 px au plus, non fragmenté, métadonnées (lieu, modèle) effacées
+  sans déplacer les images.
+- **Lecture réservée à un rôle dédié** : un vérificateur est un admin actif
+  inscrit dans `identity_reviewers`
+  (`python -m backend.app.identite verificateur ajouter <telegram_id> --raison …`).
+  Chaque ouverture d'une pièce ou de la vidéo est journalisée
+  (`identity_file_reads`). Un vérificateur ne décide jamais son propre dossier.
+- **Décision humaine** : accepter exige les 4 contrôles (nom, visage, pièce
+  valide, mouvements de tête) ; refuser ou retirer exige une raison, montrée à
+  la personne avec un message facultatif. Retirer une identité suspend aussi
+  le profil prestataire. Journal de chaque étape (`identity_submission_events`).
+- **Effacement** (durées réunies dans `identite.CONSERVATION`, tâche
+  `purge-identite` chaque nuit à 02 h 30 UTC) : fichier jamais rattaché 24 h ;
+  dossier refusé, retiré ou remplacé 30 jours après la décision ; vidéo
+  30 jours après l'accord (la pièce reste). Un **blocage légal** (raison
+  écrite, journalisé) suspend tout effacement du dossier.
+- **Limites** : 12 fichiers par 24 h, 3 dossiers par 24 h, un seul dossier en
+  attente (un nouveau remplace l'ancien).
+
+Routes de l'app (requêtes signées par la clé du téléphone) :
+`GET /api/app/v1/me/identity`, `POST /api/app/v1/me/identity-files/{recto|verso|video}`
+(corps brut), `POST /api/app/v1/me/identity-submissions` (clé d'idempotence
+obligatoire). Console : page « Identités », visible des seuls vérificateurs.
+
+Reste à faire : `profils.verify_provider` exigera une identité approuvée, le
+bot Telegram renverra vers l'app, et l'hébergement devra créer le coffre
+d'identité, son secret et une rétention bornée des sauvegardes.
 
 ## 1. Ce que l'app envoie
 

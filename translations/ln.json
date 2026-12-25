@@ -977,5 +977,15 @@
   "money_error_provider_is_client": "Okoki te kopesa eyano na mosengi na yo moko.",
   "money_error_provider_place_not_eligible": "Esika ya lolenge oyo ezali kaka mpo na ba entreprise oyo etalelami.",
   "money_error_provider_profile_required": "Esengeli profil ya mosali mpo na kobongisa oyo.",
-  "money_error_payment_in_progress": "Kofuta moko na Mobile Money ezali kosalema : zela eyano na yango liboso ya kobanda mosusu."
+  "money_error_payment_in_progress": "Kofuta moko na Mobile Money ezali kosalema : zela eyano na yango liboso ya kobanda mosusu.",
+  "identity_verified": "✅ <b>Bomoto na yo endimami</b>\n\nEkipi ya NexisHub etali karte na yo mpe video na yo. Okozongela yango lisusu te.",
+  "identity_rejected": "❌ <b>Botaleli ya bomoto na yo endimami te</b>\n\nFungola app NexisHub mpo na koyeba ntina mpe kotinda dosie ya sika.",
+  "identity_revoked": "⚠️ <b>Bandimi ya bomoto na yo elongolami</b>\n\nEkipi ya NexisHub elongoli bandimi ya bomoto na yo. Solola na ekipi na app mpo na koyeba makambo mosusu.",
+  "admin_identity_pending": "🪪 <b>Dosie ya sika ya bomoto ya kotala</b>\n\nDosie {reference}. Fungola console ya ekipi, esika « Identités ».",
+  "app_notification_identity_verified_title": "Bomoto endimami",
+  "app_notification_identity_verified_body": "Ekipi ya NexisHub etali karte na yo mpe video na yo.",
+  "app_notification_identity_rejected_title": "Botaleli endimami te",
+  "app_notification_identity_rejected_body": "Tala ntina mpe tinda dosie ya sika.",
+  "app_notification_identity_revoked_title": "Bandimi elongolami",
+  "app_notification_identity_revoked_body": "Solola na ekipi ya NexisHub mpo na koyeba makambo mosusu."
 }
