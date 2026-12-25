@@ -1140,13 +1140,15 @@ struct OrgProfileView: View {
                     }
                     Section {
                         Button { app.openProfileSwitch(from: "") } label: {
-                            Label { Text(app.t("orgSwitchRow")).font(.body(16)).foregroundStyle(Nexis.ink) } icon: {
-                                Image(systemName: "arrow.left.arrow.right").foregroundStyle(Nexis.accent)
+                            HStack(spacing: 12) {
+                                NexisRowIcon(symbol: "arrow.left.arrow.right")
+                                Text(app.t("orgSwitchRow")).font(.body(16, .semibold)).foregroundStyle(Nexis.ink)
                             }
                         }
                         Button { app.openClientSpace() } label: {
-                            Label { Text(app.t("orgBackPersonal")).font(.body(16)).foregroundStyle(Nexis.ink) } icon: {
-                                Image(systemName: "person.crop.circle").foregroundStyle(Nexis.accent)
+                            HStack(spacing: 12) {
+                                NexisRowIcon(symbol: "person.crop.circle")
+                                Text(app.t("orgBackPersonal")).font(.body(16, .semibold)).foregroundStyle(Nexis.ink)
                             }
                         }
                     }
@@ -1173,15 +1175,15 @@ struct OrgProfileView: View {
     private func row(_ symbol: String, _ title: String, _ subtitle: String?, _ route: MissionRoute) -> some View {
         Button { flow.push(route) } label: {
             HStack {
-                Label {
+                // Une icône carrée Nexis sur chaque ligne, comme sur Android.
+                HStack(spacing: 12) {
+                    NexisRowIcon(symbol: symbol)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(.body(16)).foregroundStyle(Nexis.ink)
+                        Text(title).font(.body(16, .semibold)).foregroundStyle(Nexis.ink)
                         if let subtitle {
                             Text(subtitle).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
                         }
                     }
-                } icon: {
-                    Image(systemName: symbol).foregroundStyle(Nexis.accent)
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
