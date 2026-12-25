@@ -191,11 +191,14 @@ const val LOADER_STEP_MS = 700L
 /** « Nouveau » : petite pastille rouge de la maquette. */
 @Composable
 fun NewBadge() {
+    // Un service nouveau : un petit point rouge, sans le mot « Nouveau » (choix
+    // de Ben du 2026-12-25). TalkBack dit toujours « Nouveau ».
     val app = LocalApp.current
-    Text(
-        app.t("newBadge"),
-        style = body(10, FontWeight.Bold, Color.White),
-        modifier = Modifier.background(Nexis.newBadge, CircleShape).padding(horizontal = 6.dp, vertical = 2.dp),
+    val p = LocalPalette.current
+    val label = app.t("newBadge")
+    Box(
+        Modifier.size(12.dp).background(Nexis.danger, CircleShape).border(2.dp, p.surface, CircleShape)
+            .semantics { contentDescription = label },
     )
 }
 

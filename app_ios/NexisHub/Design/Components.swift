@@ -312,18 +312,16 @@ struct PictoLoader: View {
 }
 
 /// « Nouveau » : petite pastille rouge de la maquette.
+/// Un service nouveau : un petit point rouge, sans le mot « Nouveau » (choix
+/// de Ben du 2026-12-25). VoiceOver dit toujours « Nouveau ».
 struct NewBadge: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Text(app.t("newBadge"))
-            .font(.body(10, .bold, relativeTo: .caption2))
-            .lineLimit(1)
-            .fixedSize()
-            .foregroundStyle(.white)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Nexis.newBadge, in: Capsule())
+        Circle().fill(Nexis.danger)
+            .frame(width: 12, height: 12)
+            .overlay(Circle().stroke(Nexis.surface, lineWidth: 2))
+            .accessibilityLabel(app.t("newBadge"))
     }
 }
 

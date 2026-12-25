@@ -246,7 +246,7 @@ private struct ServiceCell: View {
         VStack(spacing: 10) {
             ServiceTile(item, size: 52, tour: tour, delay: delay)
                 .overlay(alignment: .topTrailing) {
-                    if item.isNew { NewBadge().offset(x: 14, y: -8) }
+                    if item.isNew { NewBadge().offset(x: 4, y: -4) }
                 }
             Text(item.name(app.language))
                 .font(.body(13, .semibold, relativeTo: .footnote))

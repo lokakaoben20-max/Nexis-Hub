@@ -327,7 +327,7 @@ private fun ServiceCell(item: CatalogService, tour: Int, delayMs: Long, onClick:
                 Box(
                     Modifier.align(Alignment.TopEnd).layout { measurable, constraints ->
                         val badge = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
-                        layout(0, 0) { badge.place(-badge.width + 26.dp.roundToPx(), -8.dp.roundToPx()) }
+                        layout(0, 0) { badge.place(-badge.width + 16.dp.roundToPx(), -4.dp.roundToPx()) }
                     },
                 ) { NewBadge() }
             }
