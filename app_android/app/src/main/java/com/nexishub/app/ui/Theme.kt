@@ -61,15 +61,18 @@ data class NexisPalette(
     /** Bord des carrés de pictogrammes. */
     val tileLine: Color,
 ) {
+    /** Gris des boutons secondaires et des tuiles (style Winix). */
+    val grey: Color get() = if (bg == Color(0xFF0B1220)) Color(0xFF1C273C) else Color(0xFFF0F1F4)
+
     companion object {
         val Light = NexisPalette(
-            bg = Color(0xFFF6F8FB), surface = Color.White, ink = Nexis.navy,
-            muted = Color(0xFF5B667A), line = Color(0xFFE3E8F0), soft = Color(0xFFE8F0FE),
+            bg = Color(0xFFFAFAFD), surface = Color.White, ink = Nexis.navy,
+            muted = Color(0xFF6F7584), line = Color(0xFFE6E8EE), soft = Color(0xFFE8F0FE),
             softInk = Nexis.brand, accent = Nexis.brand, tileLine = Color(0xFFDCE4F2),
         )
         val Dark = NexisPalette(
-            bg = Color(0xFF0B1424), surface = Color(0xFF121E33), ink = Color(0xFFEAF0FA),
-            muted = Color(0xFF9AA7BD), line = Color(0xFF22314B), soft = Color(0xFF1A2B4D),
+            bg = Color(0xFF0B1220), surface = Color(0xFF121E33), ink = Color(0xFFEAF0FA),
+            muted = Color(0xFF8F9BB0), line = Color(0xFF243149), soft = Color(0xFF1A2B4D),
             softInk = Color(0xFF8DB4FF), accent = Color(0xFF5B8CFF), tileLine = Color(0xFF22314B),
         )
     }
@@ -92,24 +95,33 @@ private fun variable(res: Int, vararg weights: Int): FontFamily = FontFamily(
 )
 
 val Unbounded = variable(R.font.unbounded, 400, 500, 600, 700)
-val Inter = variable(R.font.inter, 400, 500, 600, 700)
+// Style Winix choisi par Ben le 2026-12-25 : Nunito partout, ronde.
+val Nunito = variable(R.font.nunito, 400, 500, 600, 700, 800)
+private val Inter = Nunito
+
+/** Les titres étaient en Unbounded demi-gras ; en Nunito, un cran de plus. */
+private fun titleWeight(w: FontWeight): FontWeight = when {
+    w.weight <= 400 -> FontWeight.Bold
+    w.weight <= 700 -> FontWeight.ExtraBold
+    else -> w
+}
 
 /** Raccourcis de la charte : `title` en Unbounded, `body` en Inter. */
 fun title(size: Int, weight: FontWeight = FontWeight.SemiBold, color: Color = Color.Unspecified) =
-    TextStyle(fontFamily = Unbounded, fontWeight = weight, fontSize = size.sp, lineHeight = (size * 1.2).sp, color = color)
+    TextStyle(fontFamily = Nunito, fontWeight = titleWeight(weight), fontSize = size.sp, lineHeight = (size * 1.2).sp, color = color)
 
 fun body(size: Int, weight: FontWeight = FontWeight.Normal, color: Color = Color.Unspecified) =
     TextStyle(fontFamily = Inter, fontWeight = weight, fontSize = size.sp, lineHeight = (size * 1.4).sp, color = color)
 
 private val typography = Typography().let { base ->
     base.copy(
-        displayLarge = base.displayLarge.copy(fontFamily = Unbounded),
-        displayMedium = base.displayMedium.copy(fontFamily = Unbounded),
-        displaySmall = base.displaySmall.copy(fontFamily = Unbounded),
-        headlineLarge = base.headlineLarge.copy(fontFamily = Unbounded, fontWeight = FontWeight.SemiBold),
-        headlineMedium = base.headlineMedium.copy(fontFamily = Unbounded, fontWeight = FontWeight.SemiBold),
-        headlineSmall = base.headlineSmall.copy(fontFamily = Unbounded, fontWeight = FontWeight.SemiBold),
-        titleLarge = base.titleLarge.copy(fontFamily = Unbounded, fontWeight = FontWeight.SemiBold),
+        displayLarge = base.displayLarge.copy(fontFamily = Nunito, fontWeight = FontWeight.ExtraBold),
+        displayMedium = base.displayMedium.copy(fontFamily = Nunito, fontWeight = FontWeight.ExtraBold),
+        displaySmall = base.displaySmall.copy(fontFamily = Nunito, fontWeight = FontWeight.ExtraBold),
+        headlineLarge = base.headlineLarge.copy(fontFamily = Nunito, fontWeight = FontWeight.ExtraBold),
+        headlineMedium = base.headlineMedium.copy(fontFamily = Nunito, fontWeight = FontWeight.ExtraBold),
+        headlineSmall = base.headlineSmall.copy(fontFamily = Nunito, fontWeight = FontWeight.ExtraBold),
+        titleLarge = base.titleLarge.copy(fontFamily = Nunito, fontWeight = FontWeight.ExtraBold),
         titleMedium = base.titleMedium.copy(fontFamily = Inter, fontWeight = FontWeight.SemiBold),
         titleSmall = base.titleSmall.copy(fontFamily = Inter, fontWeight = FontWeight.SemiBold),
         bodyLarge = base.bodyLarge.copy(fontFamily = Inter),

@@ -38,13 +38,22 @@ struct MissionsView: View {
                         .frame(maxWidth: .infinity)
                         .listRowBackground(Color.clear)
                     }
+                    // Une carte par mission, comme Winix (choix de Ben du 2026-12-25).
                     ForEach(list) { mission in
                         Button { flow.open(mission, app: app) } label: {
                             MissionRow(mission: mission)
+                                .padding(6)
+                                .background(highlighted == mission.id ? Nexis.accent.opacity(0.10) : Nexis.surface,
+                                            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .strokeBorder(Nexis.line, lineWidth: 1))
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .missionMenu(mission, flow: flow)
-                        .listRowBackground(highlighted == mission.id ? Nexis.accent.opacity(0.10) : nil)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 18, bottom: 4, trailing: 18))
                     }
                 }
             }

@@ -56,17 +56,17 @@ struct NexisHubApp: App {
         #endif
         // Barres de navigation plates de Nexis (choix de Ben du 2026-12-23) :
         // fond plein et trait fin, comme les barres des onglets, titres en
-        // Unbounded marine. Le retour d'iOS (flèche et glissement) reste.
+        // Nunito marine. Le retour d'iOS (flèche et glissement) reste.
         let look = UINavigationBarAppearance()
         look.configureWithOpaqueBackground()
         look.backgroundColor = UIColor(Nexis.surface)
         look.shadowColor = UIColor(Nexis.line)
         look.titleTextAttributes = [
-            .font: NexisFont.ui("Unbounded", 17, .semibold, relativeTo: .headline),
+            .font: NexisFont.ui("Nunito", 17, .heavy, relativeTo: .headline),
             .foregroundColor: UIColor(Nexis.ink),
         ]
         look.largeTitleTextAttributes = [
-            .font: NexisFont.ui("Unbounded", 30, .semibold, relativeTo: .largeTitle),
+            .font: NexisFont.ui("Nunito", 30, .heavy, relativeTo: .largeTitle),
             .foregroundColor: UIColor(Nexis.ink),
         ]
         let bar = UINavigationBar.appearance()

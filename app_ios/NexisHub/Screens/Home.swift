@@ -114,10 +114,9 @@ struct HomeView: View {
     /// Les deux dernières prestations, pendant la première lecture.
     private var lastServicesPlaceholder: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(app.t("lastServices"))
-                .font(.title(18)).foregroundStyle(Nexis.ink)
+            NexisSectionHeader(title: app.t("lastServices"))
             VStack(spacing: 0) { MissionRowsPlaceholder(count: shown, padded: true) }
-                .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
     }
 
@@ -185,8 +184,7 @@ struct HomeView: View {
         let done = missions.filter { $0.status == .completed }
         let list = showDone ? done : ongoing
         return VStack(alignment: .leading, spacing: 12) {
-            Text(app.t("lastServices"))
-                .font(.title(18)).foregroundStyle(Nexis.ink)
+            NexisSectionHeader(title: app.t("lastServices")) { onTab(.missions) }
             NexisChoix(app.t("lastServices"), selection: $showDone, options: [(false, app.t("tabOngoing")), (true, app.t("tabDone"))])
             let outgoing = showDone ? nil : app.outgoing
             if list.isEmpty, outgoing == nil {
@@ -198,29 +196,23 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
             } else {
-                VStack(spacing: 0) {
+                // Une carte par mission, comme Winix (choix de Ben du 2026-12-25).
+                VStack(spacing: 8) {
                     if let outgoing {
                         OutgoingRow(outgoing: outgoing)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
+                            .nxCard(padding: 10)
                             .transition(.move(edge: .top).combined(with: .opacity))
-                        if !list.isEmpty { Divider().padding(.leading, 74) }
                     }
                     ForEach(list.prefix(shown)) { mission in
                         Button { flow.open(mission, app: app) } label: {
                             MissionRow(mission: mission)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 10)
+                                .nxCard(padding: 6)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .missionMenu(mission, flow: flow)
-                        if mission.id != list.prefix(shown).last?.id {
-                            Divider().padding(.leading, 74)
-                        }
                     }
                 }
-                .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .animation(.snappy, value: app.outgoing)
                 .animation(.snappy, value: list.map(\.id))
                 if list.count > shown {

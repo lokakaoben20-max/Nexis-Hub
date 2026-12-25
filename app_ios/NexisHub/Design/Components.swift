@@ -40,16 +40,16 @@ extension View {
     /// Carte de contenu : surface pleine, coins de 20 et trait fin, sans ombre.
     func nxCard(padding: CGFloat = 16) -> some View {
         self.padding(padding)
-            .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(Nexis.line, lineWidth: 1))
     }
 }
 
 // MARK: - Boutons Nexis
 
-/// Bouton en relief de Nexis, le même sur iPhone et Android : un bord plus
-/// foncé dessous, et le bouton s'enfonce quand on appuie.
+/// Bouton de Nexis, le même sur iPhone et Android : plat, aux coins doux,
+/// comme la maquette « Nexis sur Winix » choisie par Ben le 2026-12-25.
 struct NexisButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary, danger }
 
@@ -72,8 +72,8 @@ private struct NexisButtonBody: View {
     @State private var busy = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        let (fill, lip, text, border) = colors
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let (fill, _, text, border) = colors
         let down = configuration.isPressed && isEnabled && !busy
         return configuration.label
             .environment(\.nexisBarMorph, true)
@@ -81,25 +81,24 @@ private struct NexisButtonBody: View {
             .foregroundStyle(text)
             .padding(.vertical, 13)
             .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: 54)
+            .frame(maxWidth: .infinity, minHeight: 50)
             .opacity(busy ? 0 : 1)
             .background {
                 GeometryReader { geo in
-                    let radius: CGFloat = busy ? 6 : 16
+                    let radius: CGFloat = busy ? 6 : 14
                     let face = RoundedRectangle(cornerRadius: radius, style: .continuous)
                     ZStack {
                         face.fill(busy ? barTint.opacity(0.22) : fill)
                         if busy { NexisBarSweep(tint: barTint) }
                     }
-                    .overlay(face.strokeBorder(border, lineWidth: kind == .secondary && isEnabled && !busy ? 2 : 0))
+                    .overlay(face.strokeBorder(border, lineWidth: 0))
                     .clipShape(face)
                     .frame(height: busy ? 12 : geo.size.height)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .background(shape.fill(lip).offset(y: down ? 0 : 4).opacity(busy ? 0 : 1))
-            .offset(y: down ? 4 : 0)
-            .padding(.bottom, 4)
+            .opacity(down ? 0.82 : 1)
+            .scaleEffect(down ? 0.98 : 1)
             .animation(.easeOut(duration: 0.08), value: down)
             .contentShape(shape)
             .onPreferenceChange(NexisBusyKey.self) { value in
@@ -127,7 +126,7 @@ private struct NexisButtonBody: View {
             if org { return (Color(hex: 0x0E3A78), Color(hex: 0x021937), .white, .clear) }
             return (Nexis.brand, Color(hex: 0x0645B8), .white, .clear)
         case .secondary:
-            return (Nexis.surface, Nexis.ink, Nexis.ink, Nexis.ink)
+            return (Nexis.grey, Nexis.grey, Nexis.ink, .clear)
         case .danger:
             return (Color(hex: 0xE5484D), Color(hex: 0xB3262B), .white, .clear)
         }
@@ -375,57 +374,58 @@ extension AppModel {
     }
 }
 
+/// Une mission, façon Winix (choix de Ben du 2026-12-25, maquette « Nexis
+/// sur Winix ») : le prix dans un bloc bleu plein à gauche, le service, puis
+/// l'état en couleur et la commune. Une mission terminée prend le marine.
 struct MissionRow: View {
     @Environment(AppModel.self) private var app
     @Environment(\.nexisOrgSpace) private var org
     let mission: Mission
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            ServiceTile(mission, size: 44)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(mission.serviceName(app.language))
-                        .font(.body(16, .semibold, relativeTo: .headline))
-                        .foregroundStyle(Nexis.ink)
-                    Spacer(minLength: 8)
-                    if let amount = mission.amount {
-                        // Le prix en pastille bleue pleine (choix de Ben, modèles du 2026-12-25).
-                        Text(app.amountsHidden ? "•••" : app.money(amount))
-                            .font(.title(13, .semibold, relativeTo: .subheadline))
-                            .foregroundStyle(.white)
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(org ? Color(hex: 0x0E3A78) : Nexis.brand, in: Capsule())
-                    }
-                }
-                Text("\(mission.commune) · \(mission.reference)")
-                    .font(.body(13, relativeTo: .footnote))
-                    .foregroundStyle(Nexis.muted)
-                HStack(spacing: 6) {
-                    // L'état dans une pastille douce de sa couleur.
-                    HStack(spacing: 5) {
-                        Circle().fill(mission.status.tint).frame(width: 7, height: 7)
-                        Text(app.statusLabel(mission))
-                            .font(.body(12.5, .semibold, relativeTo: .footnote))
-                            .foregroundStyle(mission.status.tint)
-                            .lineLimit(1)
-                    }
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(mission.status.tint.opacity(0.12), in: Capsule())
-                    .layoutPriority(1)
-                    if let payment = app.paymentLabel(mission.payment) {
-                        Text(payment)
-                            .font(.body(12.5, relativeTo: .footnote))
-                            .foregroundStyle(Nexis.muted)
-                            .lineLimit(1)
-                    }
+        HStack(spacing: 10) {
+            priceBlock
+            ServiceTile(mission, size: 38)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(mission.serviceName(app.language))
+                    .font(.body(15, .bold, relativeTo: .headline))
+                    .foregroundStyle(Nexis.ink)
+                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Circle().fill(mission.status.tint).frame(width: 7, height: 7)
+                    Text(app.statusLabel(mission))
+                        .font(.body(13, .bold, relativeTo: .footnote))
+                        .foregroundStyle(mission.status.tint)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                    Text("· \(mission.commune)")
+                        .font(.body(13, .medium, relativeTo: .footnote))
+                        .foregroundStyle(Nexis.muted)
+                        .lineLimit(1)
                 }
             }
+            Spacer(minLength: 0)
         }
-        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
+    }
+
+    private var priceBlock: some View {
+        let amount = mission.amount
+        let fill: Color = {
+            if amount == nil { return Nexis.grey }
+            if mission.status == .completed || org { return Color(light: 0x021937, dark: 0x2A4F8F) }
+            return Nexis.brand
+        }()
+        let label = amount.map { app.amountsHidden ? "•••" : app.money($0) } ?? "—"
+        return Text(label)
+            .font(.body(14, .heavy, relativeTo: .subheadline))
+            .foregroundStyle(amount == nil ? Nexis.muted : Color.white)
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 10)
+            .frame(minWidth: 92, minHeight: 46)
+            .background(fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 
@@ -496,4 +496,33 @@ extension View {
 struct SheetTitle: Identifiable {
     let id: String
     init(_ id: String) { self.id = id }
+}
+
+/// Titre de section façon Winix : le titre à gauche, « Tout voir » en gris à droite.
+struct NexisSectionHeader: View {
+    @Environment(AppModel.self) private var app
+    let title: String
+    var onSeeAll: (() -> Void)? = nil
+
+    var body: some View {
+        HStack {
+            Text(title)
+                .font(.title(17, relativeTo: .title3))
+                .foregroundStyle(Nexis.ink)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            if let onSeeAll {
+                Button(action: onSeeAll) {
+                    HStack(spacing: 2) {
+                        Text(app.t("seeAll")).font(.body(13, .medium))
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                    }
+                    .foregroundStyle(Nexis.muted)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
 }

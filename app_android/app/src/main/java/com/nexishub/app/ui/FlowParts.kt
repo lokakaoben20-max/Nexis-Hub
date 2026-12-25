@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -585,21 +586,17 @@ fun <T> NexisChoix(options: List<Pair<T, String>>, selected: T, onSelect: (T) ->
         if (reduceMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.7f, stiffness = 500f),
         label = "choix-a-deux",
     )
+    // Style Winix (choix de Ben du 2026-12-25) : un rail gris, le choix actif
+    // sur une pastille blanche qui glisse.
     androidx.compose.foundation.layout.BoxWithConstraints(
-        Modifier.fillMaxWidth().height(48.dp).background(pick(0xFFEEF3FA, 0xFF16233A), RoundedCornerShape(14.dp)).padding(4.dp),
+        Modifier.fillMaxWidth().height(42.dp).background(p.grey, RoundedCornerShape(12.dp)).padding(3.dp),
     ) {
         val w = maxWidth / options.size.coerceAtLeast(1)
-        val shape = RoundedCornerShape(11.dp)
+        val shape = RoundedCornerShape(9.dp)
         Box(
-            Modifier.offset(x = w * position).width(w).height(40.dp)
-                .drawBehind {
-                    drawRoundRect(
-                        if (org) Nexis.navy else Color(0xFF0645B8),
-                        topLeft = androidx.compose.ui.geometry.Offset(0f, 3.dp.toPx()),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(11.dp.toPx()),
-                    )
-                }
-                .background(if (org) Color(0xFF0E3A78) else Nexis.brand, shape),
+            Modifier.offset(x = w * position).width(w).height(36.dp)
+                .shadow(1.dp, shape)
+                .background(p.surface, shape),
         )
         Row(Modifier.fillMaxSize()) {
             options.forEachIndexed { i, (value, label) ->
@@ -608,7 +605,7 @@ fun <T> NexisChoix(options: List<Pair<T, String>>, selected: T, onSelect: (T) ->
                         .selectable(selected = i == index, role = Role.Tab) { onSelect(value) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(label, style = body(15, FontWeight.SemiBold, if (i == index) Color.White else p.ink), maxLines = 1)
+                    Text(label, style = body(14, FontWeight.Bold, if (i == index) p.ink else p.muted), maxLines = 1)
                 }
             }
         }
@@ -617,20 +614,13 @@ fun <T> NexisChoix(options: List<Pair<T, String>>, selected: T, onSelect: (T) ->
 
 // Lignes de liste
 
-/** Icône d'une ligne de liste Nexis : pleine et marine, dans un petit carré
- * bleu clair (maquette « Les pièces de l'app NexisHub »). */
+/** Icône d'une ligne de liste Nexis, façon Winix (choix de Ben du
+ * 2026-12-25) : l'icône seule, sans carré, à la couleur du texte. */
 @Composable
 fun NexisRowIcon(icon: ImageVector) {
     val p = LocalPalette.current
-    val org = LocalOrgSpace.current
-    Box(
-        Modifier.size(40.dp).then(
-            if (org) Modifier.background(Nexis.orgGradient, RoundedCornerShape(12.dp))
-            else Modifier.background(p.soft, RoundedCornerShape(12.dp)),
-        ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = if (org) Color.White else p.ink, modifier = Modifier.size(21.dp))
+    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = p.ink, modifier = Modifier.size(23.dp))
     }
 }
 

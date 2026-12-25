@@ -633,36 +633,37 @@ struct NexisChoix<T: Hashable>: View {
     var body: some View {
         let index = options.firstIndex(where: { $0.0 == selection }) ?? 0
         GeometryReader { geo in
-            let w = (geo.size.width - 8) / CGFloat(max(options.count, 1))
+            let w = (geo.size.width - 6) / CGFloat(max(options.count, 1))
+            // Style Winix (choix de Ben du 2026-12-25) : un rail gris, le
+            // choix actif sur une pastille blanche qui glisse.
             ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(org ? Color(hex: 0x0E3A78) : Nexis.brand)
-                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(org ? Nexis.navy : Color(hex: 0x0645B8)).offset(y: 3))
-                    .frame(width: w, height: 40)
-                    .offset(x: 4 + CGFloat(index) * w)
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Nexis.surface)
+                    .shadow(color: .black.opacity(0.10), radius: 1.5, y: 1)
+                    .frame(width: w, height: 36)
+                    .offset(x: 3 + CGFloat(index) * w)
                 HStack(spacing: 0) {
                     ForEach(Array(options.enumerated()), id: \.offset) { i, option in
                         Button {
                             selection = option.0
                         } label: {
                             Text(option.1)
-                                .font(.body(15, .semibold, relativeTo: .subheadline))
-                                .foregroundStyle(i == index ? Color.white : Nexis.ink)
+                                .font(.body(14, .bold, relativeTo: .subheadline))
+                                .foregroundStyle(i == index ? Nexis.ink : Nexis.muted)
                                 .lineLimit(1)
-                                .frame(width: w, height: 40)
+                                .frame(width: w, height: 36)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(i == index ? [.isSelected, .isButton] : .isButton)
                     }
                 }
-                .padding(.horizontal, 4)
+                .padding(.horizontal, 3)
             }
-            .frame(height: 48, alignment: .center)
+            .frame(height: 42, alignment: .center)
         }
-        .frame(height: 48)
-        .background(Color(light: 0xEEF3FA, dark: 0x16233A), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .frame(height: 42)
+        .background(Nexis.grey, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7), value: index)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
@@ -678,14 +679,13 @@ struct NexisRowIcon: View {
     @Environment(\.nexisOrgSpace) private var org
 
     var body: some View {
-        // La version pleine du symbole quand elle existe.
-        let full = UIImage(systemName: symbol + ".fill") != nil ? symbol + ".fill" : symbol
-        Image(systemName: full)
-            .font(.system(size: 18, weight: .semibold))
-            .foregroundStyle(org ? Color.white : Nexis.ink)
-            .frame(width: 40, height: 40)
-            .background(org ? AnyShapeStyle(Nexis.orgGradient) : AnyShapeStyle(Nexis.soft),
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        // Façon Winix (choix de Ben du 2026-12-25) : l'icône au trait,
+        // seule, sans carré, à la couleur du texte.
+        let line = symbol.hasSuffix(".fill") ? String(symbol.dropLast(5)) : symbol
+        Image(systemName: line)
+            .font(.system(size: 19, weight: .regular))
+            .foregroundStyle(Nexis.ink)
+            .frame(width: 28, height: 28)
             .accessibilityHidden(true)
     }
 }

@@ -119,6 +119,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nexishub.app.AppModel
 import com.nexishub.app.ui.NexisChoix
+import com.nexishub.app.ui.SectionHeader
 import com.nexishub.app.ui.NexisRowIcon
 import com.nexishub.app.ui.Illustration
 import com.nexishub.app.ui.IllustrationImage
@@ -644,7 +645,7 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
                 // Les deux dernières prestations, pendant la première lecture.
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(app.t("lastServices"), style = title(18, color = p.ink))
+                        SectionHeader(app.t("lastServices"))
                         MissionRowsPlaceholder(shown, Modifier.nexisCard(p))
                     }
                 }
@@ -668,7 +669,7 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
             } else {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(app.t("lastServices"), style = title(18, color = p.ink))
+                        SectionHeader(app.t("lastServices")) { onTab(1) }
                         OngoingDoneSwitch(showDone) { showDone = it }
                         if (list.isEmpty() && outgoing == null) {
                             EmptyMissions(190.dp)
@@ -690,17 +691,17 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
     }
 }
 
-/** Les missions dans leur carte, la demande qui part en tête. */
+/** Les missions, une carte chacune comme Winix, la demande qui part en tête. */
 @Composable
 private fun MissionList(missions: List<Mission>, p: NexisPalette, outgoing: OutgoingRequest?, highlighted: Int? = null) {
-    Column(Modifier.nexisCard(p).animateContentSize()) {
+    Column(Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (outgoing != null) {
-            OutgoingRow(outgoing)
-            if (missions.isNotEmpty()) HorizontalDivider(Modifier.padding(start = 74.dp), color = p.line)
+            Box(Modifier.fillMaxWidth().nexisCard(p)) { OutgoingRow(outgoing) }
         }
-        missions.forEachIndexed { index, mission ->
-            key(mission.id) { MissionEntry(mission, highlighted = mission.id == highlighted) }
-            if (index < missions.lastIndex) HorizontalDivider(Modifier.padding(start = 74.dp), color = p.line)
+        missions.forEach { mission ->
+            key(mission.id) {
+                Box(Modifier.fillMaxWidth().nexisCard(p)) { MissionEntry(mission, highlighted = mission.id == highlighted) }
+            }
         }
     }
 }

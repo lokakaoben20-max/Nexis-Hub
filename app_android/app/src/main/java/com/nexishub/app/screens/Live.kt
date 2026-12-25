@@ -143,7 +143,7 @@ fun MissionEntry(mission: Mission, highlighted: Boolean = false) {
                     onLongClick = { menu = true },
                     onClick = { flow.open(mission, app) },
                 )
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 6.dp, vertical = 6.dp),
         )
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             val (openKey, openIcon) = when (mission.status) {
