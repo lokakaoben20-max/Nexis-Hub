@@ -49,6 +49,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalContext
@@ -304,7 +305,7 @@ private fun ServiceCell(item: CatalogService, tour: Int, delayMs: Long, onClick:
     val p = LocalPalette.current
     val shape = RoundedCornerShape(20.dp)
     Column(
-        Modifier.heightIn(min = 112.dp).background(p.surface, shape).border(0.5.dp, p.line, shape)
+        Modifier.heightIn(min = 112.dp).clip(shape).background(p.surface, shape).border(0.5.dp, p.line, shape)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(vertical = 12.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

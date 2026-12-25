@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -447,7 +448,7 @@ private fun ConfirmDecision(confirmation: TeamConfirmation, onDone: () -> Unit) 
                 confirmation.choices.forEach { number ->
                     val chosen = picked == number
                     Box(
-                        Modifier.weight(1f).heightIn(min = 72.dp)
+                        Modifier.weight(1f).heightIn(min = 72.dp).clip(RoundedCornerShape(16.dp))
                             .background(if (chosen) p.soft else p.surface, RoundedCornerShape(16.dp))
                             .border(
                                 BorderStroke(if (chosen) 2.dp else 1.dp, if (chosen) Nexis.brand else p.line),

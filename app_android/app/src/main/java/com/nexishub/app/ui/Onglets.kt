@@ -23,6 +23,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -206,9 +210,12 @@ fun NexisBarreOnglets(
             Row(Modifier.fillMaxSize()) {
                 items.forEach { item ->
                     val on = item.index == selected
-                    Column(
+                    // L'effet du toucher prend la forme de la pastille, au lieu du
+                    // carré gris de l'onglet entier (retour de Ben du 2026-12-25).
+                    val press = remember { MutableInteractionSource() }
+                    Box(
                         Modifier.weight(1f).fillMaxHeight()
-                            .selectable(selected = on, role = Role.Tab) {
+                            .selectable(selected = on, role = Role.Tab, interactionSource = press, indication = null) {
                                 val now = SystemClock.uptimeMillis()
                                 if (lastTap.first == item.index && now - lastTap.second < 400) {
                                     lastTap = -1 to 0L
@@ -218,6 +225,13 @@ fun NexisBarreOnglets(
                                 }
                                 onSelect(item.index)
                             },
+                    ) {
+                    Box(
+                        Modifier.matchParentSize().padding(horizontal = 6.dp, vertical = 3.dp)
+                            .clip(shape).indication(press, ripple()),
+                    )
+                    Column(
+                        Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                     ) {
@@ -234,6 +248,7 @@ fun NexisBarreOnglets(
                                     .background(if (on) Color.White else Color.Transparent, RoundedCornerShape(2.dp)),
                             )
                         }
+                    }
                     }
                 }
             }
