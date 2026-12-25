@@ -15,7 +15,7 @@ Descente : refuse de tourner s'il existe un fichier d'identité, un dossier
 ou un vérificateur (elle ne détruit jamais une donnée).
 
 Revision ID: f1e2d3c4b5a6
-Revises: e2f3a4b5c6d7
+Revises: f3a4b5c6d7e8
 Create Date: 2026-12-25
 """
 
@@ -25,7 +25,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "f1e2d3c4b5a6"
-down_revision: Union[str, Sequence[str], None] = "e2f3a4b5c6d7"
+down_revision: Union[str, Sequence[str], None] = "f3a4b5c6d7e8"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

@@ -115,3 +115,12 @@ def payout_destination(db, account_id: int, phone: str = "+243970000000", operat
     from backend.app import destinations
 
     return destinations.add_destination(db, account_id=account_id, operator=operator, phone=phone).id
+
+
+def quote_facts(name: str = "Prestataire") -> dict:
+    """Faits figés d'un devis écrit directement en base (sans crud)."""
+    names = {"fr": "Plomberie", "ln": "Plomberie", "en": "Plumbing"}
+    return {
+        "issuer": {"kind": "individual", "name": name}, "service": names, "specialty": None, "commune": "Gombe",
+        "valid_until": "2026-12-27T12:00:00", "terms": [],
+    }

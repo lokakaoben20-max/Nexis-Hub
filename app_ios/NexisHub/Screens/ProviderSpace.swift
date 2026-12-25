@@ -86,6 +86,7 @@ extension AppModel {
 
     func jobStatus(_ job: ProviderJob) -> String {
         let name = job.clientFirstName
+        if job.releasedAt != nil { return t("jobReleasedTitle") }
         if job.steps[.finished] != nil { return t("jobWaitingClient", ["name": name]) }
         if job.steps[.arrived] != nil { return t("jobOnSite") }
         if job.arrivalSignaled { return t("jobArrivalPending", ["name": name]) }
@@ -332,7 +333,7 @@ struct JobCard: View {
                         .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                PaymentPill(state: .secured, text: app.money(job.amount))
+                PaymentPill(state: job.releasedAt == nil ? .secured : .released, text: app.money(job.amount))
             }
             .nxCard(padding: 14)
             .contentShape(Rectangle())
@@ -756,13 +757,29 @@ struct ProviderJobView: View {
     @State private var busy = false
     @State private var code = ""
     @State private var codeError: String?
+    /// Vibrations de réussite : seulement quand l'écran, déjà ouvert, reçoit
+    /// du serveur le nouvel état (jamais à l'ouverture d'une mission déjà
+    /// terminée).
+    @State private var finishedTick = 0
+    @State private var releasedTick = 0
 
     var body: some View {
         Group {
             if let job { content(job) } else { FlowLoading(label: app.t("jobTitle")) }
         }
         .flowTitle(app.t("jobTitle"), subtitle: job.map { "\($0.service.name(app.language)) · \($0.commune)" })
-        .task(id: app.revision) { job = try? await app.repository.providerJob(missionId: missionId) }
+        .task(id: app.revision) {
+            guard let loaded = try? await app.repository.providerJob(missionId: missionId) else { return }
+            if let old = job {
+                withAnimation(NexisMotion.enter) { job = loaded }
+                if old.steps[.finished] == nil, loaded.steps[.finished] != nil { finishedTick += 1 }
+                if old.releasedAt == nil, loaded.releasedAt != nil { releasedTick += 1 }
+            } else {
+                job = loaded
+            }
+        }
+        .sensoryFeedback(.success, trigger: finishedTick)
+        .sensoryFeedback(.success, trigger: releasedTick)
     }
 
     private func content(_ job: ProviderJob) -> some View {
@@ -770,6 +787,7 @@ struct ProviderJobView: View {
         let steps = job.steps
         let arrived = steps[.arrived] != nil
         let finished = steps[.finished] != nil
+        let released = job.releasedAt != nil
         let waitingArrival = job.arrivalSignaled && !arrived
         let current = ProviderStep.allCases.first { steps[$0] == nil } ?? .finished
         func item(_ title: String, sub: String? = nil, _ step: ProviderStep) -> StepItem {
@@ -785,7 +803,14 @@ struct ProviderJobView: View {
                             flow.comingSoon = SheetTitle(app.t("messageLabel"))
                         }
                     }
-                    PaymentPill(state: .secured, text: app.t("securedAmount", ["amount": app.money(job.amount)]))
+                    Group {
+                        if released {
+                            PaymentPill(state: .released)
+                        } else {
+                            PaymentPill(state: .secured, text: app.t("securedAmount", ["amount": app.money(job.amount)]))
+                        }
+                    }
+                    .transition(.opacity)
                 }
                 .nxCard(padding: 14)
                 if !finished {
@@ -829,15 +854,27 @@ struct ProviderJobView: View {
                         InfoNote(text: app.t("codeLocked", ["name": name]), kind: .danger, systemImage: "lock.fill")
                     }
                 }
-                if finished {
-                    InfoNote(text: app.t("finishedNote", ["name": name]), kind: .violet)
+                if released {
+                    releasedCard.transition(Self.cardTransition)
+                } else if finished {
+                    waitCard(name: name).transition(Self.cardTransition)
                 }
             }
             .flowScreen()
         }
         .scrollDismissesKeyboard(.interactively)
         .bottomActions {
-            if let primary = primaryAction(job, arrived: arrived, finished: finished, waitingArrival: waitingArrival) {
+            if finished {
+                DoneBar(text: app.t("stepWorkDone"))
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            } else if arrived {
+                HoldToConfirmButton(title: app.t("btnFinished"), hint: app.t("holdHint"),
+                                    confirmTitle: app.t("finishConfirmTitle"),
+                                    confirmYes: app.t("finishConfirmYes"), cancel: app.t("cancel"),
+                                    busy: busy) {
+                    run { _ = try await app.repository.finishJob(missionId: job.missionId) }
+                }
+            } else if let primary = primaryAction(job, waitingArrival: waitingArrival) {
                 Button { run(primary.action) } label: {
                     BusyLabel(text: primary.title, systemImage: primary.symbol, busy: busy)
                 }
@@ -858,14 +895,11 @@ struct ProviderJobView: View {
         let action: () async throws -> Void
     }
 
-    private func primaryAction(_ job: ProviderJob, arrived: Bool, finished: Bool,
-                               waitingArrival: Bool) -> Primary? {
+    /// Les étapes avant l'arrivée. « J'ai terminé » est le bouton à maintenir.
+    private func primaryAction(_ job: ProviderJob, waitingArrival: Bool) -> Primary? {
         let repo = app.repository
         let id = job.missionId
-        if finished || waitingArrival { return nil }
-        if arrived {
-            return Primary(title: app.t("btnFinished"), symbol: "checkmark") { _ = try await repo.finishJob(missionId: id) }
-        }
+        if waitingArrival { return nil }
         if job.steps[.leftHome] != nil {
             return Primary(title: app.t("btnArrived"), symbol: "mappin.and.ellipse") {
                 _ = try await repo.signalArrival(missionId: id)
@@ -874,6 +908,44 @@ struct ProviderJobView: View {
         return Primary(title: app.t("btnLeave"), symbol: "location.north.fill") {
             _ = try await repo.leaveForJob(missionId: id)
         }
+    }
+
+    private static let cardTransition = AnyTransition.opacity
+        .combined(with: .offset(y: 12))
+        .combined(with: .scale(scale: 0.96))
+
+    /// Après « J'ai terminé » : l'argent reste sécurisé pendant le délai.
+    private func waitCard(name: String) -> some View {
+        VStack(spacing: 12) {
+            ZStack {
+                Circle().stroke(Nexis.brand, lineWidth: 4)
+                Text(app.t("finishedWaitBadge")).font(.title(17, .semibold)).foregroundStyle(Nexis.ink)
+            }
+            .frame(width: 84, height: 84)
+            .accessibilityHidden(true)
+            Text(app.t("finishedWaitTitle", ["name": name]))
+                .font(.title(17, .semibold, relativeTo: .headline)).foregroundStyle(Nexis.ink)
+            Text(app.t("finishedWaitText"))
+                .font(.body(15)).foregroundStyle(Nexis.muted)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .nxCard(padding: 20)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var releasedCard: some View {
+        VStack(spacing: 12) {
+            ConfirmedBadge()
+            Text(app.t("jobReleasedTitle"))
+                .font(.title(17, .semibold, relativeTo: .headline)).foregroundStyle(Nexis.ink)
+            Text(app.t("jobReleasedText"))
+                .font(.body(15)).foregroundStyle(Nexis.muted)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .nxCard(padding: 20)
+        .accessibilityElement(children: .combine)
     }
 
     private func codeEntry(_ job: ProviderJob) -> some View {

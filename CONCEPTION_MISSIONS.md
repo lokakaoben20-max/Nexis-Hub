@@ -39,6 +39,17 @@ Plan complet : `/mnt/project-files/socle/plan-socle-missions-devis-2026-11-06.md
   `quote_not_open`. Un devis accepté ne se refuse plus.
 - `GET /api/bot/quotes/{id}` : client de la mission, auteur du devis, admin.
   Pour tout autre : `quote_not_found` (404), comme un numéro inconnu.
+- `GET /api/bot/quotes/{id}/pdf` (`backend/app/devis_pdf.py`) : le même devis
+  en PDF, pour les mêmes personnes, dans la langue de qui le demande. Il ne
+  montre ni commission, ni net, ni identité du client. Il ne lit que des
+  faits figés à l'envoi (`bot_quotes.document_facts` : nom de l'auteur,
+  service, commune, date de validité promise, versions des conditions qu'il
+  avait acceptées) et les lignes du devis : un nom changé ensuite ne change
+  aucun PDF, deux lectures donnent le même fichier. Mise en page Typst
+  (`backend/app/pdf/devis.typ`), où un texte écrit par une personne arrive
+  comme une donnée, jamais comme du code. Bouton « Devis en PDF »
+  (`quote_pdf_<n>`) sur Telegram (client et prestataire) et WhatsApp (client).
+  Les devis d'entreprise (en-tête légal figé) attendent les comptes entreprises.
 - Paiement (wallet `POST /api/bot/missions/{id}/fund`, Mobile Money
   `POST /api/bot/missions/{id}/payment-intents`) : le canal n'envoie que le
   numéro du devis. Montant, devise, prestataire et urgence sont relus dans le

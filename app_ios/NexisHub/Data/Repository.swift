@@ -848,7 +848,7 @@ final class DemoRepository: NexisRepository {
 
     func providerHome() async throws -> ProviderHome {
         let securedFrancs = jobs
-            .filter { $0.steps[.finished] == nil && $0.amount.currency == .cdf }
+            .filter { $0.releasedAt == nil && $0.amount.currency == .cdf }
             .reduce(0) { $0 + $1.amount.minorUnits }
         return ProviderHome(inService: inService, communes: ["Limete", "Gombe"],
                             available: Money(120_000, .cdf), secured: Money(securedFrancs, .cdf),
@@ -1208,6 +1208,12 @@ final class DemoRepository: NexisRepository {
         case "provider-empty": demoNoProviderWork = true
         case "quotes-empty": demoNoQuotes = true
         case "notifications-offline": demoOffline = true
+        case "job-onsite", "job-finished", "job-released":
+            var job = jobs[0]
+            job.steps[.arrived] = ago(minutes: 7)
+            if capture != "job-onsite" { job.steps[.finished] = ago(minutes: 3) }
+            if capture == "job-released" { job.releasedAt = ago(minutes: 1) }
+            jobs[0] = job
         case "maintenance", "wallet-maintenance": demoMaintenance = true
         case "org-pending": orgs = [demoOrg(role: .representative, status: .reviewing)]
         case "org-correction": orgs = [demoOrg(role: .representative, status: .correction)]

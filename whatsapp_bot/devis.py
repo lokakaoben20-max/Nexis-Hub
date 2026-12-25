@@ -25,6 +25,7 @@ from whatsapp_bot.backend import Refused
 MISSION_ROW = "mis:"
 QUOTE_ACCEPT = "quote_accept_"
 QUOTE_REJECT = "quote_reject_"
+QUOTE_PDF = "quote_pdf_"
 TERMS_STEP = "quote:terms"
 TERMS_ACCEPT = "q:terms:accept"
 TERMS_DECLINE = "q:terms:decline"
@@ -62,7 +63,7 @@ def _plain(value: str) -> str:
 def handles(choice: str | None, state: dict) -> bool:
     if state.get("step") == TERMS_STEP:
         return True
-    return bool(choice) and choice.startswith((MISSION_ROW, QUOTE_ACCEPT, QUOTE_REJECT))
+    return bool(choice) and choice.startswith((MISSION_ROW, QUOTE_ACCEPT, QUOTE_REJECT, QUOTE_PDF))
 
 
 def _number(choice: str, prefix: str) -> int | None:
@@ -94,6 +95,9 @@ class QuotesFlow:
 
     async def handle(self, message: meta.Incoming, state: dict, lang: str, name: str) -> tuple[list, dict]:
         choice = message.choice if message.kind == meta.CHOICE else None
+        if choice and choice.startswith(QUOTE_PDF):
+            # Lecture seule : l'étape en cours (conditions à accepter...) reste.
+            return await self._pdf(message, _number(choice, QUOTE_PDF), lang), state
         if state.get("step") == TERMS_STEP:
             return await self._on_terms(message, state, lang, name, choice)
         if choice.startswith(MISSION_ROW):
@@ -135,7 +139,12 @@ class QuotesFlow:
         open_quotes = [quote for quote in quotes if quote.get("status") == "pending"]
         for quote in accepted:
             amount, currency = amount_text(quote["amount"], quote["currency"])
-            messages.append(meta.Text(text("wa_quote_accepted_line", lang, amount=amount, currency=currency, provider=_provider(quote))))
+            messages.append(
+                meta.Buttons(
+                    body=text("wa_quote_accepted_line", lang, amount=amount, currency=currency, provider=_provider(quote)),
+                    buttons=((f"{QUOTE_PDF}{quote['id']}", text("wa_btn_quote_pdf", lang)),),
+                )
+            )
             if _unpaid(mission):
                 messages.append(await self.conversation.payments.pay_card(message.bsuid, {**quote, "mission_id": mission["mission_id"]}, lang))
         if not accepted:
@@ -168,12 +177,26 @@ class QuotesFlow:
         buttons = (
             (f"{QUOTE_ACCEPT}{quote['id']}", text("wa_btn_quote_accept", lang)),
             (f"{QUOTE_REJECT}{quote['id']}", text("wa_btn_quote_reject", lang)),
+            (f"{QUOTE_PDF}{quote['id']}", text("wa_btn_quote_pdf", lang)),
         )
         body = text("wa_quote", lang, lines_block=f"{lines}\n\n" if lines else "", **values)
         if len(body) <= meta.MAX_INTERACTIVE_BODY:
             return [meta.Buttons(body=body, buttons=buttons)]
         card = text("wa_quote", lang, lines_block="", **values)
         return [meta.Text(lines), meta.Buttons(body=_cut(card, meta.MAX_INTERACTIVE_BODY), buttons=buttons)]
+
+    async def _pdf(self, message, quote_id, lang) -> list:
+        """Le devis en PDF : pour son client seulement, le backend vérifie."""
+        try:
+            if quote_id is None:
+                raise Refused("quote_not_found", 404)
+            content, name = await self.backend.quote_pdf(message.bsuid, quote_id)
+        except Refused as refusal:
+            if refusal.code not in UNKNOWN_REFUSALS:
+                raise
+            return [meta.Text(text("wa_quote_unknown", lang))]
+        caption = text("quote_pdf_caption", lang, reference=name.removesuffix(".pdf"))
+        return [meta.Document(content=content, filename=name, caption=caption)]
 
     # --- Décisions ---------------------------------------------------------------------
 

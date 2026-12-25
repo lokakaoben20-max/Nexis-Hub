@@ -223,6 +223,17 @@ def missing(db: Session, account_id: int | None, role: str, now: datetime | None
     ]
 
 
+def accepted_versions(db: Session, account_id: int, role: str, now: datetime | None = None) -> list[dict]:
+    """Versions en vigueur de ce rôle que ce compte a acceptées, à garder avec
+    ce qu'il envoie (un devis). N'autorise rien : c'est `require` qui refuse."""
+    current = [current_version(db, key, now) for key in REQUIRED_DOCUMENTS[role]]
+    return [
+        {"document_key": version.document_key, "version": version.version}
+        for version in current
+        if version is not None and _accepted(db, account_id, version.id)
+    ]
+
+
 def held_roles(db: Session, account_id: int | None) -> list[str]:
     account = db.get(NexisAccount, account_id) if account_id is not None else None
     roles = set(account.roles or []) if account is not None else set()

@@ -88,6 +88,7 @@ MAX_ROW_TITLE = 24
 WHATSAPP_ACTIONS = (
     "quote_accept_",
     "quote_reject_",
+    "quote_pdf_",
     "client_confirm_done_",
     "client_report_issue_",
     "presence_yes_",

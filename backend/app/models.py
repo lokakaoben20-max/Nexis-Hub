@@ -371,6 +371,10 @@ class BotQuote(Base):
     replaces_quote_id: Mapped[int | None] = mapped_column(ForeignKey("bot_quotes.id"), nullable=True)
     # Au-delà, le client ne peut plus accepter cette version.
     valid_until: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    # Figé à l'envoi (backend/app/devis_pdf.py : frozen_facts) : nom de qui
+    # émet le devis, service, commune, date de validité promise, et versions des conditions que le
+    # prestataire avait acceptées. Le PDF ne lit que cela, jamais le profil.
+    document_facts: Mapped[dict] = mapped_column(JSON, nullable=False)
 
 
 class BotQuoteLine(Base):
