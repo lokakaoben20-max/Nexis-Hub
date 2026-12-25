@@ -109,7 +109,8 @@ jobs:
           set -o pipefail
           xcodebuild build -project NexisHub.xcodeproj -scheme NexisHub -configuration Release \
             -sdk iphoneos -destination "generic/platform=iOS" -derivedDataPath build-device \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -20
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > build-device.log 2>&1 \
+            || { grep -E "error:|^[0-9]+\.[[:space:]]|Assertion|fatal" build-device.log | cut -c1-600 | tail -40 || true; tail -20 build-device.log; exit 1; }
           rm -rf Payload && mkdir Payload
           cp -R build-device/Build/Products/Release-iphoneos/NexisHub.app Payload/
           ditto -c -k --sequesterRsrc --keepParent Payload livrable/NexisHub-non-signee.ipa
@@ -127,7 +128,8 @@ jobs:
           xcodebuild build -project NexisHub.xcodeproj -scheme NexisHub -configuration Release \
             -sdk iphoneos -destination "generic/platform=iOS" -derivedDataPath build-serveur \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            NEXIS_API_BASE_URL="$NEXIS_API_BASE_URL" | tail -20
+            NEXIS_API_BASE_URL="$NEXIS_API_BASE_URL" > build-serveur.log 2>&1 \
+            || { grep -E "error:|^[0-9]+\.[[:space:]]|Assertion|fatal" build-serveur.log | cut -c1-600 | tail -40 || true; tail -20 build-serveur.log; exit 1; }
           rm -rf Payload && mkdir Payload
           cp -R build-serveur/Build/Products/Release-iphoneos/NexisHub.app Payload/
           ditto -c -k --sequesterRsrc --keepParent Payload livrable/NexisHub-serveur-non-signee.ipa
@@ -167,7 +169,7 @@ jobs:
           for screen in welcome phone code signup home missions wallet profile services outgoing kept services-kept services-search photo about; do
             shoot "$screen" light fr
           done
-          for screen in tracking quotes showcase quote-detail pay pending pending-secured pending-failed confirm report mission-done review review-sent dispute decision provider request quote-check job job-onsite job-finished job-released info devices alerts help legal become become-identity become-wrong-side become-verso become-selfie become-review become-passport become-wrong-page become-portfolio portfolio portfolio-locked; do
+          for screen in tracking quotes showcase quote-detail pay pending pending-secured pending-failed confirm report mission-done review review-sent dispute decision provider request quote-check job job-onsite job-finished job-released diagnostic-offers diagnostic-pay diagnostic-booked diagnostic-ongoing diagnostic-report diagnostic-propose diagnostic-job diagnostic-job-done diagnostic-findings diagnostic-setting info devices alerts help legal become become-identity become-wrong-side become-verso become-selfie become-review become-passport become-wrong-page become-portfolio portfolio portfolio-locked; do
             shoot "$screen" light fr
           done
           for screen in protect protect-bio lock security; do

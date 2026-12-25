@@ -24,6 +24,13 @@ enum MissionRoute: Hashable {
     case dispute(Int)
     case sendQuote(Int)
     case job(Int)
+    // Diagnostic (voir Diagnostic.swift).
+    case diagnosticOffers(Int)
+    case diagnosticPay(mission: Int, offer: Int)
+    case diagnosticPending(mission: Int, offer: Int, via: MobileOperator)
+    case diagnosticFollow(Int)
+    case diagnosticPropose(Int)
+    case diagnosticSetting
     // Écrans ouverts depuis le profil.
     case profileInfo
     case devices
@@ -68,6 +75,13 @@ enum MissionRoute: Hashable {
         case "decision": return [.dispute(44)]
         case "request", QuoteCheckDemo.capture: return [.sendQuote(71)]
         case "job", "job-onsite", "job-finished", "job-released": return [.job(61)]
+        case "diagnostic-offers": return [.diagnosticOffers(54)]
+        case "diagnostic-pay": return [.diagnosticOffers(54), .diagnosticPay(mission: 54, offer: 541)]
+        case "diagnostic-booked", "diagnostic-ongoing", "diagnostic-report": return [.diagnosticFollow(54)]
+        case "diagnostic-propose": return [.diagnosticPropose(73)]
+        case "diagnostic-job", "diagnostic-job-done": return [.job(62)]
+        case DiagnosticDemo.findings: return [.job(62), .sendQuote(62)]
+        case "diagnostic-setting": return [.diagnosticSetting]
         case "info": return [.profileInfo]
         case "devices": return [.devices]
         case "alerts": return [.notificationSettings]
@@ -98,6 +112,7 @@ enum MissionRoute: Hashable {
     /// Captures qui se font dans l'espace prestataire.
     static let providerCaptures: Set<String> = [
         "provider", "request", "job", "job-onsite", "job-finished", "job-released", QuoteCheckDemo.capture,
+        "diagnostic-propose", "diagnostic-job", "diagnostic-job-done", DiagnosticDemo.findings, "diagnostic-setting",
     ]
 
     /// Captures qui se font depuis l'onglet Profil.
@@ -122,7 +137,9 @@ final class MissionFlow {
     /// Comme l'app Flutter (`openMission`) : l'écran qui suit l'état réel.
     func open(_ mission: Mission, app: AppModel) {
         switch mission.status {
-        case .pending: pendingNotice = mission
+        case .pending:
+            if mission.diagnosticOffers == nil { pendingNotice = mission } else { path.append(.diagnosticOffers(mission.id)) }
+        case .diagnosticBooked, .diagnosing: path.append(.diagnosticFollow(mission.id))
         case .quoted: path.append(.quotes(mission.id))
         case .confirmed, .inProgress, .awaitingConfirmation: path.append(.tracking(mission.id))
         case .disputed: path.append(.dispute(mission.id))
@@ -208,6 +225,13 @@ private struct MissionScreen: View {
         case .dispute(let id): DisputeView(missionId: id)
         case .sendQuote(let id): SendQuoteView(missionId: id)
         case .job(let id): ProviderJobView(missionId: id)
+        case .diagnosticOffers(let id): DiagnosticOffersView(missionId: id)
+        case .diagnosticPay(let mission, let offer): DiagnosticPayView(missionId: mission, offerId: offer)
+        case .diagnosticPending(let mission, let offer, let via):
+            DiagnosticPendingView(missionId: mission, offerId: offer, mobileOperator: via)
+        case .diagnosticFollow(let id): DiagnosticFollowView(missionId: id)
+        case .diagnosticPropose(let id): DiagnosticProposeView(missionId: id)
+        case .diagnosticSetting: DiagnosticSettingView()
         case .profileInfo: ProfileInfoView()
         case .devices: DevicesView()
         case .notificationSettings: NotificationSettingsView()
@@ -439,6 +463,8 @@ struct QuotesView: View {
     @State private var mission: Mission?
     @State private var quotes: [Quote] = []
     @State private var showcases: [Int: ProviderShowcase] = [:]
+    /// Le constat du diagnostic, s'il y en a eu un.
+    @State private var findings: String?
     @State private var shown: ShownShowcase?
     /// Le devis ouvert en détail (toutes ses lignes).
     @State private var detailed: Quote?
@@ -459,6 +485,7 @@ struct QuotesView: View {
                             Pill(tone: .wait, systemImage: "mappin",
                                  text: ([mission.commune] + [mission.detail].compactMap { $0 }).joined(separator: ", "))
                         }
+                        if let findings { DiagnosticReminder(missionId: missionId, findings: findings) }
                         ForEach(Array(quotes.enumerated()), id: \.element.id) { index, quote in
                             QuoteCard(quote: quote, best: index == 0 && quotes.count > 1,
                                       onShowcase: showcases[quote.id].map { showcase -> () -> Void in
@@ -501,11 +528,13 @@ struct QuotesView: View {
                 if let fresh { mission = fresh }
                 return
             }
+            let booking = (try? await app.repository.diagnosticBooking(missionId: missionId)) ?? nil
             let known = Set(quotes.map(\.id))
             let new = mission == nil ? [] : read.filter { !known.contains($0.id) }
             withAnimation(.snappy) {
                 if let fresh { mission = fresh }
                 quotes = read
+                if let report = booking?.findings { findings = report }
             }
             if let first = new.first {
                 arrivals += 1
@@ -684,33 +713,56 @@ struct PayView: View {
     let quoteId: Int
     @State private var mission: Mission?
     @State private var quote: Quote?
-    @State private var accounts: [PayAccount] = []
-    @State private var picked: MobileOperator?
 
     var body: some View { moneyContent.moneyScreen() }
 
     @ViewBuilder private var moneyContent: some View {
         Group {
-            if let mission, let quote { content(mission, quote) } else { FlowLoading(label: app.t("payTitle")) }
+            if let mission, let quote {
+                PayForm(mission: mission, line: "\(quote.providerName) · \(app.slot(quote.slot))", price: quote.price,
+                        firstName: quote.firstName, note: app.t("paySecuredNote", ["name": quote.firstName])) { chosen in
+                    flow.push(.pending(mission: mission.id, quote: quote.id, via: chosen))
+                }
+            } else {
+                FlowLoading(label: app.t("payTitle"))
+            }
         }
         .flowTitle(app.t("payTitle"))
         .task(id: app.revision) {
             mission = try? await app.repository.mission(missionId)
             quote = (try? await app.repository.quotes(missionId: missionId))?.first { $0.id == quoteId }
-            accounts = (try? await app.repository.payAccounts()) ?? []
         }
     }
+}
 
-    private func content(_ mission: Mission, _ quote: Quote) -> some View {
+/// Le formulaire de paiement, le même pour un devis et pour un diagnostic.
+/// `onPay` ne vient qu'après le code ou Face ID.
+struct PayForm: View {
+    @Environment(AppModel.self) private var app
+    @Environment(MissionFlow.self) private var flow
+    let mission: Mission
+    let line: String
+    let price: Money
+    let firstName: String
+    let note: String
+    let onPay: (MobileOperator) -> Void
+    @State private var accounts: [PayAccount] = []
+    @State private var picked: MobileOperator?
+
+    var body: some View {
+        content.task(id: app.revision) { accounts = (try? await app.repository.payAccounts()) ?? [] }
+    }
+
+    private var content: some View {
         let chosen = picked ?? accounts.first { $0.maskedNumber != nil }?.mobileOperator
-        let amount = app.money(quote.price)
+        let amount = app.money(price)
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(spacing: 6) {
                     ServiceTile(mission, size: 54)
                     Text(app.place(mission))
                         .font(.body(15.5, .bold)).foregroundStyle(Nexis.ink).padding(.top, 6)
-                    Text("\(quote.providerName) · \(app.slot(quote.slot))")
+                    Text(line)
                         .font(.body(13.5, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
                     Text(amount)
                         .font(.title(30, .semibold, relativeTo: .largeTitle))
@@ -739,7 +791,7 @@ struct PayView: View {
                         }
                     }
                 }
-                InfoNote(text: app.t("paySecuredNote", ["name": quote.firstName]), systemImage: "lock.shield.fill")
+                InfoNote(text: note, systemImage: "lock.shield.fill")
             }
             .flowScreen()
         }
@@ -748,8 +800,8 @@ struct PayView: View {
                 guard let chosen else { return }
                 // Le code ou Face ID d'abord : sans lui, rien ne part.
                 Task {
-                    if await app.confirmMoneyOut(app.t("guardPay", ["amount": amount, "name": quote.firstName])) {
-                        flow.push(.pending(mission: mission.id, quote: quote.id, via: chosen))
+                    if await app.confirmMoneyOut(app.t("guardPay", ["amount": amount, "name": firstName])) {
+                        onPay(chosen)
                     }
                 }
             } label: {
@@ -767,11 +819,33 @@ struct PayView: View {
 /// on passe au suivi de la mission.
 struct PaymentPendingView: View {
     @Environment(AppModel.self) private var app
-    @Environment(MissionFlow.self) private var flow
     let missionId: Int
     let quoteId: Int
     let mobileOperator: MobileOperator
     @State private var quote: Quote?
+
+    var body: some View {
+        let amount = quote.map { app.money($0.price) } ?? ""
+        PaymentWaiting(mobileOperator: mobileOperator, amount: amount, firstName: quote?.firstName ?? "",
+                       securedText: app.t("paySecuredText", ["amount": amount])) {
+            let paid = try await app.repository.pay(missionId: missionId, quoteId: quoteId, mobileOperator: mobileOperator)
+            return .tracking(paid.id)
+        }
+        .task { quote = (try? await app.repository.quotes(missionId: missionId))?.first { $0.id == quoteId } }
+        .moneyScreen()
+    }
+}
+
+/// L'attente de l'opérateur, la même pour un devis et pour un diagnostic.
+/// `pay` rend l'écran à ouvrir une fois l'argent sécurisé.
+struct PaymentWaiting: View {
+    @Environment(AppModel.self) private var app
+    @Environment(MissionFlow.self) private var flow
+    let mobileOperator: MobileOperator
+    let amount: String
+    let firstName: String
+    let securedText: String
+    let pay: () async throws -> MissionRoute
     @State private var seal: PaymentSeal.Phase = .waiting
     @State private var started = false
     @State private var sentAt = Date.now
@@ -779,10 +853,7 @@ struct PaymentPendingView: View {
     /// Temps laissé pour lire « Paiement sécurisé » avant le suivi.
     static let securedPause: Duration = .milliseconds(1600)
 
-    var body: some View { moneyContent.moneyScreen() }
-
-    @ViewBuilder private var moneyContent: some View {
-        let amount = quote.map { app.money($0.price) } ?? ""
+    var body: some View {
         ScrollView {
             VStack(spacing: 16) {
                 PaymentSeal(phase: seal, size: 120)
@@ -790,7 +861,7 @@ struct PaymentPendingView: View {
                 Text(seal == .secured ? app.t("paySecuredTitle") : app.t("pendingTitle"))
                     .font(.title(21)).foregroundStyle(Nexis.ink).multilineTextAlignment(.center)
                     .contentTransition(.opacity)
-                Text(message(amount))
+                Text(message)
                     .font(.body(15)).foregroundStyle(seal == .failed ? Nexis.danger : Nexis.muted)
                     .multilineTextAlignment(.center).lineSpacing(3)
                     .contentTransition(.opacity)
@@ -804,7 +875,7 @@ struct PaymentPendingView: View {
                     StepItem(title: app.t("pendingWaiting"), sub: app.t("pendingWithin"),
                              state: seal == .secured ? .done : .now),
                     StepItem(title: app.t("pendingSecured"),
-                             sub: app.t("pendingNotify", ["name": quote?.firstName ?? ""]),
+                             sub: app.t("pendingNotify", ["name": firstName]),
                              state: seal == .secured ? .done : .todo),
                 ])
                 .nxCard()
@@ -826,7 +897,6 @@ struct PaymentPendingView: View {
         .sensoryFeedback(.success, trigger: seal) { _, new in new == .secured }
         .sensoryFeedback(.error, trigger: seal) { _, new in new == .failed }
         .task {
-            quote = (try? await app.repository.quotes(missionId: missionId))?.first { $0.id == quoteId }
             // Un seul envoi par écran ; les captures de la CI montrent chaque état sans payer.
             guard !started else { return }
             started = true
@@ -838,23 +908,22 @@ struct PaymentPendingView: View {
             }
             sentAt = .now
             do {
-                let paid = try await app.repository.pay(missionId: missionId, quoteId: quoteId,
-                                                        mobileOperator: mobileOperator)
+                let next = try await pay()
                 app.dataChanged()
                 seal = .secured
                 // Interrompu, l'écran passe au suivi tout de suite : le paiement est fait.
                 try? await Task.sleep(for: Self.securedPause)
-                flow.restart(at: .tracking(paid.id))
+                flow.restart(at: next)
             } catch {
                 seal = .failed
             }
         }
     }
 
-    private func message(_ amount: String) -> String {
+    private var message: String {
         switch seal {
         case .waiting: app.t("pendingText", ["operator": mobileOperator.displayName, "amount": amount])
-        case .secured: app.t("paySecuredText", ["amount": amount])
+        case .secured: securedText
         case .failed: app.t("actionFailed")
         }
     }

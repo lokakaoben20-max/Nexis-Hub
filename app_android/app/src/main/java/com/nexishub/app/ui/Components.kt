@@ -227,14 +227,21 @@ fun Modifier.nexisCard(palette: NexisPalette, radius: Dp = 22.dp): Modifier {
 
 fun MissionStatus.tint(palette: NexisPalette): Color = when (this) {
     MissionStatus.PENDING, MissionStatus.QUOTED, MissionStatus.AWAITING_CONFIRMATION -> Nexis.wait
-    MissionStatus.CONFIRMED, MissionStatus.IN_PROGRESS -> palette.accent
+    MissionStatus.CONFIRMED, MissionStatus.IN_PROGRESS,
+    MissionStatus.DIAGNOSTIC_BOOKED, MissionStatus.DIAGNOSING -> palette.accent
     MissionStatus.COMPLETED -> Nexis.ok
     MissionStatus.CANCELLED -> palette.muted
     MissionStatus.DISPUTED -> Nexis.danger
 }
 
 fun AppModel.statusLabel(mission: Mission): String = when (mission.status) {
-    MissionStatus.PENDING -> t("statusPending")
+    MissionStatus.PENDING -> when (val offers = mission.diagnosticOffers) {
+        null -> t("statusPending")
+        0 -> t("diagOffersNone")
+        else -> plural("diagOffersReady", offers)
+    }
+    MissionStatus.DIAGNOSTIC_BOOKED -> t("diagStatusBooked")
+    MissionStatus.DIAGNOSING -> t("diagStatusOngoing")
     MissionStatus.QUOTED -> t("statusQuoted", "count" to mission.quotesCount.toString())
     MissionStatus.CONFIRMED -> t("statusConfirmed")
     MissionStatus.IN_PROGRESS -> t("statusInProgress", "name" to (mission.providerName ?: ""))

@@ -311,7 +311,8 @@ final class FlowsTests: XCTestCase {
         // « J'ai terminé » ne verse rien : l'argent reste sécurisé jusqu'à la
         // confirmation du client ou la fin des 48 h.
         XCTAssertNil(job.releasedAt)
-        XCTAssertEqual(home.secured, Money(25_000, .cdf))
+        // Avec les 14 300 FC du diagnostic à faire (mission 62).
+        XCTAssertEqual(home.secured, Money(39_300, .cdf))
     }
 }
 
