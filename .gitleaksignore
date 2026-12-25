@@ -3,3 +3,6 @@
 # (commit 6e7649d) mais restent dans l'historique de la PR #17.
 f62d43b680a7b301bb35506ac7451738ffa93ceb:backend/tests/test_whatsapp_postgres.py:generic-api-key:164
 f62d43b680a7b301bb35506ac7451738ffa93ceb:backend/tests/test_whatsapp_idempotency.py:generic-api-key:21
+# Forme normalisée d'un faux numéro RCCM dans un test des comptes entreprises
+# (PR #118), vérifiée : ce n'est pas un secret. Remplacée au commit suivant.
+733726df18d8c75363e08340bbb543b161437c00:backend/tests/test_organisations.py:generic-api-key:102

@@ -99,7 +99,7 @@ def test_a_verified_person_creates_a_draft_organization_and_is_its_representativ
     assert account.phone_e164 is None
     assert organization.status == "draft"
     assert organization.name_key == "kasa services"
-    assert organization.rccm_key == "CDKNGRCCM24B01234"
+    assert (organization.rccm, organization.idnat, organization.nif) == (FIELDS["rccm"], FIELDS["idnat"], FIELDS["nif"])
     assert organization.verified_at is None and organization.name_locked_at is None
     members = db.scalars(select(OrganizationMember)).all()
     assert [(m.person_account_id, m.role, m.status) for m in members] == [(person, "representative", "active")]
