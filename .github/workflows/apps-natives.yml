@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       seulement:
-        description: "Captures iOS à refaire seulement (noms séparés par des espaces, « nom:dark » pour le sombre) ; vide = toutes"
+        description: "Captures à refaire seulement (noms séparés par des espaces, « nom:dark » pour le sombre) ; vide = toutes"
         required: false
         default: ""
       testeurs:
@@ -264,6 +264,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Captures d'écran
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SEULEMENT: ${{ github.event.inputs.seulement }}
         with:
           api-level: 35
           target: google_apis

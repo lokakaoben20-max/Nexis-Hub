@@ -18,6 +18,17 @@ shoot() { # nom, apparence (yes = sombre), langue
   adb exec-out screencap -p > "captures/android-$1-$([ "$2" = yes ] && echo dark || echo light)-$3.png"
 }
 
+# Seulement certains écrans (« nom » clair, « nom:dark » sombre), pour aller vite.
+if [ -n "${SEULEMENT:-}" ]; then
+  for screen in $SEULEMENT; do
+    case "$screen" in
+      *:dark) shoot "${screen%%:*}" yes fr ;;
+      *:ln) shoot "${screen%%:*}" no ln ;;
+      *) shoot "$screen" no fr ;;
+    esac
+  done
+  exit 0
+fi
 for screen in welcome phone code signup home missions wallet profile profile-switch profile-pass profile-settings services fan fan-search fan-nomatch outgoing kept services-kept services-search; do
   shoot "$screen" no fr
 done
