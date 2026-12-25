@@ -478,7 +478,7 @@ private struct ServiceFan: View {
             // Le nom sous la bulle, sans changer sa place dans l'arc.
             .overlay(alignment: .bottom) {
                 Text(name)
-                    .font(.body(12, .bold, relativeTo: .caption))
+                    .font(.body(12, .bold, relativeTo: .caption1))
                     .foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
                     .lineLimit(1)
