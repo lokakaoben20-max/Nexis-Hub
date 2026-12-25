@@ -359,11 +359,11 @@ private fun RequestCard(request: ProviderRequest) {
             }
             when {
                 request.quoted -> Pill(PillTone.OK, app.t("quoteSentPill"), Icons.Rounded.Check)
-                fresh -> Text(
-                    app.t("newPill"),
-                    style = body(11, FontWeight.Bold, Nexis.ok),
-                    modifier = Modifier.background(pick(0xFFE3F5EA, 0xFF16351F), CircleShape).padding(horizontal = 8.dp, vertical = 3.dp),
-                )
+                // Nouveau : un petit point rouge, sans le mot (choix de Ben du 2026-12-25).
+                fresh -> {
+                    val label = app.t("newPill")
+                    Box(Modifier.size(12.dp).background(Nexis.danger, CircleShape).semantics { contentDescription = label })
+                }
                 else -> Pill(PillTone.WAIT, app.requestAge(request.receivedAt), Icons.Rounded.Schedule)
             }
         }

@@ -269,11 +269,10 @@ struct RequestCard: View {
                 if request.quoted {
                     Pill(tone: .ok, systemImage: "checkmark", text: app.t("quoteSentPill"))
                 } else if fresh {
-                    Text(app.t("newPill"))
-                        .font(.body(11, .bold, relativeTo: .caption2))
-                        .foregroundStyle(Nexis.ok)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color(light: 0xE3F5EA, dark: 0x16351F), in: Capsule())
+                    // Nouveau : un petit point rouge, sans le mot (choix de Ben du 2026-12-25).
+                    Circle().fill(Nexis.danger)
+                        .frame(width: 12, height: 12)
+                        .accessibilityLabel(app.t("newPill"))
                 } else {
                     Pill(tone: .wait, systemImage: "clock", text: app.requestAge(request.receivedAt))
                 }
