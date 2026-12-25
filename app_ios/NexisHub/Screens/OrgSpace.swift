@@ -115,6 +115,8 @@ struct OrgHomeView: View {
     @State private var flow = MissionFlow()
     @State private var org: Organization?
     @State private var missions: [Mission] = []
+    @State private var notifications: NotificationPage = .empty
+    @State private var showingNotifications = false
 
     var body: some View {
         NavigationStack(path: $flow.path) {
@@ -123,15 +125,28 @@ struct OrgHomeView: View {
             }
             .background(Nexis.bg)
             .greetingHeader(org?.shortName ?? "NexisHub") {
+                // Une cloche dans chaque profil (choix de Ben du 2026-12-25),
+                // blanche sur la barre marine.
+                if app.has(.bell) {
+                    HeaderIconButton(systemImage: "bell", label: app.t("notifications"),
+                                     dot: notifications.unreadCount > 0, tint: .white) {
+                        showingNotifications = true
+                    }
+                }
                 // L'avatar de l'entreprise ouvre la fenêtre des profils.
                 ProfileSwitchAvatar()
             }
+            .navigationDestination(isPresented: $showingNotifications) {
+                NotificationsView(page: $notifications)
+            }
+            .onChange(of: showingNotifications) { app.notificationsOpen = showingNotifications }
             .missionDestinations()
         }
         .missionFlow(flow, tab: .home)
         .task(id: app.revision) {
             org = try? await app.repository.organization(id: orgId)
             missions = (try? await app.repository.orgMissions(orgId: orgId)) ?? []
+            if app.has(.bell), let page = try? await app.repository.notifications(before: nil) { notifications = page }
         }
         .onAppear {
             if let capture = app.capture, OrgDemo.spaceCaptures.contains(capture), flow.path.isEmpty,

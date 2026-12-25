@@ -2,6 +2,15 @@
 
 package com.nexishub.app.screens
 
+import androidx.compose.ui.graphics.SolidColor
+import com.nexishub.app.ui.rememberGeste
+import com.nexishub.app.ui.BulleIcone
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.IconButton
+import com.nexishub.app.data.NotificationPage
+import com.nexishub.app.data.AppFeature
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.PrivacyTip
 import com.nexishub.app.ui.NexisRowIcon
@@ -228,15 +237,38 @@ fun OrgHomeTab(orgId: Int, onTab: (Int) -> Unit) {
     val p = LocalPalette.current
     var org by remember { mutableStateOf<Organization?>(null) }
     var missions by remember { mutableStateOf(emptyList<Mission>()) }
+    var notifications by remember { mutableStateOf(NotificationPage.EMPTY) }
+    var showNotifications by remember { mutableStateOf(false) }
     LaunchedEffect(app.revision, orgId) {
         org = attempt { app.repository.organization(orgId) }
         missions = attempt { app.repository.orgMissions(orgId) }.orEmpty()
+        if (app.has(AppFeature.BELL)) notifications = attempt { app.repository.notifications() } ?: notifications
+    }
+    if (showNotifications) {
+        NotificationsSheet(notifications, onChange = { notifications = it }) { showNotifications = false }
     }
     TabScaffold(
         org?.shortName ?: "NexisHub",
         flat = true,
-        // L'avatar de l'entreprise ouvre la fenêtre des profils.
-        actions = { ProfileSwitchAvatar() },
+        actions = {
+            // Une cloche dans chaque profil (choix de Ben du 2026-12-25),
+            // blanche sur la barre marine.
+            if (app.has(AppFeature.BELL)) {
+                var bellTaps by remember { mutableIntStateOf(0) }
+                val unread = notifications.unreadCount > 0
+                val bellT by rememberGeste(bellTaps, sonne = unread)
+                IconButton(
+                    onClick = { bellTaps++; showNotifications = true },
+                    modifier = Modifier.semantics { contentDescription = app.t("notifications") },
+                ) {
+                    BadgedBox(badge = { if (unread) Badge(containerColor = Nexis.danger) }) {
+                        BulleIcone(Bulle.CLOCHE, bellT, size = 24.dp, brush = SolidColor(Color.White))
+                    }
+                }
+            }
+            // L'avatar de l'entreprise ouvre la fenêtre des profils.
+            ProfileSwitchAvatar()
+        },
     ) { padding ->
         val shown = org
         LazyColumn(
