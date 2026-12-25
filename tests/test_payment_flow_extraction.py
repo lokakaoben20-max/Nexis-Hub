@@ -80,6 +80,7 @@ class DummyBot:
 
 class DummyMessageObject:
     def __init__(self):
+        self.documents = []
         self.edited_text = None
         self.answered_texts = []
 
@@ -88,6 +89,9 @@ class DummyMessageObject:
 
     async def answer(self, text, parse_mode=None, reply_markup=None):
         self.answered_texts.append(text)
+
+    async def answer_document(self, document, caption=None):
+        self.documents.append((document.filename, document.data, caption))
 
 
 class DummyUser:
@@ -286,6 +290,33 @@ def test_client_refuse_devis_notifies_provider(live_backend):
     assert live_backend.get_quote(quote_id).status == "rejected"
     assert bot.messages == []
     assert [chat_id for chat_id, _ in live_backend.sent] == [200]
+
+
+def test_the_client_and_the_provider_receive_the_quote_as_a_pdf(live_backend):
+    mission_id, quote_id = _setup_pending_quote(live_backend)
+    name = f"NXH-{mission_id:04d}-D1-v1"
+    for person in (100, 200):
+        callback = DummyCallback(telegram_id=person, data=f"quote_pdf_{quote_id}")
+        asyncio.run(payment.devis_en_pdf(callback))
+        ((filename, content, caption),) = callback.message.documents
+        assert filename == f"{name}.pdf" and content.startswith(b"%PDF-")
+        assert caption == get_message("quote_pdf_caption", "fr", reference=name)
+
+
+def test_the_quote_pdf_is_refused_to_anyone_else_and_when_the_backend_is_down(live_backend, monkeypatch):
+    _, quote_id = _setup_pending_quote(live_backend)
+    stranger = DummyCallback(telegram_id=999, data=f"quote_pdf_{quote_id}")
+    asyncio.run(payment.devis_en_pdf(stranger))
+    assert stranger.message.documents == [] and stranger.answered == get_message("money_error_quote_not_found", "fr")
+
+    forged = DummyCallback(telegram_id=100, data="quote_pdf_1/../2")
+    asyncio.run(payment.devis_en_pdf(forged))
+    assert forged.message.documents == [] and forged.answered == get_message("inactive_button", "fr")
+
+    monkeypatch.setattr(payment.backend_client.httpx, "AsyncClient", _OfflineClient)
+    offline = DummyCallback(telegram_id=100, data=f"quote_pdf_{quote_id}")
+    asyncio.run(payment.devis_en_pdf(offline))
+    assert offline.message.documents == [] and offline.answered
 
 
 def test_client_accepte_devis_rejects_a_caller_who_is_not_the_client(live_backend):

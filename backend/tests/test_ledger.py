@@ -69,6 +69,7 @@ def accepted_quote(db, mission_id=1, amount=100.0, currency="USD", urgent=False,
             id=None if quote is not None else quote_ref, mission_id=mission_id, provider_telegram_id=PROVIDER_ID,
             provider_account_id=provider_account, amount=money(amount), currency=currency, delay_hours=2, status=status,
             quote_number=number, valid_until=datetime.utcnow() + timedelta(hours=72),
+            document_facts=profils_de_test.quote_facts(),
         )
         db.add(quote)
     db.commit()

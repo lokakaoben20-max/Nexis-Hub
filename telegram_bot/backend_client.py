@@ -17,6 +17,7 @@ import os
 import httpx
 from dotenv import load_dotenv
 
+import lignes_devis
 from messages import MESSAGES, get_message
 
 load_dotenv()
@@ -145,6 +146,37 @@ def on_terms_refused(listener) -> None:
         _terms_refused_listeners.append(listener)
 
 
+async def _send(
+    method: str, path: str, payload: dict | None, actor: int | None, idempotency_key: str | None = None
+) -> httpx.Response:
+    headers = dict(actor_headers(actor) if actor is not None else BACKEND_AUTH_HEADERS)
+    if idempotency_key is not None:
+        headers["Idempotency-Key"] = idempotency_key
+    try:
+        async with httpx.AsyncClient(timeout=10.0, headers=headers) as client:
+            return await client.request(method, f"{BACKEND_BASE_URL}{path}", json=payload)
+    except Exception as error:
+        raise BackendUnavailable(repr(error)) from error
+
+
+def _json_body(response: httpx.Response):
+    try:
+        return response.json()
+    except ValueError as error:
+        raise BackendUnavailable(f"réponse illisible ({response.status_code})") from error
+
+
+def _raise_refusal(response: httpx.Response, body, actor: int | None) -> None:
+    """Refus métier du backend (`detail.code`) → `MoneyRefused`."""
+    if response.status_code in (400, 402, 403, 404, 409, 422, 503):
+        detail = body.get("detail") if isinstance(body, dict) else None
+        if isinstance(detail, dict) and isinstance(detail.get("code"), str):
+            if actor is not None and detail["code"] in TERMS_REFUSALS:
+                for listener in _terms_refused_listeners:
+                    listener(actor)
+            raise MoneyRefused(detail["code"], detail.get("mission"), detail.get("money"), detail)
+
+
 async def _call(
     method: str,
     path: str,
@@ -159,25 +191,9 @@ async def _call(
     action, le backend ne la fait qu'une fois. Refus métier =
     `MoneyRefused(code)` ; injoignable ou réponse inattendue (sans aucune des
     clés `expect`) = `BackendUnavailable`."""
-    headers = dict(actor_headers(actor) if actor is not None else BACKEND_AUTH_HEADERS)
-    if idempotency_key is not None:
-        headers["Idempotency-Key"] = idempotency_key
-    try:
-        async with httpx.AsyncClient(timeout=10.0, headers=headers) as client:
-            response = await client.request(method, f"{BACKEND_BASE_URL}{path}", json=payload)
-    except Exception as error:
-        raise BackendUnavailable(repr(error)) from error
-    try:
-        body = response.json()
-    except ValueError as error:
-        raise BackendUnavailable(f"réponse illisible ({response.status_code})") from error
-    if response.status_code in (400, 402, 403, 404, 409, 422, 503):
-        detail = body.get("detail") if isinstance(body, dict) else None
-        if isinstance(detail, dict) and isinstance(detail.get("code"), str):
-            if actor is not None and detail["code"] in TERMS_REFUSALS:
-                for listener in _terms_refused_listeners:
-                    listener(actor)
-            raise MoneyRefused(detail["code"], detail.get("mission"), detail.get("money"), detail)
+    response = await _send(method, path, payload, actor, idempotency_key)
+    body = _json_body(response)
+    _raise_refusal(response, body, actor)
     if response.status_code != 200 or not isinstance(body, dict) or not any(key in body for key in expect):
         raise BackendUnavailable(f"réponse inattendue ({response.status_code})")
     return body
@@ -280,6 +296,16 @@ async def revise_quote(
 
 async def get_quote(quote_id: int, telegram_id: int) -> dict:
     return await _money_call("GET", f"/api/bot/quotes/{quote_id}", actor=telegram_id)
+
+
+async def get_quote_pdf(quote_id: int, telegram_id: int) -> tuple[bytes, str]:
+    """Le devis en PDF et le nom de son fichier, pour le client ou l'auteur."""
+    response = await _send("GET", f"/api/bot/quotes/{quote_id}/pdf", None, telegram_id)
+    if response.status_code != 200:
+        _raise_refusal(response, _json_body(response), telegram_id)
+    if response.status_code != 200 or not response.content.startswith(b"%PDF-"):
+        raise BackendUnavailable(f"réponse inattendue ({response.status_code})")
+    return response.content, lignes_devis.pdf_file_name(response.headers.get("Content-Disposition"))
 
 
 async def accept_quote(quote_id: int, client_telegram_id: int) -> dict:
