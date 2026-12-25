@@ -369,9 +369,12 @@ async def reject_diagnostic_offer(offer_id: int, client_telegram_id: int) -> dic
     return await _money_call("POST", f"/api/bot/diagnostic-offers/{offer_id}/reject", actor=client_telegram_id)
 
 
-async def cancel_diagnostic(mission_id: int, client_telegram_id: int) -> dict:
-    """Annule le diagnostic avant l'arrivée, ou ne poursuit pas après lui."""
-    return await _money_call("POST", f"/api/bot/missions/{mission_id}/diagnostic/cancel", actor=client_telegram_id)
+async def cancel_diagnostic(mission_id: int, client_telegram_id: int, outcome: str) -> dict:
+    """Annule le diagnostic avant l'arrivée (`cancel`), ou ne poursuit pas
+    après lui (`stop`)."""
+    return await _money_call(
+        "POST", f"/api/bot/missions/{mission_id}/diagnostic/cancel", {"outcome": outcome}, actor=client_telegram_id
+    )
 
 
 # --- Mobile Money réel (CONCEPTION_MOBILE_MONEY.md) --------------------------

@@ -14,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from messages import get_message
-from telegram_bot import dashboard, mission
+from telegram_bot import backend_client, dashboard, mission, payment
 from telegram_bot import diagnostic as flow
 from tests.conftest import TEST_BACKEND_API_KEY
 
@@ -377,11 +377,11 @@ def test_the_client_cancels_a_paid_diagnostic_before_the_arrival(api, live_backe
     assert asked.message.texts == [get_message("diagnostic_cancel_paid_confirm", "fr", mission_id=mission_id)]
     assert live_backend.balance(CLIENT) == pytest.approx(0.0), "rien ne bouge avant la confirmation"
 
-    done = tap(flow.client_confirme_arret, CLIENT, f"diag_endok_{mission_id}")
+    done = tap(flow.client_confirme_arret, CLIENT, f"diag_endok_cancel_{mission_id}")
 
     assert done.message.texts == [get_message("diagnostic_cancelled_paid_client", "fr", mission_id=mission_id)]
     assert live_backend.balance(CLIENT) == pytest.approx(8.0), "remboursé sur le portefeuille"
-    again = tap(flow.client_confirme_arret, CLIENT, f"diag_endok_{mission_id}")
+    again = tap(flow.client_confirme_arret, CLIENT, f"diag_endok_cancel_{mission_id}")
     assert live_backend.balance(CLIENT) == pytest.approx(8.0), again.alert
 
 
@@ -472,7 +472,7 @@ def test_after_the_diagnostic_the_client_can_stop(api, live_backend):
     asked = tap(flow.client_demande_arret, CLIENT, f"diag_end_{mission_id}")
     assert asked.message.texts == [get_message("diagnostic_stop_confirm", "fr", mission_id=mission_id)]
 
-    done = tap(flow.client_confirme_arret, CLIENT, f"diag_endok_{mission_id}")
+    done = tap(flow.client_confirme_arret, CLIENT, f"diag_endok_stop_{mission_id}")
 
     assert done.message.texts == [get_message("diagnostic_stopped_client", "fr", mission_id=mission_id)]
     assert booking(api, mission_id)["end_reason"] == "client_stopped"
@@ -491,3 +491,63 @@ def test_nothing_moves_while_the_backend_is_down(api, live_backend, monkeypatch)
     assert paid.alert == get_message("money_backend_unavailable", "fr")
     assert live_backend.balance(CLIENT) == pytest.approx(10.0)
     assert Decimal("10.0") == Decimal(str(live_backend.balance(CLIENT)))
+
+
+def test_an_old_cancellation_never_stops_a_done_diagnostic(api, live_backend):
+    """« Annuler » confirmé après que le diagnostic a été fait : rien n'est
+    écrit, la question à jour est posée."""
+    make_provider(api, PROVIDER, "offered")
+    mission_id = ask(api, "fuites", mode="a_distance")
+    offer_id = offered_by_bot(live_backend, mission_id)
+    tap(flow.client_choisit_diagnostic, CLIENT, f"diagnostic_accept_{offer_id}")
+    state = State()
+    tap(mission.diagnostic_constat, PROVIDER, f"diagnostic_report_{mission_id}", state)
+    typed(mission.diagnostic_constat_recu, PROVIDER, FINDINGS, state)
+    _quote_lines(state)
+    tap(mission.devis_envoyer, PROVIDER, "quote_send", state)
+
+    old = tap(flow.client_confirme_arret, CLIENT, f"diag_endok_cancel_{mission_id}")
+
+    assert old.alert == get_message("money_error_diagnostic_state_changed", "fr")
+    assert old.message.texts == [get_message("diagnostic_stop_confirm", "fr", mission_id=mission_id)]
+    assert f"diag_endok_stop_{mission_id}" in buttons(old.message.markups[0])
+
+
+def test_choosing_again_after_a_refund_does_not_say_the_money_is_held(api, live_backend):
+    make_provider(api, PROVIDER, "paid", "8.00")
+    mission_id = ask(api, "fuites")
+    offer_id = offered_by_bot(live_backend, mission_id)
+    live_backend.credit_wallet(CLIENT, 8.0)
+    tap(flow.client_paie_diagnostic_portefeuille, CLIENT, f"diag_paywallet_{offer_id}")
+    tap(flow.client_confirme_arret, CLIENT, f"diag_endok_cancel_{mission_id}")
+
+    again = tap(flow.client_paie_diagnostic_portefeuille, CLIENT, f"diag_paywallet_{offer_id}")
+
+    assert again.message.texts == [get_message("mission_moved_on_client", "fr", mission_id=mission_id)]
+    assert live_backend.balance(CLIENT) == pytest.approx(8.0)
+
+
+def _arrived(api, live_backend, fee=None):
+    make_provider(api, PROVIDER, *(("offered",) if fee is None else ("paid", fee)))
+    mission_id = ask(api, "fuites")
+    offer_id = offered_by_bot(live_backend, mission_id)
+    if fee is None:
+        tap(flow.client_choisit_diagnostic, CLIENT, f"diagnostic_accept_{offer_id}")
+    else:
+        live_backend.credit_wallet(CLIENT, float(fee))
+        tap(flow.client_paie_diagnostic_portefeuille, CLIENT, f"diag_paywallet_{offer_id}")
+    asyncio.run(backend_client.declare_arrival(mission_id, PROVIDER))
+    return mission_id
+
+
+def test_confirming_the_arrival_says_the_diagnostic_begins(api, live_backend):
+    mission_id = _arrived(api, live_backend)
+    yes = tap(payment.client_confirme_presence, CLIENT, f"presence_yes_{mission_id}")
+    assert get_message("presence_confirmed_diagnostic_client", "fr", mission_id=mission_id) in yes.message.texts
+
+
+@pytest.mark.parametrize("fee", [None, "8.00"])
+def test_reporting_the_wrong_person_during_a_diagnostic_says_it_is_closed(api, live_backend, fee):
+    mission_id = _arrived(api, live_backend, fee)
+    wrong = tap(payment.client_presence_pas_lui_confirme, CLIENT, f"presence_wrongok_{mission_id}")
+    assert get_message("presence_wrong_diagnostic_client", "fr", mission_id=mission_id) in wrong.message.texts

@@ -60,7 +60,7 @@ def handles(choice: str | None, state: dict) -> bool:
 
 
 def _number(value: str) -> int | None:
-    return int(value) if value.isdigit() else None
+    return int(value) if value.isdecimal() else None
 
 
 class FollowFlow:
@@ -133,7 +133,7 @@ class FollowFlow:
                 return await self._presence_wrong(message, mission_id, lang, name)
             if choice.startswith(PRESENCE_WRONG):
                 mission_id = _number(choice[len(PRESENCE_WRONG) :])
-                return self._ask_wrong(mission_id, lang, name)
+                return await self._ask_wrong(message, mission_id, lang, name)
             if choice.startswith(DONE_OK):
                 mission_id = _number(choice[len(DONE_OK) :])
                 return await self._done(message, mission_id, lang, name)
@@ -187,8 +187,13 @@ class FollowFlow:
     async def _presence_yes(self, message, mission_id, lang, name):
         if mission_id is None:
             return self._unknown(lang, name)
-        await self.backend.presence_confirm(message.bsuid, message.message_id, mission_id)
-        return [meta.Text(text("wa_presence_confirmed", lang, reference=reference(mission_id))), self._menu(lang, name)], {}
+        answer = await self.backend.presence_confirm(message.bsuid, message.message_id, mission_id)
+        status = (answer.get("mission") or {}).get("status")
+        if status not in ("diagnosing", "in_progress"):
+            # Ancien bouton : l'arrivée est confirmée depuis un moment.
+            return await self.conversation.quotes._mission(message, mission_id, lang, name)
+        key = "wa_diag_started" if status == "diagnosing" else "wa_presence_confirmed"
+        return [meta.Text(text(key, lang, reference=reference(mission_id))), self._menu(lang, name)], {}
 
     async def _presence_not_yet(self, message, mission_id, lang, name):
         if mission_id is None:
@@ -196,11 +201,16 @@ class FollowFlow:
         await self.backend.presence_not_yet(message.bsuid, message.message_id, mission_id)
         return [meta.Text(text("wa_presence_not_yet", lang)), self._menu(lang, name)], {}
 
-    def _ask_wrong(self, mission_id, lang, name):
+    async def _ask_wrong(self, message, mission_id, lang, name):
         if mission_id is None:
             return self._unknown(lang, name)
+        # Pendant un diagnostic, signaler clôt la demande.
+        mission = (await self.backend.mission_quotes(message.bsuid, mission_id)).get("mission") or {}
+        if mission.get("status") not in ("diagnostic_booked", "confirmed", "in_progress"):
+            return await self.conversation.quotes._mission(message, mission_id, lang, name)
+        key = "wa_diag_wrong_confirm" if mission.get("status") == "diagnostic_booked" else "wa_presence_wrong_confirm"
         card = meta.Buttons(
-            body=text("wa_presence_wrong_confirm", lang, reference=reference(mission_id)),
+            body=text(key, lang, reference=reference(mission_id)),
             buttons=(
                 (f"{PRESENCE_WRONG_OK}{mission_id}", text("wa_btn_presence_wrong_ok", lang)),
                 (f"{MISSION_ROW}{mission_id}", text("wa_btn_back", lang)),
@@ -211,8 +221,18 @@ class FollowFlow:
     async def _presence_wrong(self, message, mission_id, lang, name):
         if mission_id is None:
             return self._unknown(lang, name)
-        await self.backend.presence_wrong_person(message.bsuid, message.message_id, mission_id)
-        return [meta.Text(text("wa_presence_wrong_done", lang, reference=reference(mission_id))), self._menu(lang, name)], {}
+        answer = await self.backend.presence_wrong_person(message.bsuid, message.message_id, mission_id)
+        status = (answer.get("mission") or {}).get("status")
+        key = "wa_presence_wrong_done" if status == "disputed" else None
+        if status == "cancelled":
+            view = (await self.backend.mission_quotes(message.bsuid, mission_id)).get("diagnostic") or {}
+            booking = view.get("booking") or {}
+            if booking.get("offered") or booking.get("held"):
+                key = "wa_diag_wrong_done"
+        if key is None:
+            # Ancien bouton : l'équipe a déjà tranché pour l'argent.
+            return await self.conversation.quotes._mission(message, mission_id, lang, name)
+        return [meta.Text(text(key, lang, reference=reference(mission_id))), self._menu(lang, name)], {}
 
     # --- Fin du travail ----------------------------------------------------------------
 
@@ -335,5 +355,6 @@ HISTORY_KINDS = frozenset(
     {
         "opening_balance", "fund_wallet", "refund", "split", "overpayment", "mismatch_credit", "agreement",
         "release", "auto_release", "dispute_release", "payout_hold", "payout",
+        "diag_fund_wallet", "diag_refund", "diag_payout",
     }
 )  # fmt: skip

@@ -569,6 +569,13 @@ class DiagnosticPayPayload(BaseModel):
     method: Literal["wallet"]
 
 
+class DiagnosticCancelPayload(BaseModel):
+    """Ce que le client a confirmé : annuler avant l'arrivée, ou ne pas
+    poursuivre une fois le diagnostic fait."""
+
+    outcome: Literal["cancel", "stop"]
+
+
 class DiagnosticIntentPayload(BaseModel):
     phone: str
     operator: str
@@ -1988,16 +1995,19 @@ def reject_diagnostic_offer(
 @idempotent
 def cancel_diagnostic(
     mission_id: int,
+    payload: DiagnosticCancelPayload,
     request: Request,
     response: Response,
     actor: Actor = Depends(current_actor),
     idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
 ):
     """Le client arrête la demande : sur place avant « je suis arrivé », ou
-    une fois le diagnostic fait, tant qu'aucun devis n'est payé."""
+    une fois le diagnostic fait, tant qu'aucun devis n'est payé. Si ce qu'il
+    a confirmé ne correspond plus : 409 `diagnostic_state_changed`."""
     return _diagnostic_decision(
         request, response, actor, idempotency_key,
-        lambda db, client: diagnostic.cancel_by_client(db, mission_id, client),
+        lambda db, client: diagnostic.cancel_by_client(db, mission_id, client, payload.outcome),
+        body=payload.model_dump(),
     )
 
 
