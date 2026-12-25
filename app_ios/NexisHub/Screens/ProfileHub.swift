@@ -430,6 +430,29 @@ struct ProfileSettingsSheet: View {
                             }
                             .padding(.horizontal, 14).padding(.vertical, 10)
                             divider
+                            // La pause était sur le point vert de l'accueil ; le point est
+                            // maintenant sur la photo (choix de Ben du 2026-12-25).
+                            Button {
+                                dismiss()
+                                app.requestedTab = .home
+                                app.servicePauseOpen = true
+                            } label: {
+                                HStack(spacing: 12) {
+                                    NexisRowIcon(symbol: "pause.circle")
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(app.t("servicePauseRow")).font(.body(15, .medium)).foregroundStyle(Nexis.ink)
+                                        Text(pauseState).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+                                    }
+                                    Spacer(minLength: 8)
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(Nexis.muted)
+                                }
+                                .padding(.horizontal, 14).padding(.vertical, 11)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            divider
                         }
                         HStack(spacing: 12) {
                             NexisRowIcon(symbol: "globe")
@@ -495,11 +518,17 @@ struct ProfileSettingsSheet: View {
 
     private var divider: some View { Divider().overlay(Nexis.line).padding(.leading, 54) }
 
+    private var pauseState: String {
+        if inService ?? true { return app.t("inService") }
+        if let end = app.servicePausedUntil { return app.t("servicePausedUntil", ["time": app.clock(end)]) }
+        return app.t("offService")
+    }
+
     private func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(title.uppercased())
                 .font(.body(12, .semibold, relativeTo: .caption1))
-                .foregroundStyle(Nexis.muted)
+                .foregroundStyle(Nexis.accent)
                 .padding(.leading, 4).padding(.top, 12)
                 .accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) { content() }

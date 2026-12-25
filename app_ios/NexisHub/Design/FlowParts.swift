@@ -680,11 +680,11 @@ struct NexisRowIcon: View {
 
     var body: some View {
         // Façon Winix (choix de Ben du 2026-12-25) : l'icône au trait,
-        // seule, sans carré, à la couleur du texte.
+        // seule, sans carré, en bleu Nexis (maquette « Nexis en bleu »).
         let line = symbol.hasSuffix(".fill") ? String(symbol.dropLast(5)) : symbol
         Image(systemName: line)
             .font(.system(size: 19, weight: .regular))
-            .foregroundStyle(Nexis.ink)
+            .foregroundStyle(Nexis.accent)
             .frame(width: 28, height: 28)
             .accessibilityHidden(true)
     }

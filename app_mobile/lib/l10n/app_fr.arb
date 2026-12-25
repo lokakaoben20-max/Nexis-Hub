@@ -1714,6 +1714,7 @@
   "serviceResume": "Reprendre maintenant",
   "serviceResumeSub": "Les demandes arrivent tout de suite",
   "serviceInSettings": "Changer dans les réglages",
+  "servicePauseRow": "Faire une pause",
   "servicePausedUntil": "En pause · {time}",
   "@servicePausedUntil": {
     "placeholders": {

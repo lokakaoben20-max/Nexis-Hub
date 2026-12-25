@@ -787,39 +787,40 @@ fun WalletCard(wallet: Wallet, org: Boolean = false, caption: String? = null, on
     val p = LocalPalette.current
     var explaining by remember { mutableStateOf(false) }
     fun shown(money: Money?) = if (app.amountsHidden) "••••" else app.money(money ?: Money(0, app.walletCurrency))
-    // Le solde sur une carte blanche, comme Winix (choix de Ben du 2026-12-25).
+    // Le solde sur une carte au bleu Nexis, marine dans l'espace entreprise
+    // (maquette « Nexis en bleu », choix de Ben du 2026-12-25).
     Column(
-        Modifier.fillMaxWidth().nexisCard(p).padding(16.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(if (org) Nexis.orgGradient else Nexis.brandGradient).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(caption ?: app.t("available"), style = body(14, FontWeight.Medium, p.muted), modifier = Modifier.weight(1f))
+            Text(caption ?: app.t("available"), style = body(14, FontWeight.Medium, Color.White.copy(alpha = 0.85f)), modifier = Modifier.weight(1f))
             CurrencySwitch(app.walletCurrency) { app.walletCurrency = it }
             IconButton(onClick = { app.amountsHidden = !app.amountsHidden }) {
                 Icon(
                     if (app.amountsHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                     contentDescription = if (app.amountsHidden) app.t("showAmounts") else app.t("hideAmounts"),
-                    tint = p.ink,
+                    tint = Color.White,
                 )
             }
         }
-        Text(shown(wallet.available[app.walletCurrency]), style = title(30, color = p.ink), maxLines = 1)
+        Text(shown(wallet.available[app.walletCurrency]), style = title(30, color = Color.White), maxLines = 1)
         val secured = wallet.secured[app.walletCurrency]
         val hasSecured = secured != null && !secured.isZero
         if (hasSecured || onWithdraw != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val tile = RoundedCornerShape(12.dp)
-                val dark = p == NexisPalette.Dark
                 if (hasSecured) {
                     Row(
                         Modifier.weight(1f).heightIn(min = 44.dp).clip(tile)
-                            .background(if (dark) Color(0xFF2D2512) else Color(0xFFFFF6E1))
+                            .background(Color.White.copy(alpha = 0.16f))
                             .clickable(onClickLabel = app.t("heldWhy")) { explaining = true }
                             .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     ) {
-                        val gold = if (dark) Color(0xFFF0C35E) else Color(0xFFB07A00)
+                        val gold = Color.White
                         Icon(Icons.Rounded.Lock, contentDescription = null, tint = gold, modifier = Modifier.size(16.dp))
                         Text(app.t("heldShort", "amount" to shown(secured)), style = body(13, FontWeight.Bold, gold), maxLines = 1)
                     }
@@ -827,12 +828,12 @@ fun WalletCard(wallet: Wallet, org: Boolean = false, caption: String? = null, on
                 if (onWithdraw != null) {
                     Row(
                         Modifier.weight(1f).heightIn(min = 44.dp).clip(tile)
-                            .background(if (org) p.grey else p.soft)
+                            .background(Color.White)
                             .clickable(role = Role.Button, onClick = onWithdraw),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     ) {
-                        val ink = if (org) p.ink else p.accent
+                        val ink = if (org) Nexis.navy else Nexis.brand
                         Icon(Icons.Rounded.Upload, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
                         Text(app.t("actionWithdraw"), style = body(13, FontWeight.Bold, ink), maxLines = 1)
                     }
@@ -859,7 +860,7 @@ fun WalletCard(wallet: Wallet, org: Boolean = false, caption: String? = null, on
 @Composable
 private fun CurrencySwitch(selected: Currency, onSelect: (Currency) -> Unit) {
     val reduceMotion = rememberReduceMotion()
-    val pillFill = LocalPalette.current.surface
+    val pillFill = Color.White
     val bounds = remember { mutableStateMapOf<Currency, Pair<Float, Float>>() }
     val x = remember { Animatable(0f) }
     val width = remember { Animatable(0f) }
@@ -876,7 +877,7 @@ private fun CurrencySwitch(selected: Currency, onSelect: (Currency) -> Unit) {
         }
     }
     Row(
-        Modifier.clip(CircleShape).background(LocalPalette.current.grey).padding(3.dp).drawBehind {
+        Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.18f)).padding(3.dp).drawBehind {
             if (width.value > 0f) {
                 drawRoundRect(pillFill, Offset(x.value, 0f), Size(width.value, size.height), CornerRadius(size.height / 2))
             }
@@ -884,7 +885,7 @@ private fun CurrencySwitch(selected: Currency, onSelect: (Currency) -> Unit) {
     ) {
         for ((currency, label) in listOf(Currency.CDF to "FC", Currency.USD to "USD")) {
             val isOn = selected == currency
-            val ink by animateColorAsState(if (isOn) LocalPalette.current.ink else LocalPalette.current.muted, label = "devise")
+            val ink by animateColorAsState(if (isOn) Nexis.brand else Color.White.copy(alpha = 0.8f), label = "devise")
             Text(
                 label,
                 style = body(13, FontWeight.SemiBold, ink),

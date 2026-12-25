@@ -957,6 +957,7 @@
   "serviceResume": "Start again now",
   "serviceResumeSub": "Requests arrive right away",
   "serviceInSettings": "Change in settings",
+  "servicePauseRow": "Take a break",
   "servicePausedUntil": "On break · {time}",
   "@servicePausedUntil": {
     "placeholders": {

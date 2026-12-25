@@ -112,7 +112,6 @@ struct ProviderHomeView: View {
             // Le signe « En service » à la place de l'interrupteur (choix de
             // Ben du 2026-12-23) : il ouvre la fenêtre de pause.
             .greetingHeader(greeting) {
-                if let home { ServiceSign(inService: home.inService) { pausing = true } }
                 // La cloche, comme sur l'accueil du client (choix de Ben du 2026-12-25).
                 if app.has(.bell) {
                     HeaderIconButton(systemImage: "bell", label: app.t("notifications"),
@@ -120,7 +119,7 @@ struct ProviderHomeView: View {
                         showingNotifications = true
                     }
                 }
-                ProfileSwitchAvatar()
+                ProfileSwitchAvatar(serviceDot: home.map { serviceDotColor($0.inService) })
             }
             .navigationDestination(isPresented: $showingNotifications) {
                 NotificationsView(page: $notifications)
@@ -141,12 +140,20 @@ struct ProviderHomeView: View {
             profile = try? await app.repository.profile()
             if app.has(.bell), let page = try? await app.repository.notifications(before: nil) { notifications = page }
         }
+        // La pause s'ouvre depuis la roue (« Faire une pause »).
+        .onChange(of: app.servicePauseOpen) { if app.servicePauseOpen { app.servicePauseOpen = false; pausing = true } }
+        .onAppear { if app.servicePauseOpen { app.servicePauseOpen = false; pausing = true } }
         .onAppear {
             if let routes = MissionRoute.forCapture(app.capture), flow.path.isEmpty,
                MissionRoute.providerCaptures.contains(app.capture ?? "") {
                 flow.path = routes
             }
         }
+    }
+
+    private func serviceDotColor(_ inService: Bool) -> Color {
+        if inService { return Nexis.ok }
+        return app.servicePausedUntil != nil ? Nexis.wait : Color(hex: 0xA9B3C2)
     }
 
     private var greeting: String {
@@ -185,28 +192,29 @@ struct ProviderHomeView: View {
     }
 
     private func moneyCard(_ home: ProviderHome) -> some View {
-        // Solde sur carte blanche, comme le client (style Winix, choix de
-        // Ben du 2026-12-25).
+        // Solde sur la carte bleu Nexis, comme le client (maquette « Nexis en
+        // bleu », choix de Ben du 2026-12-25).
         VStack(alignment: .leading, spacing: 6) {
             Text("\(app.t("available")) · \(home.available.currency == .cdf ? "FC" : "USD")")
-                .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+                .font(.body(13, relativeTo: .footnote)).foregroundStyle(Color.white.opacity(0.85))
             Text(app.amountsHidden ? "•••" : app.money(home.available))
                 .font(.title(30, relativeTo: .largeTitle))
-                .foregroundStyle(Nexis.ink)
+                .foregroundStyle(.white)
                 .monospacedDigit()
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
             Label(app.t("securedUntilConfirm", ["amount": app.amountsHidden ? "•••" : app.money(home.secured)]),
                   systemImage: "lock.fill")
                 .font(.body(13, .semibold, relativeTo: .footnote))
-                .foregroundStyle(Color(light: 0xB07A00, dark: 0xF0C35E))
+                .foregroundStyle(.white)
                 .padding(.horizontal, 12).padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(light: 0xFFF6E1, dark: 0x2D2512), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .padding(.top, 6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .nxCard(padding: 16)
+        .padding(16)
+        .background(Nexis.brandGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }

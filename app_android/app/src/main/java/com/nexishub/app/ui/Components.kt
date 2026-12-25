@@ -453,9 +453,9 @@ fun SectionHeader(heading: String, onSeeAll: (() -> Unit)? = null) {
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(app.t("seeAll"), style = body(13, FontWeight.Medium, p.muted))
+                Text(app.t("seeAll"), style = body(13, FontWeight.Medium, p.accent))
                 Icon(
-                    Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = p.muted,
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = p.accent,
                     modifier = Modifier.size(18.dp),
                 )
             }

@@ -620,7 +620,7 @@ fun <T> NexisChoix(options: List<Pair<T, String>>, selected: T, onSelect: (T) ->
 fun NexisRowIcon(icon: ImageVector) {
     val p = LocalPalette.current
     Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = null, tint = p.ink, modifier = Modifier.size(23.dp))
+        Icon(icon, contentDescription = null, tint = p.accent, modifier = Modifier.size(23.dp))
     }
 }
 

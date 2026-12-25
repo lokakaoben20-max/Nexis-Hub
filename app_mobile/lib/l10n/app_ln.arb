@@ -957,6 +957,7 @@
   "serviceResume": "Kozongela sikoyo",
   "serviceResumeSub": "Basenga ekoya noki",
   "serviceInSettings": "Kobongola na ba réglages",
+  "servicePauseRow": "Kopema mwa moke",
   "servicePausedUntil": "Pause · {time}",
   "@servicePausedUntil": {
     "placeholders": {

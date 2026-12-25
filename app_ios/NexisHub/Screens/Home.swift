@@ -303,12 +303,13 @@ struct WalletCard: View {
 
     var body: some View {
         @Bindable var model = app
-        // Le solde sur une carte blanche, comme Winix (choix de Ben du 2026-12-25).
+        // Le solde sur une carte au bleu Nexis, marine dans l'espace entreprise
+        // (maquette « Nexis en bleu », choix de Ben du 2026-12-25).
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(title ?? app.t("available"))
                     .font(.body(14, .medium, relativeTo: .subheadline))
-                    .foregroundStyle(Nexis.muted)
+                    .foregroundStyle(Color.white.opacity(0.85))
                 Spacer()
                 CurrencySwitch(selection: $model.walletCurrency, label: app.t("currency"))
                 Button {
@@ -316,14 +317,14 @@ struct WalletCard: View {
                 } label: {
                     Image(systemName: app.amountsHidden ? "eye.slash" : "eye")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Nexis.ink)
+                        .foregroundStyle(.white)
                         .frame(width: 34, height: 34)
                 }
                 .accessibilityLabel(app.amountsHidden ? app.t("showAmounts") : app.t("hideAmounts"))
             }
             Text(shown(wallet.available[app.walletCurrency]))
                 .font(.title(30, .semibold, relativeTo: .largeTitle))
-                .foregroundStyle(Nexis.ink)
+                .foregroundStyle(.white)
                 .monospacedDigit()
                 .contentTransition(.numericText())
                 .lineLimit(1)
@@ -340,9 +341,9 @@ struct WalletCard: View {
                                     .lineLimit(1).minimumScaleFactor(0.8)
                             }
                             .font(.body(13, .bold, relativeTo: .footnote))
-                            .foregroundStyle(Color(light: 0xB07A00, dark: 0xF0C35E))
+                            .foregroundStyle(.white)
                             .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Color(light: 0xFFF6E1, dark: 0x2D2512),
+                            .background(Color.white.opacity(0.16),
                                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
@@ -356,9 +357,9 @@ struct WalletCard: View {
                                 Text(app.t("actionWithdraw")).lineLimit(1)
                             }
                             .font(.body(13, .bold, relativeTo: .footnote))
-                            .foregroundStyle(org ? Nexis.ink : Nexis.accent)
+                            .foregroundStyle(org ? Color(hex: 0x021937) : Nexis.brand)
                             .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(org ? Nexis.grey : Nexis.soft,
+                            .background(Color.white,
                                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
@@ -367,7 +368,10 @@ struct WalletCard: View {
                 }
             }
         }
-        .nxCard(padding: 16)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(org ? AnyShapeStyle(Nexis.orgGradient) : AnyShapeStyle(Nexis.brandGradient),
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .sheet(isPresented: $explaining) {
             VStack(alignment: .leading, spacing: 12) {
                 Label(app.t("heldWhy"), systemImage: "lock.shield.fill")
@@ -523,12 +527,12 @@ private struct CurrencySwitch: View {
                 Button { selection = currency } label: {
                     Text(currency == .cdf ? "FC" : "USD")
                         .font(.body(13, .semibold, relativeTo: .footnote))
-                        .foregroundStyle(isOn ? Nexis.ink : Nexis.muted)
+                        .foregroundStyle(isOn ? Nexis.brand : Color.white.opacity(0.8))
                         .padding(.horizontal, 12)
                         .frame(minHeight: 30)
                         .background {
                             if isOn {
-                                Capsule().fill(Nexis.surface).shadow(color: .black.opacity(0.10), radius: 1.5, y: 1)
+                                Capsule().fill(Color.white)
                                     .matchedGeometryEffect(id: "pill", in: pill)
                             }
                         }
@@ -539,7 +543,7 @@ private struct CurrencySwitch: View {
             }
         }
         .padding(3)
-        .background(Nexis.grey, in: Capsule())
+        .background(Color.white.opacity(0.18), in: Capsule())
         .fixedSize()
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: selection)
         .accessibilityElement(children: .contain)

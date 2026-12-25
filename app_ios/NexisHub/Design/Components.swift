@@ -517,7 +517,7 @@ struct NexisSectionHeader: View {
                         Text(app.t("seeAll")).font(.body(13, .medium))
                         Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
                     }
-                    .foregroundStyle(Nexis.muted)
+                    .foregroundStyle(Nexis.accent)
                     .padding(.vertical, 4)
                     .contentShape(Rectangle())
                 }

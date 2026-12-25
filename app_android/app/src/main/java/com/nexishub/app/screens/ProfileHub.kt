@@ -56,6 +56,7 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -498,6 +499,19 @@ fun ProfileSettingsSheet(isProvider: Boolean, devicesCount: Int, onOpen: (Missio
                         )
                     }
                     HorizontalDivider(Modifier.padding(start = 54.dp), color = p.line)
+                    // La pause était sur le point vert de l'accueil ; le point est
+                    // maintenant sur la photo (choix de Ben du 2026-12-25).
+                    val pauseState = when {
+                        inService ?: true -> app.t("inService")
+                        app.servicePausedUntil != null -> app.t("servicePausedUntil", "time" to app.clock(app.servicePausedUntil!!))
+                        else -> app.t("offService")
+                    }
+                    SettingsLine(Icons.Outlined.PauseCircle, app.t("servicePauseRow"), pauseState) {
+                        app.settingsOpen = false
+                        app.requestedTab = 0
+                        app.servicePauseOpen = true
+                    }
+                    HorizontalDivider(Modifier.padding(start = 54.dp), color = p.line)
                 }
                 SettingsLine(Icons.Outlined.Language, app.t("language"), languageName(app.language)) { languages = !languages }
                 if (languages) {
@@ -553,7 +567,7 @@ fun ProfileSettingsSheet(isProvider: Boolean, devicesCount: Int, onOpen: (Missio
 private fun SettingsGroupTitle(text: String) {
     val p = LocalPalette.current
     Text(
-        text.uppercase(), style = body(12, FontWeight.SemiBold, p.muted),
+        text.uppercase(), style = body(12, FontWeight.SemiBold, p.accent),
         modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 1.dp).semantics { heading() },
     )
 }

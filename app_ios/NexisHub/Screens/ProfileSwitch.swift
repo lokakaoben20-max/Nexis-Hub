@@ -352,6 +352,9 @@ struct ProfileSwitchCard: View {
 struct ProfileSwitchAvatar: View {
     @Environment(AppModel.self) private var app
     @Environment(\.nexisOrgSpace) private var org
+    /// Le point En service du prestataire, en petit sur la photo (choix de
+    /// Ben du 2026-12-25).
+    var serviceDot: Color? = nil
 
     var body: some View {
         Group {
@@ -368,6 +371,14 @@ struct ProfileSwitchAvatar: View {
                                     .frame(width: 12, height: 12)
                                     .overlay(Circle().strokeBorder(Nexis.surface, lineWidth: 2))
                                     .offset(x: 4, y: -4)
+                            }
+                        }
+                        .overlay(alignment: .bottomTrailing) {
+                            if let serviceDot {
+                                Circle().fill(serviceDot)
+                                    .frame(width: 12, height: 12)
+                                    .overlay(Circle().strokeBorder(Nexis.surface, lineWidth: 2))
+                                    .offset(x: 3, y: 3)
                             }
                         }
                         .frame(width: 44, height: 44)

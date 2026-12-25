@@ -119,6 +119,8 @@ class AppModel(
     /** Fenêtre « Réglages » du Profil ouverte (roue en haut du Profil, ou
      * « Changer dans les réglages » depuis le signe « En service »). */
     var settingsOpen by mutableStateOf(false)
+    /** Demande d'ouvrir la fenêtre de pause du prestataire (depuis la roue). */
+    var servicePauseOpen by mutableStateOf(false)
 
     /** Fin d'une pause du prestataire (« Pause d'une heure », « jusqu'à
      * demain matin ») : les demandes reprennent à cette heure. */

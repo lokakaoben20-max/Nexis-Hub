@@ -3400,6 +3400,11 @@
   "fr": "Reprise à {time}",
   "ln": "Kozongela na {time}"
  },
+ "servicePauseRow": {
+  "en": "Take a break",
+  "fr": "Faire une pause",
+  "ln": "Kopema mwa moke"
+ },
  "servicePausedSub": {
   "en": "Clients can't see you for now.",
   "fr": "Les clients ne vous voient pas pour le moment.",

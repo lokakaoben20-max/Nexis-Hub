@@ -386,7 +386,7 @@ fun ProfileSwitchCard(me: Profile) {
 /** Dans la barre du haut des accueils : l'avatar du profil ouvert. Il ouvre
  * la fenêtre des profils quand la personne en a plusieurs. */
 @Composable
-fun ProfileSwitchAvatar() {
+fun ProfileSwitchAvatar(serviceDot: Color? = null) {
     val app = LocalApp.current
     val p = LocalPalette.current
     LaunchedEffect(app.revision) { app.loadProfileSpaces() }
@@ -410,6 +410,13 @@ fun ProfileSwitchAvatar() {
             Box(
                 Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 2.dp).size(12.dp)
                     .background(Nexis.newBadge, CircleShape).border(2.dp, p.surface, CircleShape),
+            )
+        }
+        // Le point En service du prestataire, en petit sur la photo (choix de Ben du 2026-12-25).
+        if (serviceDot != null) {
+            Box(
+                Modifier.align(Alignment.BottomEnd).offset(x = (-2).dp, y = (-2).dp).size(12.dp)
+                    .background(serviceDot, CircleShape).border(2.dp, p.surface, CircleShape),
             )
         }
     }
