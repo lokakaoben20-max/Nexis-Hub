@@ -560,11 +560,20 @@ private struct GreetingHeader<Trailing: View>: ViewModifier {
     @ViewBuilder var trailing: Trailing
     @Environment(\.nexisOrgSpace) private var org
     @State private var barId = UUID()
+    /// Vrai dès que le contenu a commencé à défiler sous la barre.
+    @State private var scrolled = false
 
     func body(content: Content) -> some View {
         content
             // Un peu d'air entre la barre et la première carte.
             .contentMargins(.top, 14, for: .scrollContent)
+            // Le trait sous la barre n'apparaît qu'une fois le contenu parti
+            // vers le haut, en fondu (choix de Ben du 2026-12-25).
+            .onScrollGeometryChange(for: Bool.self) { geo in
+                geo.contentOffset.y + geo.contentInsets.top > 2
+            } action: { _, now in
+                withAnimation(.easeOut(duration: 0.18)) { scrolled = now }
+            }
             .navigationTitle(title)
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -594,7 +603,10 @@ private struct GreetingHeader<Trailing: View>: ViewModifier {
                         Nexis.surface.ignoresSafeArea(edges: .top)
                     }
                 }
-                .overlay(alignment: .bottom) { Rectangle().fill(org ? Color.clear : Nexis.line).frame(height: 0.5) }
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(org ? Color.clear : Nexis.edge).frame(height: 1)
+                        .opacity(scrolled ? 1 : 0)
+                }
             }
             .onAppear { StatusBar.navy(barId, shown: org) }
             .onDisappear { StatusBar.navy(barId, shown: false) }

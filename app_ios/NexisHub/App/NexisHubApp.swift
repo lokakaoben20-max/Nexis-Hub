@@ -67,7 +67,7 @@ struct NexisHubApp: App {
         let look = UINavigationBarAppearance()
         look.configureWithOpaqueBackground()
         look.backgroundColor = UIColor(Nexis.surface)
-        look.shadowColor = UIColor(Nexis.line)
+        look.shadowColor = UIColor(Nexis.edge)
         look.titleTextAttributes = [
             .font: NexisFont.ui("Unbounded", 17, .semibold, relativeTo: .headline),
             .foregroundColor: UIColor(Nexis.ink),
@@ -78,7 +78,11 @@ struct NexisHubApp: App {
         ]
         let bar = UINavigationBar.appearance()
         bar.standardAppearance = look
-        bar.scrollEdgeAppearance = look
+        // Tout en haut de la page, pas de trait : il apparaît en fondu dès
+        // que le contenu défile sous la barre (choix de Ben du 2026-12-25).
+        let atTop = look.copy()
+        atTop.shadowColor = .clear
+        bar.scrollEdgeAppearance = atTop
         bar.compactAppearance = look
         bar.tintColor = UIColor(Nexis.ink)
     }

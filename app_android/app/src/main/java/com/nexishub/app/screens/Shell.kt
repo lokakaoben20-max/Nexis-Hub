@@ -95,6 +95,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import com.nexishub.app.ui.ScrollEdgeLine
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -507,7 +508,10 @@ fun TabScaffold(
     val org = LocalOrgSpace.current
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     if (flat) {
+        // Suit le défilement du contenu, pour le trait sous la barre.
+        val edge = TopAppBarDefaults.pinnedScrollBehavior()
         Scaffold(
+            modifier = Modifier.nestedScroll(edge.nestedScrollConnection),
             containerColor = p.bg,
             topBar = {
                 // Espace entreprise : la barre prend le marine du portefeuille,
@@ -529,7 +533,7 @@ fun TabScaffold(
                         )
                         actions()
                     }
-                    if (!org) HorizontalDivider(thickness = 0.5.dp, color = p.line)
+                    if (!org) ScrollEdgeLine(edge.state.overlappedFraction > 0.01f)
                 }
             },
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),

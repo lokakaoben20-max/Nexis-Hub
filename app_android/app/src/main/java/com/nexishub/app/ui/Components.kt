@@ -483,3 +483,15 @@ fun SectionHeader(heading: String, onSeeAll: (() -> Unit)? = null) {
         }
     }
 }
+
+/** Le trait sous la barre du haut : invisible tout en haut de la page, il
+ * apparaît en fondu dès que le contenu défile sous la barre (choix de Ben du
+ * 2026-12-25). `scrolled` vient d'un `pinnedScrollBehavior` posé sur l'écran. */
+@Composable
+fun ScrollEdgeLine(scrolled: Boolean) {
+    val p = LocalPalette.current
+    val shown by androidx.compose.animation.core.animateFloatAsState(if (scrolled) 1f else 0f, tween(180), label = "trait-barre")
+    androidx.compose.material3.HorizontalDivider(
+        Modifier.graphicsLayer { alpha = shown }, thickness = 1.dp, color = p.edge,
+    )
+}

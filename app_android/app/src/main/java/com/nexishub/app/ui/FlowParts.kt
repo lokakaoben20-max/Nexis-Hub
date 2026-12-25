@@ -43,6 +43,8 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -494,7 +496,10 @@ fun FlowScaffold(
     // Barre blanche : l'heure et la batterie reprennent leur couleur, même
     // ouvertes depuis l'espace entreprise et sa barre marine.
     StatusBarIcons(light = p == NexisPalette.Dark)
+    // Suit le défilement du contenu, pour le trait sous la barre.
+    val edge = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(edge.nestedScrollConnection),
         containerColor = p.bg,
         topBar = {
             // Barre plate de Nexis, la même que celle des onglets : fond plein,
@@ -523,7 +528,7 @@ fun FlowScaffold(
                         if (subtitle != null) Text(subtitle, style = body(12, color = p.muted), maxLines = 1)
                     }
                 }
-                HorizontalDivider(thickness = 0.5.dp, color = p.line)
+                ScrollEdgeLine(edge.state.overlappedFraction > 0.01f)
             }
         },
         bottomBar = {
