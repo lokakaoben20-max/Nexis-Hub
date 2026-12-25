@@ -222,8 +222,8 @@ fun ServiceFanLayer(
                             shown.animateTo(1f, if (reduceMotion) tween(0) else spring(dampingRatio = 0.78f, stiffness = 320f))
                         } else shown.animateTo(0f, if (reduceMotion) tween(0) else tween(160))
                     }
-                    val angle = Math.toRadians(90.0 + index * 20.0)
-                    val radius = 200f * shown.value
+                    val angle = Math.toRadians(90.0 + index * 22.0)
+                    val radius = 240f * shown.value
                     val bubble = 56.dp
                     Box(
                         Modifier.size(bubble).offset {

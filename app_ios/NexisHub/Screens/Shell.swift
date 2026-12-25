@@ -380,14 +380,14 @@ private struct ServiceFan: View {
     @State private var query = ""
     @FocusState private var searching: Bool
 
-    private static let radius: CGFloat = 200
+    private static let radius: CGFloat = 240
     private static let bubble: CGFloat = 56
 
     var body: some View {
         let open = app.serviceFanOpen
         ZStack(alignment: .bottomTrailing) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                let angle = Angle.degrees(90 + Double(index) * 20)
+                let angle = Angle.degrees(90 + Double(index) * 22)
                 bubbleView(entry, edge: index == 0)
                     .offset(x: open ? cos(angle.radians) * Self.radius : 0,
                             y: open ? -sin(angle.radians) * Self.radius : 0)
