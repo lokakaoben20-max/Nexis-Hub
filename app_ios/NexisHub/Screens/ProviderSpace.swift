@@ -171,28 +171,28 @@ struct ProviderHomeView: View {
     }
 
     private func moneyCard(_ home: ProviderHome) -> some View {
+        // Solde sur carte blanche, comme le client (style Winix, choix de
+        // Ben du 2026-12-25).
         VStack(alignment: .leading, spacing: 6) {
             Text("\(app.t("available")) · \(home.available.currency == .cdf ? "FC" : "USD")")
-                .font(.body(13, relativeTo: .footnote)).foregroundStyle(.white.opacity(0.85))
+                .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
             Text(app.amountsHidden ? "•••" : app.money(home.available))
-                .font(.title(28, .semibold, relativeTo: .largeTitle))
-                .foregroundStyle(.white)
+                .font(.title(30, relativeTo: .largeTitle))
+                .foregroundStyle(Nexis.ink)
                 .monospacedDigit()
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
             Label(app.t("securedUntilConfirm", ["amount": app.amountsHidden ? "•••" : app.money(home.secured)]),
-                  systemImage: "checkmark.shield.fill")
-                .font(.body(13, relativeTo: .footnote))
-                .foregroundStyle(.white)
-                .padding(.top, 4)
+                  systemImage: "lock.fill")
+                .font(.body(13, .semibold, relativeTo: .footnote))
+                .foregroundStyle(Color(light: 0xB07A00, dark: 0xF0C35E))
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(light: 0xFFF6E1, dark: 0x2D2512), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.top, 6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .background(LinearGradient(stops: [.init(color: Nexis.halo, location: 0),
-                                           .init(color: Nexis.gradientStart, location: 0.45),
-                                           .init(color: Nexis.gradientEnd, location: 1)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .nxCard(padding: 16)
         .accessibilityElement(children: .combine)
     }
 }
@@ -298,18 +298,28 @@ struct JobCard: View {
 
     var body: some View {
         Button { flow.push(.job(job.missionId)) } label: {
-            HStack(spacing: 12) {
-                ServiceTile(job.service, size: 44)
-                VStack(alignment: .leading, spacing: 3) {
+            // Le prix dans un bloc bleu plein à gauche, comme Winix (choix de
+            // Ben du 2026-12-25).
+            HStack(spacing: 10) {
+                Text(app.amountsHidden ? "•••" : app.money(job.amount))
+                    .font(.body(14, .heavy, relativeTo: .subheadline))
+                    .foregroundStyle(.white)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 10)
+                    .frame(minWidth: 92, minHeight: 46)
+                    .background(Nexis.brand, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                ServiceTile(job.service, size: 38)
+                VStack(alignment: .leading, spacing: 1) {
                     Text("\(job.service.name(app.language)) · \(job.commune)")
-                        .font(.body(15.5, .bold)).foregroundStyle(Nexis.ink).lineLimit(1)
+                        .font(.body(15, .bold)).foregroundStyle(Nexis.ink).lineLimit(1)
                     Text(app.jobStatus(job))
-                        .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted).lineLimit(1)
+                        .font(.body(13, .medium, relativeTo: .footnote)).foregroundStyle(Nexis.muted).lineLimit(1)
                 }
-                Spacer(minLength: 8)
-                AmountPill(text: app.money(job.amount), secured: true)
+                Spacer(minLength: 0)
             }
-            .nxCard(padding: 14)
+            .nxCard(padding: 6)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -25,6 +25,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddBusiness
+import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.Business
+import androidx.compose.material.icons.outlined.HeadsetMic
+import androidx.compose.material.icons.outlined.HourglassTop
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Work
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Help
 import androidx.compose.material.icons.rounded.Business
 import androidx.compose.material.icons.rounded.AddBusiness
@@ -726,12 +735,9 @@ fun androidx.compose.foundation.layout.RowScope.QuickAction(bulle: Bulle, label:
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (org) {
-            // Espace entreprise : carré marine en relief, icône blanche.
+            // Espace entreprise : carré marine plat, icône blanche (style Winix).
             Box(
                 Modifier.size(54.dp).bulleGelee(t)
-                    .drawBehind {
-                        drawRoundRect(Color.Black, topLeft = Offset(0f, 3.dp.toPx()), cornerRadius = CornerRadius(18.dp.toPx()))
-                    }
                     .clip(shape).background(Nexis.orgGradient, shape),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1200,11 +1206,11 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
             // L'aide et les réglages en haut, sur le modèle choisi par Ben (2026-12-23).
             if (app.has(AppFeature.HELP)) {
                 IconButton(onClick = { flow.push(MissionRoute.Help) }, modifier = Modifier.semantics { contentDescription = app.t("help") }) {
-                    Icon(Icons.Rounded.HeadsetMic, contentDescription = null, tint = p.ink)
+                    Icon(Icons.Outlined.HeadsetMic, contentDescription = null, tint = p.ink)
                 }
             }
             IconButton(onClick = { app.settingsOpen = true }, modifier = Modifier.semantics { contentDescription = app.t("settingsTitle") }) {
-                Icon(Icons.Rounded.Settings, contentDescription = null, tint = p.ink)
+                Icon(Icons.Outlined.Settings, contentDescription = null, tint = p.ink)
             }
         },
     ) { padding ->
@@ -1229,13 +1235,13 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
                 }
             }
             if (profile?.providerStatus == ProviderStatus.PENDING) {
-                item { InfoNote(app.t("providerPendingHint"), icon = Icons.Rounded.HourglassTop) }
+                item { InfoNote(app.t("providerPendingHint"), icon = Icons.Outlined.HourglassTop) }
             }
             if (team) {
                 // Admins NexisHub seulement : la console d'équipe et ses confirmations.
                 item {
                     SettingsGroup(p, listOf(
-                        SettingsRow(app.t("teamSpace"), app.t("teamSpaceSub"), icon = Icons.Rounded.AdminPanelSettings) { flow.push(MissionRoute.Team) },
+                        SettingsRow(app.t("teamSpace"), app.t("teamSpaceSub"), icon = Icons.Outlined.AdminPanelSettings) { flow.push(MissionRoute.Team) },
                     ))
                 }
             }
@@ -1244,14 +1250,14 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
             } else if (profile != null && profile?.providerStatus == null) {
                 item {
                     SettingsGroup(p, listOf(
-                        SettingsRow(app.t("becomeProvider"), app.t("becomeProviderSub"), icon = Icons.Rounded.Work) { flow.push(MissionRoute.BecomeProvider) },
+                        SettingsRow(app.t("becomeProvider"), app.t("becomeProviderSub"), icon = Icons.Outlined.Work) { flow.push(MissionRoute.BecomeProvider) },
                     ))
                 }
             } else if (profile != null) {
                 // Preuves de réalisations : vues seulement par l'équipe.
                 item {
                     SettingsGroup(p, listOf(
-                        SettingsRow(app.t("myWorks"), app.t(if (worksAsked) "worksAskedShort" else "myWorksSub"), icon = Icons.Rounded.PhotoLibrary) {
+                        SettingsRow(app.t("myWorks"), app.t(if (worksAsked) "worksAskedShort" else "myWorksSub"), icon = Icons.Outlined.PhotoLibrary) {
                             flow.push(MissionRoute.Works)
                         },
                     ))
@@ -1262,12 +1268,12 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
                     // Une demande en cours, l'espace à changer, et la création d'un nouvel espace.
                     SettingsGroup(p, buildList {
                         orgs.filter { !it.isOpen }.forEach { org ->
-                            add(SettingsRow(org.shortName, app.t(if (org.status == OrgStatus.CORRECTION) "orgFixTitle" else "orgTimeReview"), icon = Icons.Rounded.Business) {
+                            add(SettingsRow(org.shortName, app.t(if (org.status == OrgStatus.CORRECTION) "orgFixTitle" else "orgTimeReview"), icon = Icons.Outlined.Business) {
                                 flow.push(MissionRoute.OrgStatus(org.id))
                             })
                         }
                         // « Changer d'espace » faisait doublon avec la carte « Changer de profil ».
-                        add(SettingsRow(app.t("orgCreateRow"), app.t("orgCreateRowSub"), icon = Icons.Rounded.AddBusiness) { flow.push(MissionRoute.OrgCreate) })
+                        add(SettingsRow(app.t("orgCreateRow"), app.t("orgCreateRowSub"), icon = Icons.Outlined.AddBusiness) { flow.push(MissionRoute.OrgCreate) })
                     })
                 }
             }
@@ -1278,15 +1284,11 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
                 // le casque du haut y mène déjà.
                 item {
                     SettingsGroup(p, listOf(
-                        SettingsRow(app.t("helpDisputes"), app.t("helpDisputesSub"), icon = Icons.AutoMirrored.Rounded.Help) { flow.push(MissionRoute.Help) },
+                        SettingsRow(app.t("helpDisputes"), app.t("helpDisputesSub"), icon = Icons.AutoMirrored.Outlined.HelpOutline) { flow.push(MissionRoute.Help) },
                     ))
                 }
             }
-            item {
-                TextButton(onClick = { app.signOut() }, modifier = Modifier.fillMaxWidth()) {
-                    Text(app.t("signOut"), style = body(16, FontWeight.SemiBold, Nexis.danger))
-                }
-            }
+            // Se déconnecter est dans la roue, sous Session (style Winix).
         }
     }
 }

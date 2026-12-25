@@ -49,9 +49,13 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.automirrored.rounded.Help
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Sensors
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -74,6 +78,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nexishub.app.AppModel
 import com.nexishub.app.LocalApp
@@ -434,15 +439,16 @@ private fun ProfileStats() {
 /** Un chiffre clé, avec son icône de couleur (modèles de Ben du 2026-12-25). */
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.Stat(heading: String, value: String, fill: Color, ink: Color) {
-    // Façon Winix (choix de Ben du 2026-12-25) : le mot à gauche, le chiffre à droite.
-    Row(
-        Modifier.weight(1f).heightIn(min = 58.dp).background(fill, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    // Façon Winix (choix de Ben du 2026-12-25) : le mot en petit, le chiffre
+    // dessous, pour que les mots longs ne se coupent pas.
+    Column(
+        Modifier.weight(1f).heightIn(min = 58.dp).background(fill, RoundedCornerShape(12.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(heading, style = body(14, FontWeight.Bold, ink), maxLines = 2, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(6.dp))
+        Text(heading, style = body(13, FontWeight.SemiBold, ink.copy(alpha = 0.8f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         // Un grand montant se resserre pour rester entier.
-        Text(value, style = title(if (value.length > 8) 15 else 18, color = ink), maxLines = 1, softWrap = false)
+        Text(value, style = title(if (value.length > 10) 16 else 18, color = ink), maxLines = 1, softWrap = false)
     }
 }
 
@@ -477,7 +483,7 @@ fun ProfileSettingsSheet(isProvider: Boolean, devicesCount: Int, onOpen: (Missio
             Column(Modifier.fillMaxWidth().nexisCard(p)) {
                 if (isProvider && app.has(AppFeature.PROVIDER)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        NexisRowIcon(Icons.Rounded.Sensors)
+                        NexisRowIcon(Icons.Outlined.Sensors)
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                             Text(app.t("receiveRequests"), style = body(15, FontWeight.Medium, p.ink))
                             Text(app.t("spaceProvider"), style = body(13, color = p.muted))
@@ -493,7 +499,7 @@ fun ProfileSettingsSheet(isProvider: Boolean, devicesCount: Int, onOpen: (Missio
                     }
                     HorizontalDivider(Modifier.padding(start = 54.dp), color = p.line)
                 }
-                SettingsLine(Icons.Rounded.Language, app.t("language"), languageName(app.language)) { languages = !languages }
+                SettingsLine(Icons.Outlined.Language, app.t("language"), languageName(app.language)) { languages = !languages }
                 if (languages) {
                     listOf("fr" to "Français", "ln" to "Lingála", "en" to "English").forEach { (code, name) ->
                         Text(
@@ -507,30 +513,25 @@ fun ProfileSettingsSheet(isProvider: Boolean, devicesCount: Int, onOpen: (Missio
             if (app.has(AppFeature.NOTIFICATIONS)) {
                 SettingsGroupTitle(app.t("notifications"))
                 Column(Modifier.fillMaxWidth().nexisCard(p)) {
-                    SettingsLine(Icons.Rounded.Notifications, app.t("notifications"), app.t("notificationsSub")) {
+                    SettingsLine(Icons.Outlined.Notifications, app.t("notifications"), app.t("notificationsSub")) {
                         app.settingsOpen = false; onOpen(MissionRoute.NotificationSettings)
                     }
                 }
             }
             SettingsGroupTitle(app.t("settingsSecurity"))
             Column(Modifier.fillMaxWidth().nexisCard(p)) {
-                SettingsLine(Icons.Rounded.PhoneAndroid, app.t("myDevices"), app.plural("devicesCount", devicesCount)) {
+                SettingsLine(Icons.Outlined.PhoneAndroid, app.t("myDevices"), app.plural("devicesCount", devicesCount)) {
                     app.settingsOpen = false; onOpen(MissionRoute.Devices)
                 }
                 HorizontalDivider(Modifier.padding(start = 54.dp), color = p.line)
-                SettingsLine(Icons.Rounded.Shield, app.t("securityRow"), app.t("securityRowSub")) {
+                SettingsLine(Icons.Outlined.Lock, app.t("securityRow"), app.t("securityRowSub")) {
                     app.settingsOpen = false; onOpen(MissionRoute.Security)
                 }
             }
             SettingsGroupTitle(app.t("settingsHelpInfo"))
             Column(Modifier.fillMaxWidth().nexisCard(p)) {
-                if (app.has(AppFeature.HELP)) {
-                    SettingsLine(Icons.AutoMirrored.Rounded.Help, app.t("helpDisputes"), app.t("helpDisputesSub")) {
-                        app.settingsOpen = false; onOpen(MissionRoute.Help)
-                    }
-                    HorizontalDivider(Modifier.padding(start = 54.dp), color = p.line)
-                }
-                SettingsLine(Icons.Rounded.Info, app.t("aboutRow"), app.t("aboutRowSub")) {
+                // Aide et litiges reste en bas du Profil (choix de Ben).
+                SettingsLine(Icons.Outlined.Info, app.t("aboutRow"), app.t("aboutRowSub")) {
                     app.settingsOpen = false; onOpen(MissionRoute.About)
                 }
             }
@@ -541,7 +542,7 @@ fun ProfileSettingsSheet(isProvider: Boolean, devicesCount: Int, onOpen: (Missio
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = Nexis.danger, modifier = Modifier.size(23.dp))
+                Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, tint = Nexis.danger, modifier = Modifier.size(23.dp))
                 Text(app.t("signOut"), style = body(15, FontWeight.SemiBold, Nexis.danger))
             }
         }

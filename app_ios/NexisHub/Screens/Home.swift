@@ -245,11 +245,10 @@ struct QuickAction: View {
                 // rebondit, un reflet passe, l'icône fait son geste.
                 BulleAnimee(joue: taps) { t in
                     if org {
-                        // Espace entreprise : carré marine en relief, icône blanche.
+                        // Espace entreprise : carré marine plat, icône blanche (style Winix).
                         icon(t)
                             .frame(width: 54, height: 54)
                             .background(Nexis.orgGradient, in: shape)
-                            .background(shape.fill(Color.black).offset(y: 3))
                             .modifier(BulleGelee(t: t))
                     } else {
                         icon(t)

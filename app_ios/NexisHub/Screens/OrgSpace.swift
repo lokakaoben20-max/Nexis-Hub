@@ -201,15 +201,12 @@ struct OrgHomeView: View {
             if list.isEmpty {
                 Text(app.t("noMissions")).font(.body(15)).foregroundStyle(Nexis.muted).padding(.vertical, 12)
             } else {
-                VStack(spacing: 0) {
+                // Une carte par mission, comme l'accueil du client (style Winix).
+                VStack(spacing: 8) {
                     ForEach(list) { mission in
-                        MissionRow(mission: mission)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                        if mission.id != list.last?.id { Divider().padding(.leading, 74) }
+                        MissionRow(mission: mission).nxCard(padding: 6)
                     }
                 }
-                .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             }
         }
     }

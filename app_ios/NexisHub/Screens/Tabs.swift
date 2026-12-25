@@ -150,17 +150,20 @@ struct MovementRow: View {
                 .background(tint.opacity(0.12), in: Circle())
             VStack(alignment: .leading, spacing: 3) {
                 Text(movement.label)
-                    .font(.body(15, .semibold)).foregroundStyle(Nexis.ink)
+                    .font(.body(15, .semibold)).foregroundStyle(Nexis.ink).lineLimit(1)
                 Text([app.day(movement.when), app.paymentLabel(movement.state)]
                         .compactMap { $0 }.joined(separator: " · "))
                     .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+                    .lineLimit(1).truncationMode(.tail)
             }
-            Spacer()
+            .layoutPriority(1)
+            Spacer(minLength: 6)
             Text(app.amountsHidden ? "•••" : (movement.amount.minorUnits > 0 ? "+" : "")
                  + app.money(movement.amount))
                 .font(.title(14, .semibold, relativeTo: .subheadline))
                 .foregroundStyle(movement.amount.minorUnits > 0 ? Nexis.ok : Nexis.ink)
                 .monospacedDigit()
+                .fixedSize()
         }
         .accessibilityElement(children: .combine)
     }
@@ -250,12 +253,7 @@ struct ProfileView: View {
                         row("questionmark.bubble", app.t("helpDisputes"), app.t("helpDisputesSub"), .help)
                     }
                 }
-                Section {
-                    Button(role: .destructive) { app.signOut() } label: {
-                        Text(app.t("signOut")).font(.body(16, .semibold))
-                            .frame(maxWidth: .infinity)
-                    }
-                }
+                // Se déconnecter est dans la roue, sous Session (style Winix).
             }
             .scrollContentBackground(.hidden)
             .background(Nexis.bg)

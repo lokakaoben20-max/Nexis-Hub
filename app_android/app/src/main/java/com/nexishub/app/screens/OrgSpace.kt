@@ -269,10 +269,12 @@ fun OrgHomeTab(orgId: Int, onTab: (Int) -> Unit) {
                     if (list.isEmpty()) {
                         Text(app.t("noMissions"), style = body(15, color = p.muted), modifier = Modifier.padding(vertical = 12.dp))
                     } else {
-                        Column(Modifier.nexisCard(p)) {
-                            list.forEachIndexed { index, mission ->
-                                MissionRow(mission, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp))
-                                if (index < list.lastIndex) HorizontalDivider(Modifier.padding(start = 74.dp), color = p.line)
+                        // Une carte par mission, comme l'accueil du client (style Winix).
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            list.forEach { mission ->
+                                Box(Modifier.fillMaxWidth().nexisCard(p)) {
+                                    MissionRow(mission, Modifier.fillMaxWidth().padding(6.dp))
+                                }
                             }
                         }
                     }

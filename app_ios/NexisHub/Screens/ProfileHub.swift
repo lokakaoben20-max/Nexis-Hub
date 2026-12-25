@@ -378,14 +378,15 @@ struct ProfileStats: View {
     /// Un chiffre clé façon Winix (choix de Ben du 2026-12-25) : le mot à
     /// gauche, le chiffre à droite, sur une tuile douce.
     private func stat(_ title: String, _ value: String, _ fill: Color, _ ink: Color) -> some View {
-        HStack(spacing: 8) {
-            Text(title).font(.body(14, .bold, relativeTo: .subheadline)).foregroundStyle(ink)
-                .lineLimit(2)
-            Spacer(minLength: 4)
+        // Le mot en petit, le chiffre dessous, pour que les mots longs ne se
+        // coupent pas (style Winix).
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.body(13, .semibold, relativeTo: .footnote)).foregroundStyle(ink.opacity(0.8))
+                .lineLimit(1)
             Text(value).font(.title(18, .semibold)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.6)
         }
-        .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity, minHeight: 58)
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
         .background(fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .combine)
     }
@@ -453,11 +454,8 @@ struct ProfileSettingsSheet: View {
                         divider
                         row("lock", app.t("securityRow"), app.t("securityRowSub"), .security)
                     }
+                    // Aide et litiges reste en bas du Profil (choix de Ben).
                     group(app.t("settingsHelpInfo")) {
-                        if app.has(.help) {
-                            row("questionmark.circle", app.t("helpDisputes"), app.t("helpDisputesSub"), .help)
-                            divider
-                        }
                         row("info.circle", app.t("aboutRow"), app.t("aboutRowSub"), .about)
                     }
                     group(app.t("settingsSession")) {

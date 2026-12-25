@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -268,27 +269,30 @@ fun ProviderHomeTab(onTab: (Int) -> Unit) {
 @Composable
 private fun ProviderMoneyCard(home: ProviderHome) {
     val app = LocalApp.current
-    val shape = RoundedCornerShape(24.dp)
+    val p = LocalPalette.current
+    val dark = p.bg == Color(0xFF0B1220)
+    val gold = if (dark) Color(0xFFF0C35E) else Color(0xFFB07A00)
+    // Solde sur carte blanche, comme le client (style Winix, choix de Ben du 2026-12-25).
     Column(
-        Modifier.fillMaxWidth().background(
-            androidx.compose.ui.graphics.Brush.linearGradient(
-                0f to Nexis.halo, 0.45f to Nexis.gradientStart, 1f to Nexis.gradientEnd,
-            ),
-            shape,
-        ).padding(18.dp).semantics(mergeDescendants = true) { },
+        Modifier.fillMaxWidth().nexisCard(p).padding(16.dp).semantics(mergeDescendants = true) { },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
             "${app.t("available")} · ${if (home.available.currency == Currency.CDF) "FC" else "USD"}",
-            style = body(13, color = Color.White.copy(alpha = 0.85f)),
+            style = body(13, color = p.muted),
         )
-        Text(if (app.amountsHidden) "•••" else app.money(home.available), style = title(28, color = Color.White), maxLines = 1)
-        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+        Text(if (app.amountsHidden) "•••" else app.money(home.available), style = title(30, color = p.ink), maxLines = 1)
+        Row(
+            Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .background(if (dark) Color(0xFF2D2512) else Color(0xFFFFF6E1))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Lock, contentDescription = null, tint = gold, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
             Text(
                 app.t("securedUntilConfirm", "amount" to (if (app.amountsHidden) "•••" else app.money(home.secured))),
-                style = body(13, color = Color.White),
+                style = body(13, FontWeight.SemiBold, gold),
             )
         }
     }
@@ -378,18 +382,29 @@ private fun JobCard(job: ProviderJob) {
     val flow = LocalFlow.current
     val p = LocalPalette.current
     Row(
-        Modifier.fillMaxWidth().nexisCard(p).clickable(role = Role.Button) { flow.push(MissionRoute.Job(job.missionId)) }.padding(14.dp),
+        Modifier.fillMaxWidth().nexisCard(p).clickable(role = Role.Button) { flow.push(MissionRoute.Job(job.missionId)) }.padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ServiceTile(job.service, 44.dp)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+        // Le prix dans un bloc bleu plein à gauche, comme Winix (choix de Ben du 2026-12-25).
+        Box(
+            Modifier.widthIn(min = 92.dp).height(46.dp).clip(RoundedCornerShape(10.dp)).background(Nexis.brand)
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                if (app.amountsHidden) "•••" else app.money(job.amount),
+                style = body(14, FontWeight.ExtraBold, Color.White), maxLines = 1,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        ServiceTile(job.service, 38.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
             Text(
                 "${job.service.label(app.language)} · ${job.commune}",
                 style = body(15, FontWeight.Bold, p.ink), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(app.jobStatus(job), style = body(13, color = p.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(app.jobStatus(job), style = body(13, FontWeight.Medium, p.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        AmountPill(app.money(job.amount), secured = true)
     }
 }
 
