@@ -208,21 +208,11 @@ struct ProfileView: View {
                         }
                     }
                 }
-                // Langue, notifications, appareils et sécurité sont dans les
-                // réglages (la roue en haut).
-                Section {
-                    if app.has(.help) {
-                        row("questionmark.bubble", app.t("helpDisputes"), app.t("helpDisputesSub"), .help)
-                    }
-                }
                 if team {
                     // Admins NexisHub seulement : la console d'équipe et ses confirmations.
                     Section {
                         row("person.badge.shield.checkmark", app.t("teamSpace"), app.t("teamSpaceSub"), .team)
                     }
-                }
-                if profile != nil && app.has(.organizations) {
-                    orgSection
                 }
                 if !app.has(.provider) {
                     // Devenir prestataire : pas encore branché au serveur.
@@ -237,8 +227,19 @@ struct ProfileView: View {
                             .badge(worksAsked ? 1 : 0)
                     }
                 }
+                if profile != nil && app.has(.organizations) {
+                    orgSection
+                }
                 Section {
                     row("info.circle", app.t("aboutRow"), app.t("aboutRowSub"), .about)
+                }
+                // Langue, notifications, appareils et sécurité sont dans les
+                // réglages (la roue en haut). Aide et litiges tout en bas :
+                // le casque du haut y mène déjà.
+                if app.has(.help) {
+                    Section {
+                        row("questionmark.bubble", app.t("helpDisputes"), app.t("helpDisputesSub"), .help)
+                    }
                 }
                 Section {
                     Button(role: .destructive) { app.signOut() } label: {

@@ -1201,15 +1201,6 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
             if (profile?.providerStatus == ProviderStatus.PENDING) {
                 item { InfoNote(app.t("providerPendingHint"), icon = Icons.Rounded.HourglassTop) }
             }
-            item {
-                // Langue, notifications, appareils et sécurité sont dans les
-                // réglages (la roue en haut).
-                if (app.has(AppFeature.HELP)) {
-                    SettingsGroup(p, listOf(
-                        SettingsRow(app.t("helpDisputes"), app.t("helpDisputesSub"), icon = Icons.AutoMirrored.Rounded.Help) { flow.push(MissionRoute.Help) },
-                    ))
-                }
-            }
             if (team) {
                 // Admins NexisHub seulement : la console d'équipe et ses confirmations.
                 item {
@@ -1254,6 +1245,16 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
                 SettingsGroup(p, listOf(
                     SettingsRow(app.t("aboutRow"), app.t("aboutRowSub"), icon = Icons.Rounded.Info) { flow.push(MissionRoute.About) },
                 ))
+            }
+            if (app.has(AppFeature.HELP)) {
+                // Langue, notifications, appareils et sécurité sont dans les
+                // réglages (la roue en haut). Aide et litiges tout en bas :
+                // le casque du haut y mène déjà.
+                item {
+                    SettingsGroup(p, listOf(
+                        SettingsRow(app.t("helpDisputes"), app.t("helpDisputesSub"), icon = Icons.AutoMirrored.Rounded.Help) { flow.push(MissionRoute.Help) },
+                    ))
+                }
             }
             item {
                 TextButton(onClick = { app.signOut() }, modifier = Modifier.fillMaxWidth()) {
