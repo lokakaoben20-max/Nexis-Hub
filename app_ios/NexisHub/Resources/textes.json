@@ -725,10 +725,35 @@
   "fr": "Et si nous trouvons un arrangement ?",
   "ln": "Soki tokokani?"
  },
+ "finishConfirmTitle": {
+  "en": "Is the work done?",
+  "fr": "Le travail est-il terminé ?",
+  "ln": "Mosala esili?"
+ },
+ "finishConfirmYes": {
+  "en": "Yes, the work is done",
+  "fr": "Oui, le travail est terminé",
+  "ln": "Ɛɛ, mosala esili"
+ },
  "finishedNote": {
   "en": "{name} has 48 h to confirm or report a problem. With no answer, the money is paid to you after 48 h.",
   "fr": "{name} a 48 h pour confirmer ou signaler un problème. Sans réponse, l'argent vous est versé au bout de 48 h.",
   "ln": "{name} azali na 48 h mpo na kondima to koyebisa mokakatano. Soki azongisi te, okozwa mbongo nsima ya 48 h."
+ },
+ "finishedWaitBadge": {
+  "en": "48 h",
+  "fr": "48 h",
+  "ln": "48 h"
+ },
+ "finishedWaitText": {
+  "en": "If no problem is reported, the money is paid to you when the time is up.",
+  "fr": "Sans signalement de sa part, l'argent vous est versé à la fin du délai.",
+  "ln": "Soki ayebisi mokakatano te, okozwa mbongo na nsuka ya ntango."
+ },
+ "finishedWaitTitle": {
+  "en": "{name} has 48 h to confirm",
+  "fr": "{name} a 48 h pour confirmer",
+  "ln": "{name} azali na 48 h mpo na kondima"
  },
  "firstRequestTitle": {
   "en": "What do you need help with?",
@@ -830,6 +855,11 @@
   "fr": "Masquer les montants",
   "ln": "Kobomba mitango"
  },
+ "holdHint": {
+  "en": "Press and hold the button to confirm.",
+  "fr": "Gardez le doigt sur le bouton pour confirmer.",
+  "ln": "Tika mosapi na bouton mpo na kondima."
+ },
  "hoursAgo": {
   "en": "{count} h",
   "fr": "{count} h",
@@ -884,6 +914,16 @@
   "en": "On the way",
   "fr": "En route",
   "ln": "Na nzela"
+ },
+ "jobReleasedText": {
+  "en": "The job amount is paid into your wallet.",
+  "fr": "Le montant de la mission est versé sur votre portefeuille.",
+  "ln": "Mbongo ya mosala ekɔti na portefeuille na yo."
+ },
+ "jobReleasedTitle": {
+  "en": "Job confirmed",
+  "fr": "Mission confirmée",
+  "ln": "Mosala endimami"
  },
  "jobTitle": {
   "en": "Mission",

@@ -138,6 +138,9 @@ data class ProviderJob(
     /** « Je suis arrivé » envoyé ; l'arrivée attend la preuve du client. */
     val arrivalSignaled: Boolean = false,
     val codeAttemptsLeft: Int = 5,
+    /** L'argent versé au prestataire : le client a confirmé, ou les 48 h
+     * sont passées sans signalement. Jusque-là il reste sécurisé. */
+    val releasedAt: Instant? = null,
 ) {
     val clientFirstName: String get() = clientName.split(" ").first()
 }

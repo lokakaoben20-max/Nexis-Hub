@@ -932,7 +932,7 @@ class DemoRepository(
     }
 
     override suspend fun providerHome(): ProviderHome {
-        val securedFrancs = jobs.filter { ProviderStep.FINISHED !in it.steps && it.amount.currency == Currency.CDF }
+        val securedFrancs = jobs.filter { it.releasedAt == null && it.amount.currency == Currency.CDF }
             .sumOf { it.amount.minorUnits }
         return ProviderHome(inService, listOf("Limete", "Gombe"), Money(120_000, Currency.CDF),
             Money(securedFrancs, Currency.CDF),
@@ -1211,6 +1211,12 @@ class DemoRepository(
             "provider-empty" -> demoNoProviderWork = true
             "quotes-empty" -> demoNoQuotes = true
             "notifications-offline" -> demoOffline = true
+            "job-onsite", "job-finished", "job-released" -> {
+                val job = jobs[0]
+                var steps = job.steps + (ProviderStep.ARRIVED to ago(minutes = 7))
+                if (capture != "job-onsite") steps = steps + (ProviderStep.FINISHED to ago(minutes = 3))
+                jobs[0] = job.copy(steps = steps, releasedAt = if (capture == "job-released") ago(minutes = 1) else null)
+            }
             "maintenance", "wallet-maintenance" -> demoMaintenance = true
             "org-accountant" -> setOrgs(demoOrg(OrgRole.ACCOUNTANT))
             "org-worker" -> setOrgs(demoOrg(OrgRole.WORKER))
