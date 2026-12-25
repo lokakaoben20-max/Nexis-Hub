@@ -111,7 +111,11 @@ def mission_alert_buttons(mission_id: int) -> list:
 
 
 def quote_buttons(quote_id: int) -> list:
-    return [[_button("button_quote_accept", f"quote_accept_{quote_id}")], [_button("button_quote_reject", f"quote_reject_{quote_id}")]]
+    return [
+        [_button("button_quote_accept", f"quote_accept_{quote_id}")],
+        [_button("button_quote_reject", f"quote_reject_{quote_id}")],
+        [_button("button_quote_pdf", f"quote_pdf_{quote_id}")],
+    ]
 
 
 def completion_buttons(mission_id: int) -> list:

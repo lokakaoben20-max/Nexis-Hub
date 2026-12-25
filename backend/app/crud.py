@@ -5,7 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.app import app_auth, devis, diagnostic, evenements, ledger, notifications, profils, specialty_sheets, transactions, whatsapp_links
+from backend.app import app_auth, devis, devis_pdf, diagnostic, evenements, ledger, notifications, profils, specialty_sheets, transactions, whatsapp_links
 from backend.app.models import (
     MISSION_MODES,
     ON_SITE_MODE,
@@ -610,6 +610,7 @@ def _new_quote_version(
         version=1 if replaces is None else replaces.version + 1,
         replaces_quote_id=None if replaces is None else replaces.id,
         valid_until=now + devis.VALIDITY,
+        document_facts=devis_pdf.frozen_facts(db, mission, provider_account_id, now),
     )
     db.add(quote)
     db.flush()

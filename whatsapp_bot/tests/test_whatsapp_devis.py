@@ -61,8 +61,8 @@ def test_my_requests_lists_the_missions_and_shows_the_quotes(bench):
             assert "NXH-0001" in shown[0].text and get_message("wa_status_quoted", "fr") in shown[0].text
             cards = [message for message in shown if message.kind == "button"]
             assert [_choices([card]) for card in cards] == [
-                [f"quote_accept_{first}", f"quote_reject_{first}"],
-                [f"quote_accept_{second}", f"quote_reject_{second}"],
+                [f"quote_accept_{first}", f"quote_reject_{first}", f"quote_pdf_{first}"],
+                [f"quote_accept_{second}", f"quote_reject_{second}", f"quote_pdf_{second}"],
             ]
             assert "40.00 USD" in cards[0].text and "Prestataire 7" in cards[0].text
             assert "12 500 FC" in cards[1].text
@@ -92,11 +92,51 @@ def test_accepting_a_quote_confirms_the_mission_and_rejects_the_others(bench):
             shown = await bench.tap(f"mis:{mission_id}")
             assert get_message("wa_status_confirmed_unpaid", "fr") in shown[0].text
             cards = [message for message in shown if message.kind == "button"]
-            assert [_choices([card]) for card in cards] == [[f"pay:mm:{second}", "pay:later"]]
+            assert [_choices([card]) for card in cards] == [[f"quote_pdf_{second}"], [f"pay:mm:{second}", "pay:later"]]
             # L'ancien bouton de l'autre devis : il n'est plus ouvert.
             late = await bench.tap(f"quote_accept_{first}")
             assert late[0].text == get_message("wa_quote_closed", "fr")
             assert _quotes(bench.main) == {first: "rejected", second: "accepted"}
+
+    run(scenario)
+
+
+def test_the_quote_is_sent_as_a_pdf_to_its_client_only(bench):
+    verified_provider(bench.main)
+
+    async def scenario():
+        async with bench:
+            mission_id = await _mission_on_whatsapp(bench)
+            quote_id = provider_quote(bench.main, mission_id)
+            (sent,) = await bench.tap(f"quote_pdf_{quote_id}")
+            document = sent.body["document"]
+            assert sent.kind == "document" and document["filename"] == "NXH-0001-D1-v1.pdf"
+            assert document["caption"] == get_message("quote_pdf_caption", "fr", reference="NXH-0001-D1-v1")
+            assert bench.fake.media[document["id"]].startswith(b"%PDF-")
+            # Lire ne décide rien.
+            assert _quotes(bench.main) == {quote_id: "pending"}
+            await bench.register(name="Autre", bsuid=OTHER_BSUID, phone="243810000002")
+            for choice in (f"quote_pdf_{quote_id}", "quote_pdf_x"):
+                (refused,) = await bench.tap(choice, bsuid=OTHER_BSUID, phone="243810000002")
+                assert refused.text == get_message("wa_quote_unknown", "fr")
+
+    run(scenario)
+
+
+def test_a_pdf_meta_did_not_take_sends_nothing_and_can_be_asked_again(bench):
+    verified_provider(bench.main)
+
+    async def scenario():
+        async with bench:
+            mission_id = await _mission_on_whatsapp(bench)
+            quote_id = provider_quote(bench.main, mission_id)
+            before = len(bench.fake.sent)
+            bench.fake.fail_next("server")
+            response = await bench.post(bench.fake.choice_message(f"quote_pdf_{quote_id}"))
+            assert response.status_code != 200, "Meta renverra le webhook"
+            assert len(bench.fake.sent) == before and bench.fake.media == {}
+            (sent,) = await bench.tap(f"quote_pdf_{quote_id}")
+            assert sent.kind == "document"
 
     run(scenario)
 
@@ -262,7 +302,7 @@ def test_a_long_quote_sends_its_lines_before_the_card(bench, lang):
             assert before.kind == "text"
             assert all(f"Pièce numéro {n} " in before.text for n in range(1, 31)), "aucune ligne n'est perdue"
             assert "30.00 USD" in card.text and "Pièce numéro" not in card.text
-            assert _choices([card]) == [f"quote_accept_{quote_id}", f"quote_reject_{quote_id}"]
+            assert _choices([card]) == [f"quote_accept_{quote_id}", f"quote_reject_{quote_id}", f"quote_pdf_{quote_id}"]
 
     run(scenario)
 

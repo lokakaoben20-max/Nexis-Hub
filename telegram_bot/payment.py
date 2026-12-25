@@ -22,7 +22,7 @@ from decimal import Decimal
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 from messages import get_message
 from telegram_bot import backend_client
@@ -108,7 +108,7 @@ async def client_accepte_devis(callback: CallbackQuery):
                 currency=quote["currency"],
                 wallet_balance=balance,
             ),
-            reply_markup=clavier_paiement(quote_id),
+            reply_markup=clavier_paiement(quote_id, client_lang),
         )
     except Exception:
         await callback.message.edit_text(
@@ -123,10 +123,30 @@ async def client_accepte_devis(callback: CallbackQuery):
                 wallet_balance=balance,
             ),
             parse_mode="HTML",
-            reply_markup=clavier_paiement(quote_id),
+            reply_markup=clavier_paiement(quote_id, client_lang),
         )
 
     await callback.answer(get_message("toast_quote_accepted", client_lang))
+
+
+@router.callback_query(F.data.startswith("quote_pdf_"))
+async def devis_en_pdf(callback: CallbackQuery):
+    """Le devis en PDF, pour son client ou son auteur (le backend vérifie)."""
+    lang = await get_language(callback.from_user)
+    quote_id = callback.data.removeprefix("quote_pdf_")
+    if not quote_id.isdigit():
+        await callback.answer(get_message("inactive_button", lang), show_alert=True)
+        return
+    try:
+        content, name = await backend_client.get_quote_pdf(int(quote_id), callback.from_user.id)
+    except (MoneyRefused, BackendUnavailable) as error:
+        await callback.answer(money_failure_text(0, error, lang, "service_unavailable"), show_alert=True)
+        return
+    await callback.message.answer_document(
+        BufferedInputFile(content, filename=name),
+        caption=get_message("quote_pdf_caption", lang, reference=name.removesuffix(".pdf")),
+    )
+    await callback.answer()
 
 
 async def _payable_quote(callback: CallbackQuery, quote_id: int):
