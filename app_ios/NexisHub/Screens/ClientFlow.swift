@@ -67,7 +67,7 @@ enum MissionRoute: Hashable {
         case "dispute": return [.dispute(47)]
         case "decision": return [.dispute(44)]
         case "request", QuoteCheckDemo.capture: return [.sendQuote(71)]
-        case "job", "job-onsite", "job-finished", "job-released": return [.job(61)]
+        case "job", "job-code", "job-onsite", "job-finished", "job-released": return [.job(61)]
         case "info": return [.profileInfo]
         case "devices": return [.devices]
         case "alerts": return [.notificationSettings]
@@ -97,7 +97,7 @@ enum MissionRoute: Hashable {
 
     /// Captures qui se font dans l'espace prestataire.
     static let providerCaptures: Set<String> = [
-        "provider", "request", "job", "job-onsite", "job-finished", "job-released", QuoteCheckDemo.capture,
+        "provider", "request", "job", "job-code", "job-onsite", "job-finished", "job-released", QuoteCheckDemo.capture,
     ]
 
     /// Captures qui se font depuis l'onglet Profil.

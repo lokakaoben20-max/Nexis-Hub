@@ -1208,6 +1208,8 @@ final class DemoRepository: NexisRepository {
         case "provider-empty": demoNoProviderWork = true
         case "quotes-empty": demoNoQuotes = true
         case "notifications-offline": demoOffline = true
+        case "job-code":
+            jobs[0].arrivalSignaled = true
         case "job-onsite", "job-finished", "job-released":
             var job = jobs[0]
             job.steps[.arrived] = ago(minutes: 7)

@@ -44,6 +44,7 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NearMe
@@ -95,7 +96,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.nexishub.app.AppModel
 import com.nexishub.app.LocalApp
 import com.nexishub.app.data.Currency
@@ -107,6 +107,7 @@ import com.nexishub.app.data.ProviderHome
 import com.nexishub.app.data.ProviderJob
 import com.nexishub.app.data.ProviderRequest
 import com.nexishub.app.data.ProviderStep
+import com.nexishub.app.ui.CodePhase
 import com.nexishub.app.ui.ConfirmedBadge
 import com.nexishub.app.ui.DoneBar
 import com.nexishub.app.ui.Illustration
@@ -125,6 +126,7 @@ import com.nexishub.app.ui.PersonHeader
 import com.nexishub.app.ui.PhotoSlot
 import com.nexishub.app.ui.Pill
 import com.nexishub.app.ui.PillTone
+import com.nexishub.app.ui.PresenceCodeBoxes
 import com.nexishub.app.ui.PrimaryButton
 import com.nexishub.app.ui.RoundIconButton
 import com.nexishub.app.ui.SectionTitle
@@ -146,6 +148,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlinx.coroutines.delay
 
 // Espace prestataire, repris des écrans Flutter
 // (app_mobile/lib/screens/provider) : accueil « En service », demandes,
@@ -823,8 +826,10 @@ fun ProviderJobScreen(missionId: Int) {
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<ProviderJob?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var code by remember { mutableStateOf("") }
+    // Capture de la CI : deux chiffres déjà tapés.
+    var code by remember { mutableStateOf(if (app.capture == "job-code") "25" else "") }
     var codeError by remember { mutableStateOf<String?>(null) }
+    var codePhase by remember { mutableStateOf(CodePhase.IDLE) }
     // Vibrations de réussite : seulement quand l'écran, déjà ouvert, reçoit du
     // serveur le nouvel état (jamais à l'ouverture d'une mission déjà terminée).
     val haptics = LocalHapticFeedback.current
@@ -848,6 +853,44 @@ fun ProviderJobScreen(missionId: Int) {
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
+                flow.say(app.t("actionFailed"))
+            } finally {
+                busy = false
+            }
+        }
+    }
+    /** Le quatrième chiffre envoie le code. Bon code : les cases restent
+     * vertes un instant, puis l'écran passe à « sur place ». Code faux : la
+     * rangée rougit, secoue, puis se vide pour un nouvel essai. */
+    fun sendCode(entered: String) {
+        if (codePhase != CodePhase.IDLE || busy) return
+        busy = true
+        codePhase = CodePhase.CHECKING
+        scope.launch {
+            try {
+                val result = app.repository.enterPresenceCode(missionId, entered)
+                val after = app.repository.providerJob(missionId)
+                when (result) {
+                    PresenceResult.CONFIRMED -> {
+                        codeError = null
+                        codePhase = CodePhase.CONFIRMED
+                        delay(CODE_CONFIRMED_PAUSE_MS)
+                    }
+                    PresenceResult.WRONG_CODE -> {
+                        codeError = app.plural("wrongCode", after.codeAttemptsLeft)
+                        codePhase = CodePhase.WRONG
+                        delay(CODE_WRONG_PAUSE_MS)
+                    }
+                    PresenceResult.LOCKED -> codeError = app.t("codeLocked", "name" to shown.clientFirstName)
+                }
+                code = ""
+                codePhase = CodePhase.IDLE
+                app.dataChanged()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                code = ""
+                codePhase = CodePhase.IDLE
                 flow.say(app.t("actionFailed"))
             } finally {
                 busy = false
@@ -936,41 +979,20 @@ fun ProviderJobScreen(missionId: Int) {
         if (waitingArrival) {
             InfoNote(app.t("arrivalWaiting", "name" to name))
             if (shown.codeAttemptsLeft > 0) {
-                Column(Modifier.fillMaxWidth().nexisCard(p).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxWidth().nexisCard(p).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(app.t("presenceCode"), style = body(15, FontWeight.SemiBold, p.ink))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = code,
-                            onValueChange = { code = it.filter { c -> c in '0'..'9' }.take(4) },
-                            enabled = !busy,
-                            singleLine = true,
-                            placeholder = { Text("••••", style = title(22, color = p.muted)) },
-                            textStyle = title(22, color = p.ink).copy(letterSpacing = 8.sp),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).semantics { contentDescription = app.t("presenceCode") },
-                        )
-                        PrimaryButton(
-                            app.t("confirmCode"),
-                            {
-                                val entered = code
-                                perform {
-                                    val result = repo.enterPresenceCode(missionId, entered)
-                                    val after = repo.providerJob(missionId)
-                                    code = ""
-                                    codeError = when (result) {
-                                        PresenceResult.CONFIRMED -> null
-                                        PresenceResult.WRONG_CODE -> app.plural("wrongCode", after.codeAttemptsLeft)
-                                        PresenceResult.LOCKED -> app.t("codeLocked", "name" to name)
-                                    }
-                                }
-                            },
-                            Modifier.width(130.dp),
-                            enabled = code.length == 4,
-                            loading = busy,
-                        )
+                    PresenceCodeBoxes(
+                        code, { code = it }, codePhase, app.t("presenceCode"),
+                        onComplete = { entered -> sendCode(entered) },
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        when (codePhase) {
+                            CodePhase.CHECKING -> Text(app.t("codeChecking"), style = body(13, FontWeight.SemiBold, p.muted))
+                            CodePhase.CONFIRMED -> Pill(PillTone.OK, app.t("arrivalConfirmed"), Icons.Rounded.CheckCircle)
+                            else -> codeError?.let { Text(it, style = body(13, FontWeight.SemiBold, Nexis.danger), textAlign = TextAlign.Center) }
+                        }
                     }
-                    codeError?.let { Text(it, style = body(13, FontWeight.SemiBold, Nexis.danger)) }
                 }
             } else {
                 InfoNote(app.t("codeLocked", "name" to name), NoteKind.DANGER, Icons.Rounded.Lock)
@@ -1008,3 +1030,9 @@ private fun JobStateCard(heading: String, text: String, badge: @Composable () ->
         Text(text, style = body(15, color = p.muted), textAlign = TextAlign.Center)
     }
 }
+
+/** Le vert reste visible avant le passage à « sur place ». */
+private const val CODE_CONFIRMED_PAUSE_MS = 1_200L
+
+/** Secousse (320 ms) puis rangée rouge visible avant qu'elle se vide. */
+private const val CODE_WRONG_PAUSE_MS = 920L

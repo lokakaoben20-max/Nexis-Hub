@@ -757,6 +757,7 @@ struct ProviderJobView: View {
     @State private var busy = false
     @State private var code = ""
     @State private var codeError: String?
+    @State private var codePhase = PresenceCodeBoxes.Phase.idle
     /// Vibrations de réussite : seulement quand l'écran, déjà ouvert, reçoit
     /// du serveur le nouvel état (jamais à l'ouverture d'une mission déjà
     /// terminée).
@@ -768,6 +769,10 @@ struct ProviderJobView: View {
             if let job { content(job) } else { FlowLoading(label: app.t("jobTitle")) }
         }
         .flowTitle(app.t("jobTitle"), subtitle: job.map { "\($0.service.name(app.language)) · \($0.commune)" })
+        .onAppear {
+            // Capture de la CI : deux chiffres déjà tapés.
+            if app.capture == "job-code", code.isEmpty { code = "25" }
+        }
         .task(id: app.revision) {
             guard let loaded = try? await app.repository.providerJob(missionId: missionId) else { return }
             if let old = job {
@@ -949,49 +954,69 @@ struct ProviderJobView: View {
     }
 
     private func codeEntry(_ job: ProviderJob) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text(app.t("presenceCode")).font(.body(14.5, .semibold)).foregroundStyle(Nexis.ink)
-            HStack(spacing: 10) {
-                TextField("••••", text: $code)
-                    .font(.title(22, .semibold))
-                    .kerning(8)
-                    .keyboardType(.numberPad)
-                    .textContentType(.oneTimeCode)
-                    .disabled(busy)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Nexis.bg, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Nexis.line))
-                    .onChange(of: code) { _, value in
-                        let digits = String(value.filter(\.isNumber).prefix(4))
-                        if digits != value { code = digits }
-                    }
-                    .accessibilityLabel(app.t("presenceCode"))
-                Button { sendCode(job) } label: {
-                    Text(app.t("confirmCode")).font(.body(15, .semibold)).padding(.horizontal, 6)
+            PresenceCodeBoxes(code: $code, phase: codePhase, label: app.t("presenceCode")) { entered in
+                sendCode(job, entered)
+            }
+            .frame(maxWidth: .infinity)
+            Group {
+                switch codePhase {
+                case .checking:
+                    Text(app.t("codeChecking")).foregroundStyle(Nexis.muted)
+                case .confirmed:
+                    Pill(tone: .ok, systemImage: "checkmark.circle.fill", text: app.t("arrivalConfirmed"))
+                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                default:
+                    if let codeError { Text(codeError).foregroundStyle(Nexis.danger) }
                 }
-                .nxProminentButton()
-                .disabled(code.count != 4 || busy)
             }
-            if let codeError {
-                Text(codeError).font(.body(13, .semibold, relativeTo: .footnote)).foregroundStyle(Nexis.danger)
-            }
+            .font(.body(13, .semibold, relativeTo: .footnote))
+            .frame(maxWidth: .infinity)
+            .animation(NexisMotion.spring.delay(0.26), value: codePhase)
         }
         .nxCard()
     }
 
-    private func sendCode(_ job: ProviderJob) {
-        let entered = code
-        run {
-            let result = try await app.repository.enterPresenceCode(missionId: job.missionId, code: entered)
-            let after = try await app.repository.providerJob(missionId: job.missionId)
-            code = ""
-            switch result {
-            case .confirmed: codeError = nil
-            case .wrongCode: codeError = app.plural("wrongCode", count: after.codeAttemptsLeft)
-            case .locked: codeError = app.t("codeLocked", ["name": job.clientFirstName])
+    /// Le quatrième chiffre envoie le code. Bon code : les cases restent
+    /// vertes un instant, puis l'écran passe à « sur place ». Code faux : la
+    /// rangée rougit, secoue, puis se vide pour un nouvel essai.
+    private func sendCode(_ job: ProviderJob, _ entered: String) {
+        guard codePhase == .idle, !busy else { return }
+        busy = true
+        codePhase = .checking
+        Task {
+            defer { busy = false }
+            do {
+                let result = try await app.repository.enterPresenceCode(missionId: job.missionId, code: entered)
+                let after = try await app.repository.providerJob(missionId: job.missionId)
+                switch result {
+                case .confirmed:
+                    codeError = nil
+                    codePhase = .confirmed
+                    try? await Task.sleep(for: Self.confirmedPause)
+                case .wrongCode:
+                    codeError = app.plural("wrongCode", count: after.codeAttemptsLeft)
+                    codePhase = .wrong
+                    try? await Task.sleep(for: Self.wrongPause)
+                case .locked:
+                    codeError = app.t("codeLocked", ["name": job.clientFirstName])
+                }
+                code = ""
+                codePhase = .idle
+                app.dataChanged()
+            } catch {
+                code = ""
+                codePhase = .idle
+                flow.say(app.t("actionFailed"))
             }
         }
     }
+
+    /// Le vert reste visible avant le passage à « sur place ».
+    static let confirmedPause: Duration = .milliseconds(1200)
+    /// Secousse (320 ms) puis rangée rouge visible avant qu'elle se vide.
+    static let wrongPause: Duration = .milliseconds(920)
 
     private func run(_ action: @escaping () async throws -> Void) {
         busy = true

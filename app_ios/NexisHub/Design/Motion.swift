@@ -302,3 +302,125 @@ struct ConfirmedBadge: View {
         }
     }
 }
+
+// MARK: - Code de présence
+
+/// Les quatre cases du code de présence. Chaque chiffre répond au doigt
+/// (léger grossissement, vibration de sélection). Le quatrième envoie le
+/// code ; les cases pulsent jusqu'à la réponse du serveur, passent au vert
+/// une à une si le code est bon, rougissent et secouent la rangée s'il est
+/// faux. Le champ de saisie, invisible, porte le clavier, le collage et le
+/// lecteur d'écran.
+struct PresenceCodeBoxes: View {
+    enum Phase: Equatable { case idle, checking, confirmed, wrong }
+
+    static let length = 4
+
+    @Binding var code: String
+    let phase: Phase
+    let label: String
+    let onComplete: (String) -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var focused: Bool
+    @State private var shake: CGFloat = 0
+    @State private var dim = false
+
+    var body: some View {
+        ZStack {
+            TextField("", text: $code)
+                .keyboardType(.numberPad)
+                .textContentType(.oneTimeCode)
+                .focused($focused)
+                .foregroundStyle(.clear)
+                .tint(.clear)
+                .frame(maxWidth: .infinity, minHeight: 64)
+                .opacity(0.02)
+                .disabled(phase != .idle)
+                .accessibilityLabel(label)
+                .accessibilityValue(code.isEmpty ? "" : "\(code.count)/\(Self.length)")
+                .onChange(of: code) { _, value in
+                    let digits = String(value.filter(\.isNumber).prefix(Self.length))
+                    if digits != value { code = digits; return }
+                    if digits.count == Self.length, phase == .idle { onComplete(digits) }
+                }
+            HStack(spacing: 10) {
+                ForEach(0..<Self.length, id: \.self) { box($0) }
+            }
+            .modifier(Shake(animatableData: shake))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if phase == .idle { focused = true } }
+        .sensoryFeedback(trigger: code.count) { old, new in new > old ? .selection : nil }
+        .sensoryFeedback(trigger: phase) { _, new in
+            switch new {
+            case .confirmed: .success
+            case .wrong: .error
+            default: nil
+            }
+        }
+        .onChange(of: phase) { _, new in settle(new) }
+    }
+
+    private func box(_ index: Int) -> some View {
+        let chars = Array(code)
+        let digit = index < chars.count ? String(chars[index]) : ""
+        let filled = !digit.isEmpty
+        let caret = phase == .idle && focused && index == chars.count
+        let ok = PillTone.ok.colors
+        let bad = PillTone.bad.colors
+        let border: Color = switch phase {
+        case .confirmed: Nexis.ok
+        case .wrong: Nexis.danger
+        default: caret ? Nexis.brand : (filled ? Nexis.ink : Color(light: 0x8792A3, dark: 0x5B667A))
+        }
+        let fill: Color = switch phase {
+        case .confirmed: ok.background
+        case .wrong: bad.background
+        default: Nexis.surface
+        }
+        let ink: Color = switch phase {
+        case .confirmed: ok.text
+        case .wrong: bad.text
+        default: Nexis.ink
+        }
+        return ZStack {
+            if filled {
+                Text(digit)
+                    .font(.title(24, .semibold))
+                    .foregroundStyle(ink)
+                    .transition(reduceMotion ? .identity : .scale(scale: 0.8).combined(with: .opacity))
+            }
+        }
+        .frame(width: 56, height: 64)
+        .background(fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(border, lineWidth: caret ? 2 : 1.5)
+        )
+        .opacity(dim ? 0.55 : 1)
+        .animation(reduceMotion ? nil : NexisMotion.spring, value: digit)
+        // Le vert arrive case après case : 40 ms de décalage.
+        .animation(reduceMotion ? nil : NexisMotion.quick.delay(phase == .confirmed ? Double(index) * 0.04 : 0),
+                   value: phase)
+    }
+
+    private func settle(_ phase: Phase) {
+        switch phase {
+        case .checking:
+            focused = false
+            guard !reduceMotion else { return }
+            withAnimation(.timingCurve(0.2, 0, 0, 1, duration: 0.45).repeatForever(autoreverses: true)) { dim = true }
+        case .wrong:
+            withAnimation(NexisMotion.quick) { dim = false }
+            guard !reduceMotion else { return }
+            shake = 0
+            withAnimation(.timingCurve(0.2, 0, 0, 1, duration: 0.32)) { shake = 1 }
+        case .confirmed, .idle:
+            withAnimation(NexisMotion.quick) { dim = false }
+            if phase == .idle { focused = true }
+        }
+    }
+}

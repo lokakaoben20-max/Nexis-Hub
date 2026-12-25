@@ -388,6 +388,11 @@
   "fr": "Fermer",
   "ln": "Kokanga"
  },
+ "codeChecking": {
+  "en": "Checking the code…",
+  "fr": "Vérification du code…",
+  "ln": "Tozali kotala code…"
+ },
  "codeExpired": {
   "en": "This code is no longer valid. Request a new one.",
   "fr": "Ce code n'est plus valable. Demandez-en un nouveau.",

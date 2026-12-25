@@ -223,6 +223,7 @@
   "confirmCode": "Ndima",
   "wrongCode": "{count, plural, =1{Code ezali malamu te. Meka mbala 1 lisusu.} other{Code ezali malamu te. Meka mbala {count} lisusu.}}",
   "codeLocked": "Omeki mingi. Kaka {name} akoki sikoyo kondima ete okomi.",
+  "codeChecking": "Tozali kotala code…",
   "finishedNote": "{name} azali na 48 h mpo na kondima to koyebisa mokakatano. Soki azongisi te, okozwa mbongo nsima ya 48 h.",
   "holdHint": "Tika mosapi na bouton mpo na kondima.",
   "finishConfirmTitle": "Mosala esili?",

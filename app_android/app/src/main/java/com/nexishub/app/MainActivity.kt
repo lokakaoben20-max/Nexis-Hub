@@ -250,6 +250,7 @@ enum class Capture(
     REQUEST(true, tab = 0, provider = true),
     QUOTE_CHECK(true, tab = 0, provider = true),
     JOB(true, tab = 0, provider = true),
+    JOB_CODE(true, tab = 0, provider = true),
     JOB_ONSITE(true, tab = 0, provider = true),
     JOB_FINISHED(true, tab = 0, provider = true),
     JOB_RELEASED(true, tab = 0, provider = true),
@@ -329,7 +330,7 @@ enum class Capture(
 /** Captures dont l'état de départ est réglé par le dépôt de démonstration. */
 private val EMPTY_CAPTURES = setOf(
     "missions-empty", "quotes-empty", "provider-empty", "notifications-offline",
-    "job-onsite", "job-finished", "job-released",
+    "job-code", "job-onsite", "job-finished", "job-released",
 )
 
 /** Captures en mode maintenance (voir AppModel.maintenance). */
