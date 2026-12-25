@@ -68,6 +68,7 @@ EXEMPT_CALLBACK_PREFIXES = (
     "prest_dispo",
     "prest_diagnostic",
     "diag_view_",
+    "quote_pdf_",
     # Se mettre hors ligne, refuser une alerte ou un devis : jamais bloqué.
     "provider_status_offline",
     "provider_skip_",

@@ -42,6 +42,8 @@ import os
 import secrets
 import time
 from dataclasses import dataclass, field
+from email import message_from_bytes
+from email.policy import HTTP
 from typing import Callable
 
 import httpx
@@ -112,6 +114,8 @@ class FakeMeta:
     app_secret: str
     sent: list[Sent] = field(default_factory=list)
     read: list[str] = field(default_factory=list)
+    # Fichiers déposés : identifiant → octets.
+    media: dict[str, bytes] = field(default_factory=dict)
     # Pannes à venir, dans l'ordre : "error" (refus 400 de Meta), "server"
     # (500), "timeout" (coupure après réception : réponse perdue).
     failures: list[str] = field(default_factory=list)
@@ -263,6 +267,8 @@ class FakeMeta:
                 if failure == "timeout":
                     raise httpx.ReadTimeout("réponse perdue")
             problem = _invalid(body)
+            if body.get("type") == "document" and not problem and body["document"]["id"] not in fake.media:
+                problem = "document.id"
             if problem:
                 return _meta_error(400, 131009, f"Parameter value is not valid: {problem}")
             if body.get("type") == "template":
@@ -280,6 +286,27 @@ class FakeMeta:
                 fake.statuses.append(fake.status(sent_message, "delivered"))
             contact = {"input": body.get("to") or body.get("recipient")}
             return {"messaging_product": "whatsapp", "contacts": [contact], "messages": [{"id": wamid}]}
+
+        @api.post("/{version}/{phone_number_id}/media")
+        async def media(version: str, phone_number_id: str, request: Request):
+            """Dépôt d'un fichier, lu comme Meta : formulaire multipart."""
+            if request.headers.get("Authorization") != f"Bearer {fake.access_token}":
+                return _meta_error(401, 190, "Invalid OAuth access token")
+            if phone_number_id != fake.phone_number_id:
+                return _meta_error(400, 100, "Unsupported post request")
+            if fake.failures:
+                fake.failures.pop(0)
+                return _meta_error(500, 2, "Service temporarily unavailable")
+            head = f"Content-Type: {request.headers.get('Content-Type', '')}\r\n\r\n".encode()
+            form = message_from_bytes(head + await request.body(), policy=HTTP)
+            parts = {part.get_param("name", header="content-disposition"): part for part in form.iter_parts()}
+            file = parts.get("file")
+            product = parts["messaging_product"].get_content().strip() if "messaging_product" in parts else None
+            if product != "whatsapp" or file is None or file.get_content_type() != "application/pdf":
+                return _meta_error(400, 100, "Invalid parameter")
+            media_id = str(9_000_000 + len(fake.media))
+            fake.media[media_id] = file.get_payload(decode=True)
+            return {"id": media_id}
 
         @api.get("/_fake/envoyes")
         async def sent():
@@ -338,6 +365,9 @@ def _invalid(body: dict) -> str | None:
         return None if 0 < len(text) <= meta.MAX_TEXT_BODY else "text.body"
     if kind == "template":
         return None if (body.get("template") or {}).get("name") else "template.name"
+    if kind == "document":
+        document = body.get("document") or {}
+        return None if document.get("id") and document.get("filename") else "document"
     if kind != "interactive":
         return "type"
     interactive = body.get("interactive") or {}

@@ -15,3 +15,4 @@ alembic>=1.13,<2.0
 redis>=5.0,<6.0
 cryptography>=50.0,<51.0
 segno>=1.6,<2.0  # code à scanner de la console d'équipe (backend/app/console_web.py)
+typst>=0.14,<1.0  # PDF des devis (backend/app/devis_pdf.py) ; roue autonome, sans autre dépendance

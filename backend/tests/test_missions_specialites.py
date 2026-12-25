@@ -184,6 +184,7 @@ def _accepted_quote(db, mission_id, provider_account_id, amount=40.0):
         mission_id=mission_id, provider_account_id=provider_account_id, amount=Decimal(str(amount)),
         currency="USD", delay_hours=24, status="accepted", quote_number=1,
         valid_until=datetime.utcnow() + timedelta(hours=72),
+        document_facts=profils_de_test.quote_facts(),
     )
     db.add(quote)
     db.commit()

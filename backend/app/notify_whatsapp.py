@@ -90,6 +90,7 @@ WHATSAPP_ACTIONS = (
     "quote_reject_",
     "diagnostic_accept_",
     "diagnostic_reject_",
+    "quote_pdf_",
     "client_confirm_done_",
     "client_report_issue_",
     "presence_yes_",

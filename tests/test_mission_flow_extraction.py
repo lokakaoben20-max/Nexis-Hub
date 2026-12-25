@@ -324,7 +324,7 @@ def test_a_detailed_quote_is_built_line_by_line_and_computed_by_the_server(live_
     assert "• Câble 2,5 mm : 3 × 5.50 = <b>16.50 USD</b>" in sent, "le client voit chaque ligne"
     assert "Total : <b>56.50 USD</b>" in sent
     buttons = [button["callback_data"] for row in live_backend.markups[0][1]["inline_keyboard"] for button in row]
-    assert buttons == [f"quote_accept_{quote.id}", f"quote_reject_{quote.id}"]
+    assert buttons == [f"quote_accept_{quote.id}", f"quote_reject_{quote.id}", f"quote_pdf_{quote.id}"]
 
 
 def test_a_quote_in_francs_has_no_cents(live_backend):
