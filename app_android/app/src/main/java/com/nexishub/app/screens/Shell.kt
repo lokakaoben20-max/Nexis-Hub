@@ -1109,6 +1109,7 @@ private fun WalletTab() {
     MoneyScreen { WalletTabContent() }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WalletTabContent() {
     val app = LocalApp.current
