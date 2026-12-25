@@ -2,6 +2,8 @@
 
 package com.nexishub.app.screens
 
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Work
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.animation.core.tween
@@ -392,13 +394,13 @@ private fun ProfileStats() {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (app.has(AppFeature.REQUESTS)) {
-                Stat(app.t("navMissions"), "${missions?.size ?: 0}", p.soft, p.accent)
+                Stat(app.t("navMissions"), "${missions?.size ?: 0}", p.soft, p.accent, Icons.Rounded.Work, p.accent)
             }
             val available = wallet?.available?.get(app.walletCurrency)
             if (app.has(AppFeature.MONEY) && available != null) {
                 Stat(
                     app.t("profileStatWallet"), if (app.amountsHidden) "•••" else app.money(available),
-                    if (dark) Color(0xFF16233B) else Color(0xFFF3F6FB), p.ink,
+                    if (dark) Color(0xFF16233B) else Color(0xFFF3F6FB), p.ink, Icons.Rounded.AccountBalanceWallet, Nexis.ok,
                 )
             }
         }
@@ -418,12 +420,25 @@ private fun ProfileStats() {
     }
 }
 
+/** Un chiffre clé, avec son icône de couleur (modèles de Ben du 2026-12-25). */
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.Stat(heading: String, value: String, fill: Color, ink: Color) {
+private fun androidx.compose.foundation.layout.RowScope.Stat(
+    heading: String, value: String, fill: Color, ink: Color, icon: ImageVector, iconTint: Color,
+) {
     val p = LocalPalette.current
-    Column(Modifier.weight(1f).background(fill, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Text(heading, style = body(13, color = p.muted))
-        Text(value, style = title(20, color = ink), maxLines = 1)
+    Row(
+        Modifier.weight(1f).background(fill, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(34.dp).background(iconTint.copy(alpha = 0.15f), RoundedCornerShape(11.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(18.dp)) }
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(heading, style = body(13, color = p.muted))
+            Text(value, style = title(18, color = ink), maxLines = 1)
+        }
     }
 }
 

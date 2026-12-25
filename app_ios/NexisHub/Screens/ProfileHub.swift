@@ -347,11 +347,11 @@ struct ProfileStats: View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
                 if app.has(.requests) {
-                    stat(app.t("navMissions"), "\(missions?.count ?? 0)", Nexis.soft, Nexis.accent)
+                    stat(app.t("navMissions"), "\(missions?.count ?? 0)", Nexis.soft, Nexis.accent, icon: "briefcase.fill", iconTint: Nexis.accent)
                 }
                 if app.has(.money), let available = wallet?.available[app.walletCurrency] {
                     stat(app.t("profileStatWallet"), app.amountsHidden ? "•••" : app.money(available),
-                         Color(light: 0xF3F6FB, dark: 0x16233B), Nexis.ink)
+                         Color(light: 0xF3F6FB, dark: 0x16233B), Nexis.ink, icon: "wallet.bifold.fill", iconTint: Nexis.ok)
                 }
             }
             if app.has(.money), let secured = wallet?.secured[app.walletCurrency], !secured.isZero {
@@ -369,12 +369,21 @@ struct ProfileStats: View {
         }
     }
 
-    private func stat(_ title: String, _ value: String, _ fill: Color, _ ink: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
-            Text(value).font(.title(20, .semibold)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.6)
+    /// Un chiffre clé, avec son icône de couleur (modèles de Ben du 2026-12-25).
+    private func stat(_ title: String, _ value: String, _ fill: Color, _ ink: Color,
+                      icon: String, iconTint: Color) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(iconTint)
+                .frame(width: 34, height: 34)
+                .background(iconTint.opacity(0.15), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+                Text(value).font(.title(18, .semibold)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.6)
+            }
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
+        .padding(.horizontal, 12).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
