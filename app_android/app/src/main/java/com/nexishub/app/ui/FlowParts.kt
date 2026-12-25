@@ -192,6 +192,23 @@ fun PaymentPill(state: PaymentState, text: String? = null) {
     Pill(tone, text ?: app.paymentLabel(state).orEmpty(), icon)
 }
 
+/** Un montant en pastille bleue pleine (modèles de Ben du 2026-12-25), avec le
+ * bouclier quand l'argent est sécurisé chez NexisHub. */
+@Composable
+fun AmountPill(text: String, secured: Boolean = false) {
+    val app = LocalApp.current
+    Row(
+        Modifier.background(if (LocalOrgSpace.current) Color(0xFF0E3A78) else Nexis.brand, CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (secured) {
+            Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+            Spacer(Modifier.width(5.dp))
+        }
+        Text(if (app.amountsHidden) "•••" else text, style = title(13, color = Color.White), maxLines = 1)
+    }
+}
+
 // Notes
 
 enum class NoteKind { INFO, VIOLET, DANGER }

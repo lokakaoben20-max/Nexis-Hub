@@ -133,6 +133,30 @@ struct PaymentPill: View {
     }
 }
 
+/// Un montant en pastille bleue pleine (modèles de Ben du 2026-12-25), avec le
+/// bouclier quand l'argent est sécurisé chez NexisHub.
+struct AmountPill: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.nexisOrgSpace) private var org
+    let text: String
+    var secured = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if secured {
+                Image(systemName: "lock.shield.fill").font(.system(size: 11, weight: .bold))
+            }
+            Text(app.amountsHidden ? "•••" : text)
+                .font(.title(13, .semibold, relativeTo: .subheadline))
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(org ? Color(hex: 0x0E3A78) : Nexis.brand, in: Capsule())
+    }
+}
+
 // MARK: - Notes
 
 /// Encadré d'information (bleu), de décision (violet) ou d'argent bloqué (rouge).

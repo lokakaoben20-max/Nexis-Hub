@@ -373,7 +373,7 @@ fun MissionRow(mission: Mission, modifier: Modifier = Modifier) {
                     // Le prix en pastille bleue pleine (choix de Ben, modèles du 2026-12-25).
                     Text(
                         if (app.amountsHidden) "•••" else app.money(it), style = title(13, color = Color.White), maxLines = 1,
-                        modifier = Modifier.background(Nexis.brand, CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.background(if (LocalOrgSpace.current) Color(0xFF0E3A78) else Nexis.brand, CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
             }

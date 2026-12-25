@@ -81,6 +81,7 @@ import com.nexishub.app.data.ProviderHome
 import com.nexishub.app.data.ProviderJob
 import com.nexishub.app.data.ProviderRequest
 import com.nexishub.app.data.ProviderStep
+import com.nexishub.app.ui.AmountPill
 import com.nexishub.app.ui.NexisSwitch
 import com.nexishub.app.ui.NexisChoix
 import com.nexishub.app.ui.Illustration
@@ -388,7 +389,7 @@ private fun JobCard(job: ProviderJob) {
             )
             Text(app.jobStatus(job), style = body(13, color = p.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        PaymentPill(PaymentState.SECURED, app.money(job.amount))
+        AmountPill(app.money(job.amount), secured = true)
     }
 }
 

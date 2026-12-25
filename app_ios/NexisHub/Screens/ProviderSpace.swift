@@ -308,7 +308,7 @@ struct JobCard: View {
                         .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                PaymentPill(state: .secured, text: app.money(job.amount))
+                AmountPill(text: app.money(job.amount), secured: true)
             }
             .nxCard(padding: 14)
             .contentShape(Rectangle())

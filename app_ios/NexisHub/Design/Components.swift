@@ -377,6 +377,7 @@ extension AppModel {
 
 struct MissionRow: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.nexisOrgSpace) private var org
     let mission: Mission
 
     var body: some View {
@@ -396,7 +397,7 @@ struct MissionRow: View {
                             .monospacedDigit()
                             .lineLimit(1)
                             .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Nexis.brand, in: Capsule())
+                            .background(org ? Color(hex: 0x0E3A78) : Nexis.brand, in: Capsule())
                     }
                 }
                 Text("\(mission.commune) · \(mission.reference)")
