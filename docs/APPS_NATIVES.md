@@ -353,6 +353,20 @@ et les clés qui commencent par `protect`, `lock`, `guard` et `security`. Les fi
 `app_localizations*.dart` ne contiennent pas encore ces clés : Flutter les
 régénère à la compilation (`generate: true`).
 
+## Diagnostic offert ou payant
+
+Écrans `Screens/Diagnostic.swift` et `screens/Diagnostic.kt`, règles
+d'affichage `Data/Diagnostic.swift` et `data/Diagnostic.kt`. Le parcours du
+client et du prestataire tourne en **démonstration** ; en mode serveur il
+reste masqué avec les autres écrans de demande et d'argent. Les montants,
+l'arrondi en francs et les remboursements de la démonstration imitent le
+serveur (`backend/app/diagnostic.py`), qui reste seul à décider.
+
+L'équipe confirme sur le vrai serveur le taux du dollar (`rate_set`) et la
+décision sur un diagnostic bloqué (`diagnostic_held_decide`).
+
+**Lingala à faire relire** : les clés qui commencent par `diag` et `team`.
+
 ## Textes
 
 Aucun texte n'est écrit dans les apps natives : ils viennent des fichiers
