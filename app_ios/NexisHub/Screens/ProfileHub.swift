@@ -253,11 +253,10 @@ struct ProfileHero: View {
                             Image(systemName: "camera.fill")
                                 .font(.system(size: 13, weight: .bold))
                                 .foregroundStyle(Nexis.accent)
-                                .frame(width: 30, height: 30)
-                                .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(Nexis.line, lineWidth: 2))
-                                .offset(x: 6, y: 6)
+                                .frame(width: 26, height: 26)
+                                .background(Nexis.surface, in: Circle())
+                                .overlay(Circle().strokeBorder(Nexis.line, lineWidth: 1))
+                                .offset(x: 2, y: 2)
                         }
                 }
                 .buttonStyle(.plain)
@@ -266,13 +265,16 @@ struct ProfileHero: View {
                     Text("\(profile.firstName) \(profile.lastName)")
                         .font(.title(19)).foregroundStyle(Nexis.ink)
                     Text(profile.commune).font(.body(14)).foregroundStyle(Nexis.muted)
+                    // La ligne d'état en couleur, comme Winix (choix de Ben du 2026-12-25).
                     HStack(spacing: 6) {
-                        tag(badge, Nexis.accent, Nexis.soft)
+                        Text(badge).foregroundStyle(Nexis.accent)
                         if profile.isIdentityVerified {
-                            tag(app.t("profileVerified"), Nexis.ok, Nexis.ok.opacity(0.12))
+                            Text("•").foregroundStyle(Nexis.muted)
+                            Text(app.t("profileVerified")).foregroundStyle(Nexis.ok)
                         }
                     }
-                    .padding(.top, 2)
+                    .font(.body(13, .semibold, relativeTo: .footnote))
+                    .padding(.top, 1)
                 }
                 Spacer(minLength: 0)
             }
@@ -283,8 +285,8 @@ struct ProfileHero: View {
                     Label(app.t("profileSwitchTitle"), systemImage: "arrow.left.arrow.right")
                         .font(.body(15, .bold))
                         .foregroundStyle(Nexis.accent)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .profileSwitchSource("profile-card")
                         .overlay(alignment: .topTrailing) {
                             if app.otherSpacesNews > 0 { NewsDot(count: app.otherSpacesNews).offset(x: 6, y: -6) }
@@ -295,9 +297,8 @@ struct ProfileHero: View {
                     Text(app.t("editProfile"))
                         .font(.body(15, .bold))
                         .foregroundStyle(Nexis.ink)
-                        .frame(maxWidth: 130, minHeight: 50)
-                        .background(Color(light: 0xEDF0F5, dark: 0x1D2A42),
-                                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .frame(maxWidth: 130, minHeight: 46)
+                        .background(Nexis.grey, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
@@ -312,14 +313,14 @@ struct ProfileHero: View {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 Text(profile.initials)
-                    .font(.title(28, .semibold))
+                    .font(.title(24, .semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(app.currentSpace.fill)
             }
         }
-        .frame(width: 84, height: 84)
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .frame(width: 72, height: 72)
+        .clipShape(Circle())
     }
 
     private var badge: String {
@@ -346,15 +347,13 @@ struct ProfileStats: View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
                 if app.has(.requests) {
-                    stat(app.t("navMissions"), "\(missions?.count ?? 0)", Nexis.soft, Nexis.accent, icon: "briefcase.fill", iconTint: Nexis.accent)
+                    stat(app.t("navMissions"), "\(missions?.count ?? 0)", Nexis.soft, Nexis.accent)
                 }
                 if app.has(.money), let available = wallet?.available[app.walletCurrency] {
-                    stat(app.t("profileStatWallet"), app.amountsHidden ? "•••" : app.money(available),
-                         Color(light: 0xF3F6FB, dark: 0x16233B), Nexis.ink, icon: "wallet.bifold.fill", iconTint: Nexis.ok)
+                    stat(app.t("profileStatWallet"), app.amountsHidden ? "•••" : app.money(available), Nexis.grey, Nexis.ink)
                 } else if app.has(.requests) {
                     // Sans portefeuille branché : les missions en cours, jamais un montant inventé.
-                    stat(app.t("tabOngoing"), "\(ongoing)", Color(light: 0xF3F6FB, dark: 0x16233B), Nexis.ink,
-                         icon: "clock.fill", iconTint: Color(light: 0xD98200, dark: 0xF2C36B))
+                    stat(app.t("tabOngoing"), "\(ongoing)", Nexis.grey, Nexis.ink)
                 }
             }
             if app.has(.money), let secured = wallet?.secured[app.walletCurrency], !secured.isZero {
@@ -376,23 +375,19 @@ struct ProfileStats: View {
         (missions ?? []).filter { ![.completed, .cancelled].contains($0.status) }.count
     }
 
-    /// Un chiffre clé, avec son icône de couleur (modèles de Ben du 2026-12-25).
-    private func stat(_ title: String, _ value: String, _ fill: Color, _ ink: Color,
-                      icon: String, iconTint: Color) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(iconTint)
-                .frame(width: 34, height: 34)
-                .background(iconTint.opacity(0.15), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
-                Text(value).font(.title(18, .semibold)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.6)
-            }
+    /// Un chiffre clé façon Winix (choix de Ben du 2026-12-25) : le mot à
+    /// gauche, le chiffre à droite, sur une tuile douce.
+    private func stat(_ title: String, _ value: String, _ fill: Color, _ ink: Color) -> some View {
+        HStack(spacing: 8) {
+            Text(title).font(.body(14, .bold, relativeTo: .subheadline)).foregroundStyle(ink)
+                .lineLimit(2)
+            Spacer(minLength: 4)
+            Text(value).font(.title(18, .semibold)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.6)
         }
-        .padding(.horizontal, 12).padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, minHeight: 58)
+        .background(fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -414,52 +409,83 @@ struct ProfileSettingsSheet: View {
                 .foregroundStyle(Nexis.ink)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, 22)
-            VStack(spacing: 0) {
-                if isProvider, app.has(.provider) {
-                    HStack(spacing: 12) {
-                        NexisRowIcon(symbol: "dot.radiowaves.left.and.right")
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(app.t("receiveRequests")).font(.body(16, .semibold)).foregroundStyle(Nexis.ink)
-                            Text(app.t("spaceProvider")).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+            // Groupes sous de petits titres gris, comme Winix (choix de Ben
+            // du 2026-12-25, maquette « Nexis sur Winix »).
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    group(app.t("settingsDisplay")) {
+                        if isProvider, app.has(.provider) {
+                            HStack(spacing: 12) {
+                                NexisRowIcon(symbol: "dot.radiowaves.left.and.right")
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(app.t("receiveRequests")).font(.body(15, .medium)).foregroundStyle(Nexis.ink)
+                                    Text(app.t("spaceProvider")).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+                                }
+                                Spacer(minLength: 8)
+                                Toggle(app.t("receiveRequests"), isOn: Binding(
+                                    get: { inService ?? true },
+                                    set: { value in inService = value; Task { await app.setService(value) } }))
+                                    .labelsHidden()
+                            }
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            divider
                         }
-                        Spacer(minLength: 8)
-                        Toggle(app.t("receiveRequests"), isOn: Binding(
-                            get: { inService ?? true },
-                            set: { value in inService = value; Task { await app.setService(value) } }))
-                            .labelsHidden()
+                        HStack(spacing: 12) {
+                            NexisRowIcon(symbol: "globe")
+                            Text(app.t("language")).font(.body(15, .medium)).foregroundStyle(Nexis.ink)
+                            Spacer(minLength: 8)
+                            Picker(app.t("language"), selection: $app.language) {
+                                Text("Français").tag("fr")
+                                Text("Lingála").tag("ln")
+                                Text("English").tag("en")
+                            }
+                            .tint(Nexis.muted)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 6)
                     }
-                    .padding(14)
-                    divider
-                }
-                HStack(spacing: 12) {
-                    NexisRowIcon(symbol: "globe")
-                    Text(app.t("language")).font(.body(16, .semibold)).foregroundStyle(Nexis.ink)
-                    Spacer(minLength: 8)
-                    Picker(app.t("language"), selection: $app.language) {
-                        Text("Français").tag("fr")
-                        Text("Lingála").tag("ln")
-                        Text("English").tag("en")
+                    if app.has(.notifications) {
+                        group(app.t("notifications")) {
+                            row("bell", app.t("notifications"), app.t("notificationsSub"), .notificationSettings)
+                        }
                     }
-                    .tint(Nexis.muted)
+                    group(app.t("settingsSecurity")) {
+                        row("iphone", app.t("myDevices"), app.plural("devicesCount", count: devicesCount), .devices)
+                        divider
+                        row("lock", app.t("securityRow"), app.t("securityRowSub"), .security)
+                    }
+                    group(app.t("settingsHelpInfo")) {
+                        if app.has(.help) {
+                            row("questionmark.circle", app.t("helpDisputes"), app.t("helpDisputesSub"), .help)
+                            divider
+                        }
+                        row("info.circle", app.t("aboutRow"), app.t("aboutRowSub"), .about)
+                    }
+                    group(app.t("settingsSession")) {
+                        Button {
+                            dismiss()
+                            app.signOut()
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "rectangle.portrait.and.arrow.right")
+                                    .font(.system(size: 19)).frame(width: 28, height: 28)
+                                Text(app.t("signOut")).font(.body(15, .semibold))
+                                Spacer()
+                            }
+                            .foregroundStyle(Nexis.danger)
+                            .padding(.horizontal, 14).padding(.vertical, 12)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                if app.has(.notifications) {
-                    divider
-                    row("bell.badge", app.t("notifications"), app.t("notificationsSub"), .notificationSettings)
-                }
-                divider
-                row("iphone", app.t("myDevices"), app.plural("devicesCount", count: devicesCount), .devices)
-                divider
-                row("lock.shield", app.t("securityRow"), app.t("securityRowSub"), .security)
+                .padding(.bottom, 24)
             }
-            .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Nexis.line, lineWidth: 1))
-            Spacer(minLength: 0)
+            .scrollIndicators(.hidden)
         }
         .padding(.horizontal, 18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Nexis.bg)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .nexisSheet()
         .presentationBackground(Nexis.bg)
         .task {
@@ -469,7 +495,20 @@ struct ProfileSettingsSheet: View {
         }
     }
 
-    private var divider: some View { Divider().overlay(Nexis.line).padding(.leading, 66) }
+    private var divider: some View { Divider().overlay(Nexis.line).padding(.leading, 54) }
+
+    private func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(title.uppercased())
+                .font(.body(12, .semibold, relativeTo: .caption1))
+                .foregroundStyle(Nexis.muted)
+                .padding(.leading, 4).padding(.top, 12)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) { content() }
+                .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Nexis.line, lineWidth: 1))
+        }
+    }
 
     private func row(_ symbol: String, _ title: String, _ subtitle: String, _ route: MissionRoute) -> some View {
         Button {
@@ -479,15 +518,15 @@ struct ProfileSettingsSheet: View {
             HStack(spacing: 12) {
                 NexisRowIcon(symbol: symbol)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.body(16, .semibold)).foregroundStyle(Nexis.ink)
+                    Text(title).font(.body(15, .medium)).foregroundStyle(Nexis.ink)
                     Text(subtitle).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Nexis.ink)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Nexis.muted)
             }
-            .padding(14)
+            .padding(.horizontal, 14).padding(.vertical, 11)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

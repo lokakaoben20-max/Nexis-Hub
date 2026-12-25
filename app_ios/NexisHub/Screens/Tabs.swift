@@ -103,12 +103,13 @@ struct WalletView: View {
     @Environment(AppModel.self) private var app
     @State private var wallet: Wallet = .empty
     @State private var movements: [Movement] = []
+    @State private var comingSoon: SheetTitle?
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    WalletCard(wallet: wallet)
+                    WalletCard(wallet: wallet) { comingSoon = SheetTitle(app.t("actionWithdraw")) }
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets())
                 }
@@ -127,6 +128,7 @@ struct WalletView: View {
             .scrollContentBackground(.hidden)
             .background(Nexis.bg)
             .greetingHeader(app.t("navWallet"))
+            .sheet(item: $comingSoon) { item in ComingSoonView(title: item.id) }
             .task(id: app.revision) {
                 wallet = (try? await app.repository.wallet()) ?? .empty
                 movements = (try? await app.repository.movements()) ?? []
@@ -239,9 +241,7 @@ struct ProfileView: View {
                 if profile != nil && app.has(.organizations) {
                     orgSection
                 }
-                Section {
-                    row("info.circle", app.t("aboutRow"), app.t("aboutRowSub"), .about)
-                }
+                // À propos est dans la roue, sous Aide et informations (style Winix).
                 // Langue, notifications, appareils et sécurité sont dans les
                 // réglages (la roue en haut). Aide et litiges tout en bas :
                 // le casque du haut y mène déjà.

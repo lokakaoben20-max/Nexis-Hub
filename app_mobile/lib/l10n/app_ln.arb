@@ -270,6 +270,7 @@
     }
   },
   "heldForMissions": "{amount} ebombami mpo na misala na yo ezali kokende",
+  "heldShort": "{amount} ebombami",
   "@heldForMissions": {
     "placeholders": {
       "amount": {
@@ -966,6 +967,10 @@
   },
   "receiveRequests": "Kozwa basenga",
   "settingsTitle": "Ba réglages",
+  "settingsDisplay": "Komonana",
+  "settingsSecurity": "Bobateli",
+  "settingsHelpInfo": "Lisalisi mpe bansango",
+  "settingsSession": "Kokɔta",
   "profileVerified": "Endimami",
   "profileStatWallet": "Ezali",
   "profileStatHeld": "{amount} ebatelami sikoyo",

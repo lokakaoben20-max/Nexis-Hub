@@ -780,6 +780,11 @@
   "fr": "{amount} bloqués pour vos missions en cours",
   "ln": "{amount} ebombami mpo na misala na yo ezali kokende"
  },
+ "heldShort": {
+  "en": "{amount} held",
+  "fr": "{amount} bloqués",
+  "ln": "{amount} ebombami"
+ },
  "heldTip": {
   "en": "This money is still yours. It is set aside to pay the professional once the mission is done and you have confirmed it.",
   "fr": "Cet argent reste à vous. Il est mis de côté pour payer le professionnel quand la mission est terminée et que vous l'avez confirmée.",
@@ -3469,6 +3474,26 @@
   "en": "Soon you will be able to request these services right in the app. Meanwhile, use NexisHub on Telegram or WhatsApp.",
   "fr": "Bientôt, vous pourrez demander ces services directement dans l'app. En attendant, utilisez NexisHub sur Telegram ou WhatsApp.",
   "ln": "Na mwa ntango moke, okoki kosenga misala oyo mpenza na kati ya app. Sikoyo, salela NexisHub na Telegram to WhatsApp."
+ },
+ "settingsDisplay": {
+  "en": "Display",
+  "fr": "Affichage",
+  "ln": "Komonana"
+ },
+ "settingsHelpInfo": {
+  "en": "Help and information",
+  "fr": "Aide et informations",
+  "ln": "Lisalisi mpe bansango"
+ },
+ "settingsSecurity": {
+  "en": "Security",
+  "fr": "Sécurité",
+  "ln": "Bobateli"
+ },
+ "settingsSession": {
+  "en": "Session",
+  "fr": "Session",
+  "ln": "Kokɔta"
  },
  "settingsTitle": {
   "en": "Settings",

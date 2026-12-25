@@ -199,7 +199,8 @@ struct NexisTabBar: View {
 
     /// Sur la barre marine, l'onglet ouvert est blanc, les autres blanc passé.
     private var onColor: Color { navy ? Color.white : tint }
-    private var offColor: Color { navy ? Color.white.opacity(0.62) : Nexis.ink }
+    /// Les onglets fermés en gris, comme Winix (choix de Ben du 2026-12-25).
+    private var offColor: Color { navy ? Color.white.opacity(0.62) : Nexis.muted }
 
     /// La pastille de l'onglet ouvert : bleu clair, elle gonfle un instant
     /// comme du verre quand on touche un onglet, puis se pose.

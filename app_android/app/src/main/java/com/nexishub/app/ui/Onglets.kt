@@ -165,7 +165,8 @@ fun NexisBarreOnglets(
 ) {
     val p = LocalPalette.current
     val onColor = if (navy) Color.White else tint
-    val offColor = if (navy) Color.White.copy(alpha = 0.62f) else p.ink
+    // Les onglets fermés en gris, comme Winix (choix de Ben du 2026-12-25).
+    val offColor = if (navy) Color.White.copy(alpha = 0.62f) else p.muted
     if (navy) NavigationBarIcons(light = true)
     val reduceMotion = rememberReduceMotion()
     var lastTap by remember { mutableStateOf(-1 to 0L) }

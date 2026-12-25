@@ -270,6 +270,7 @@
     }
   },
   "heldForMissions": "{amount} held for your ongoing missions",
+  "heldShort": "{amount} held",
   "@heldForMissions": {
     "placeholders": {
       "amount": {
@@ -966,6 +967,10 @@
   },
   "receiveRequests": "Receive requests",
   "settingsTitle": "Settings",
+  "settingsDisplay": "Display",
+  "settingsSecurity": "Security",
+  "settingsHelpInfo": "Help and information",
+  "settingsSession": "Session",
   "profileVerified": "Verified",
   "profileStatWallet": "Available",
   "profileStatHeld": "{amount} held safe right now",
