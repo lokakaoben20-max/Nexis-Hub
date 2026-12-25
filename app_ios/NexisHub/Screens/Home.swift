@@ -689,13 +689,13 @@ struct ServicePills: View {
                             let tint = Nexis.brand
                             Button { app.pickService(resuming: .service(item.id)) } label: {
                                 HStack(spacing: 8) {
-                                    ServiceTile(item, size: 28)
+                                    ServiceTile(item, size: 30, fill: scheme == .dark ? Nexis.surface : .white)
                                     Text(item.name(app.language))
                                         .font(.body(14, .semibold, relativeTo: .subheadline))
                                         .foregroundStyle(scheme == .dark ? Nexis.ink : tint)
                                         .lineLimit(1)
                                 }
-                                .padding(.leading, 5).padding(.trailing, 14).padding(.vertical, 5)
+                                .padding(.leading, 4).padding(.trailing, 14).padding(.vertical, 4)
                                 .background(tint.opacity(scheme == .dark ? 0.3 : 0.12), in: Capsule())
                                 .overlay(alignment: .topTrailing) {
                                     if item.isNew {

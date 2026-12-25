@@ -87,10 +87,28 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** Pastille bicolore. Un changement de tour déclenche le défilement
- * des pictogrammes du service et le retour à l'icône principale. */
+/** Pastille ronde du service : le pictogramme bicolore, sans carré, dans un
+ * rond (bleu doux par défaut, blanc sur les pastilles de l'accueil ; choix
+ * de Ben du 2026-12-26). Un changement de tour déclenche le défilement des
+ * pictogrammes du service et le retour à l'icône principale. */
 @Composable
-fun ServiceTile(icons: List<Int>, size: Dp = 46.dp, tour: Int = 0, delayMs: Long = 0) {
+fun ServiceTile(icons: List<Int>, size: Dp = 46.dp, tour: Int = 0, delayMs: Long = 0, fill: Color = Color.Unspecified) {
+    val p = LocalPalette.current
+    val round = if (fill != Color.Unspecified) fill
+        else Nexis.brand.copy(alpha = if (p == NexisPalette.Dark) 0.3f else 0.12f)
+    Box(
+        Modifier.size(size).clip(CircleShape).background(round).clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        ServicePictogram(icons, size * PICTO_IN_ROUND, tour, delayMs)
+    }
+}
+
+/** Part du rond occupée par le pictogramme. */
+const val PICTO_IN_ROUND = 0.62f
+
+@Composable
+private fun ServicePictogram(icons: List<Int>, size: Dp, tour: Int, delayMs: Long) {
     val reduceMotion = rememberReduceMotion()
     var index by remember(icons) { mutableIntStateOf(0) }
     LaunchedEffect(tour, icons, reduceMotion) {
@@ -129,8 +147,8 @@ fun ServiceTile(icons: List<Int>, size: Dp = 46.dp, tour: Int = 0, delayMs: Long
 const val TOUR_STEP_MS = 3_500L
 
 @Composable
-fun ServiceTile(item: CatalogService, size: Dp = 46.dp, tour: Int = 0, delayMs: Long = 0) =
-    ServiceTile(Pictogrammes.icons(item), size, tour, delayMs)
+fun ServiceTile(item: CatalogService, size: Dp = 46.dp, tour: Int = 0, delayMs: Long = 0, fill: Color = Color.Unspecified) =
+    ServiceTile(Pictogrammes.icons(item), size, tour, delayMs, fill)
 
 @Composable
 fun ServiceTile(mission: Mission, size: Dp = 46.dp) {

@@ -336,10 +336,10 @@ fun ServicePills() {
                         Modifier.clip(CircleShape).background(tint.copy(alpha = if (dark) 0.3f else 0.12f))
                             .clickable(role = Role.Button) { app.pickService(RequestResumption.Service(item.id)) }
                             .semantics { contentDescription = if (item.isNew) app.t("fanNewService", "service" to name) else name }
-                            .padding(start = 5.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
+                            .padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ServiceTile(item, size = 28.dp)
+                        ServiceTile(item, size = 30.dp, fill = if (dark) p.surface else Color.White)
                         Spacer(Modifier.width(8.dp))
                         Text(name, style = body(14, FontWeight.SemiBold, if (dark) p.ink else tint), maxLines = 1)
                     }
