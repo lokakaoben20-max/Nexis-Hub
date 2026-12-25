@@ -673,7 +673,8 @@ struct ServicePills: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(ordered) { item in
-                            let tint = Color(hex: item.color)
+                            // Toutes les pastilles en bleu Nexis, comme Plomberie (choix de Ben du 2026-12-25).
+                            let tint = Nexis.brand
                             Button { app.pickService(resuming: .service(item.id)) } label: {
                                 HStack(spacing: 8) {
                                     ServiceTile(item, size: 28)

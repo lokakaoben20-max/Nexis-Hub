@@ -328,7 +328,8 @@ fun ServicePills() {
         ) {
             items(ordered.size) { index ->
                 val item = ordered[index]
-                val tint = Color(item.color or 0xFF000000)
+                // Toutes les pastilles en bleu Nexis, comme Plomberie (choix de Ben du 2026-12-25).
+                val tint = Nexis.brand
                 val name = item.label(app.language)
                 Box {
                     Row(
