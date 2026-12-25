@@ -442,19 +442,7 @@ private struct ServiceFan: View {
 
     /// Les plus récents d'abord ; un service nouveau prend la dernière place
     /// s'il n'y est pas ; le catalogue complète.
-    static func pick(_ catalog: [CatalogService]) -> [CatalogService] {
-        let recent = catalog.filter { $0.lastRequested != nil }
-            .sorted { ($0.lastRequested ?? .distantPast) > ($1.lastRequested ?? .distantPast) }
-        let fresh = catalog.first { item in item.isNew && !recent.prefix(4).contains { $0.id == item.id } }
-        let room = fresh == nil ? 4 : 3
-        var list = Array(recent.prefix(room))
-        for item in catalog where list.count < room
-            && !list.contains(where: { $0.id == item.id }) && item.id != fresh?.id {
-            list.append(item)
-        }
-        if let fresh { list.append(fresh) }
-        return list
-    }
+    static func pick(_ catalog: [CatalogService]) -> [CatalogService] { ServiceFanOrder.pick(catalog) }
 
     @ViewBuilder
     private func bubbleView(_ entry: Entry) -> some View {
@@ -562,3 +550,20 @@ private struct RequestGlass: ViewModifier {
     }
 }
 
+
+/// L'ordre des services de l'éventail et des pastilles de l'accueil.
+enum ServiceFanOrder {
+    static func pick(_ catalog: [CatalogService]) -> [CatalogService] {
+        let recent = catalog.filter { $0.lastRequested != nil }
+            .sorted { ($0.lastRequested ?? .distantPast) > ($1.lastRequested ?? .distantPast) }
+        let fresh = catalog.first { item in item.isNew && !recent.prefix(4).contains { $0.id == item.id } }
+        let room = fresh == nil ? 4 : 3
+        var list = Array(recent.prefix(room))
+        for item in catalog where list.count < room
+            && !list.contains(where: { $0.id == item.id }) && item.id != fresh?.id {
+            list.append(item)
+        }
+        if let fresh { list.append(fresh) }
+        return list
+    }
+}

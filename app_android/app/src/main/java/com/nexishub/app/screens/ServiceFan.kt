@@ -304,3 +304,50 @@ fun ServiceFanLayer(
     }
 }
 
+
+/** Les services en pastilles : le pictogramme du service et son nom dans sa
+ * couleur, sur un fond doux de la même couleur. Les plus récents d'abord, un
+ * service nouveau avec son point rouge, puis le reste du catalogue. */
+@Composable
+fun ServicePills() {
+    val app = com.nexishub.app.LocalApp.current
+    val p = LocalPalette.current
+    val dark = p == NexisPalette.Dark
+    var catalog by remember { mutableStateOf(emptyList<CatalogService>()) }
+    LaunchedEffect(Unit) { catalog = runCatching { app.repository.serviceCatalog() }.getOrDefault(emptyList()) }
+    if (catalog.isEmpty()) return
+    val first = fanServices(catalog)
+    val ordered = first + catalog.filter { item -> first.none { it.id == item.id } }
+    androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+        Text(app.t("actionServices"), style = com.nexishub.app.ui.title(18, color = p.ink))
+        androidx.compose.foundation.lazy.LazyRow(
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 2.dp),
+        ) {
+            items(ordered.size) { index ->
+                val item = ordered[index]
+                val tint = Color(item.color or 0xFF000000)
+                val name = item.label(app.language)
+                Box {
+                    Row(
+                        Modifier.clip(CircleShape).background(tint.copy(alpha = if (dark) 0.3f else 0.12f))
+                            .clickable(role = Role.Button) { app.pickService(RequestResumption.Service(item.id)) }
+                            .semantics { contentDescription = if (item.isNew) app.t("fanNewService", "service" to name) else name }
+                            .padding(start = 5.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ServiceTile(item, size = 28.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(name, style = body(14, FontWeight.SemiBold, if (dark) p.ink else tint), maxLines = 1)
+                    }
+                    if (item.isNew) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).size(10.dp)
+                                .background(Nexis.danger, CircleShape).border(2.dp, p.bg, CircleShape),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

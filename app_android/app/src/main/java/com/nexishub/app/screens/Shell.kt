@@ -623,6 +623,9 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
                     }
                 }
             }
+            // Les services en pastilles de couleur, les plus récents d'abord :
+            // un toucher ouvre la demande (modèles de Ben du 2026-12-25).
+            if (app.has(AppFeature.REQUESTS)) item { ServicePills() }
             if (!app.has(AppFeature.REQUESTS)) {
                 // Demandes pas encore branchées au serveur : le catalogue se
                 // regarde, et la personne sait où demander en attendant.

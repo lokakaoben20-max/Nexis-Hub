@@ -29,6 +29,9 @@ struct HomeView: View {
                         WalletCard(wallet: wallet)
                         quickActions
                     }
+                    // Les services en pastilles de couleur, les plus récents
+                    // d'abord : un toucher ouvre la demande (modèles de Ben du 2026-12-25).
+                    if app.has(.requests) { ServicePills() }
                     if !app.has(.requests) {
                         servicesSoon
                     } else if !loaded {
@@ -631,5 +634,63 @@ struct HeaderIconButton: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Nexis.ink)
         }
+    }
+}
+
+
+/// Les services en pastilles : un rond de la couleur du service avec son
+/// pictogramme, et son nom dans la même couleur. Les plus récents d'abord, un
+/// service nouveau avec son point rouge, puis le reste du catalogue.
+struct ServicePills: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.colorScheme) private var scheme
+    @State private var catalog: [CatalogService] = []
+
+    var body: some View {
+        if !catalog.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(app.t("actionServices"))
+                    .font(.title(18)).foregroundStyle(Nexis.ink)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(ordered) { item in
+                            let tint = Color(hex: item.color)
+                            Button { app.pickService(resuming: .service(item.id)) } label: {
+                                HStack(spacing: 8) {
+                                    ServiceTile(item, size: 28)
+                                    Text(item.name(app.language))
+                                        .font(.body(14, .semibold, relativeTo: .subheadline))
+                                        .foregroundStyle(scheme == .dark ? Nexis.ink : tint)
+                                        .lineLimit(1)
+                                }
+                                .padding(.leading, 5).padding(.trailing, 14).padding(.vertical, 5)
+                                .background(tint.opacity(scheme == .dark ? 0.3 : 0.12), in: Capsule())
+                                .overlay(alignment: .topTrailing) {
+                                    if item.isNew {
+                                        Circle().fill(Nexis.danger).frame(width: 10, height: 10)
+                                            .overlay(Circle().stroke(Nexis.bg, lineWidth: 2))
+                                            .offset(x: 2, y: -2)
+                                            .accessibilityHidden(true)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(item.isNew ? app.t("fanNewService", ["service": item.name(app.language)]) : item.name(app.language))
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 2)
+                }
+                .padding(.horizontal, -18)
+            }
+        } else {
+            Color.clear.frame(height: 0)
+                .task { catalog = (try? await app.repository.serviceCatalog()) ?? [] }
+        }
+    }
+
+    private var ordered: [CatalogService] {
+        let first = ServiceFanOrder.pick(catalog)
+        return first + catalog.filter { item in !first.contains { $0.id == item.id } }
     }
 }
