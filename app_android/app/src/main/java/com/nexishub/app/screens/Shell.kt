@@ -286,13 +286,31 @@ fun Shell(start: Capture?) {
             try { delay(durationMs) } finally { fabOpen = false }
         }
     }
-    LaunchedEffect(showFab, hasMissions) {
-        if (!showFab || !hasMissions) return@LaunchedEffect
+    // « Demander un service » en bas à droite (choix de Ben du 2026-12-25,
+    // maquette « Bouton en bas à droite NexisHub ») : à chaque arrivée sur
+    // l'Accueil ou Missions, il s'allonge 3 secondes, puis encore trois fois
+    // toutes les 90 secondes ; il se replie dès qu'on fait défiler.
+    LaunchedEffect(showFab, tab) {
+        if (!showFab) return@LaunchedEffect
         delay(FAB_FIRST_HINT_MS)
-        while (hintsShown < FAB_MAX_HINTS) {
-            hintsShown++
+        repeat(FAB_MAX_HINTS) { round ->
+            if (round > 0) delay(FAB_HINT_EVERY_MS)
             openFabFor(FAB_HINT_SHOWN_MS)
-            delay(FAB_HINT_SHOWN_MS + FAB_HINT_EVERY_MS)
+            delay(FAB_HINT_SHOWN_MS)
+        }
+    }
+    val foldOnScroll = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                if (available.y != 0f && fabOpen) {
+                    hintJob?.cancel()
+                    fabOpen = false
+                }
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
         }
     }
 
@@ -350,6 +368,7 @@ fun Shell(start: Capture?) {
             ) { padding ->
                 Box(
                     Modifier.padding(bottom = padding.calculateBottomPadding())
+                        .nestedScroll(foldOnScroll)
                         // Seules les touches qui ne tombent sur aucun bouton arrivent ici.
                         .pointerInput(showFab) {
                             detectTapGestures {
@@ -423,8 +442,8 @@ fun Shell(start: Capture?) {
 /** Quand « Demander un service » s'ouvre pour se présenter : la première
  * fois quelques secondes après l'arrivée, puis toutes les 90 secondes, au
  * plus quatre fois par ouverture de l'app. */
-private const val FAB_FIRST_HINT_MS = 5_000L
-private const val FAB_HINT_SHOWN_MS = 3_500L
+private const val FAB_FIRST_HINT_MS = 600L
+private const val FAB_HINT_SHOWN_MS = 3_000L
 private const val FAB_HINT_EVERY_MS = 90_000L
 private const val FAB_MAX_HINTS = 4
 private const val FAB_CONFUSED_SHOWN_MS = 4_000L

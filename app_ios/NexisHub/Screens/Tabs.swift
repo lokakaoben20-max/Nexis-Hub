@@ -48,6 +48,7 @@ struct MissionsView: View {
                     }
                 }
             }
+            .onScrollPhaseChange { _, phase in if phase.isScrolling { app.contentScrolls &+= 1 } }
             .scrollContentBackground(.hidden)
             .background(Nexis.bg)
             .greetingHeader(app.t("myMissions"))

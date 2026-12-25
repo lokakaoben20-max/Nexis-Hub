@@ -17,6 +17,11 @@ struct ShellView: View {
     /// du 2026-12-24, maquette « Transitions NexisHub »).
     @Namespace private var profileZoom
 
+    private var showsRequestButton: Bool {
+        (tab == .home || tab == .missions) && !app.providerSpace && app.orgSpaceId == nil
+            && !app.openFlowTabs.contains(tab)
+    }
+
     var body: some View {
         @Bindable var app = app
         TabView(selection: $tab) {
@@ -68,19 +73,6 @@ struct ShellView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !app.openFlowTabs.contains(tab) {
                 VStack(spacing: 0) {
-                    if !app.providerSpace && app.orgSpaceId == nil {
-                        // Le fond s'éclaircit vers le haut : ce qui défile dessous
-                        // s'efface au lieu de passer derrière le bouton.
-                        RequestServiceButton()
-                            .padding(.horizontal, 16)
-                            .padding(.top, 18)
-                            .padding(.bottom, 10)
-                            .background(
-                                LinearGradient(colors: [Nexis.bg.opacity(0), Nexis.bg, Nexis.bg],
-                                               startPoint: .top, endPoint: .bottom)
-                                    .allowsHitTesting(false)
-                            )
-                    }
                     NexisTabBar(tab: $tab, items: tabItems, tint: barTint, navy: app.orgSpaceId != nil) { tapped in
                         // Deux touchers sur le Profil : « Changer de profil »,
                         // comme sur Facebook.
@@ -90,6 +82,18 @@ struct ShellView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        // « Demander un service » en bas à droite (choix de Ben du 2026-12-25,
+        // maquette « Bouton en bas à droite NexisHub ») : côté client, sur
+        // l'Accueil et Missions seulement, en verre bleu d'iOS.
+        .overlay(alignment: .bottomTrailing) {
+            if showsRequestButton {
+                RequestServiceButton(tab: tab)
+                    .padding(.trailing, 16)
+                    .padding(.bottom, 88)
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: showsRequestButton)
         .animation(.snappy, value: app.openFlowTabs.contains(tab))
         // L'espace entreprise a sa teinte, sa carte marine et son profil :
         // on sent qu'on n'est plus dans son compte personnel.
@@ -220,14 +224,19 @@ struct ShellView: View {
     }
 }
 
-/// « Demander un service », dans un bouton en verre au-dessus de la barre.
+/// « Demander un service » en bas à droite : d'habitude le « + » seul ; à
+/// l'arrivée sur l'écran, puis de temps en temps, il s'allonge 3 secondes pour
+/// montrer son texte, et il se replie dès qu'on fait défiler. Une demande
+/// laissée en route le garde allongé, pour la reprendre.
 private struct RequestServiceButton: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let tab: AppTab
+    @State private var open = false
     @State private var plusTaps = 0
 
-    var body: some View { button }
-
-    private var button: some View {
+    var body: some View {
+        let expanded = open || app.keptRequest != nil
         Button {
             plusTaps += 1
             if let kept = app.keptRequest, app.has(.requests) {
@@ -236,28 +245,44 @@ private struct RequestServiceButton: View {
                 app.pickService()
             }
         } label: {
-            // Sans demandes branchées, l'accessoire ouvre seulement le catalogue ;
-            // une demande laissée en route se reprend d'ici.
-            Label {
-                Text(title)
-            } icon: {
+            HStack(spacing: 10) {
                 // Le plus « Bulle de verre » tourne d'un demi-tour au toucher.
                 if symbol == "plus" {
                     BulleAnimee(joue: plusTaps) { t in
-                        BulleIcone(bulle: .plus, t: t, size: 17, style: Color.white)
+                        BulleIcone(bulle: .plus, t: t, size: 20, style: Color.white)
                     }
                 } else {
-                    Image(systemName: symbol)
+                    Image(systemName: symbol).font(.system(size: 18, weight: .bold))
+                }
+                if expanded {
+                    Text(title)
+                        .font(.body(15, .bold, relativeTo: .headline))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .transition(.opacity.combined(with: .move(edge: .trailing)))
                 }
             }
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .contentTransition(.opacity)
+            .foregroundStyle(.white)
+            .padding(.horizontal, expanded ? 20 : 0)
+            .frame(minWidth: 58, minHeight: 58)
+            .modifier(RequestGlass())
+            .contentShape(Capsule())
         }
-        // Le bouton principal Nexis, bleu et en relief (maquette « Les pièces
-        // de l'app NexisHub »).
-        .buttonStyle(NexisButtonStyle(kind: .primary))
-        .animation(.snappy, value: app.keptRequest?.serviceId)
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.82), value: expanded)
+        // À chaque arrivée sur l'Accueil ou Missions : 3 secondes allongé, puis
+        // encore trois fois, toutes les 90 secondes.
+        .task(id: tab) {
+            for round in 0..<4 {
+                try? await Task.sleep(for: .seconds(round == 0 ? 0.6 : 90))
+                if Task.isCancelled { return }
+                open = true
+                try? await Task.sleep(for: .seconds(3))
+                open = false
+            }
+        }
+        .onChange(of: app.contentScrolls) { open = false }
     }
 
     private var title: String {
@@ -291,3 +316,17 @@ enum CaptureRequest {
     }
 }
 #endif
+
+/// Le verre bleu d'iOS 26 et 27 sur le bouton ; avant, le bleu Nexis plein.
+private struct RequestGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(Glass.regular.tint(Nexis.brand.opacity(0.85)).interactive(), in: Capsule())
+        } else {
+            content
+                .background(Nexis.brand, in: Capsule())
+                .shadow(color: Nexis.brand.opacity(0.3), radius: 10, y: 5)
+        }
+    }
+}
+

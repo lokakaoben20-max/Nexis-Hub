@@ -63,6 +63,9 @@ final class AppModel {
     var switchingProfile = false
     /// Ce qui a été touché pour l'ouvrir : la fenêtre sort de là (zoom d'iOS).
     var profileSwitchSource = ""
+    /// Augmente quand on fait défiler l'Accueil ou Missions : « Demander un
+    /// service » se replie alors en « + ».
+    var contentScrolls = 0
     /// Les profils de la personne : client, prestataire, entreprises.
     var profileSpaces: [ProfileSpaceItem] = []
     /// Profil vers lequel on passe : l'écran de passage le montre.
