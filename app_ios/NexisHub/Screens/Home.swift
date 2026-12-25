@@ -609,6 +609,7 @@ struct HeaderIconButton: View {
     let systemImage: String
     let label: String
     var dot = false
+    var tint: Color = Nexis.ink
     let action: () -> Void
     /// Change à chaque toucher : l'icône rejoue son geste.
     @State private var taps = 0
@@ -642,11 +643,11 @@ struct HeaderIconButton: View {
     private func icon(_ t: Double) -> some View {
         if let bulle = Bulle(symbol: systemImage) {
             // Pleine et marine, comme les icônes de la barre d'onglets.
-            BulleIcone(bulle: bulle, t: t, size: 24, style: Nexis.ink)
+            BulleIcone(bulle: bulle, t: t, size: 24, style: tint)
         } else {
             Image(systemName: systemImage)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Nexis.ink)
+                .foregroundStyle(tint)
         }
     }
 }

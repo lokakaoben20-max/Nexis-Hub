@@ -100,6 +100,8 @@ struct ProviderHomeView: View {
     @State private var profile: Profile?
     @State private var saving = false
     @State private var pausing = false
+    @State private var notifications: NotificationPage = .empty
+    @State private var showingNotifications = false
 
     var body: some View {
         NavigationStack(path: $flow.path) {
@@ -111,8 +113,19 @@ struct ProviderHomeView: View {
             // Ben du 2026-12-23) : il ouvre la fenêtre de pause.
             .greetingHeader(greeting) {
                 if let home { ServiceSign(inService: home.inService) { pausing = true } }
+                // La cloche en bleu Nexis (choix de Ben du 2026-12-25).
+                if app.has(.bell) {
+                    HeaderIconButton(systemImage: "bell", label: app.t("notifications"),
+                                     dot: notifications.unreadCount > 0, tint: Nexis.brand) {
+                        showingNotifications = true
+                    }
+                }
                 ProfileSwitchAvatar()
             }
+            .navigationDestination(isPresented: $showingNotifications) {
+                NotificationsView(page: $notifications)
+            }
+            .onChange(of: showingNotifications) { app.notificationsOpen = showingNotifications }
             .sheet(isPresented: $pausing) {
                 ServicePauseSheet(inService: home?.inService ?? true, communes: home?.communes ?? []) {
                     app.requestedTab = .profile
@@ -126,6 +139,7 @@ struct ProviderHomeView: View {
             await app.resumeServiceIfPauseEnded()
             home = try? await app.repository.providerHome()
             profile = try? await app.repository.profile()
+            if app.has(.bell), let page = try? await app.repository.notifications(before: nil) { notifications = page }
         }
         .onAppear {
             if let routes = MissionRoute.forCapture(app.capture), flow.path.isEmpty,

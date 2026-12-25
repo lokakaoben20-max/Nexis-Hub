@@ -903,7 +903,7 @@ private fun CurrencySwitch(selected: Currency, onSelect: (Currency) -> Unit) {
  * marque comme lue sur le serveur ; la suite se charge en descendant. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NotificationsSheet(page: NotificationPage, onChange: (NotificationPage) -> Unit, onDismiss: () -> Unit) {
+internal fun NotificationsSheet(page: NotificationPage, onChange: (NotificationPage) -> Unit, onDismiss: () -> Unit) {
     val app = LocalApp.current
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
