@@ -182,12 +182,26 @@ async def _client_phone(callback: CallbackQuery, lang: str) -> str | None:
     return phone
 
 
+def _just_paid(mission: dict) -> bool:
+    """Devis payé, argent encore bloqué. Un ancien bouton appuyé après le
+    versement, le remboursement ou un litige ne doit pas l'annoncer."""
+    return mission.get("payment_status") == "paid_escrow" and mission.get("status") in ("confirmed", "in_progress")
+
+
 async def _show_mobile_money_status(callback: CallbackQuery, result: dict, lang: str):
     """Écran selon le statut de l'intention. Le prestataire est prévenu par
     le backend, avec le paiement (backend/app/evenements.py)."""
     intent = result["intent"]
     mission_id = intent["mission_id"]
-    if intent["status"] == "succeeded":
+    if intent.get("purpose") == "diagnostic":
+        held = result["mission"]["status"] == "diagnostic_booked"
+    else:
+        held = _just_paid(result["mission"])
+    if not held and intent["status"] in ("succeeded", "mismatch_paid"):
+        # Ancien « Vérifier » : l'argent n'est plus forcément bloqué.
+        text = get_message("mission_moved_on_client", lang, mission_id=mission_id)
+        markup = clavier_client(lang)
+    elif intent["status"] == "succeeded":
         diagnostic = intent.get("purpose") == "diagnostic"
         # Paiement d'un diagnostic : son argent à lui, pas celui du devis.
         funding = (result["diagnostic_money"] if diagnostic else result["money"])["funding"]
@@ -386,12 +400,15 @@ async def client_confirme_presence(callback: CallbackQuery):
     mission_id = _mission_id_from(callback.data, "presence_yes_")
     lang = await get_language(callback.from_user)
     try:
-        await backend_client.confirm_presence(mission_id, callback.from_user.id)
+        result = await backend_client.confirm_presence(mission_id, callback.from_user.id)
     except (MoneyRefused, BackendUnavailable) as error:
         await callback.answer(money_failure_text(mission_id, error, lang), show_alert=True)
         return
     await _close_presence_question(callback)
-    await callback.message.answer(get_message("presence_confirmed_client", lang, mission_id=mission_id), parse_mode="HTML")
+    key = {"diagnosing": "presence_confirmed_diagnostic_client", "in_progress": "presence_confirmed_client"}.get(
+        result["mission"]["status"], "mission_moved_on_client"
+    )
+    await callback.message.answer(get_message(key, lang, mission_id=mission_id), parse_mode="HTML")
     await callback.answer()
 
 
@@ -426,17 +443,31 @@ async def client_presence_retour(callback: CallbackQuery):
     await callback.answer()
 
 
+async def _wrong_person_text(mission: dict, client_id: int) -> str:
+    """Ce qui est vrai maintenant : litige ouvert, diagnostic arrêté (argent
+    bloqué s'il était payé), ou ancien bouton après la décision de l'équipe."""
+    if mission["status"] == "disputed":
+        return "presence_wrong_client"
+    if mission["status"] == "cancelled":
+        view = await backend_client.get_mission(mission["mission_id"], client_id)
+        booking = (view.get("diagnostic") or {}).get("booking") or {}
+        if booking.get("offered") or booking.get("held"):
+            return "presence_wrong_diagnostic_client"
+    return "mission_moved_on_client"
+
+
 @router.callback_query(F.data.startswith("presence_wrongok_"))
 async def client_presence_pas_lui_confirme(callback: CallbackQuery):
     mission_id = _mission_id_from(callback.data, "presence_wrongok_")
     lang = await get_language(callback.from_user)
     try:
-        await backend_client.report_wrong_person(mission_id, callback.from_user.id)
+        result = await backend_client.report_wrong_person(mission_id, callback.from_user.id)
+        key = await _wrong_person_text(result["mission"], callback.from_user.id)
     except (MoneyRefused, BackendUnavailable) as error:
         await callback.answer(money_failure_text(mission_id, error, lang), show_alert=True)
         return
     await _close_presence_question(callback)
-    await callback.message.answer(get_message("presence_wrong_client", lang, mission_id=mission_id), parse_mode="HTML")
+    await callback.message.answer(get_message(key, lang, mission_id=mission_id), parse_mode="HTML")
     await callback.answer()
 
 
@@ -797,6 +828,12 @@ async def paiement_wallet(callback: CallbackQuery):
         result = await backend_client.fund_mission(quote["mission_id"], quote["id"], callback.from_user.id)
     except (MoneyRefused, BackendUnavailable) as error:
         await callback.answer(money_failure_text(quote["mission_id"], error, lang), show_alert=True)
+        return
+    if not _just_paid(result["mission"]):
+        await callback.message.edit_text(
+            get_message("mission_moved_on_client", lang, mission_id=quote["mission_id"]), parse_mode="HTML", reply_markup=clavier_client(lang)
+        )
+        await callback.answer()
         return
     funding = result["money"]["funding"]
     await callback.message.edit_text(

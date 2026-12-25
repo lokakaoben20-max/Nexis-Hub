@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from whatsapp_bot import conversation, devis, litige, paiement, suivi
+from whatsapp_bot import conversation, devis, diagnostic, litige, paiement, suivi
 from whatsapp_bot.fake_meta import DEFAULT_BSUID, DEFAULT_PHONE
 from whatsapp_bot.tests.conftest import ACCESS_TOKEN, GRAPH_URL, PHONE_NUMBER_ID, provider_quote, run, verified_provider
 from whatsapp_bot.tests.test_whatsapp_demande import _choices
@@ -218,5 +218,5 @@ def test_every_button_sent_in_a_notification_is_understood_by_the_service(action
         return
     choice = f"{action}7"
     assert any(
-        (devis.handles(choice, {}), suivi.handles(choice, {}), litige.handles(choice, {}), paiement.handles(choice))
+        (devis.handles(choice, {}), suivi.handles(choice, {}), litige.handles(choice, {}), paiement.handles(choice), diagnostic.handles(choice))
     ), action

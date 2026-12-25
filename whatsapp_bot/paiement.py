@@ -45,6 +45,7 @@ REFUSAL_TEXTS = {
     "payments_paused": "wa_pay_paused",
     "already_paid": "wa_pay_already_paid",
     "invalid_phone": "wa_pay_no_phone",
+    "payment_in_progress": "money_error_payment_in_progress",
 }
 
 
@@ -70,8 +71,21 @@ def detect_operator(phone: str | None) -> str | None:
     return _OPERATOR_PREFIXES.get(phone[4:6]) if phone else None
 
 
+def _just_paid(mission: dict) -> bool:
+    """Devis payé, argent encore bloqué. Un ancien bouton appuyé après le
+    versement, le remboursement ou un litige ne doit pas l'annoncer."""
+    return mission.get("payment_status") == "paid_escrow" and mission.get("status") in ("confirmed", "in_progress")
+
+
+def _confirmed_key(answer: dict) -> str:
+    """À distance, ou après un diagnostic sur place, le paiement du devis
+    démarre le travail : le prestataire n'a pas à venir."""
+    started = (answer.get("mission") or {}).get("status") == "in_progress"
+    return "wa_pay_confirmed_started" if started else "wa_pay_confirmed"
+
+
 def _number(value: str) -> int | None:
-    return int(value) if value.isdigit() else None
+    return int(value) if value.isdecimal() else None
 
 
 def _quote_of(choice: str) -> int | None:
@@ -153,13 +167,21 @@ class PaymentFlow:
 
     async def _operators(self, message, quote_id, lang, name):
         quote = await self._payable_quote(message.bsuid, quote_id)
+        return self._operator_screen(message, quote["amount"], quote["currency"], f"{PAY_OPERATOR}{quote['id']}:", lang, name)
+
+    def _no_phone(self, lang, name):
+        return [meta.Text(text("wa_pay_no_phone", lang)), self._menu(lang, name)], {}
+
+    def _operator_screen(self, message, price, price_currency, prefix, lang, name):
+        """Choix de l'opérateur pour un devis ou un diagnostic : `prefix`,
+        suivi de l'opérateur, est l'identifiant de chaque bouton."""
         phone = self._client_phone(message)
         if phone is None:
-            return [meta.Text(text("wa_pay_no_phone", lang)), self._menu(lang, name)], {}
+            return self._no_phone(lang, name)
         detected = detect_operator(phone)
-        amount, currency = amount_text(quote["amount"], quote["currency"])
+        amount, currency = amount_text(price, price_currency)
         buttons = tuple(
-            (f"{PAY_OPERATOR}{quote['id']}:{operator}", ("✅ " if operator == detected else "") + label)
+            (f"{prefix}{operator}", ("✅ " if operator == detected else "") + label)
             for operator, label in sorted(OPERATORS.items(), key=lambda item: item[0] != detected)
         )
         body = text("wa_pay_operator", lang, amount=amount, currency=currency, phone=phone)
@@ -171,32 +193,37 @@ class PaymentFlow:
         quote = await self._payable_quote(message.bsuid, quote_id)
         phone = self._client_phone(message)
         if phone is None:
-            return [meta.Text(text("wa_pay_no_phone", lang)), self._menu(lang, name)], {}
+            return self._no_phone(lang, name)
         answer = await self.backend.create_payment_intent(
             message.bsuid, message.message_id, quote["mission_id"], quote_id=quote["id"], phone=phone, operator=operator
         )
-        return self._status(answer, lang, name)
+        return await self._status(message, answer, lang, name)
 
     async def _check(self, message, intent_id, lang, name):
         if intent_id is None:
             raise Refused("intent_not_found", 404)
-        return self._status(await self.backend.payment_intent(message.bsuid, intent_id), lang, name)
+        return await self._status(message, await self.backend.payment_intent(message.bsuid, intent_id), lang, name)
 
     async def _pay_wallet(self, message, quote_id, lang, name):
         quote = await self._payable_quote(message.bsuid, quote_id)
         answer = await self.backend.fund_wallet(message.bsuid, message.message_id, quote["mission_id"], quote_id=quote["id"])
+        if not _just_paid(answer["mission"]):
+            return await self.conversation.quotes._mission(message, quote["mission_id"], lang, name)
         funding = (answer.get("money") or {}).get("funding") or {}
         amount, currency = amount_text(funding["total"], funding["currency"])
         confirmed = text(
-            "wa_pay_confirmed", lang, reference=reference(quote["mission_id"]), ref=funding["reference"], amount=amount, currency=currency
+            _confirmed_key(answer), lang, reference=reference(quote["mission_id"]), ref=funding["reference"], amount=amount, currency=currency
         )
         return [meta.Text(confirmed), self._menu(lang, name)], {}
 
     # --- Écrans ---------------------------------------------------------------------------
 
-    def _status(self, answer: dict, lang: str, name: str) -> tuple[list, dict]:
-        """Écran selon l'état du paiement, comme sur Telegram."""
+    async def _status(self, message, answer: dict, lang: str, name: str) -> tuple[list, dict]:
+        """Écran selon l'état du paiement, comme sur Telegram. Le paiement
+        d'un diagnostic a ses propres textes : ce n'est pas celui du devis."""
         intent = answer["intent"]
+        diagnostic = intent.get("purpose") == "diagnostic"
+        family = "wa_diag_pay" if diagnostic else "wa_pay"
         mission = reference(intent["mission_id"])
         amount, currency = amount_text(intent["amount"], intent["currency"])
         status = intent["status"]
@@ -209,16 +236,25 @@ class PaymentFlow:
                 buttons=((f"{PAY_CHECK}{intent['id']}", text("wa_btn_pay_check", lang)),),
             )
             return [card], {}
-        if status == "succeeded":
+        if status in ("succeeded", "mismatch_paid"):
+            # Ancien « Vérifier » : l'argent n'est plus forcément bloqué, la
+            # demande dit où elle en est.
+            if diagnostic and answer["mission"]["status"] != "diagnostic_booked":
+                return await self.conversation.diagnostics.already_chosen(message, intent["mission_id"], lang, name)
+            if not diagnostic and not _just_paid(answer["mission"]):
+                return await self.conversation.quotes._mission(message, intent["mission_id"], lang, name)
+        if status == "succeeded" and diagnostic:
+            screen = text("wa_diag_paid", lang, reference=mission, fee=f"{amount} {currency}")
+        elif status == "succeeded":
             funding = (answer.get("money") or {}).get("funding") or {}
             paid, paid_currency = amount_text(funding.get("total", intent["amount"]), intent["currency"])
-            screen = text("wa_pay_confirmed", lang, reference=mission, ref=funding.get("reference", intent["reference"]), amount=paid, currency=paid_currency)
+            screen = text(_confirmed_key(answer), lang, reference=mission, ref=funding.get("reference", intent["reference"]), amount=paid, currency=paid_currency)
         elif status in ("overpaid", "mismatch_credited", "mismatch_paid"):
             received = intent.get("received_amount") or intent["amount"]
             shown, shown_currency = amount_text(received, intent.get("received_currency") or intent["currency"])
-            screen = text(f"wa_pay_{status}", lang, reference=mission, amount=shown, currency=shown_currency)
+            screen = text(f"{family}_{status}", lang, reference=mission, amount=shown, currency=shown_currency)
         elif status == "mismatch":  # argent reçu, montant différent : l'équipe tranche
-            screen = text("wa_pay_mismatch", lang, reference=mission)
+            screen = text(f"{family}_mismatch", lang, reference=mission)
         else:  # failed, expired : rien n'a été payé
             screen = text("wa_pay_failed", lang, reference=mission)
         return [meta.Text(screen), self._menu(lang, name)], {}

@@ -56,7 +56,7 @@ def handles(choice: str | None, state: dict) -> bool:
 
 
 def _number(value: str) -> int | None:
-    return int(value) if value.isdigit() else None
+    return int(value) if value.isdecimal() else None
 
 
 def kinshasa_time(value: str | None) -> str:
@@ -73,7 +73,7 @@ def offer_choice(choice: str) -> tuple[str, int | None] | None:
     """`redo`, `release`, `refund` ou `split<pourcentage>` → (type, pourcentage)."""
     if choice in ("redo", "release", "refund"):
         return choice, None
-    if choice.startswith("split") and choice[5:].isdigit() and int(choice[5:]) in SPLIT_PERCENTAGES:
+    if choice.startswith("split") and choice[5:].isdecimal() and int(choice[5:]) in SPLIT_PERCENTAGES:
         return "split", int(choice[5:])
     return None
 

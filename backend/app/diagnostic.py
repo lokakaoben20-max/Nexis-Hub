@@ -344,6 +344,16 @@ def _require_choosable(db: Session, offer: DiagnosticOffer, mission: BotMission,
         raise DiagnosticRefused("diagnostic_not_offered_for_mission")
 
 
+def is_choosable(db: Session, offer: DiagnosticOffer) -> bool:
+    """Le client peut-il encore choisir cette offre ? Pour l'affichage : le
+    choix revérifie sous verrou."""
+    try:
+        _require_choosable(db, offer, db.get(BotMission, offer.mission_id), _utcnow())
+    except DiagnosticRefused:
+        return False
+    return True
+
+
 def payable_offer(db: Session, offer_id: int, client_account_id: int) -> tuple[DiagnosticOffer, BotMission] | None:
     """Offre payante que le client peut payer maintenant (avant d'ouvrir un
     paiement Mobile Money). Verrouille la mission ; n'écrit rien."""
@@ -563,9 +573,18 @@ def _client_may_stop(db: Session, mission: BotMission, row: MissionDiagnostic) -
     return presence is None or presence.arrival_declared_at is None
 
 
-def cancel_by_client(db: Session, mission_id: int, client_account_id: int) -> BotMission:
+# Ce que le client a confirmé, et la fin que cela donne.
+CLIENT_OUTCOMES = {"cancel": "client_cancelled", "stop": "client_stopped"}
+
+
+def cancel_by_client(db: Session, mission_id: int, client_account_id: int, outcome: str) -> BotMission:
     """Le client arrête la demande pendant ou après le diagnostic
-    (`_client_may_stop`). Écrit sans valider. Rejoué : même mission."""
+    (`_client_may_stop`). `outcome` dit ce qu'il a confirmé : `cancel`
+    (avant l'arrivée, remboursé) ou `stop` (diagnostic fait, dû au
+    prestataire). Si la demande a changé entre-temps, rien n'est écrit
+    (`diagnostic_state_changed`) : il n'a pas accepté cette autre fin. Écrit
+    sans valider. Rejoué : même mission."""
+    confirmed = CLIENT_OUTCOMES[outcome]
     mission = _lock_mission(db, mission_id)
     if mission.client_account_id != client_account_id:
         raise DiagnosticRefused("not_mission_client", 403)
@@ -577,6 +596,8 @@ def cancel_by_client(db: Session, mission_id: int, client_account_id: int) -> Bo
     if row.ended_at is None and is_done(row):
         if mission.status not in AFTER_DIAGNOSIS:
             raise DiagnosticRefused("diagnostic_not_cancellable")
+        if confirmed != "client_stopped":
+            raise DiagnosticRefused("diagnostic_state_changed")
         for quote in db.scalars(select(BotQuote).where(BotQuote.mission_id == mission_id, BotQuote.status == "pending")):
             quote.status = "rejected"
         _end(db, mission, row, "client_stopped", _utcnow())
@@ -591,6 +612,8 @@ def cancel_by_client(db: Session, mission_id: int, client_account_id: int) -> Bo
     presence = db.get(MissionPresence, mission_id)
     if presence is not None and presence.arrival_declared_at is not None:
         raise DiagnosticRefused("provider_already_arrived")
+    if confirmed != "client_cancelled":
+        raise DiagnosticRefused("diagnostic_state_changed")
     _end(db, mission, row, "client_cancelled", _utcnow())
     _settle(db, mission, "refund", "client_cancelled")
     evenements.diagnostic_cancelled(db, mission)
@@ -741,6 +764,7 @@ def offer_view(db: Session, offer: DiagnosticOffer) -> dict:
         "fee_usd": str(offer.fee_usd) if offer.fee_usd is not None else None,
         "rate": str(offer.rate) if offer.rate is not None else None,
         "status": offer.status,
+        "open": is_choosable(db, offer),
         "created_at": offer.created_at.isoformat(),
         "valid_until": offer.valid_until.isoformat(),
     }
