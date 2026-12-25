@@ -87,6 +87,7 @@ struct HomeView: View {
             .navigationDestination(isPresented: $showingNotifications) {
                 NotificationsView(page: $notifications)
             }
+            .onChange(of: showingNotifications) { app.notificationsOpen = showingNotifications }
             .sheet(item: $comingSoon) { item in ComingSoonView(title: item.id) }
             .missionDestinations()
             .liveRefresh { await load() }

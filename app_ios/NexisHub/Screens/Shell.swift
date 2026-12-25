@@ -20,7 +20,7 @@ struct ShellView: View {
     private var showsRequestButton: Bool {
         (tab == .home || tab == .missions) && !app.providerSpace && app.orgSpaceId == nil
             && !app.openFlowTabs.contains(tab)
-            && !(tab == .home && app.firstRequestCardShown)
+            && !(tab == .home && (app.firstRequestCardShown || app.notificationsOpen))
     }
 
     var body: some View {

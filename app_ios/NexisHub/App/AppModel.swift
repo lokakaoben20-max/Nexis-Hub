@@ -70,6 +70,8 @@ final class AppModel {
     var serviceFanOpen = false
     /// La carte « De quoi avez-vous besoin ? » est à l'écran : le bouton du bas se cache.
     var firstRequestCardShown = false
+    /// L'écran Notifications est ouvert : le bouton du bas se cache.
+    var notificationsOpen = false
     /// Les profils de la personne : client, prestataire, entreprises.
     var profileSpaces: [ProfileSpaceItem] = []
     /// Profil vers lequel on passe : l'écran de passage le montre.
