@@ -414,6 +414,7 @@ struct MissionRow: View {
                     }
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(mission.status.tint.opacity(0.12), in: Capsule())
+                    .layoutPriority(1)
                     if let payment = app.paymentLabel(mission.payment) {
                         Text(payment)
                             .font(.body(12.5, relativeTo: .footnote))
