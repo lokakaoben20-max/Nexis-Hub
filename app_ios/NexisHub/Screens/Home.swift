@@ -26,9 +26,13 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if app.has(.money) {
-                        WalletCard(wallet: wallet)
-                        quickActions
+                        // Retirer est sur la carte du solde, comme Winix : plus
+                        // de rangée d'actions rapides en double.
+                        WalletCard(wallet: wallet) { comingSoon = SheetTitle(app.t("actionWithdraw")) }
                     }
+                    // Les services en pastilles de couleur, les plus récents
+                    // d'abord : un toucher ouvre la demande (modèles de Ben du 2026-12-25).
+                    if app.has(.requests) { ServicePills() }
                     if !app.has(.requests) {
                         servicesSoon
                     } else if !loaded {
@@ -42,6 +46,7 @@ struct HomeView: View {
                 .padding(.horizontal, 18)
                 .padding(.bottom, 24)
             }
+            .onScrollPhaseChange { _, phase in if phase.isScrolling { app.contentScrolls &+= 1 } }
             .background(Nexis.bg)
             // « Bonjour, Ben » reste à gauche, même quand on fait défiler
             // (choix de Ben) : une barre à nous à la place du grand titre.
@@ -56,19 +61,34 @@ struct HomeView: View {
                         showingNotifications = true
                     }
                 }
-                // Le rond du profil (initiales tant qu'il n'y a pas de photo).
+                // Le rond du profil (initiales tant qu'il n'y a pas de photo) :
+                // il ouvre « Changer de profil » quand la personne en a
+                // plusieurs, le Profil sinon.
                 if let profile {
-                    Button { onTab(.profile) } label: {
+                    Button {
+                        if app.profileSpaces.count > 1 { app.openProfileSwitch(from: "home-avatar") } else { onTab(.profile) }
+                    } label: {
                         InitialsAvatar(initials: profile.initials, size: 38, photoKey: "me")
+                            .profileSwitchSource("home-avatar")
+                            .overlay(alignment: .topTrailing) {
+                                if app.otherSpacesNews > 0 {
+                                    Circle().fill(Nexis.newBadge)
+                                        .frame(width: 12, height: 12)
+                                        .overlay(Circle().strokeBorder(Nexis.surface, lineWidth: 2))
+                                        .offset(x: 2, y: -2)
+                                }
+                            }
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(app.t("navProfile"))
+                    .accessibilityLabel(app.t(app.profileSpaces.count > 1 ? "profileSwitchTitle" : "navProfile"))
+                    .task { await app.loadProfileSpaces() }
                 }
             }
             .onAppear { if app.capture == "notifications-empty" || app.capture == "notifications-offline" { showingNotifications = true } }
             .navigationDestination(isPresented: $showingNotifications) {
                 NotificationsView(page: $notifications)
             }
+            .onChange(of: showingNotifications) { app.notificationsOpen = showingNotifications }
             .sheet(item: $comingSoon) { item in ComingSoonView(title: item.id) }
             .missionDestinations()
             .liveRefresh { await load() }
@@ -95,10 +115,9 @@ struct HomeView: View {
     /// Les deux dernières prestations, pendant la première lecture.
     private var lastServicesPlaceholder: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(app.t("lastServices"))
-                .font(.title(18)).foregroundStyle(Nexis.ink)
+            NexisSectionHeader(title: app.t("lastServices"))
             VStack(spacing: 0) { MissionRowsPlaceholder(count: shown, padded: true) }
-                .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
     }
 
@@ -156,6 +175,9 @@ struct HomeView: View {
         }
         .frame(maxWidth: .infinity)
         .nxCard(padding: 22)
+        // Cette carte porte déjà « Demander un service » : le bouton du bas se cache.
+        .onAppear { app.firstRequestCardShown = true }
+        .onDisappear { app.firstRequestCardShown = false }
     }
 
     private var lastServices: some View {
@@ -163,13 +185,8 @@ struct HomeView: View {
         let done = missions.filter { $0.status == .completed }
         let list = showDone ? done : ongoing
         return VStack(alignment: .leading, spacing: 12) {
-            Text(app.t("lastServices"))
-                .font(.title(18)).foregroundStyle(Nexis.ink)
-            Picker(app.t("lastServices"), selection: $showDone) {
-                Text(app.t("tabOngoing")).tag(false)
-                Text(app.t("tabDone")).tag(true)
-            }
-            .pickerStyle(.segmented)
+            NexisSectionHeader(title: app.t("lastServices")) { onTab(.missions) }
+            NexisChoix(app.t("lastServices"), selection: $showDone, options: [(false, app.t("tabOngoing")), (true, app.t("tabDone"))])
             let outgoing = showDone ? nil : app.outgoing
             if list.isEmpty, outgoing == nil {
                 VStack(spacing: 6) {
@@ -180,29 +197,23 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
             } else {
-                VStack(spacing: 0) {
+                // Une carte par mission, comme Winix (choix de Ben du 2026-12-25).
+                VStack(spacing: 8) {
                     if let outgoing {
                         OutgoingRow(outgoing: outgoing)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
+                            .nxCard(padding: 10)
                             .transition(.move(edge: .top).combined(with: .opacity))
-                        if !list.isEmpty { Divider().padding(.leading, 74) }
                     }
                     ForEach(list.prefix(shown)) { mission in
                         Button { flow.open(mission, app: app) } label: {
                             MissionRow(mission: mission)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 10)
+                                .nxCard(padding: 6)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .missionMenu(mission, flow: flow)
-                        if mission.id != list.prefix(shown).last?.id {
-                            Divider().padding(.leading, 74)
-                        }
                     }
                 }
-                .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .animation(.snappy, value: app.outgoing)
                 .animation(.snappy, value: list.map(\.id))
                 if list.count > shown {
@@ -219,16 +230,34 @@ struct QuickAction: View {
     let symbol: String
     let label: String
     let action: () -> Void
+    @Environment(\.nexisOrgSpace) private var org
+    /// Change à chaque toucher : la bulle rejoue son geste.
+    @State private var taps = 0
 
     var body: some View {
-        Button(action: action) {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        Button {
+            taps += 1
+            action()
+        } label: {
             VStack(spacing: 8) {
-                Image(systemName: symbol)
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(Nexis.accent)
-                    .frame(width: 54, height: 54)
-                    .nxGlass(tint: Nexis.brand.opacity(0.10), interactive: true,
-                             in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                // « Bulle de verre » (choix de Ben du 2026-12-23) : la bulle
+                // rebondit, un reflet passe, l'icône fait son geste.
+                BulleAnimee(joue: taps) { t in
+                    if org {
+                        // Espace entreprise : carré marine plat, icône blanche (style Winix).
+                        icon(t)
+                            .frame(width: 54, height: 54)
+                            .background(Nexis.orgGradient, in: shape)
+                            .modifier(BulleGelee(t: t))
+                    } else {
+                        icon(t)
+                            .frame(width: 54, height: 54)
+                            .modifier(BulleReflet(t: t, shape: shape))
+                            .nxGlass(tint: Nexis.brand.opacity(0.10), interactive: true, in: shape)
+                            .modifier(BulleGelee(t: t))
+                    }
+                }
                 Text(label)
                     .font(.body(12, .medium, relativeTo: .caption1))
                     .foregroundStyle(Nexis.ink)
@@ -241,6 +270,21 @@ struct QuickAction: View {
         .buttonStyle(.plain)
         .accessibilityLabel(label)
     }
+
+    @ViewBuilder
+    private func icon(_ t: Double) -> some View {
+        if let bulle = Bulle(symbol: symbol) {
+            if org {
+                BulleIcone(bulle: bulle, t: t, size: 24, style: Color.white)
+            } else {
+                BulleIcone(bulle: bulle, t: t, size: 24)
+            }
+        } else {
+            Image(systemName: symbol)
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(org ? Color.white : Nexis.accent)
+        }
+    }
 }
 
 /// La carte du portefeuille, partagée par l'accueil et l'onglet
@@ -251,17 +295,21 @@ struct WalletCard: View {
     let wallet: Wallet
     /// Légende au-dessus du montant (« Disponible » par défaut).
     var title: String? = nil
-    /// Dans l'espace entreprise, la carte est marine au lieu de bleue.
+    /// Dans l'espace entreprise, les accents passent au marine.
     var org = false
+    /// La tuile « Retirer » sous le montant, quand l'écran en donne une.
+    var onWithdraw: (() -> Void)? = nil
     @State private var explaining = false
 
     var body: some View {
         @Bindable var model = app
-        VStack(alignment: .leading, spacing: 14) {
+        // Le solde sur une carte au bleu Nexis, marine dans l'espace entreprise
+        // (maquette « Nexis en bleu », choix de Ben du 2026-12-25).
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(title ?? app.t("available"))
                     .font(.body(14, .medium, relativeTo: .subheadline))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(Color.white.opacity(0.85))
                 Spacer()
                 CurrencySwitch(selection: $model.walletCurrency, label: app.t("currency"))
                 Button {
@@ -275,35 +323,55 @@ struct WalletCard: View {
                 .accessibilityLabel(app.amountsHidden ? app.t("showAmounts") : app.t("hideAmounts"))
             }
             Text(shown(wallet.available[app.walletCurrency]))
-                .font(.title(32, .semibold, relativeTo: .largeTitle))
+                .font(.title(30, .semibold, relativeTo: .largeTitle))
                 .foregroundStyle(.white)
                 .monospacedDigit()
                 .contentTransition(.numericText())
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            if let secured = wallet.secured[app.walletCurrency], !secured.isZero {
-                Button { explaining = true } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "lock.shield.fill")
-                        Text(app.t("heldForMissions", ["amount": shown(secured)]))
-                            .multilineTextAlignment(.leading)
-                        Image(systemName: "info.circle")
+            let secured = wallet.secured[app.walletCurrency]
+            let hasSecured = secured.map { !$0.isZero } ?? false
+            if hasSecured || onWithdraw != nil {
+                HStack(spacing: 10) {
+                    if let secured, hasSecured {
+                        Button { explaining = true } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "lock.fill")
+                                Text(app.t("heldShort", ["amount": shown(secured)]))
+                                    .lineLimit(1).minimumScaleFactor(0.8)
+                            }
+                            .font(.body(13, .bold, relativeTo: .footnote))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Color.white.opacity(0.16),
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(app.t("heldWhy"))
                     }
-                    .font(.body(13, .medium, relativeTo: .footnote))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .nxOnBrandPill(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    if let onWithdraw {
+                        Button(action: onWithdraw) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "arrow.up.to.line")
+                                Text(app.t("actionWithdraw")).lineLimit(1)
+                            }
+                            .font(.body(13, .bold, relativeTo: .footnote))
+                            .foregroundStyle(org ? Color(hex: 0x021937) : Nexis.brand)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Color.white,
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint(app.t("heldWhy"))
             }
         }
-        .padding(20)
-        .background(org ? Nexis.orgGradient : Nexis.brandGradient,
-                    in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .shadow(color: (org ? Nexis.navy : Nexis.brand).opacity(0.35), radius: 18, y: 10)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(org ? AnyShapeStyle(Nexis.orgGradient) : AnyShapeStyle(Nexis.brandGradient),
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .sheet(isPresented: $explaining) {
             VStack(alignment: .leading, spacing: 12) {
                 Label(app.t("heldWhy"), systemImage: "lock.shield.fill")
@@ -316,6 +384,7 @@ struct WalletCard: View {
             }
             .padding(24)
             .presentationDetents([.medium])
+            .nexisSheet()
         }
     }
 
@@ -458,12 +527,13 @@ private struct CurrencySwitch: View {
                 Button { selection = currency } label: {
                     Text(currency == .cdf ? "FC" : "USD")
                         .font(.body(13, .semibold, relativeTo: .footnote))
-                        .foregroundStyle(isOn ? Nexis.brand : Color.white)
+                        .foregroundStyle(isOn ? Nexis.brand : Color.white.opacity(0.8))
                         .padding(.horizontal, 12)
                         .frame(minHeight: 30)
                         .background {
                             if isOn {
-                                Capsule().fill(Color.white).matchedGeometryEffect(id: "pill", in: pill)
+                                Capsule().fill(Color.white)
+                                    .matchedGeometryEffect(id: "pill", in: pill)
                             }
                         }
                         .contentShape(Capsule())
@@ -473,7 +543,7 @@ private struct CurrencySwitch: View {
             }
         }
         .padding(3)
-        .nxOnBrandPill()
+        .background(Color.white.opacity(0.18), in: Capsule())
         .fixedSize()
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: selection)
         .accessibilityElement(children: .contain)
@@ -481,33 +551,54 @@ private struct CurrencySwitch: View {
     }
 }
 
-/// Barre du haut des accueils : la salutation à gauche, toujours à la même
+/// Barre du haut des onglets, plate (choix de Ben du 2026-12-23, sur tous
+/// les onglets) : le titre ou la salutation à gauche, toujours à la même
 /// place, et les boutons à droite. Elle remplace le grand titre d'iOS, qui
 /// se centre quand on fait défiler.
 private struct GreetingHeader<Trailing: View>: ViewModifier {
     let title: String
     @ViewBuilder var trailing: Trailing
+    @Environment(\.nexisOrgSpace) private var org
+    @State private var barId = UUID()
 
     func body(content: Content) -> some View {
         content
+            // Un peu d'air entre la barre et la première carte.
+            .contentMargins(.top, 14, for: .scrollContent)
             .navigationTitle(title)
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
+                // Barre plate assortie à la barre d'onglets du bas (choix de
+                // Ben du 2026-12-23, maquette « Barre du haut NexisHub ») :
+                // même fond sur toute la largeur et un trait fin dessous.
                 HStack(spacing: 10) {
                     Text(title)
-                        .font(.title(24, .semibold, relativeTo: .title1))
-                        .foregroundStyle(Nexis.ink)
+                        .font(.title(20, .semibold, relativeTo: .title2))
+                        .foregroundStyle(org ? Color.white : Nexis.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
                     trailing
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 6)
-                .padding(.bottom, 10)
-                .background(Nexis.bg.opacity(0.96).ignoresSafeArea(edges: .top))
+                .padding(.horizontal, 16)
+                .frame(height: 60)
+                // Espace entreprise : la barre prend le marine du portefeuille
+                // de l'entreprise, sous la barre d'état.
+                // Espace entreprise : le marine monte jusqu'en haut de l'écran,
+                // l'heure et la batterie passent en blanc (Design/StatusBar.swift).
+                .background {
+                    if org {
+                        Nexis.orgGradient.ignoresSafeArea(edges: .top)
+                    } else {
+                        Nexis.surface.ignoresSafeArea(edges: .top)
+                    }
+                }
+                .overlay(alignment: .bottom) { Rectangle().fill(org ? Color.clear : Nexis.line).frame(height: 0.5) }
             }
+            .onAppear { StatusBar.navy(barId, shown: org) }
+            .onDisappear { StatusBar.navy(barId, shown: false) }
+            .onChange(of: org) { _, now in StatusBar.navy(barId, shown: now) }
     }
 }
 
@@ -522,23 +613,104 @@ struct HeaderIconButton: View {
     let systemImage: String
     let label: String
     var dot = false
+    var tint: Color = Nexis.ink
     let action: () -> Void
+    /// Change à chaque toucher : l'icône rejoue son geste.
+    @State private var taps = 0
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Nexis.ink)
-                .frame(width: 40, height: 40)
-                .background(Nexis.surface, in: Circle())
-                .overlay(Circle().strokeBorder(Nexis.line, lineWidth: 0.5))
-                .overlay(alignment: .topTrailing) {
-                    if dot {
-                        Circle().fill(Nexis.danger).frame(width: 9, height: 9).offset(x: -8, y: 8)
+        Button {
+            taps += 1
+            action()
+        } label: {
+            // La cloche sonne seule tant qu'il reste une notification non lue
+            // (choix de Ben du 2026-12-23) ; le plus tourne au toucher.
+            BulleAnimee(joue: taps, sonne: dot && Bulle(symbol: systemImage) == .cloche) { t in
+                icon(t)
+                    .frame(width: 40, height: 40)
+                    .contentShape(Circle())
+                    .overlay(alignment: .topTrailing) {
+                        if dot {
+                            Circle().fill(Nexis.danger)
+                                .frame(width: 9, height: 9)
+                                .overlay(Circle().strokeBorder(Nexis.surface, lineWidth: 2))
+                                .offset(x: -8, y: 7)
+                        }
                     }
-                }
+            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+    }
+
+    @ViewBuilder
+    private func icon(_ t: Double) -> some View {
+        if let bulle = Bulle(symbol: systemImage) {
+            // Pleine et marine, comme les icônes de la barre d'onglets.
+            BulleIcone(bulle: bulle, t: t, size: 24, style: tint)
+        } else {
+            Image(systemName: systemImage)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(tint)
+        }
+    }
+}
+
+
+/// Les services en pastilles : un rond de la couleur du service avec son
+/// pictogramme, et son nom dans la même couleur. Les plus récents d'abord, un
+/// service nouveau avec son point rouge, puis le reste du catalogue.
+struct ServicePills: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.colorScheme) private var scheme
+    @State private var catalog: [CatalogService] = []
+
+    var body: some View {
+        if !catalog.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(app.t("actionServices"))
+                    .font(.title(18)).foregroundStyle(Nexis.ink)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(ordered) { item in
+                            // Toutes les pastilles en bleu Nexis, comme Plomberie (choix de Ben du 2026-12-25).
+                            let tint = Nexis.brand
+                            Button { app.pickService(resuming: .service(item.id)) } label: {
+                                HStack(spacing: 8) {
+                                    ServiceTile(item, size: 28)
+                                    Text(item.name(app.language))
+                                        .font(.body(14, .semibold, relativeTo: .subheadline))
+                                        .foregroundStyle(scheme == .dark ? Nexis.ink : tint)
+                                        .lineLimit(1)
+                                }
+                                .padding(.leading, 5).padding(.trailing, 14).padding(.vertical, 5)
+                                .background(tint.opacity(scheme == .dark ? 0.3 : 0.12), in: Capsule())
+                                .overlay(alignment: .topTrailing) {
+                                    if item.isNew {
+                                        Circle().fill(Nexis.danger).frame(width: 10, height: 10)
+                                            .overlay(Circle().stroke(Nexis.bg, lineWidth: 2))
+                                            .offset(x: 2, y: -2)
+                                            .accessibilityHidden(true)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(item.isNew ? app.t("fanNewService", ["service": item.name(app.language)]) : item.name(app.language))
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 2)
+                }
+                .padding(.horizontal, -18)
+            }
+        } else {
+            Color.clear.frame(height: 0)
+                .task { catalog = (try? await app.repository.serviceCatalog()) ?? [] }
+        }
+    }
+
+    private var ordered: [CatalogService] {
+        let first = ServiceFanOrder.pick(catalog)
+        return first + catalog.filter { item in !first.contains { $0.id == item.id } }
     }
 }

@@ -26,32 +26,148 @@ extension View {
             .overlay(shape.stroke(Color.white.opacity(0.28), lineWidth: 1))
     }
 
-    /// Bouton principal de l'écran : verre teinté du bleu Nexis.
-    @ViewBuilder
+    /// Bouton principal de l'écran : bleu Nexis en relief (choix de Ben du
+    /// 2026-12-23, maquette « Les pièces de l'app NexisHub »).
     func nxProminentButton() -> some View {
-        if #available(iOS 26.0, *) {
-            self.buttonStyle(.glassProminent).tint(Nexis.brand).controlSize(.large)
-        } else {
-            self.buttonStyle(.borderedProminent).tint(Nexis.brand).controlSize(.large)
-        }
+        self.buttonStyle(NexisButtonStyle(kind: .primary))
     }
 
-    /// Bouton secondaire : verre clair.
-    @ViewBuilder
+    /// Bouton secondaire : blanc, bordé de marine, en relief.
     func nxSecondaryButton() -> some View {
-        if #available(iOS 26.0, *) {
-            self.buttonStyle(.glass).controlSize(.large)
-        } else {
-            self.buttonStyle(.bordered).tint(Nexis.accent).controlSize(.large)
-        }
+        self.buttonStyle(NexisButtonStyle(kind: .secondary))
     }
 
-    /// Carte de contenu : surface pleine aux coins continus d'iOS.
+    /// Carte de contenu : surface pleine, coins de 20 et trait fin, sans ombre.
     func nxCard(padding: CGFloat = 16) -> some View {
         self.padding(padding)
-            .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Nexis.line, lineWidth: 0.5))
+            .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Nexis.line, lineWidth: 1))
+    }
+}
+
+// MARK: - Boutons Nexis
+
+/// Bouton de Nexis, le même sur iPhone et Android : plat, aux coins doux,
+/// comme la maquette « Nexis sur Winix » choisie par Ben le 2026-12-25.
+struct NexisButtonStyle: ButtonStyle {
+    enum Kind { case primary, secondary, danger }
+
+    var kind: Kind = .primary
+
+    func makeBody(configuration: Configuration) -> some View {
+        NexisButtonBody(configuration: configuration, kind: kind)
+    }
+}
+
+/// Le bouton qui devient barre (choix de Ben du 2026-12-24, maquette
+/// « Transitions NexisHub ») : pendant l'attente (`BusyLabel` avec busy),
+/// le bouton se resserre en une barre de progression, puis revient.
+private struct NexisButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let kind: NexisButtonStyle.Kind
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.nexisOrgSpace) private var org
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var busy = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let (fill, _, text, border) = colors
+        let down = configuration.isPressed && isEnabled && !busy
+        return configuration.label
+            .environment(\.nexisBarMorph, true)
+            .font(.body(16, .bold, relativeTo: .headline))
+            .foregroundStyle(text)
+            .padding(.vertical, 13)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .opacity(busy ? 0 : 1)
+            .background {
+                GeometryReader { geo in
+                    let radius: CGFloat = busy ? 6 : 14
+                    let face = RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    ZStack {
+                        face.fill(busy ? barTint.opacity(0.22) : fill)
+                        if busy { NexisBarSweep(tint: barTint) }
+                    }
+                    .overlay(face.strokeBorder(border, lineWidth: 0))
+                    .clipShape(face)
+                    .frame(height: busy ? 12 : geo.size.height)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .opacity(down ? 0.82 : 1)
+            .scaleEffect(down ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.08), value: down)
+            .contentShape(shape)
+            .onPreferenceChange(NexisBusyKey.self) { value in
+                withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.8)) { busy = value }
+            }
+    }
+
+    /// La couleur de la barre : celle du bouton, même s'il est grisé pendant l'attente.
+    private var barTint: Color {
+        switch kind {
+        case .primary: return org ? Color(hex: 0x0E3A78) : Nexis.brand
+        case .secondary: return Nexis.ink
+        case .danger: return Color(hex: 0xE5484D)
+        }
+    }
+
+    private var colors: (Color, Color, Color, Color) {
+        guard isEnabled else {
+            return (Color(light: 0xE6EBF2, dark: 0x1E2B42), Color(light: 0xCED6E1, dark: 0x16223A),
+                    Color(light: 0x98A2B3, dark: 0x6B7A93), .clear)
+        }
+        switch kind {
+        case .primary:
+            // Dans l'espace entreprise : le marine du portefeuille.
+            if org { return (Color(hex: 0x0E3A78), Color(hex: 0x021937), .white, .clear) }
+            return (Nexis.brand, Color(hex: 0x0645B8), .white, .clear)
+        case .secondary:
+            return (Nexis.grey, Nexis.grey, Nexis.ink, .clear)
+        case .danger:
+            return (Color(hex: 0xE5484D), Color(hex: 0xB3262B), .white, .clear)
+        }
+    }
+}
+
+/// Le trait qui va et vient dans la barre tant que l'attente dure.
+private struct NexisBarSweep: View {
+    let tint: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var away = false
+
+    var body: some View {
+        GeometryReader { geo in
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(tint)
+                .frame(width: geo.size.width * (reduceMotion ? 1 : 0.35))
+                .offset(x: away ? geo.size.width * 0.65 : 0)
+        }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { away = true }
+        }
+    }
+}
+
+/// `BusyLabel` dit au bouton qu'il attend.
+struct NexisBusyKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+private struct NexisBarMorphKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Vrai dans un bouton Nexis : c'est le bouton qui montre l'attente, en barre.
+    var nexisBarMorph: Bool {
+        get { self[NexisBarMorphKey.self] }
+        set { self[NexisBarMorphKey.self] = newValue }
     }
 }
 
@@ -195,18 +311,16 @@ struct PictoLoader: View {
 }
 
 /// « Nouveau » : petite pastille rouge de la maquette.
+/// Un service nouveau : un petit point rouge, sans le mot « Nouveau » (choix
+/// de Ben du 2026-12-25). VoiceOver dit toujours « Nouveau ».
 struct NewBadge: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Text(app.t("newBadge"))
-            .font(.body(10, .bold, relativeTo: .caption2))
-            .lineLimit(1)
-            .fixedSize()
-            .foregroundStyle(.white)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Nexis.newBadge, in: Capsule())
+        Circle().fill(Nexis.danger)
+            .frame(width: 12, height: 12)
+            .overlay(Circle().stroke(Nexis.surface, lineWidth: 2))
+            .accessibilityLabel(app.t("newBadge"))
     }
 }
 
@@ -264,45 +378,58 @@ extension AppModel {
     }
 }
 
+/// Une mission, façon Winix (choix de Ben du 2026-12-25, maquette « Nexis
+/// sur Winix ») : le prix dans un bloc bleu plein à gauche, le service, puis
+/// l'état en couleur et la commune. Une mission terminée prend le marine.
 struct MissionRow: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.nexisOrgSpace) private var org
     let mission: Mission
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            ServiceTile(mission, size: 44)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(mission.serviceName(app.language))
-                        .font(.body(16, .semibold, relativeTo: .headline))
-                        .foregroundStyle(Nexis.ink)
-                    Spacer(minLength: 8)
-                    if let amount = mission.amount {
-                        Text(app.amountsHidden ? "•••" : app.money(amount))
-                            .font(.title(14, .semibold, relativeTo: .subheadline))
-                            .foregroundStyle(Nexis.ink)
-                            .monospacedDigit()
-                    }
-                }
-                Text("\(mission.commune) · \(mission.reference)")
-                    .font(.body(13, relativeTo: .footnote))
-                    .foregroundStyle(Nexis.muted)
-                HStack(spacing: 6) {
+        HStack(spacing: 10) {
+            priceBlock
+            ServiceTile(mission, size: 38)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(mission.serviceName(app.language))
+                    .font(.body(15, .bold, relativeTo: .headline))
+                    .foregroundStyle(Nexis.ink)
+                    .lineLimit(1)
+                HStack(spacing: 5) {
                     Circle().fill(mission.status.tint).frame(width: 7, height: 7)
                     Text(app.statusLabel(mission))
-                        .font(.body(13, .medium, relativeTo: .footnote))
+                        .font(.body(13, .bold, relativeTo: .footnote))
                         .foregroundStyle(mission.status.tint)
-                    if let payment = app.paymentLabel(mission.payment) {
-                        Text("· \(payment)")
-                            .font(.body(13, relativeTo: .footnote))
-                            .foregroundStyle(Nexis.muted)
-                            .lineLimit(1)
-                    }
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                    Text("· \(mission.commune)")
+                        .font(.body(13, .medium, relativeTo: .footnote))
+                        .foregroundStyle(Nexis.muted)
+                        .lineLimit(1)
                 }
             }
+            Spacer(minLength: 0)
         }
-        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
+    }
+
+    private var priceBlock: some View {
+        let amount = mission.amount
+        let fill: Color = {
+            if amount == nil { return Nexis.grey }
+            if mission.status == .completed || org { return Color(light: 0x021937, dark: 0x2A4F8F) }
+            return Nexis.brand
+        }()
+        let label = amount.map { app.amountsHidden ? "•••" : app.money($0) } ?? "—"
+        return Text(label)
+            .font(.body(14, .heavy, relativeTo: .subheadline))
+            .foregroundStyle(amount == nil ? Nexis.muted : Color.white)
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 10)
+            .frame(minWidth: 92, minHeight: 46)
+            .background(fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 
@@ -316,10 +443,10 @@ struct ComingSoonView: View {
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "hammer.fill")
-                .font(.system(size: 30, weight: .semibold))
-                .foregroundStyle(Nexis.accent)
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(Nexis.ink)
                 .frame(width: 64, height: 64)
-                .nxGlass(tint: Nexis.brand.opacity(0.12), in: Circle())
+                .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             Text(title).font(.title(20)).foregroundStyle(Nexis.ink)
             Text(app.t("comingSoonText"))
                 .font(.body(15)).foregroundStyle(Nexis.muted)
@@ -330,6 +457,7 @@ struct ComingSoonView: View {
         }
         .padding(24)
         .presentationDetents([.medium])
+        .nexisSheet()
     }
 }
 
@@ -359,8 +487,46 @@ struct InitialsAvatar: View {
     }
 }
 
+extension View {
+    /// Fenêtre du bas Nexis (maquette « Les pièces de l'app NexisHub ») :
+    /// grands coins arrondis et poignée, la même que sur Android.
+    func nexisSheet() -> some View {
+        presentationCornerRadius(28)
+            .presentationDragIndicator(.visible)
+    }
+}
+
 /// Titre d'une feuille ouverte par `.sheet(item:)`.
 struct SheetTitle: Identifiable {
     let id: String
     init(_ id: String) { self.id = id }
+}
+
+/// Titre de section façon Winix : le titre à gauche, « Tout voir » en gris à droite.
+struct NexisSectionHeader: View {
+    @Environment(AppModel.self) private var app
+    let title: String
+    var onSeeAll: (() -> Void)? = nil
+
+    var body: some View {
+        HStack {
+            Text(title)
+                .font(.title(17, relativeTo: .title3))
+                .foregroundStyle(Nexis.ink)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            if let onSeeAll {
+                Button(action: onSeeAll) {
+                    HStack(spacing: 2) {
+                        Text(app.t("seeAll")).font(.body(13, .medium))
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                    }
+                    .foregroundStyle(Nexis.accent)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
 }

@@ -7,29 +7,47 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Construction
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,7 +64,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -174,15 +194,19 @@ const val LOADER_STEP_MS = 700L
 /** « Nouveau » : petite pastille rouge de la maquette. */
 @Composable
 fun NewBadge() {
+    // Un service nouveau : un petit point rouge, sans le mot « Nouveau » (choix
+    // de Ben du 2026-12-25). TalkBack dit toujours « Nouveau ».
     val app = LocalApp.current
-    Text(
-        app.t("newBadge"),
-        style = body(10, FontWeight.Bold, Color.White),
-        modifier = Modifier.background(Nexis.newBadge, CircleShape).padding(horizontal = 6.dp, vertical = 2.dp),
+    val p = LocalPalette.current
+    val label = app.t("newBadge")
+    Box(
+        Modifier.size(12.dp).background(Nexis.danger, CircleShape).border(2.dp, p.surface, CircleShape)
+            .semantics { contentDescription = label },
     )
 }
 
-/** Bouton principal de l'écran, pleine largeur. */
+/** Bouton principal de l'écran, pleine largeur : bleu Nexis en relief (choix
+ * de Ben du 2026-12-23, maquette « Les pièces de l'app NexisHub »). */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -192,37 +216,106 @@ fun PrimaryButton(
     icon: ImageVector? = null,
     loading: Boolean = false,
 ) {
-    Button(
-        onClick = onClick,
-        enabled = enabled && !loading,
-        modifier = modifier.fillMaxWidth().height(56.dp),
-        shape = CircleShape,
-        colors = if (loading) {
-            // Pendant l'attente, le bouton garde son bleu : seuls les pictogrammes bougent.
-            ButtonDefaults.buttonColors(
-                containerColor = Nexis.brand, contentColor = Color.White,
-                disabledContainerColor = Nexis.brand, disabledContentColor = Color.White,
-            )
-        } else {
-            ButtonDefaults.buttonColors(containerColor = Nexis.brand, contentColor = Color.White)
-        },
-    ) {
+    // Pendant l'attente, le bouton garde son bleu : seuls les pictogrammes bougent.
+    NexisButton(onClick, modifier, enabled = enabled && !loading, kind = if (loading) NexisButtonKind.LOADING else NexisButtonKind.PRIMARY) {
         if (loading) {
             PictoLoader(label = text, size = 24.dp)
-            return@Button
+        } else {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(text, style = body(16, FontWeight.Bold))
         }
-        if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(text, style = body(16, FontWeight.SemiBold))
     }
 }
 
-/** Carte de contenu : surface pleine, bord fin. */
-fun Modifier.nexisCard(palette: NexisPalette, radius: Dp = 22.dp): Modifier {
+enum class NexisButtonKind { PRIMARY, SECONDARY, DANGER, LOADING }
+
+/** Bouton de Nexis, le même sur iPhone et Android : plat, aux coins doux,
+ * comme la maquette « Nexis sur Winix » choisie par Ben le 2026-12-25. */
+@Composable
+fun NexisButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    kind: NexisButtonKind = NexisButtonKind.PRIMARY,
+    tint: Color? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val p = LocalPalette.current
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val down = pressed && enabled
+    val ink = tint ?: p.ink
+    val (fill, _, text) = when {
+        kind == NexisButtonKind.LOADING -> Triple(Nexis.brand, Color(0xFF0645B8), Color.White)
+        !enabled -> Triple(pick(0xFFE6EBF2, 0xFF1E2B42), pick(0xFFCED6E1, 0xFF16223A), pick(0xFF98A2B3, 0xFF6B7A93))
+        // Dans l'espace entreprise : le marine du portefeuille.
+        kind == NexisButtonKind.PRIMARY && LocalOrgSpace.current -> Triple(Color(0xFF0E3A78), Nexis.navy, Color.White)
+        kind == NexisButtonKind.PRIMARY -> Triple(Nexis.brand, Color(0xFF0645B8), Color.White)
+        kind == NexisButtonKind.DANGER -> Triple(Color(0xFFE5484D), Color(0xFFB3262B), Color.White)
+        else -> Triple(p.grey, p.grey, ink)
+    }
+    val pressAlpha by androidx.compose.animation.core.animateFloatAsState(if (down) 0.82f else 1f, tween(80), label = "appui")
+    // Le bouton qui devient barre (choix de Ben du 2026-12-24, maquette
+    // « Transitions NexisHub ») : pendant l'attente, il se resserre en barre
+    // de progression, puis revient.
+    val busy = kind == NexisButtonKind.LOADING
+    val reduceMotion = rememberReduceMotion()
+    val morph = if (reduceMotion) snap<androidx.compose.ui.unit.Dp>() else spring(dampingRatio = 0.8f, stiffness = 500f)
+    val faceHeight by animateDpAsState(if (busy) 12.dp else 50.dp, morph, label = "barre-hauteur")
+    val radius by animateDpAsState(if (busy) 6.dp else 14.dp, morph, label = "barre-coins")
+    val face = RoundedCornerShape(radius)
+    val barTint = if (LocalOrgSpace.current) Color(0xFF0E3A78) else Nexis.brand
+    Box(modifier.fillMaxWidth().height(50.dp)) {
+        Box(
+            Modifier.fillMaxWidth().height(50.dp)
+                .graphicsLayer { alpha = pressAlpha; val k = if (down) 0.98f else 1f; scaleX = k; scaleY = k }
+                .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.fillMaxWidth().height(faceHeight).clip(face)
+                    .background(if (busy) barTint.copy(alpha = 0.22f) else fill, face),
+            ) {
+                if (busy) NexisBarSweep(barTint, reduceMotion, Modifier.matchParentSize())
+            }
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 16.dp).graphicsLayer { alpha = if (busy) 0f else 1f },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CompositionLocalProvider(LocalContentColor provides text) { content() }
+            }
+        }
+    }
+}
+
+/** Le trait qui va et vient dans la barre tant que l'attente dure. */
+@Composable
+private fun NexisBarSweep(tint: Color, reduceMotion: Boolean, modifier: Modifier) {
+    val sweep = rememberInfiniteTransition(label = "barre")
+    val t by sweep.animateFloat(
+        0f, 1f, infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "trait",
+    )
+    Box(
+        modifier.drawBehind {
+            val w = if (reduceMotion) size.width else size.width * 0.35f
+            val x = if (reduceMotion) 0f else (size.width - w) * t
+            drawRoundRect(
+                tint, topLeft = androidx.compose.ui.geometry.Offset(x, 0f),
+                size = androidx.compose.ui.geometry.Size(w, size.height),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2),
+            )
+        },
+    )
+}
+
+/** Carte de contenu : surface pleine, coins de 16 et trait fin, sans ombre. */
+fun Modifier.nexisCard(palette: NexisPalette, radius: Dp = 16.dp): Modifier {
     val shape = RoundedCornerShape(radius)
-    return this.clip(shape).background(palette.surface, shape).border(0.5.dp, palette.line, shape)
+    return this.clip(shape).background(palette.surface, shape).border(1.dp, palette.line, shape)
 }
 
 fun MissionStatus.tint(palette: NexisPalette): Color = when (this) {
@@ -272,28 +365,53 @@ fun AppModel.day(instant: Instant): String {
     }
 }
 
+/** Une mission, façon Winix (choix de Ben du 2026-12-25, maquette « Nexis sur
+ * Winix ») : le prix dans un bloc bleu plein à gauche, le service, puis
+ * l'état en couleur et la commune. Une mission terminée prend le marine. */
 @Composable
 fun MissionRow(mission: Mission, modifier: Modifier = Modifier) {
     val app = LocalApp.current
     val p = LocalPalette.current
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        ServiceTile(mission, 44.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val org = LocalOrgSpace.current
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val amount = mission.amount
+        val done = mission.status == MissionStatus.COMPLETED
+        val blockFill = when {
+            amount == null -> p.grey
+            done || org -> if (p == NexisPalette.Dark) Color(0xFF2A4F8F) else Nexis.navy
+            else -> Nexis.brand
+        }
+        Box(
+            Modifier.widthIn(min = 92.dp).height(46.dp).clip(RoundedCornerShape(10.dp)).background(blockFill)
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                when {
+                    amount == null -> "—"
+                    app.amountsHidden -> "•••"
+                    else -> app.money(amount)
+                },
+                style = body(14, FontWeight.ExtraBold, if (amount == null) p.muted else Color.White), maxLines = 1,
+            )
+        }
+        ServiceTile(mission, 38.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                mission.serviceName(app.language), style = body(15, FontWeight.Bold, p.ink),
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            val tint = mission.status.tint(p)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(mission.serviceName(app.language), style = body(16, FontWeight.SemiBold, p.ink), modifier = Modifier.weight(1f))
-                mission.amount?.let {
-                    Text(if (app.amountsHidden) "•••" else app.money(it), style = title(14, color = p.ink))
-                }
-            }
-            Text("${mission.commune} · ${mission.reference}", style = body(13, color = p.muted))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val tint = mission.status.tint(p)
                 Box(Modifier.size(7.dp).background(tint, CircleShape))
-                Spacer(Modifier.width(6.dp))
-                Text(app.statusLabel(mission), style = body(13, FontWeight.Medium, tint))
-                app.paymentLabel(mission.payment)?.let {
-                    Text(" · $it", style = body(13, color = p.muted), maxLines = 1)
-                }
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    app.statusLabel(mission), style = body(13, FontWeight.Bold, tint), maxLines = 1,
+                )
+                Text(
+                    " · ${mission.commune}", style = body(13, FontWeight.Medium, p.muted), maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -326,5 +444,28 @@ fun InitialsAvatar(initials: String, size: Dp = 64.dp) {
         contentAlignment = Alignment.Center,
     ) {
         Text(initials, style = title((size.value * 0.34f).toInt(), color = Color.White))
+    }
+}
+
+/** Titre de section façon Winix : le titre à gauche, « Tout voir » en gris à droite. */
+@Composable
+fun SectionHeader(heading: String, onSeeAll: (() -> Unit)? = null) {
+    val app = LocalApp.current
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().semantics { this.heading() }, verticalAlignment = Alignment.CenterVertically) {
+        Text(heading, style = title(17, color = p.ink), modifier = Modifier.weight(1f))
+        if (onSeeAll != null) {
+            Row(
+                Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onSeeAll)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(app.t("seeAll"), style = body(13, FontWeight.Medium, p.accent))
+                Icon(
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = p.accent,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
     }
 }

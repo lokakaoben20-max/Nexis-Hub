@@ -1,6 +1,7 @@
 package com.nexishub.app.ui
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,11 +19,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -40,23 +44,25 @@ import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -165,7 +171,7 @@ fun Pill(tone: PillTone, text: String, icon: ImageVector? = null) {
     val dark = LocalPalette.current == NexisPalette.Dark
     val (background, foreground) = if (dark) tone.dark else tone.light
     Row(
-        Modifier.background(Color(background), CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
+        Modifier.background(Color(background), RoundedCornerShape(9.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -189,6 +195,23 @@ fun PaymentPill(state: PaymentState, text: String? = null) {
     Pill(tone, text ?: app.paymentLabel(state).orEmpty(), icon)
 }
 
+/** Un montant en pastille bleue pleine (modèles de Ben du 2026-12-25), avec le
+ * bouclier quand l'argent est sécurisé chez NexisHub. */
+@Composable
+fun AmountPill(text: String, secured: Boolean = false) {
+    val app = LocalApp.current
+    Row(
+        Modifier.background(if (LocalOrgSpace.current) Color(0xFF0E3A78) else Nexis.brand, CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (secured) {
+            Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+            Spacer(Modifier.width(5.dp))
+        }
+        Text(if (app.amountsHidden) "•••" else text, style = title(13, color = Color.White), maxLines = 1)
+    }
+}
+
 // Notes
 
 enum class NoteKind { INFO, VIOLET, DANGER }
@@ -201,8 +224,11 @@ fun InfoNote(text: String, kind: NoteKind = NoteKind.INFO, icon: ImageVector = I
         NoteKind.VIOLET -> pick(0xFFECECF8, 0xFF22234A) to pick(0xFF3B3E80, 0xFFB3B5F2)
         NoteKind.DANGER -> pick(0xFFFFF6F5, 0xFF3A1715) to pick(0xFF7A3A33, 0xFFFFB4AB)
     }
+    // Le trait de couleur à gauche, la marque des notes Nexis.
     Row(
-        Modifier.fillMaxWidth().background(background, RoundedCornerShape(16.dp)).padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(background)
+            .drawBehind { drawRect(foreground, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height)) }
+            .padding(start = 18.dp, top = 14.dp, end = 14.dp, bottom = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(18.dp))
@@ -261,7 +287,7 @@ fun PersonHeader(
 fun RoundIconButton(icon: ImageVector, label: String, size: Dp = 42.dp, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(
-        Modifier.size(size).clip(CircleShape).background(p.soft)
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(p.soft)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { this.contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -331,12 +357,12 @@ private fun StepDot(state: StepState, p: NexisPalette) {
 /** Rond de choix unique (opérateur, raison du litige). */
 @Composable
 fun RadioDot(selected: Boolean) {
+    val p = LocalPalette.current
+    val dot by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.6f), label = "choix")
     Box(
-        Modifier.size(22.dp).border(
-            if (selected) 6.dp else 2.dp,
-            if (selected) Nexis.brand else pick(0xFFC9D0DB, 0xFF3A4A66),
-            CircleShape,
-        ),
+        Modifier.size(24.dp).border(2.dp, if (selected) Nexis.brand else p.ink, CircleShape).padding(5.dp)
+            .graphicsLayer { scaleX = 0.2f + 0.8f * dot; scaleY = 0.2f + 0.8f * dot; alpha = dot }
+            .background(Nexis.brand, CircleShape),
     )
 }
 
@@ -417,22 +443,16 @@ fun PhotoSlot(icon: ImageVector, label: String, onClick: () -> Unit) {
     ) { Icon(icon, contentDescription = null, tint = Color(0xFF7B8AA0), modifier = Modifier.size(22.dp)) }
 }
 
-/** Bouton bordé (« Signaler un problème », « Appeler Esther »). */
+/** Bouton bordé (« Signaler un problème », « Appeler Esther ») : le bouton
+ * secondaire en relief de Nexis. */
 @Composable
 fun OutlineButton(text: String, onClick: () -> Unit, enabled: Boolean = true, icon: ImageVector? = null) {
-    val p = LocalPalette.current
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth().height(52.dp),
-        shape = CircleShape,
-        border = BorderStroke(1.dp, pick(0xFFD5DBE5, 0xFF2D3D5A)),
-    ) {
+    NexisButton(onClick, enabled = enabled, kind = NexisButtonKind.SECONDARY) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = p.ink, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = body(16, FontWeight.SemiBold, p.ink))
+        Text(text, style = body(16, FontWeight.Bold))
     }
 }
 
@@ -471,25 +491,40 @@ fun FlowScaffold(
 ) {
     val app = LocalApp.current
     val p = LocalPalette.current
+    // Barre blanche : l'heure et la batterie reprennent leur couleur, même
+    // ouvertes depuis l'espace entreprise et sa barre marine.
+    StatusBarIcons(light = p == NexisPalette.Dark)
     Scaffold(
         containerColor = p.bg,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(heading, style = body(17, FontWeight.SemiBold, p.ink), maxLines = 1)
+            // Barre plate de Nexis, la même que celle des onglets : fond plein,
+            // trait fin, retour dans un carré bleu clair (maquette « Les pièces
+            // de l'app NexisHub »). Le retour d'Android reste.
+            Column(Modifier.fillMaxWidth().background(p.surface).statusBarsPadding()) {
+                Row(
+                    Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (onBack != null) {
+                        Box(
+                            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(p.soft)
+                                .clickable(role = Role.Button, onClickLabel = app.t("back"), onClick = onBack)
+                                .semantics { contentDescription = app.t("back") },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = p.ink, modifier = Modifier.size(22.dp))
+                        }
+                    } else {
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(heading, style = title(18, color = p.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (subtitle != null) Text(subtitle, style = body(12, color = p.muted), maxLines = 1)
                     }
-                },
-                navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = app.t("back"), tint = p.ink)
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = p.bg, scrolledContainerColor = p.surface),
-            )
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = p.line)
+            }
         },
         bottomBar = {
             if (bottom != null) {
@@ -538,5 +573,127 @@ fun CenteredHeading(heading: String, text: String, badge: @Composable () -> Unit
         Box(Modifier.padding(vertical = 12.dp)) { badge() }
         Text(heading, style = title(20, color = p.ink), textAlign = TextAlign.Center)
         Text(text, style = body(15, color = p.muted), textAlign = TextAlign.Center)
+    }
+}
+
+// Choix à deux
+
+/** Choix à deux de Nexis (« En cours » / « Terminées », FC / USD), le même
+ * sur iPhone et Android : un bloc bleu en relief glisse sous le choix actif. */
+@Composable
+fun <T> NexisChoix(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+    val p = LocalPalette.current
+    val org = LocalOrgSpace.current
+    val reduceMotion = rememberReduceMotion()
+    val index = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val position by animateFloatAsState(
+        index.toFloat(),
+        if (reduceMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.7f, stiffness = 500f),
+        label = "choix-a-deux",
+    )
+    // Style Winix (choix de Ben du 2026-12-25) : un rail gris, le choix actif
+    // sur une pastille blanche qui glisse.
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        Modifier.fillMaxWidth().height(42.dp).background(p.grey, RoundedCornerShape(12.dp)).padding(3.dp),
+    ) {
+        val w = maxWidth / options.size.coerceAtLeast(1)
+        val shape = RoundedCornerShape(9.dp)
+        Box(
+            Modifier.offset(x = w * position).width(w).height(36.dp)
+                .shadow(1.dp, shape)
+                .background(p.surface, shape),
+        )
+        Row(Modifier.fillMaxSize()) {
+            options.forEachIndexed { i, (value, label) ->
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clip(shape)
+                        .selectable(selected = i == index, role = Role.Tab) { onSelect(value) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, style = body(14, FontWeight.Bold, if (i == index) p.ink else p.muted), maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+// Lignes de liste
+
+/** Icône d'une ligne de liste Nexis, façon Winix (choix de Ben du
+ * 2026-12-25) : l'icône seule, sans carré, à la couleur du texte. */
+@Composable
+fun NexisRowIcon(icon: ImageVector) {
+    val p = LocalPalette.current
+    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = p.accent, modifier = Modifier.size(23.dp))
+    }
+}
+
+// Interrupteur
+
+/** Interrupteur Nexis, le même sur iPhone et Android : carré aux coins doux,
+ * bleu Nexis quand il est ouvert. Interrupteur écrasé (choix de Ben du
+ * 2026-12-24) : le carré blanc s'étire pendant qu'il glisse. Sans onCheckedChange, c'est la ligne qui
+ * le porte qui réagit au toucher. */
+@Composable
+fun NexisSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: Color = Nexis.brand,
+) {
+    val reduceMotion = rememberReduceMotion()
+    val x by animateFloatAsState(
+        if (checked) 1f else 0f,
+        if (reduceMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.65f, stiffness = 600f),
+        label = "interrupteur",
+    )
+    val track = if (checked) tint else pick(0xFFD5DCE7, 0xFF2D3D5A)
+    Box(
+        modifier.size(width = 54.dp, height = 32.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
+            .clip(RoundedCornerShape(11.dp)).background(track)
+            .then(
+                if (onCheckedChange != null) {
+                    Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+                } else Modifier,
+            )
+            .padding(4.dp),
+    ) {
+        // Au milieu de sa course, le carré s'étire de 10 dp, puis reprend sa forme.
+        val stretch = (1f - kotlin.math.abs(2f * x - 1f)).coerceIn(0f, 1f)
+        val thumb = 24.dp + 10.dp * stretch
+        Box(
+            Modifier.offset(x = (46.dp - thumb) * x)
+                .size(width = thumb, height = 24.dp)
+                .drawBehind {
+                    drawRoundRect(
+                        Color(0x2E021937),
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, 2.dp.toPx()),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()),
+                    )
+                }
+                .background(Color.White, RoundedCornerShape(8.dp)),
+        )
+    }
+}
+
+/** Message court Nexis (maquette « Les pièces de l'app NexisHub ») : un
+ * bandeau marine avec la coche, le même sur iPhone. */
+@Composable
+fun NexisMessage(text: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier.padding(horizontal = 24.dp)
+            .background(Nexis.navy, RoundedCornerShape(14.dp))
+            .padding(start = 10.dp, end = 16.dp, top = 11.dp, bottom = 11.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(22.dp).background(Nexis.brand, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+        }
+        Text(text, style = body(15, FontWeight.SemiBold, Color.White))
     }
 }

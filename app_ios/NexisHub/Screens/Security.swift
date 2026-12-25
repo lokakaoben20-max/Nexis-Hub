@@ -303,6 +303,7 @@ struct GateSheet: View {
             }
         }
         .presentationDetents([.large])
+        .nexisSheet()
         .task {
             if app.capture == nil, security.biometricsOn { await tryBiometrics() }
         }

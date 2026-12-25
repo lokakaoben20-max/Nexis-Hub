@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // Pièces communes aux écrans de mission (suivi, devis, paiement, litige,
 // espace prestataire). Mêmes couleurs que l'app Flutter (ui/common.dart,
@@ -104,8 +105,8 @@ struct Pill: View {
         }
         .foregroundStyle(colors.text)
         .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(colors.background, in: Capsule())
+        .padding(.vertical, 6)
+        .background(colors.background, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 }
 
@@ -129,6 +130,30 @@ struct PaymentPill: View {
         case .available: return ("wallet.bifold.fill", .ok)
         case .none: return ("clock", .wait)
         }
+    }
+}
+
+/// Un montant en pastille bleue pleine (modèles de Ben du 2026-12-25), avec le
+/// bouclier quand l'argent est sécurisé chez NexisHub.
+struct AmountPill: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.nexisOrgSpace) private var org
+    let text: String
+    var secured = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if secured {
+                Image(systemName: "lock.shield.fill").font(.system(size: 11, weight: .bold))
+            }
+            Text(app.amountsHidden ? "•••" : text)
+                .font(.title(13, .semibold, relativeTo: .subheadline))
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(org ? Color(hex: 0x0E3A78) : Nexis.brand, in: Capsule())
     }
 }
 
@@ -163,7 +188,15 @@ struct InfoNote: View {
         }
         .foregroundStyle(foreground)
         .padding(14)
+        .padding(.leading, 4)
         .background(background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        // Le trait de couleur à gauche, la marque des notes Nexis.
+        .overlay(alignment: .leading) {
+            UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16, style: .continuous)
+                .fill(foreground)
+                .frame(width: 4)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -244,7 +277,7 @@ struct RoundIconButton: View {
                 .font(.system(size: size * 0.42, weight: .semibold))
                 .foregroundStyle(Nexis.softInk)
                 .frame(width: size, height: size)
-                .background(Nexis.soft, in: Circle())
+                .background(Nexis.soft, in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -332,11 +365,12 @@ struct RadioDot: View {
     let selected: Bool
 
     var body: some View {
-        Circle()
-            .strokeBorder(selected ? Nexis.brand : Color(light: 0xC9D0DB, dark: 0x3A4A66),
-                          lineWidth: selected ? 6 : 2)
-            .frame(width: 22, height: 22)
-            .animation(.snappy(duration: 0.2), value: selected)
+        ZStack {
+            Circle().strokeBorder(selected ? Nexis.brand : Nexis.ink, lineWidth: 2)
+            Circle().fill(Nexis.brand).padding(5).scaleEffect(selected ? 1 : 0.2).opacity(selected ? 1 : 0)
+        }
+        .frame(width: 24, height: 24)
+        .animation(.spring(response: 0.25, dampingFraction: 0.6), value: selected)
     }
 }
 
@@ -481,12 +515,16 @@ struct BusyLabel: View {
     var systemImage: String? = nil
     var busy = false
     var loaderColor: Color = .white
+    /// Dans un bouton Nexis, le bouton lui-même devient barre pendant l'attente.
+    @Environment(\.nexisBarMorph) private var morph
 
     var body: some View {
         ZStack {
             WideLabel(text: text, systemImage: systemImage).opacity(busy ? 0 : 1)
-            if busy { PictoLoader(size: 22, color: loaderColor, label: text) }
+            if busy && !morph { PictoLoader(size: 22, color: loaderColor, label: text) }
         }
+        .preference(key: NexisBusyKey.self, value: busy)
+        .accessibilityAddTraits(busy ? .updatesFrequently : [])
     }
 }
 
@@ -510,18 +548,37 @@ extension View {
     }
 }
 
-/// Bouton bordé (« Signaler un problème », « Appeler Esther »).
+/// Bouton bordé (« Signaler un problème », « Appeler Esther ») : le bouton
+/// secondaire en relief de Nexis, bordé de rouge pour une action risquée.
 struct OutlineButtonStyle: ButtonStyle {
     var tint: Color = Nexis.ink
 
     func makeBody(configuration: Configuration) -> some View {
+        NexisOutlineBody(configuration: configuration, tint: tint)
+    }
+}
+
+private struct NexisOutlineBody: View {
+    let configuration: ButtonStyleConfiguration
+    let tint: Color
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let down = configuration.isPressed && isEnabled
         configuration.label
+            .font(.body(16, .bold, relativeTo: .headline))
             .foregroundStyle(tint)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity)
-            .background(Nexis.surface, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color(light: 0xD5DBE5, dark: 0x2D3D5A), lineWidth: 1))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .padding(.vertical, 13)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(shape.fill(Nexis.surface))
+            .overlay(shape.strokeBorder(tint, lineWidth: 2))
+            .background(shape.fill(tint).offset(y: down ? 0 : 4))
+            .offset(y: down ? 4 : 0)
+            .padding(.bottom, 4)
+            .opacity(isEnabled ? 1 : 0.5)
+            .animation(.easeOut(duration: 0.08), value: down)
+            .contentShape(shape)
     }
 }
 
@@ -532,14 +589,163 @@ struct Toast: View {
     let text: String
 
     var body: some View {
-        Text(text)
-            .font(.body(14.5, .medium))
-            .foregroundStyle(.white)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
-            .background(Nexis.navy.opacity(0.94), in: Capsule())
-            .padding(.horizontal, 24)
-            .accessibilityAddTraits(.isStaticText)
+        // Bandeau marine avec la coche Nexis, le même sur Android
+        // (maquette « Les pièces de l'app NexisHub », message court).
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark")
+                .font(.system(size: 11, weight: .heavy))
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(Nexis.brand, in: Circle())
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.body(14.5, .semibold))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.leading)
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 16)
+        .padding(.vertical, 11)
+        .background(Nexis.navy, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+        .padding(.horizontal, 24)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Choix à deux
+
+/// Choix à deux de Nexis (« En cours » / « Terminées », FC / USD), le même
+/// sur iPhone et Android : un bloc bleu en relief glisse sous le choix actif.
+struct NexisChoix<T: Hashable>: View {
+    let label: String
+    @Binding var selection: T
+    let options: [(T, String)]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.nexisOrgSpace) private var org
+
+    init(_ label: String, selection: Binding<T>, options: [(T, String)]) {
+        self.label = label
+        self._selection = selection
+        self.options = options
+    }
+
+    var body: some View {
+        let index = options.firstIndex(where: { $0.0 == selection }) ?? 0
+        GeometryReader { geo in
+            let w = (geo.size.width - 6) / CGFloat(max(options.count, 1))
+            // Style Winix (choix de Ben du 2026-12-25) : un rail gris, le
+            // choix actif sur une pastille blanche qui glisse.
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Nexis.surface)
+                    .shadow(color: .black.opacity(0.10), radius: 1.5, y: 1)
+                    .frame(width: w, height: 36)
+                    .offset(x: 3 + CGFloat(index) * w)
+                HStack(spacing: 0) {
+                    ForEach(Array(options.enumerated()), id: \.offset) { i, option in
+                        Button {
+                            selection = option.0
+                        } label: {
+                            Text(option.1)
+                                .font(.body(14, .bold, relativeTo: .subheadline))
+                                .foregroundStyle(i == index ? Nexis.ink : Nexis.muted)
+                                .lineLimit(1)
+                                .frame(width: w, height: 36)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(i == index ? [.isSelected, .isButton] : .isButton)
+                    }
+                }
+                .padding(.horizontal, 3)
+            }
+            .frame(height: 42, alignment: .center)
+        }
+        .frame(height: 42)
+        .background(Nexis.grey, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7), value: index)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+    }
+}
+
+// MARK: - Lignes de liste
+
+/// Icône d'une ligne de liste Nexis : pleine et marine, dans un petit carré
+/// bleu clair (maquette « Les pièces de l'app NexisHub »).
+struct NexisRowIcon: View {
+    let symbol: String
+    @Environment(\.nexisOrgSpace) private var org
+
+    var body: some View {
+        // Façon Winix (choix de Ben du 2026-12-25) : l'icône au trait,
+        // seule, sans carré, en bleu Nexis (maquette « Nexis en bleu »).
+        let line = symbol.hasSuffix(".fill") ? String(symbol.dropLast(5)) : symbol
+        Image(systemName: line)
+            .font(.system(size: 19, weight: .regular))
+            .foregroundStyle(Nexis.accent)
+            .frame(width: 28, height: 28)
+            .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Interrupteur
+
+/// Interrupteur Nexis, le même sur iPhone et Android : carré aux coins doux,
+/// bleu Nexis quand il est ouvert.
+struct NexisToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        NexisToggleBody(configuration: configuration)
+    }
+}
+
+private struct NexisToggleBody: View {
+    let configuration: ToggleStyleConfiguration
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// L'interrupteur écrasé (choix de Ben du 2026-12-24) : le carré blanc
+    /// s'étire pendant qu'il glisse, puis reprend sa forme.
+    @State private var squash = false
+    /// `.labelsHidden()` : l'interrupteur seul, sans son texte (le texte est
+    /// déjà dans la ligne, comme dans les réglages du Profil).
+    @Environment(\.labelsVisibility) private var labelsVisibility
+
+    var body: some View {
+        let on = configuration.isOn
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(spacing: 12) {
+                if labelsVisibility != .hidden {
+                    configuration.label
+                    Spacer(minLength: 8)
+                }
+                ZStack(alignment: on ? .trailing : .leading) {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(on ? Nexis.brand : Color(light: 0xD5DCE7, dark: 0x2D3D5A))
+                        .frame(width: 54, height: 32)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.white)
+                        .frame(width: squash ? 34 : 24, height: 24)
+                        .shadow(color: Nexis.navy.opacity(0.18), radius: 0, y: 2)
+                        .padding(4)
+                }
+                .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.62), value: on)
+            }
+            .onChange(of: on) {
+                guard !reduceMotion else { return }
+                withAnimation(.easeOut(duration: 0.12)) { squash = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { squash = false }
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(isEnabled ? 1 : 0.5)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+        }
     }
 }
