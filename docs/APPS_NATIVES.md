@@ -355,7 +355,7 @@ régénère à la compilation (`generate: true`).
 
 ## Diagnostic offert ou payant
 
-Écrans `Screens/Diagnostic.swift` et `screens/Diagnostic.kt`, règles
+Écrans `Screens/DiagnosticScreens.swift` et `screens/Diagnostic.kt`, règles
 d'affichage `Data/Diagnostic.swift` et `data/Diagnostic.kt`. Le parcours du
 client et du prestataire tourne en **démonstration** ; en mode serveur il
 reste masqué avec les autres écrans de demande et d'argent. Les montants,
