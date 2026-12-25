@@ -689,7 +689,7 @@ struct ServicePills: View {
                             let tint = Nexis.brand
                             Button { app.pickService(resuming: .service(item.id)) } label: {
                                 HStack(spacing: 8) {
-                                    ServiceTile(item, size: 30, fill: scheme == .dark ? Nexis.surface : .white)
+                                    ServiceTile(item, size: 30, fill: .white)
                                     Text(item.name(app.language))
                                         .font(.body(14, .semibold, relativeTo: .subheadline))
                                         .foregroundStyle(scheme == .dark ? Nexis.ink : tint)

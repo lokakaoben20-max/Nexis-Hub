@@ -94,8 +94,9 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun ServiceTile(icons: List<Int>, size: Dp = 46.dp, tour: Int = 0, delayMs: Long = 0, fill: Color = Color.Unspecified) {
     val p = LocalPalette.current
+    // En sombre, un rond clair garde au pictogramme bleu tout son contraste.
     val round = if (fill != Color.Unspecified) fill
-        else Nexis.brand.copy(alpha = if (p == NexisPalette.Dark) 0.3f else 0.12f)
+        else if (p == NexisPalette.Dark) ROUND_DARK else Nexis.brand.copy(alpha = 0.12f)
     Box(
         Modifier.size(size).clip(CircleShape).background(round).clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
@@ -106,6 +107,9 @@ fun ServiceTile(icons: List<Int>, size: Dp = 46.dp, tour: Int = 0, delayMs: Long
 
 /** Part du rond occupée par le pictogramme. */
 const val PICTO_IN_ROUND = 0.62f
+
+/** Rond des pictogrammes en mode sombre : le bleu clair de l'ancien carré. */
+val ROUND_DARK = Color(0xFFD9EAFE)
 
 @Composable
 private fun ServicePictogram(icons: List<Int>, size: Dp, tour: Int, delayMs: Long) {

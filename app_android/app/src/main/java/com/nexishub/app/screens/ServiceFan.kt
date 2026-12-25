@@ -339,7 +339,7 @@ fun ServicePills() {
                             .padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ServiceTile(item, size = 30.dp, fill = if (dark) p.surface else Color.White)
+                        ServiceTile(item, size = 30.dp, fill = Color.White)
                         Spacer(Modifier.width(8.dp))
                         Text(name, style = body(14, FontWeight.SemiBold, if (dark) p.ink else tint), maxLines = 1)
                     }
