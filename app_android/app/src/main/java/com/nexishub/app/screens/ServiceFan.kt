@@ -6,10 +6,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -82,16 +84,18 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** « Demander un service » en bas à droite. Le « + » reste fixé au bord droit :
- * seule la largeur s'ouvre vers la gauche et le texte arrive en fondu. Au
- * toucher, le « + » tourne et devient « × » (choix de Ben du 2026-12-25). */
+/** « Demander un service » (choix de Ben du 2026-12-26, variante B de la
+ * maquette « Bouton Demander NexisHub ») : un grand bouton bleu à rebord sur
+ * toute la largeur, au-dessus de la barre, qui s'enfonce à l'appui comme les
+ * autres boutons. Au toucher, il se replie en « × » rond au bord droit, le
+ * « + » tourne, et l'éventail des services s'ouvre (choix du 2026-12-25). */
 @Composable
 fun RequestServiceFab(
     label: String,
-    expanded: Boolean,
     fanOpen: Boolean,
     resuming: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val reduceMotion = rememberReduceMotion()
     var taps by remember { mutableStateOf(0) }
@@ -102,42 +106,61 @@ fun RequestServiceFab(
         label = "fab-croix",
     )
     val press = remember { MutableInteractionSource() }
-    Row(
-        Modifier.height(58.dp)
-            .shadow(10.dp, CircleShape, ambientColor = Nexis.brand, spotColor = Nexis.brand)
-            .clip(CircleShape)
-            .background(Nexis.brand)
-            .clickable(interactionSource = press, indication = ripple(color = Color.White), role = Role.Button) {
-                taps++
-                onClick()
-            }
-            .semantics { contentDescription = label },
-        verticalAlignment = Alignment.CenterVertically,
+    val down by press.collectIsPressedAsState()
+    val sink by animateDpAsState(if (down) 3.dp else 0.dp, tween(80), label = "demande-appui")
+    val corner by animateDpAsState(
+        if (fanOpen) REQUEST_FACE / 2 else 14.dp, if (reduceMotion) tween(0) else tween(320), label = "demande-coins",
+    )
+    val shape = RoundedCornerShape(corner)
+    Box(
+        modifier
+            .animateContentSize(if (reduceMotion) tween(0) else tween(320))
+            .then(if (fanOpen) Modifier.width(REQUEST_FACE) else Modifier.fillMaxWidth())
+            .height(REQUEST_FACE + REQUEST_RIM),
     ) {
-        AnimatedVisibility(
-            visible = expanded && !fanOpen,
-            enter = expandHorizontally(tween(if (reduceMotion) 0 else 380), expandFrom = Alignment.End) +
-                fadeIn(tween(if (reduceMotion) 0 else 260, delayMillis = if (reduceMotion) 0 else 80)),
-            exit = shrinkHorizontally(tween(if (reduceMotion) 0 else 320), shrinkTowards = Alignment.End) +
-                fadeOut(tween(if (reduceMotion) 0 else 120)),
+        // Le rebord, plus foncé, dépasse sous la face.
+        Box(Modifier.matchParentSize().padding(top = REQUEST_RIM).clip(shape).background(REQUEST_RIM_COLOR))
+        Row(
+            Modifier.fillMaxWidth().height(REQUEST_FACE)
+                .graphicsLayer { translationY = sink.toPx() }
+                .clip(shape)
+                .background(Nexis.brand)
+                .clickable(interactionSource = press, indication = ripple(color = Color.White), role = Role.Button) {
+                    taps++
+                    onClick()
+                }
+                .semantics { contentDescription = label },
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                label, style = body(15, FontWeight.SemiBold, Color.White), maxLines = 1,
-                modifier = Modifier.padding(start = 20.dp),
-            )
-        }
-        Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
-            if (resuming) {
+            if (resuming && !fanOpen) {
                 Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = null, tint = Color.White)
             } else {
                 BulleIcone(
-                    Bulle.PLUS, t, size = 24.dp, brush = SolidColor(Color.White),
+                    Bulle.PLUS, t, size = 22.dp, brush = SolidColor(Color.White),
                     modifier = Modifier.graphicsLayer { rotationZ = turn },
+                )
+            }
+            AnimatedVisibility(
+                visible = !fanOpen,
+                enter = fadeIn(tween(if (reduceMotion) 0 else 220, delayMillis = if (reduceMotion) 0 else 120)),
+                exit = fadeOut(tween(if (reduceMotion) 0 else 100)),
+            ) {
+                Text(
+                    label, style = body(16, FontWeight.Bold, Color.White), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp),
                 )
             }
         }
     }
 }
+
+/** Hauteur de la face du bouton « Demander un service », de son rebord, et
+ * l'écart qui le sépare de la barre d'onglets et du contenu. */
+val REQUEST_FACE = 58.dp
+val REQUEST_RIM = 4.dp
+val REQUEST_GAP = 12.dp
+private val REQUEST_RIM_COLOR = Color(0xFF0645B8)
 
 /** Ce que l'éventail montre : les plus récents d'abord ; un service nouveau
  * prend la dernière place s'il n'y est pas ; le catalogue complète. */
@@ -164,6 +187,7 @@ fun ServiceFanLayer(
     app: AppModel,
     open: Boolean,
     onClose: () -> Unit,
+    bottom: androidx.compose.ui.unit.Dp,
     button: @Composable () -> Unit,
 ) {
     val p = LocalPalette.current
@@ -208,8 +232,8 @@ fun ServiceFanLayer(
             )
         }
         BoxWithConstraints(
-            Modifier.align(Alignment.BottomEnd).then(if (open) Modifier.imePadding() else Modifier)
-                .padding(end = 16.dp, bottom = 94.dp),
+            Modifier.align(Alignment.BottomEnd).fillMaxWidth().then(if (open) Modifier.imePadding() else Modifier)
+                .padding(start = 16.dp, end = 16.dp, bottom = bottom),
             contentAlignment = Alignment.BottomEnd,
         ) {
             // Les bulles, posées en arc autour du centre du bouton.
@@ -268,9 +292,9 @@ fun ServiceFanLayer(
                 }
             }
             // La recherche s'allonge à gauche du « × ».
-            val width = (maxWidth - 58.dp - 10.dp - 16.dp).coerceAtLeast(160.dp)
+            val width = (maxWidth - REQUEST_FACE - 10.dp).coerceAtLeast(160.dp)
             Row(
-                Modifier.padding(end = 58.dp + 10.dp).width(width).height(52.dp)
+                Modifier.padding(end = REQUEST_FACE + 10.dp, bottom = REQUEST_RIM).width(width).height(52.dp)
                     .graphicsLayer {
                         alpha = progress
                         scaleX = 0.1f + 0.9f * progress

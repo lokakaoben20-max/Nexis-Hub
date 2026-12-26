@@ -16,11 +16,18 @@ struct ShellView: View {
     /// La fenêtre « Changer de profil » sort de ce qu'on a touché (choix de Ben
     /// du 2026-12-24, maquette « Transitions NexisHub »).
     @Namespace private var profileZoom
+    /// Hauteur de la barre d'onglets, pour poser le bouton juste au-dessus.
+    @State private var barHeight: CGFloat = 76
 
     private var showsRequestButton: Bool {
         (tab == .home || tab == .missions) && !app.providerSpace && app.orgSpaceId == nil
             && !app.openFlowTabs.contains(tab)
             && !(tab == .home && (app.firstRequestCardShown || app.notificationsOpen))
+    }
+
+    /// Le bouton est là, et pas rangé par un défilement vers le bas.
+    private var requestButtonShown: Bool {
+        showsRequestButton && (!app.requestButtonTucked || app.serviceFanOpen)
     }
 
     var body: some View {
@@ -74,18 +81,22 @@ struct ShellView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !app.openFlowTabs.contains(tab) {
                 VStack(spacing: 0) {
+                    // Tant que « Demander un service » est là, la page s'arrête
+                    // au-dessus de lui : rien ne reste caché dessous.
+                    Color.clear.frame(height: requestButtonShown ? RequestServiceButton.room : 0)
+                        .allowsHitTesting(false)
                     NexisTabBar(tab: $tab, items: tabItems, tint: barTint, navy: app.orgSpaceId != nil) { tapped in
                         // Deux touchers sur le Profil : « Changer de profil »,
                         // comme sur Facebook.
                         if tapped == .profile && app.profileSpaces.count > 1 { app.openProfileSwitch(from: "tab-profile") }
                     }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        // « Demander un service » en bas à droite (choix de Ben du 2026-12-25,
-        // maquette « Bouton en bas à droite NexisHub ») : côté client, sur
-        // l'Accueil et Missions seulement, en verre bleu d'iOS.
+        // « Demander un service » en grand bouton au-dessus de la barre (choix
+        // de Ben du 2026-12-26) : côté client, sur l'Accueil et Missions seulement.
         // L'éventail du « × » (choix de Ben du 2026-12-25, maquette « Le plus qui
         // devient croix NexisHub », variante B) : le fond s'assombrit, quatre
         // services s'ouvrent en arc et la recherche s'allonge à gauche.
@@ -101,18 +112,23 @@ struct ShellView: View {
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            if showsRequestButton {
+            if requestButtonShown {
                 ZStack(alignment: .bottomTrailing) {
                     ServiceFan()
-                    RequestServiceButton(tab: tab)
+                    RequestServiceButton()
                 }
-                .padding(.trailing, 16)
-                .padding(.bottom, 88)
-                .transition(.scale(scale: 0.6).combined(with: .opacity))
+                .padding(.horizontal, 16)
+                .padding(.bottom, barHeight + RequestServiceButton.gap)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.smooth(duration: 0.3), value: app.serviceFanOpen)
-        .onChange(of: tab) { app.serviceFanOpen = false }
+        .onChange(of: tab) {
+            app.serviceFanOpen = false
+            app.requestButtonTucked = false
+        }
+        .onChange(of: app.contentScrolls) { if app.serviceFanOpen { app.serviceFanOpen = false } }
+        .animation(.snappy(duration: 0.22), value: requestButtonShown)
         .onChange(of: showsRequestButton) { if !showsRequestButton { app.serviceFanOpen = false } }
         .animation(.snappy, value: showsRequestButton)
         .animation(.snappy, value: app.openFlowTabs.contains(tab))
@@ -247,55 +263,41 @@ struct ShellView: View {
     }
 }
 
-/// « Demander un service » en bas à droite : d'habitude le « + » seul ; à
-/// l'arrivée sur l'écran, puis de temps en temps, il s'allonge 3 secondes pour
-/// montrer son texte, et il se replie dès qu'on fait défiler. Une demande
-/// laissée en route le garde allongé, pour la reprendre.
+/// « Demander un service » (choix de Ben du 2026-12-26, variante B de la
+/// maquette « Bouton Demander NexisHub ») : un grand bouton bleu à rebord sur
+/// toute la largeur, au-dessus de la barre, qui s'enfonce à l'appui comme les
+/// autres boutons. Au toucher, il se replie en « × » rond au bord droit, le
+/// « + » tourne, et l'éventail des services s'ouvre (choix du 2026-12-25).
+/// Une demande laissée en route se reprend du même bouton.
 private struct RequestServiceButton: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let tab: AppTab
-    @State private var open = false
     @State private var plusTaps = 0
-    @State private var titleWidth: CGFloat = 0
-    @State private var lastScroll = Date.distantPast
+
+    /// Hauteur de la face, du rebord, et écart avec la barre et le contenu.
+    static let face: CGFloat = 58
+    static let rim: CGFloat = 4
+    static let gap: CGFloat = 12
+    /// Place que le bouton prend au-dessus de la barre.
+    static var room: CGFloat { face + rim + gap * 2 }
 
     var body: some View {
-        let expanded = (open || app.keptRequest != nil) && !app.serviceFanOpen
+        let narrow = app.serviceFanOpen
         Button {
             plusTaps += 1
             if let kept = app.keptRequest, app.has(.requests) {
                 app.pickService(resuming: .kept(kept))
             } else if app.has(.requests) {
                 // Le « + » tourne et devient « × » ; le même doigt referme.
-                open = false
                 app.serviceFanOpen.toggle()
             } else {
                 app.pickService()
             }
         } label: {
-            // Le « + » reste à la même place, collé au bord droit : seule la
-            // largeur s'ouvre vers la gauche, et le texte arrive en fondu dans
-            // l'espace qui s'ouvre. Rien n'est ajouté ni retiré de la mise en
-            // page, pour que le verre se déforme au lieu d'être recréé
-            // (retour de Ben du 25/12 sur iPhone : le bouton « sautait »).
-            HStack(spacing: 0) {
-                Text(title)
-                    .font(.body(15, .bold, relativeTo: .headline))
-                    .lineLimit(1)
-                    .fixedSize()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { titleWidth = $0 }
-                    .frame(width: expanded ? titleWidth : 0, alignment: .trailing)
-                    .clipped()
-                    // Le fondu a sa propre courbe ; la largeur suit celle du bouton.
-                    .animation(reduceMotion ? nil : .easeOut(duration: expanded ? 0.28 : 0.12).delay(expanded ? 0.08 : 0)) {
-                        $0.opacity(expanded ? 1 : 0)
-                    }
-                    .padding(.leading, expanded ? 20 : 0)
-                    .accessibilityHidden(true)
+            HStack(spacing: 10) {
                 Group {
                     // Le plus « Bulle de verre » tourne d'un demi-tour au toucher.
-                    if symbol == "plus" {
+                    if symbol == "plus" || narrow {
                         BulleAnimee(joue: plusTaps) { t in
                             BulleIcone(bulle: .plus, t: t, size: 20, style: Color.white)
                         }
@@ -303,36 +305,22 @@ private struct RequestServiceButton: View {
                         Image(systemName: symbol).font(.system(size: 18, weight: .bold))
                     }
                 }
-                .rotationEffect(.degrees(app.serviceFanOpen ? 135 : 0))
-                .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.78), value: app.serviceFanOpen)
-                .frame(width: 58, height: 58)
+                .rotationEffect(.degrees(narrow ? 135 : 0))
+                .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.78), value: narrow)
+                if !narrow {
+                    Text(title)
+                        .font(.body(16, .bold, relativeTo: .headline))
+                        .lineLimit(1)
+                        .transition(.opacity)
+                }
             }
             .foregroundStyle(.white)
-            .modifier(RequestGlass())
-            .contentShape(Capsule())
+            .frame(maxWidth: narrow ? Self.face : .infinity)
+            .frame(width: narrow ? Self.face : nil, height: Self.face)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(app.serviceFanOpen ? app.t("close") : title)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.38), value: expanded)
-        // À chaque arrivée sur l'Accueil ou Missions : 3 secondes allongé, puis
-        // encore trois fois, toutes les 90 secondes. Pas d'allongement juste
-        // après un défilement, pour qu'il ne clignote pas.
-        .task(id: tab) {
-            for round in 0..<4 {
-                try? await Task.sleep(for: .seconds(round == 0 ? 0.6 : 90))
-                if Task.isCancelled { return }
-                if Date().timeIntervalSince(lastScroll) < 2 || app.serviceFanOpen { continue }
-                open = true
-                try? await Task.sleep(for: .seconds(3))
-                if Task.isCancelled { return }
-                open = false
-            }
-        }
-        .onChange(of: app.contentScrolls) {
-            lastScroll = Date()
-            if open { open = false }
-            if app.serviceFanOpen { app.serviceFanOpen = false }
-        }
+        .buttonStyle(RequestButtonStyle(round: narrow))
+        .accessibilityLabel(narrow ? app.t("close") : title)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: narrow)
     }
 
     private var title: String {
@@ -346,6 +334,45 @@ private struct RequestServiceButton: View {
     private var symbol: String {
         guard app.has(.requests) else { return "square.grid.2x2" }
         return app.keptRequest == nil ? "plus" : "arrow.uturn.forward"
+    }
+}
+
+/// Face bleue sur son rebord plus foncé, qui s'enfonce de 3 points à l'appui.
+private struct RequestButtonStyle: ButtonStyle {
+    let round: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let radius: CGFloat = round ? RequestServiceButton.face / 2 : 14
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let down = configuration.isPressed
+        return configuration.label
+            .background(shape.fill(Nexis.brand))
+            .clipShape(shape)
+            .offset(y: down ? 3 : 0)
+            .background(alignment: .top) {
+                shape.fill(Color(hex: 0x0645B8))
+                    .frame(height: RequestServiceButton.face)
+                    .offset(y: RequestServiceButton.rim)
+            }
+            .padding(.bottom, RequestServiceButton.rim)
+            .contentShape(shape)
+            .animation(.easeOut(duration: 0.08), value: down)
+    }
+}
+
+/// Le grand bouton se range quand on descend dans la page et revient dès
+/// qu'on remonte (choix de Ben du 2026-12-26).
+struct TucksRequestButton: ViewModifier {
+    @Environment(AppModel.self) private var app
+
+    func body(content: Content) -> some View {
+        content.onScrollGeometryChange(for: CGFloat.self) { geo in
+            geo.contentOffset.y + geo.contentInsets.top
+        } action: { old, new in
+            if new <= 4 { app.requestButtonTucked = false }
+            else if new > old + 1 { app.requestButtonTucked = true }
+            else if new < old - 1 { app.requestButtonTucked = false }
+        }
     }
 }
 
@@ -541,19 +568,6 @@ private struct FanBubbleGlass: ViewModifier {
 }
 
 /// Le verre bleu d'iOS 26 et 27 sur le bouton ; avant, le bleu Nexis plein.
-private struct RequestGlass: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(Glass.regular.tint(Nexis.brand.opacity(0.85)).interactive(), in: Capsule())
-        } else {
-            content
-                .background(Nexis.brand, in: Capsule())
-                .shadow(color: Nexis.brand.opacity(0.3), radius: 10, y: 5)
-        }
-    }
-}
-
-
 /// L'ordre des services de l'éventail et des pastilles de l'accueil.
 enum ServiceFanOrder {
     static func pick(_ catalog: [CatalogService]) -> [CatalogService] {

@@ -93,9 +93,11 @@ final class AppModel {
     var switchingProfile = false
     /// Ce qui a été touché pour l'ouvrir : la fenêtre sort de là (zoom d'iOS).
     var profileSwitchSource = ""
-    /// Augmente quand on fait défiler l'Accueil ou Missions : « Demander un
-    /// service » se replie alors en « + ».
+    /// Augmente quand on fait défiler l'Accueil ou Missions : l'éventail des
+    /// services se referme alors.
     var contentScrolls = 0
+    /// « Demander un service » rangé pendant qu'on descend dans la page.
+    var requestButtonTucked = false
     /// L'éventail des services autour du « × » (choix de Ben du 2026-12-25).
     var serviceFanOpen = false
     /// La carte « De quoi avez-vous besoin ? » est à l'écran : le bouton du bas se cache.

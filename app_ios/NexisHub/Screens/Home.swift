@@ -47,6 +47,7 @@ struct HomeView: View {
                 .padding(.bottom, 24)
             }
             .onScrollPhaseChange { _, phase in if phase.isScrolling { app.contentScrolls &+= 1 } }
+            .modifier(TucksRequestButton())
             .background(Nexis.bg)
             // « Bonjour, Ben » reste à gauche, même quand on fait défiler
             // (choix de Ben) : une barre à nous à la place du grand titre.
