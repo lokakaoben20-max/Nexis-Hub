@@ -159,6 +159,9 @@ struct NexisTabBar: View {
     /// icônes en blanc et l'onglet ouvert en blanc avec un petit trait
     /// dessous (choix de Ben du 2026-12-24, maquette « Barre du bas marine NexisHub »).
     var navy = false
+    /// Le trait fin en haut de la barre. Faux quand la barre est posée dans un
+    /// bloc qui a déjà son trait (le bloc « Demander un service » et onglets).
+    var topLine = true
     /// Deux touchers rapides sur un onglet (le Profil ouvre « Changer de profil »).
     var onDoubleTap: ((AppTab) -> Void)? = nil
     @State private var lastTap: (tab: AppTab, at: Date)? = nil
@@ -180,7 +183,7 @@ struct NexisTabBar: View {
                 Nexis.surface.ignoresSafeArea(edges: .bottom)
             }
         }
-        .overlay(alignment: .top) { Rectangle().fill(navy ? Color.clear : Nexis.line).frame(height: 0.5) }
+        .overlay(alignment: .top) { Rectangle().fill(navy || !topLine ? Color.clear : Nexis.line).frame(height: 0.5) }
     }
 
     /// L'onglet ouvert en marine plein (blanc la nuit et sur la barre marine).

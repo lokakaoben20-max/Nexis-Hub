@@ -144,9 +144,13 @@ fun NexisBarreOnglets(
      * icônes en blanc et l'onglet ouvert en blanc avec un petit trait dessous
      * (choix de Ben du 2026-12-24, maquette « Barre du bas marine NexisHub »). */
     navy: Boolean = false,
+    /** Le trait fin en haut. Faux quand la barre est posée dans un bloc qui a
+     * déjà son trait (le bloc « Demander un service » et onglets). */
+    topLine: Boolean = true,
     /** Deux touchers rapides sur un onglet (le Profil ouvre « Changer de profil »). */
     onDoubleTap: (Int) -> Unit = {},
     onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val p = LocalPalette.current
     // L'onglet ouvert en marine plein (blanc la nuit et sur la barre marine).
@@ -154,8 +158,8 @@ fun NexisBarreOnglets(
     val offColor = if (navy) Color.White.copy(alpha = 0.62f) else p.muted
     if (navy) NavigationBarIcons(light = true)
     var lastTap by remember { mutableStateOf(-1 to 0L) }
-    Column(Modifier.fillMaxWidth().then(if (navy) Modifier.background(Nexis.orgGradient) else Modifier.background(p.surface))) {
-        if (!navy) HorizontalDivider(thickness = 0.5.dp, color = p.line)
+    Column(modifier.fillMaxWidth().then(if (navy) Modifier.background(Nexis.orgGradient) else Modifier.background(p.surface))) {
+        if (!navy && topLine) HorizontalDivider(thickness = 0.5.dp, color = p.line)
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp).height(66.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),

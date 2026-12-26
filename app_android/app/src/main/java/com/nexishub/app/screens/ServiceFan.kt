@@ -156,10 +156,14 @@ fun RequestServiceFab(
 }
 
 /** Hauteur de la face du bouton « Demander un service », de son rebord, et
- * l'écart qui le sépare de la barre d'onglets et du contenu. */
+ * ses écarts avec le trait du bloc au-dessus et avec les onglets en dessous. */
 val REQUEST_FACE = 58.dp
 val REQUEST_RIM = 4.dp
 val REQUEST_GAP = 12.dp
+val REQUEST_TO_TABS = 2.dp
+
+/** Ce qu'il faut glisser dans un sens pour ranger ou ressortir le bouton. */
+val TUCK_THRESHOLD = 24.dp
 private val REQUEST_RIM_COLOR = Color(0xFF0645B8)
 
 /** Ce que l'éventail montre : les plus récents d'abord ; un service nouveau
@@ -188,6 +192,8 @@ fun ServiceFanLayer(
     open: Boolean,
     onClose: () -> Unit,
     bottom: androidx.compose.ui.unit.Dp,
+    /** Ce que le voile laisse net en bas : le bloc du bouton et des onglets. */
+    veilBottom: androidx.compose.ui.unit.Dp = 0.dp,
     button: @Composable () -> Unit,
 ) {
     val p = LocalPalette.current
@@ -223,7 +229,7 @@ fun ServiceFanLayer(
     Box(Modifier.fillMaxSize()) {
         if (progress > 0f) {
             Box(
-                Modifier.fillMaxSize().graphicsLayer { alpha = progress }
+                Modifier.fillMaxSize().padding(bottom = veilBottom).graphicsLayer { alpha = progress }
                     .background(Color(0xFF020C1E).copy(alpha = 0.42f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() }, indication = null,
