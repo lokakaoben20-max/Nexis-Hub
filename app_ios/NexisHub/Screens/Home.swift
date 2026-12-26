@@ -49,7 +49,7 @@ struct HomeView: View {
             .onScrollPhaseChange { _, phase in if phase.isScrolling { app.contentScrolls &+= 1 } }
             .modifier(TucksRequestButton())
             .background(Nexis.bg)
-            // « Bonjour, Ben » reste à gauche, même quand on fait défiler
+            // Le titre « Accueil » reste à gauche, même quand on fait défiler
             // (choix de Ben) : une barre à nous à la place du grand titre.
             .greetingHeader(greeting) {
                 if !ShellView.hasAccessory {
@@ -97,11 +97,9 @@ struct HomeView: View {
         .missionFlow(flow, tab: .home)
     }
 
-    private var greeting: String {
-        guard let profile else { return "NexisHub" }
-        let hour = Calendar.current.component(.hour, from: .now)
-        return app.t(hour < 12 ? "helloHome" : "eveningHome", ["name": profile.firstName])
-    }
+    /// Le titre de l'accueil reprend le nom de l'onglet, sans salutation
+    /// (choix de Ben du 2026-12-26).
+    private var greeting: String { app.t("navHome") }
 
     private func load() async {
         let repo = app.repository
