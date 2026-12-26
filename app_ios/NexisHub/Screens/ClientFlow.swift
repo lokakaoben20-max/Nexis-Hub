@@ -74,7 +74,7 @@ enum MissionRoute: Hashable {
         case "dispute": return [.dispute(47)]
         case "decision": return [.dispute(44)]
         case "request", QuoteCheckDemo.capture: return [.sendQuote(71)]
-        case "job", "job-onsite", "job-finished", "job-released": return [.job(61)]
+        case "job", "job-code", "job-onsite", "job-finished", "job-released": return [.job(61)]
         case "diagnostic-offers": return [.diagnosticOffers(54)]
         case "diagnostic-pay": return [.diagnosticOffers(54), .diagnosticPay(mission: 54, offer: 541)]
         case "diagnostic-booked", "diagnostic-ongoing", "diagnostic-report": return [.diagnosticFollow(54)]
@@ -111,7 +111,7 @@ enum MissionRoute: Hashable {
 
     /// Captures qui se font dans l'espace prestataire.
     static let providerCaptures: Set<String> = [
-        "provider", "request", "job", "job-onsite", "job-finished", "job-released", QuoteCheckDemo.capture,
+        "provider", "request", "job", "job-code", "job-onsite", "job-finished", "job-released", QuoteCheckDemo.capture,
         "diagnostic-propose", "diagnostic-job", "diagnostic-job-done", DiagnosticDemo.findings, "diagnostic-setting",
     ]
 

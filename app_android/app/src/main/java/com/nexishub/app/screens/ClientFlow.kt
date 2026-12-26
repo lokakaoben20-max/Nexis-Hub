@@ -245,7 +245,7 @@ sealed interface MissionRoute {
             "dispute" -> listOf(DisputeCase(47))
             "decision" -> listOf(DisputeCase(44))
             "request", QUOTE_CHECK_CAPTURE -> listOf(SendQuote(71))
-            "job", "job-onsite", "job-finished", "job-released" -> listOf(Job(61))
+            "job", "job-code", "job-onsite", "job-finished", "job-released" -> listOf(Job(61))
             "diagnostic-offers" -> listOf(DiagnosticOffers(54))
             "diagnostic-pay" -> listOf(DiagnosticOffers(54), DiagnosticPay(54, 541))
             "diagnostic-booked", "diagnostic-ongoing", "diagnostic-report" -> listOf(DiagnosticFollow(54))

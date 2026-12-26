@@ -1399,6 +1399,7 @@ class DemoRepository(
             "provider-empty" -> demoNoProviderWork = true
             "quotes-empty" -> demoNoQuotes = true
             "notifications-offline" -> demoOffline = true
+            "job-code" -> jobs[0] = jobs[0].copy(arrivalSignaled = true)
             "job-onsite", "job-finished", "job-released" -> {
                 val job = jobs[0]
                 var steps = job.steps + (ProviderStep.ARRIVED to ago(minutes = 7))

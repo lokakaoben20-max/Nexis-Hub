@@ -550,6 +550,7 @@
       }
     }
   },
+  "codeChecking": "Vérification du code…",
   "finishedNote": "{name} a 48 h pour confirmer ou signaler un problème. Sans réponse, l'argent vous est versé au bout de 48 h.",
   "@finishedNote": {
     "placeholders": {
