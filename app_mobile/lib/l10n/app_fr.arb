@@ -1910,6 +1910,13 @@
       }
     }
   },
+  "yourServices": "Vos services",
+  "searchResults": "Résultats",
+  "serviceJustAdded": "Nouveau sur NexisHub",
+  "familyHome": "Maison",
+  "familyDigital": "Numérique",
+  "familyBeauty": "Beauté",
+  "familyOther": "Autres services",
   "profileSwitchTitle": "Changer de profil",
   "profilePassing": "Passage à votre profil {kind}",
   "@profilePassing": {

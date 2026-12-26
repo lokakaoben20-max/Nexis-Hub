@@ -208,6 +208,9 @@ struct CatalogService: Identifiable, Hashable {
     /// Spécialités publiées par le serveur, dans son ordre. Vide : le service
     /// se demande sans spécialité.
     var specialties: [CatalogSpecialty] = []
+    /// Famille du service, telle que le serveur la publie (`Maison`,
+    /// `Digital`, `Beauté`…) : la page « Tous les services » les range ainsi.
+    var category: String? = nil
 
     func name(_ language: String) -> String {
         if let translated = translations[language],

@@ -12,5 +12,6 @@
   "purge-nonces": "30 * * * *",
   "purge-cles-idempotence": "15 3 * * *",
   "purge-echecs-connexion": "45 * * * *",
+  "purge-identite": "30 2 * * *",
   "envoi-notifications": "*/1 * * * *"
 }

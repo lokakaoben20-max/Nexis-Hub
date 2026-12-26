@@ -1017,6 +1017,13 @@
   "diagWriteNote": "Mosombi akotanga yango elongo na devis na yo. Kobanda makomi 10 kino 2 000.",
   "heldShort": "{amount} ebombami",
   "fanNewService": "{service}, ya sika",
+  "yourServices": "Misala na yo",
+  "searchResults": "Oyo emonani",
+  "serviceJustAdded": "Ya sika na NexisHub",
+  "familyHome": "Ndako",
+  "familyDigital": "Numérique",
+  "familyBeauty": "Kitoko",
+  "familyOther": "Misala mosusu",
   "profileSwitchTitle": "Kobongola profil",
   "profilePassing": "Tozali kokende na profil na yo ya {kind}",
   "@profilePassing": {

@@ -1024,6 +1024,26 @@
   "fr": "Bonsoir, {name}",
   "ln": "Mbote, {name}"
  },
+ "familyBeauty": {
+  "en": "Beauty",
+  "fr": "Beauté",
+  "ln": "Kitoko"
+ },
+ "familyDigital": {
+  "en": "Digital",
+  "fr": "Numérique",
+  "ln": "Numérique"
+ },
+ "familyHome": {
+  "en": "Home",
+  "fr": "Maison",
+  "ln": "Ndako"
+ },
+ "familyOther": {
+  "en": "Other services",
+  "fr": "Autres services",
+  "ln": "Misala mosusu"
+ },
  "fanNewService": {
   "en": "{service}, new",
   "fr": "{service}, nouveau",
@@ -3798,6 +3818,11 @@
   "fr": "« {name} »",
   "ln": "« {name} »"
  },
+ "searchResults": {
+  "en": "Results",
+  "fr": "Résultats",
+  "ln": "Oyo emonani"
+ },
  "searchService": {
   "en": "Search for a service",
   "fr": "Rechercher un service",
@@ -3962,6 +3987,11 @@
   "en": "Change in settings",
   "fr": "Changer dans les réglages",
   "ln": "Kobongola na ba réglages"
+ },
+ "serviceJustAdded": {
+  "en": "New on NexisHub",
+  "fr": "Nouveau sur NexisHub",
+  "ln": "Ya sika na NexisHub"
  },
  "servicePauseHour": {
   "en": "One-hour break",
@@ -4886,6 +4916,11 @@
   "en": "Your price",
   "fr": "Votre prix",
   "ln": "Ntalo na yo"
+ },
+ "yourServices": {
+  "en": "Your services",
+  "fr": "Vos services",
+  "ln": "Misala na yo"
  },
  "yourSlot": {
   "en": "Your time slot",

@@ -19,7 +19,7 @@ struct ShellView: View {
     /// Hauteur de la barre d'onglets, pour poser le bouton juste au-dessus.
     @State private var barHeight: CGFloat = 76
     /// Hauteur du bloc du bas (bouton et onglets), pour que le voile de
-    /// l'éventail s'arrête au-dessus.
+    /// la carte des services s'arrête au-dessus.
     @State private var blockHeight: CGFloat = 76
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -93,9 +93,9 @@ struct ShellView: View {
                 VStack(spacing: 0) {
                     if requestButtonShown {
                         // Au toucher, il se replie en « × » rond au bord droit
-                        // et l'éventail s'ouvre au-dessus (overlay plus bas).
+                        // et la carte des services s'ouvre au-dessus (overlay plus bas).
                         RequestServiceButton()
-                            // Replié en « × », il reste au bord droit, sous l'éventail.
+                            // Replié en « × », il reste au bord droit, sous la carte.
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .padding(.horizontal, 16)
                             .padding(.top, RequestServiceButton.gap)
@@ -123,9 +123,9 @@ struct ShellView: View {
         }
         // « Demander un service » en grand bouton au-dessus de la barre (choix
         // de Ben du 2026-12-26) : côté client, sur l'Accueil et Missions seulement.
-        // L'éventail du « × » (choix de Ben du 2026-12-25, maquette « Le plus qui
-        // devient croix NexisHub », variante B) : le fond s'assombrit, quatre
-        // services s'ouvrent en arc et la recherche s'allonge à gauche.
+        // Au toucher du « × », le fond s'assombrit, la recherche s'allonge à
+        // gauche et la carte des services s'ouvre au-dessus (choix de Ben du
+        // 2026-12-26, variante B « Liste », à la place de l'éventail en arc).
         .overlay {
             if showsRequestButton && app.serviceFanOpen {
                 Rectangle().fill(Color.black.opacity(0.32))
@@ -139,10 +139,10 @@ struct ShellView: View {
                     .transition(.opacity)
             }
         }
-        .overlay(alignment: .bottomTrailing) {
-            // L'éventail part du « × », dans le bloc du bas.
+        .overlay(alignment: .bottom) {
+            // La carte et la recherche, à gauche du « × » dans le bloc du bas.
             if requestButtonShown {
-                ServiceFan()
+                ServiceCard()
                     .padding(.horizontal, 16)
                     .padding(.bottom, barHeight + RequestServiceButton.toTabs + RequestServiceButton.rim)
                     .transition(.opacity)
@@ -430,131 +430,179 @@ enum CaptureRequest {
 }
 #endif
 
-/// L'éventail du « × » (choix de Ben du 2026-12-25, variante B de la maquette
-/// « Le plus qui devient croix NexisHub ») : quatre services en arc autour du
-/// bouton, ceux que la personne a demandés le plus récemment, avec un service
-/// nouveau marqué d'un petit point rouge ; sans historique, les premiers du
-/// catalogue. La recherche s'allonge à gauche du « × » et remplace l'éventail
-/// par ce qui correspond, ou par « Décrire mon besoin » quand rien ne correspond.
-private struct ServiceFan: View {
+/// La carte des services du « × » (choix de Ben du 2026-12-26, variante B
+/// « Liste » de la maquette « Carte des services au-dessus de la recherche
+/// NexisHub ») : elle remplace l'éventail en arc. Une carte s'ouvre juste
+/// au-dessus de la recherche, avec une ligne par service : les quatre que la
+/// personne a demandés le plus récemment, et un service nouveau marqué
+/// « Nouveau » ; sans historique, les premiers du catalogue. « Tout voir »
+/// ouvre la page « Tous les services ». Ce qu'on tape remplace la liste par ce
+/// qui correspond ; « Décrire mon besoin » reste toujours en bas.
+private struct ServiceCard: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var catalog: [CatalogService] = []
     @State private var query = ""
     @FocusState private var searching: Bool
 
-    private static let radius: CGFloat = 240
-    private static let bubble: CGFloat = 56
+    /// Écart entre la carte et la recherche.
+    static let gap: CGFloat = 10
 
     var body: some View {
         let open = app.serviceFanOpen
-        ZStack(alignment: .bottomTrailing) {
-            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                let angle = Angle.degrees(90 + Double(index) * 22)
-                bubbleView(entry, edge: index == 0)
-                    .offset(x: open ? cos(angle.radians) * Self.radius : 0,
-                            y: open ? -sin(angle.radians) * Self.radius : 0)
-                    .scaleEffect(open ? 1 : 0.3)
-                    .opacity(open ? 1 : 0)
-                    .animation(reduceMotion ? nil : .spring(response: 0.44, dampingFraction: 0.8)
-                        .delay(open ? Double(index) * 0.035 : 0), value: open)
-                    .animation(reduceMotion ? nil : .snappy, value: query)
-                    .padding(.trailing, 1).padding(.bottom, 1)
-                    .allowsHitTesting(open)
-            }
+        VStack(alignment: .trailing, spacing: Self.gap) {
+            card
+                .opacity(open ? 1 : 0)
+                .scaleEffect(open || reduceMotion ? 1 : 0.97, anchor: .bottom)
+                .offset(y: open || reduceMotion ? 0 : 16)
+                .animation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.34), value: open)
+                .allowsHitTesting(open)
             searchField
-                .padding(.trailing, 58 + 10)
+                .padding(.trailing, RequestServiceButton.face + 10)
                 .scaleEffect(x: open ? 1 : 0.1, y: 1, anchor: .trailing)
                 .opacity(open ? 1 : 0)
                 .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: open)
                 .allowsHitTesting(open)
+                .frame(height: RequestServiceButton.face)
         }
-        .frame(width: 58, height: 58, alignment: .bottomTrailing)
         .task {
             catalog = (try? await app.repository.serviceCatalog()) ?? []
-            if app.capture == "fan-search" { query = "fuite" }
-            if app.capture == "fan-nomatch" { query = "zzzz" }
+            captureQuery()
         }
         .onChange(of: open) {
-            if !open { query = ""; searching = false }
-            else if app.capture == "fan-search" { query = "fuite" }
-            else if app.capture == "fan-nomatch" { query = "zzzz" }
+            if !open { query = ""; searching = false } else { captureQuery() }
         }
     }
 
-    private struct Entry: Identifiable {
-        let id: String
-        let item: CatalogService?
+    private func captureQuery() {
+        if app.capture == "fan-search" { query = "fuite" }
+        if app.capture == "fan-nomatch" { query = "zzzz" }
     }
 
-    /// Ce que l'éventail montre : les résultats de la recherche, sinon les
+    private var needle: String { query.trimmingCharacters(in: .whitespaces) }
+
+    /// Ce que la carte montre : les résultats de la recherche, sinon les
     /// services récents et un nouveau.
-    private var entries: [Entry] {
-        let needle = query.trimmingCharacters(in: .whitespaces)
-        if !needle.isEmpty {
-            let found = catalog.filter {
-                $0.name(app.language).localizedStandardContains(needle)
-                    || $0.baseName.localizedStandardContains(needle)
-                    || $0.specialties.contains { $0.name(app.language).localizedStandardContains(needle) }
-            }
-            if found.isEmpty { return [Entry(id: "describe", item: nil)] }
-            return found.prefix(4).map { Entry(id: $0.id, item: $0) }
-        }
-        return Self.pick(catalog).map { Entry(id: $0.id, item: $0) }
+    private var items: [CatalogService] {
+        guard !needle.isEmpty else { return ServiceFanOrder.pick(catalog) }
+        return Array(catalog.filter {
+            $0.name(app.language).localizedStandardContains(needle)
+                || $0.baseName.localizedStandardContains(needle)
+                || $0.specialties.contains { $0.name(app.language).localizedStandardContains(needle) }
+        }.prefix(4))
     }
 
-    /// Les plus récents d'abord ; un service nouveau prend la dernière place
-    /// s'il n'y est pas ; le catalogue complète.
-    static func pick(_ catalog: [CatalogService]) -> [CatalogService] { ServiceFanOrder.pick(catalog) }
-
-    @ViewBuilder
-    private func bubbleView(_ entry: Entry, edge: Bool) -> some View {
-        let name = entry.item?.name(app.language) ?? app.t("describeNeed")
-        Button {
-            app.serviceFanOpen = false
-            if let item = entry.item {
-                app.pickService(resuming: .service(item.id))
-            } else {
-                app.pickService(resuming: .describe)
-            }
-        } label: {
-            Group {
-                if let item = entry.item {
-                    ServiceTile(item, size: 40)
-                } else {
-                    Image(systemName: "square.and.pencil")
-                        .font(.system(size: 20, weight: .bold))
+    private var card: some View {
+        let shown = items
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(app.t(!needle.isEmpty ? (shown.isEmpty ? "noServiceMatches" : "searchResults") : "yourServices"))
+                    .font(.title(14, relativeTo: .subheadline))
+                    .foregroundStyle(Nexis.ink)
+                Spacer(minLength: 8)
+                if needle.isEmpty {
+                    Button {
+                        app.serviceFanOpen = false
+                        app.pickService()
+                    } label: {
+                        HStack(spacing: 2) {
+                            Text(app.t("seeAll"))
+                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+                        }
+                        .font(.body(13, .semibold, relativeTo: .footnote))
                         .foregroundStyle(Nexis.accent)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .frame(width: Self.bubble, height: Self.bubble)
-            .background(Nexis.surface, in: Circle())
-            .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
-            .overlay(alignment: .topTrailing) {
-                if entry.item?.isNew == true {
-                    Circle().fill(Nexis.danger)
-                        .frame(width: 12, height: 12)
-                        .overlay(Circle().stroke(.white, lineWidth: 2))
-                        .offset(x: -2, y: 2)
-                        .accessibilityHidden(true)
+            .padding(.horizontal, 2)
+            ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
+                if index > 0 { Rectangle().fill(Nexis.line).frame(height: 0.5) }
+                row(item)
+            }
+            describeRow.padding(.top, shown.isEmpty ? 4 : 10)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .nxCard(padding: 14)
+        .shadow(color: .black.opacity(0.16), radius: 18, y: 10)
+        .animation(reduceMotion ? nil : .snappy, value: needle)
+    }
+
+    private func row(_ item: CatalogService) -> some View {
+        let name = item.name(app.language)
+        return Button {
+            app.serviceFanOpen = false
+            app.pickService(resuming: .service(item.id))
+        } label: {
+            HStack(spacing: 12) {
+                ServiceTile(item, size: 42)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(name)
+                            .font(.body(15, .semibold, relativeTo: .subheadline))
+                            .foregroundStyle(Nexis.ink)
+                            .lineLimit(1)
+                        if item.isNew { NewTag() }
+                    }
+                    if let detail = detail(item) {
+                        Text(detail)
+                            .font(.body(12.5, relativeTo: .caption1))
+                            .foregroundStyle(Nexis.muted)
+                            .lineLimit(1)
+                    }
                 }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Nexis.muted)
             }
-            // Le nom sous la bulle, sans changer sa place dans l'arc ; celui de
-            // la bulle du haut s'aligne à droite pour rester dans l'écran.
-            .overlay(alignment: edge ? .bottomTrailing : .bottom) {
-                Text(name)
-                    .font(.body(12, .bold, relativeTo: .caption1))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(Color.black.opacity(0.45), in: Capsule())
-                    .offset(y: 24)
-            }
-            .contentShape(Circle())
+            .padding(.vertical, 7)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(entry.item?.isNew == true ? app.t("fanNewService", ["service": name]) : name)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(item.isNew ? app.t("fanNewService", ["service": name]) : name)
+    }
+
+    /// Sous le nom : quand on l'a demandé, ou qu'il est nouveau ; la
+    /// spécialité trouvée pendant une recherche.
+    private func detail(_ item: CatalogService) -> String? {
+        if !needle.isEmpty, !item.name(app.language).localizedStandardContains(needle),
+           !item.baseName.localizedStandardContains(needle),
+           let match = item.specialties.lazy.map({ $0.name(self.app.language) })
+               .first(where: { $0.localizedStandardContains(self.needle) }) {
+            return app.t("searchMatchSpecialty", ["name": match])
+        }
+        if let date = item.lastRequested { return RequestedWhen.text(date, language: app.language) }
+        if item.isNew { return app.t("serviceJustAdded") }
+        return nil
+    }
+
+    private var describeRow: some View {
+        Button {
+            app.serviceFanOpen = false
+            app.pickService(resuming: .describe)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "square.and.pencil")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Nexis.accent)
+                Text(app.t("describeNeed"))
+                    .font(.body(14, .semibold, relativeTo: .subheadline))
+                    .foregroundStyle(Nexis.ink)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Nexis.muted)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 46)
+            .background(Nexis.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var searchField: some View {
@@ -568,11 +616,9 @@ private struct ServiceFan: View {
                 .focused($searching)
                 .submitLabel(.search)
                 .onSubmit {
-                    if let first = entries.first {
-                        app.serviceFanOpen = false
-                        if let item = first.item { app.pickService(resuming: .service(item.id)) }
-                        else { app.pickService(resuming: .describe) }
-                    }
+                    app.serviceFanOpen = false
+                    if let first = items.first { app.pickService(resuming: .service(first.id)) }
+                    else { app.pickService(resuming: .describe) }
                 }
             if !query.isEmpty {
                 Button { query = "" } label: {
@@ -584,8 +630,33 @@ private struct ServiceFan: View {
         }
         .padding(.horizontal, 16)
         .frame(height: 52)
-        .containerRelativeFrame(.horizontal) { width, _ in max(160, width - 32 - 58 - 10) }
+        .frame(maxWidth: .infinity)
         .modifier(FanBubbleGlass(capsule: true))
+    }
+}
+
+/// L'étiquette rouge « Nouveau » d'un service tout juste approuvé.
+struct NewTag: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        Text(app.t("newPill"))
+            .font(.body(10.5, .bold, relativeTo: .caption2))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background(Nexis.danger, in: Capsule())
+            .accessibilityHidden(true)
+    }
+}
+
+/// « Il y a 2 jours » : quand un service a été demandé, dans la langue de l'app.
+enum RequestedWhen {
+    static func text(_ date: Date, language: String, now: Date = .now) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = Locale(identifier: language)
+        formatter.unitsStyle = .full
+        formatter.dateTimeStyle = .named
+        let text = formatter.localizedString(for: date, relativeTo: now)
+        return text.prefix(1).uppercased() + text.dropFirst()
     }
 }
 

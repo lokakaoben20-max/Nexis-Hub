@@ -63,8 +63,10 @@ jobs:
     # La suite sur Postgres (une base neuve par test) prenait déjà 18 min sur
     # 20 au 27/11/2026 : marge portée à 30 min. Le 20/12/2026, elle dépassait
     # 30 min sur feature/mobile-money (job annulé à 92 %, aucun échec) : marge
-    # portée à 45 min. Accélérer la suite reste à faire.
-    timeout-minutes: 45
+    # portée à 45 min. Le 26/12/2026, avec la vérification d'identité (PR 117),
+    # elle dépassait 45 min (annulée à 93 %, aucun échec, sur la base aussi) :
+    # marge portée à 60 min. Accélérer la suite reste à faire.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:

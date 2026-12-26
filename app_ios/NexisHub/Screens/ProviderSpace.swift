@@ -162,11 +162,9 @@ struct ProviderHomeView: View {
         return app.servicePausedUntil != nil ? Nexis.wait : Color(hex: 0xA9B3C2)
     }
 
-    private var greeting: String {
-        guard let profile else { return "NexisHub" }
-        let hour = Calendar.current.component(.hour, from: .now)
-        return app.t(hour < 12 ? "helloHome" : "eveningHome", ["name": profile.firstName])
-    }
+    /// Le titre de l'accueil reprend le nom de l'onglet, sans salutation
+    /// (choix de Ben du 2026-12-26).
+    private var greeting: String { app.t("navHome") }
 
     private func content(_ home: ProviderHome) -> some View {
         ScrollView {

@@ -198,7 +198,6 @@ import com.nexishub.app.ui.day
 import com.nexishub.app.ui.nexisCard
 import com.nexishub.app.ui.paymentLabel
 import com.nexishub.app.ui.title
-import java.time.LocalTime
 
 /** Les quatre onglets dans la barre de navigation Material 3 et
  * « Demander un service », l'action principale, en grand bouton au-dessus. */
@@ -585,9 +584,9 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
         loaded = true
     }
     val outgoing = if (showDone) null else app.outgoing
-    val greeting = profile?.let {
-        app.t(if (LocalTime.now().hour < 12) "helloHome" else "eveningHome", "name" to it.firstName)
-    } ?: "NexisHub"
+    // Le titre de l'accueil reprend le nom de l'onglet, sans salutation
+    // (choix de Ben du 2026-12-26).
+    val greeting = app.t("navHome")
     val list = if (showDone) missions.filter { it.status == MissionStatus.COMPLETED } else missions.filter { it.isActive }
     val shown = 2
 
