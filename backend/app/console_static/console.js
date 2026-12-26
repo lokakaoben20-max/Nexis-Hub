@@ -105,7 +105,15 @@
     not_admin: "Ce compte n'est pas admin.",
     expired: "La session a expiré. Reconnectez la console.",
     idle: "Session fermée après une heure sans activité.",
-    checks_required: "Cochez les 3 contrôles avant d'activer.",
+    checks_required: "Cochez tous les contrôles avant de valider.",
+    identity_reviewer_required: "La lecture des pièces d'identité est réservée aux vérificateurs désignés.",
+    identity_submission_not_found: "Ce dossier d'identité n'existe plus.",
+    identity_submission_not_pending: "Ce dossier a changé entre-temps. La liste est à jour.",
+    reviewer_is_subject: "C'est votre propre dossier : un autre vérificateur doit décider.",
+    reason_required: "Choisissez une raison.",
+    reason_text_too_long: "Le message est trop long.",
+    file_deleted: "Ce fichier a été effacé à la fin de sa durée de conservation.",
+    file_storage_unavailable: "Le coffre des fichiers est indisponible. Réessayez plus tard.",
     provider_not_pending: "Ce prestataire n'est plus en attente de vérification.",
     provider_not_found: "Ce prestataire n'existe plus.",
     already_reviewed: "Une réponse a déjà été donnée.",
@@ -284,6 +292,7 @@
     prestataires: { title: "Prestataires à vérifier", render: renderProviders, badge: "providers" },
     ajouts: { title: "Ajouts de services", render: renderAdditions, badge: "service_additions" },
     demandes: { title: "Demandes", render: renderRequests, badge: "requests" },
+    identites: { title: "Identités", render: renderIdentities, badge: "identities", reviewerOnly: true },
     missions: { title: "Missions", render: renderMissions },
     clients: { title: "Clients", render: renderClients },
     interrupteurs: { title: "Interrupteurs", render: renderSwitches },
@@ -291,14 +300,18 @@
   const NAV = [
     { title: null, items: ["accueil"] },
     { title: "Argent", items: ["retraits", "litiges", "montants", "diagnostics", "taux"] },
-    { title: "Équipe", items: ["prestataires", "ajouts", "demandes"] },
+    { title: "Équipe", items: ["prestataires", "identites", "ajouts", "demandes"] },
     { title: "Suivi", items: ["missions", "clients"] },
     { title: "Sécurité", items: ["interrupteurs"] },
   ];
 
   function currentPage() {
     const name = location.hash.replace(/^#/, "");
-    return PAGES[name] ? name : "accueil";
+    return PAGES[name] && visible(name) ? name : "accueil";
+  }
+
+  function visible(name) {
+    return !PAGES[name].reviewerOnly || Boolean(state.me && state.me.identity_reviewer);
   }
 
   async function openShell() {
@@ -331,7 +344,7 @@
         "div",
         { class: "nav-group" },
         group.title ? el("div", { class: "nav-title", text: group.title }) : null,
-        group.items.map((name) => {
+        group.items.filter(visible).map((name) => {
           const info = PAGES[name];
           const count = info.badge && state.summary ? state.summary.waiting[info.badge] : 0;
           return el(
@@ -1005,6 +1018,306 @@
       { class: "doc", href: src, target: "_blank", rel: "noopener" },
       el("img", { src, alt: label, loading: "lazy" }),
       el("div", { class: "small muted", text: label })
+    );
+  }
+
+  // --- Identités ------------------------------------------------------------------------
+  // Réservé aux vérificateurs désignés. Chaque ouverture d'une pièce ou de la
+  // vidéo est inscrite au journal du dossier : les fichiers ne se chargent
+  // qu'à l'ouverture du dossier, jamais dans la liste.
+
+  const IDENTITY_TABS = [
+    ["submitted", "À vérifier"],
+    ["approved", "Acceptées"],
+    ["rejected", "Refusées"],
+    ["revoked", "Retirées"],
+    ["superseded", "Remplacées"],
+    ["all", "Toutes"],
+  ];
+  const IDENTITY_STATUS = {
+    submitted: ["À vérifier", "amber"],
+    approved: ["Acceptée", "green"],
+    rejected: ["Refusée", "red"],
+    revoked: ["Retirée", "red"],
+    superseded: ["Remplacée", ""],
+  };
+  const DOCUMENT_TYPES = { voter_card: "Carte d'électeur", driving_licence: "Permis de conduire", passport: "Passeport" };
+  const IDENTITY_CHECKS = [
+    ["name_matches", "Le nom de la pièce est celui du profil"],
+    ["face_matches", "Le visage de la vidéo est celui de la pièce"],
+    ["document_valid", "La pièce est lisible, authentique et pas expirée"],
+    ["head_turns_done", "La tête tourne dans l'ordre demandé"],
+  ];
+  const IDENTITY_REASONS = [
+    ["unreadable", "Pièce illisible ou floue"],
+    ["document_expired", "Pièce expirée"],
+    ["face_mismatch", "Le visage ne correspond pas"],
+    ["video_incomplete", "Vidéo incomplète ou mouvements absents"],
+    ["name_mismatch", "Le nom ne correspond pas au profil"],
+    ["other", "Autre raison"],
+  ];
+  const TURNS = { left: "gauche", right: "droite" };
+  const IDENTITY_EVENTS = {
+    submitted: "Dossier envoyé",
+    superseded: "Remplacé par un nouveau dossier",
+    approved: "Identité acceptée",
+    rejected: "Dossier refusé",
+    revoked: "Identité retirée",
+    hold_set: "Blocage légal posé",
+    hold_cleared: "Blocage légal levé",
+    purged: "Fichier effacé",
+  };
+  const PLATFORMS = { android: "Android", ios: "iPhone" };
+  const USAGE_LABELS = { recto: "Recto", verso: "Verso", video: "Vidéo" };
+
+  async function renderIdentities(main) {
+    if (state.identityOpen) return renderIdentity(main, state.identityOpen);
+    state.identityTab = state.identityTab || "submitted";
+    main.replaceChildren(
+      head("Identités", "Pièce et vidéo du visage. Une décision humaine, jamais automatique."),
+      tabs(IDENTITY_TABS, state.identityTab, (value) => {
+        state.identityTab = value;
+        renderShell();
+      })
+    );
+    loading(main);
+    let data;
+    try {
+      data = await api("GET", "/identity-submissions?status=" + encodeURIComponent(state.identityTab));
+    } catch (error) {
+      return failure(main, error);
+    }
+    main.lastChild.remove();
+    if (!data.submissions.length) {
+      main.append(el("div", { class: "card empty", text: "Aucun dossier ici." }));
+      return;
+    }
+    const list = el("div", { class: "stack" });
+    for (const item of data.submissions) {
+      const [label, tone] = IDENTITY_STATUS[item.status] || [item.status, ""];
+      list.append(
+        el(
+          "div",
+          { class: "card" },
+          el(
+            "div",
+            { class: "spread" },
+            el("h3", { text: item.reference + " · " + (item.person_name || "Sans nom") }),
+            el("span", { class: "pill " + tone, text: label })
+          ),
+          el(
+            "div",
+            { class: "facts" },
+            fact("Pièce", DOCUMENT_TYPES[item.document_type] || item.document_type),
+            fact("Envoyé", when(item.submitted_at)),
+            fact("Prestataire", item.is_provider ? "Oui" : "Non"),
+            item.legal_hold ? fact("Blocage légal", item.legal_hold.reason) : null
+          ),
+          el(
+            "div",
+            { class: "choice" },
+            el("button", {
+              class: item.status === "submitted" ? "primary" : "",
+              text: "Ouvrir le dossier",
+              onclick: () => {
+                state.identityOpen = item.id;
+                renderShell();
+              },
+            }),
+            el("span", { class: "small muted", text: "L'ouverture est inscrite au journal." })
+          )
+        )
+      );
+    }
+    main.append(list);
+  }
+
+  function identityFile(item, usage) {
+    const ref = item.files[usage];
+    const label = USAGE_LABELS[usage];
+    if (!ref) return null;
+    if (ref.deleted) return el("div", { class: "doc" }, el("div", { class: "small muted", text: label + " : effacé(e) à la fin de sa conservation." }));
+    const src = API + "/identity-submissions/" + item.id + "/files/" + usage;
+    if (usage === "video") {
+      return el(
+        "div",
+        { class: "doc wide" },
+        el("video", { src, controls: true, muted: true, playsinline: true, preload: "metadata", "aria-label": label }),
+        el("div", { class: "small muted", text: label + " · " + item.video_seconds + " s · tête vers la " + item.head_turns.map((turn) => TURNS[turn] || turn).join(" puis vers la ") })
+      );
+    }
+    return el(
+      "a",
+      { class: "doc wide", href: src, target: "_blank", rel: "noopener" },
+      el("img", { src, alt: label }),
+      el("div", { class: "small muted", text: label })
+    );
+  }
+
+  async function renderIdentity(main, id) {
+    const back = el("button", {
+      text: "Retour à la liste",
+      onclick: () => {
+        state.identityOpen = null;
+        renderShell();
+      },
+    });
+    main.replaceChildren(head("Dossier d'identité", "Chaque ouverture d'une pièce ou de la vidéo est journalisée.", back));
+    loading(main);
+    let item;
+    try {
+      item = (await api("GET", "/identity-submissions/" + encodeURIComponent(id))).submission;
+    } catch (error) {
+      if (error.code === "identity_submission_not_found") state.identityOpen = null;
+      return failure(main, error);
+    }
+    main.lastChild.remove();
+    const [label, tone] = IDENTITY_STATUS[item.status] || [item.status, ""];
+    const path = "/identity-submissions/" + item.id;
+    const card = el(
+      "div",
+      { class: "card" },
+      el("div", { class: "spread" }, el("h3", { text: item.reference + " · " + (item.person_name || "Sans nom") }), el("span", { class: "pill " + tone, text: label })),
+      el(
+        "div",
+        { class: "facts" },
+        fact("Pièce", DOCUMENT_TYPES[item.document_type] || item.document_type),
+        fact("Envoyé", when(item.submitted_at)),
+        fact("Téléphone", (PLATFORMS[item.platform] || item.platform) + " vérifié · app " + item.app_version),
+        fact("Prestataire", item.is_provider ? "Oui" : "Non"),
+        item.decided_at ? fact("Décidé", when(item.decided_at) + (item.decided_by ? " par " + item.decided_by : "")) : null
+      ),
+      item.reason_code
+        ? el("p", { class: "notice", text: (IDENTITY_REASONS.find(([code]) => code === item.reason_code) || [null, item.reason_code])[1] + (item.reason_text ? " : " + item.reason_text : "") })
+        : null,
+      item.legal_hold
+        ? el("p", { class: "notice red", text: "Blocage légal depuis le " + when(item.legal_hold.at) + " (" + (item.legal_hold.by || "équipe") + ") : " + item.legal_hold.reason + ". Rien n'est effacé tant qu'il dure." })
+        : null,
+      el("div", { class: "docs" }, ["recto", "verso", "video"].map((usage) => identityFile(item, usage)))
+    );
+
+    if (item.status === "submitted") {
+      const boxes = IDENTITY_CHECKS.map(([name, text]) => {
+        const box = el("input", { type: "checkbox", id: "idchk-" + item.id + "-" + name });
+        return { name, box, row: el("label", { class: "check", for: box.id }, box, el("span", { text })) };
+      });
+      const approve = el("button", { class: "primary", text: "Accepter l'identité", disabled: true });
+      const hint = el("span", { class: "small muted", text: "Cochez les 4 contrôles pour accepter." });
+      const sync = () => {
+        const all = boxes.every((entry) => entry.box.checked);
+        approve.disabled = !all;
+        hint.hidden = all;
+      };
+      for (const entry of boxes) entry.box.addEventListener("change", sync);
+      approve.addEventListener("click", () => {
+        const checks = {};
+        for (const entry of boxes) checks[entry.name] = entry.box.checked;
+        identityDecide(path + "/decision", { action: "approve", checks }, (item.person_name || "La personne") + " est vérifiée.");
+      });
+      card.append(
+        el("h3", { class: "section", text: "À contrôler avant d'accepter" }),
+        el("div", { class: "stack small-gap" }, boxes.map((entry) => entry.row)),
+        el(
+          "div",
+          { class: "choice" },
+          approve,
+          el("button", {
+            class: "danger",
+            text: "Refuser",
+            onclick: () =>
+              identityReasonDialog("Refuser le dossier " + item.reference + " ?", "La personne voit la raison et le message dans l'app, et peut envoyer un nouveau dossier.", "Refuser", (reason) =>
+                identityDecide(path + "/decision", { action: "reject", ...reason }, "Dossier refusé. La personne est prévenue.")),
+          }),
+          hint
+        )
+      );
+    } else if (item.status === "approved") {
+      card.append(
+        el(
+          "div",
+          { class: "choice" },
+          el("button", {
+            class: "danger",
+            text: "Retirer l'identité",
+            onclick: () =>
+              identityReasonDialog("Retirer l'identité de " + (item.person_name || "cette personne") + " ?", "Elle n'est plus vérifiée et, si elle est prestataire, son profil est suspendu. Elle est prévenue.", "Retirer", (reason) =>
+                identityDecide(path + "/decision", { action: "revoke", ...reason }, "Identité retirée.")),
+          })
+        )
+      );
+    }
+
+    const holdButton = item.legal_hold
+      ? el("button", {
+          text: "Lever le blocage légal",
+          onclick: () =>
+            reasonDialog("Lever le blocage légal ?", "Les durées d'effacement reprennent. Écrivez pourquoi (inscrit au journal).", "Lever", (reason) =>
+              identityDecide(path + "/legal-hold", { hold: false, reason }, "Blocage légal levé."), true),
+        })
+      : el("button", {
+          text: "Poser un blocage légal",
+          onclick: () =>
+            reasonDialog("Poser un blocage légal ?", "Seulement sur demande écrite d'une autorité ou pour une fraude en cours. Rien n'est effacé tant qu'il dure. Écrivez la référence.", "Poser", (reason) =>
+              identityDecide(path + "/legal-hold", { hold: true, reason }, "Blocage légal posé."), true),
+        });
+    card.append(el("h3", { class: "section", text: "Conservation" }), el("div", { class: "choice" }, holdButton));
+
+    const journal = el(
+      "div",
+      { class: "card" },
+      el("h3", { text: "Journal du dossier" }),
+      el(
+        "ul",
+        { class: "plain small" },
+        item.events.map((event) =>
+          el("li", { text: when(event.at) + " · " + (IDENTITY_EVENTS[event.action] || event.action) + (event.by ? " · " + event.by : "") + (event.detail ? " · " + event.detail : "") })
+        )
+      ),
+      el("h3", { class: "section", text: "Ouvertures des fichiers" }),
+      item.reads.length
+        ? el("ul", { class: "plain small" }, item.reads.map((read) => el("li", { text: when(read.at) + " · " + (USAGE_LABELS[read.usage] || "Fichier") + " · " + (read.by || "-") })))
+        : el("p", { class: "small muted", text: "Aucune ouverture avant celle-ci." })
+    );
+    main.append(el("div", { class: "stack" }, card, journal));
+  }
+
+  async function identityDecide(path, body, doneText) {
+    try {
+      await api("POST", path, body);
+      toast(doneText);
+      await refreshSummary();
+      renderShell();
+    } catch (error) {
+      if (error.status !== 401) toast(message(error.code), "red");
+      if (error.code === "identity_submission_not_pending") renderShell();
+    }
+  }
+
+  function identityReasonDialog(title, hint, buttonText, onDone) {
+    const select = el(
+      "select",
+      { "aria-label": "Raison" },
+      el("option", { value: "", text: "Choisir une raison…" }),
+      IDENTITY_REASONS.map(([code, text]) => el("option", { value: code, text }))
+    );
+    const field = el("textarea", { maxlength: "300", "aria-label": "Message à la personne", placeholder: "Message à la personne (facultatif)" });
+    const go = el("button", { class: "danger", text: buttonText });
+    const error = el("p", { class: "notice red", hidden: true, text: "Choisissez une raison." });
+    go.addEventListener("click", () => {
+      if (!select.value) {
+        error.hidden = false;
+        return;
+      }
+      closeDialog();
+      onDone({ reason_code: select.value, reason_text: field.value.trim() || null });
+    });
+    dialog(
+      el("h2", { text: title }),
+      el("p", { class: "muted", text: hint }),
+      select,
+      field,
+      error,
+      el("div", { class: "buttons" }, el("button", { text: "Annuler", onclick: closeDialog }), go)
     );
   }
 
