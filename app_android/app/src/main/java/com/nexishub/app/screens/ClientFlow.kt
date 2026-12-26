@@ -126,6 +126,7 @@ import com.nexishub.app.data.PayAccount
 import com.nexishub.app.data.PaymentState
 import com.nexishub.app.data.Quote
 import com.nexishub.app.data.TrackStep
+import com.nexishub.app.ui.NexisSound
 import com.nexishub.app.ui.AmountRow
 import com.nexishub.app.ui.CenteredHeading
 import com.nexishub.app.ui.ChoiceRow
@@ -922,7 +923,11 @@ internal fun PaymentWaiting(
     // Une vibration pour un vrai événement : la réponse du serveur.
     LaunchedEffect(seal) {
         when (seal) {
-            SealPhase.SECURED -> haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            SealPhase.SECURED -> {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                // Le son, avec le bouclier : seulement quand le serveur dit « sécurisé ».
+                NexisSound.moneySecured()
+            }
             SealPhase.FAILED -> haptics.performHapticFeedback(HapticFeedbackType.Reject)
             SealPhase.WAITING -> Unit
         }
@@ -1008,6 +1013,8 @@ private fun ConfirmScreenContent(missionId: Int) {
                     busy = true
                     try {
                         app.repository.confirmDone(shown.id)
+                        // Le serveur a versé l'argent au prestataire.
+                        NexisSound.moneySecured()
                         app.dataChanged()
                         flow.restart(MissionRoute.MissionDone(shown.id))
                     } catch (cancel: CancellationException) {

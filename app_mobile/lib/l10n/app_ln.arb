@@ -77,6 +77,8 @@
   "phone": "Telefone",
   "commune": "Commune",
   "language": "Lokota",
+  "moneySound": "Mongongo ya mbongo ebatelami",
+  "moneySoundSub": "Mingongo mibale soki mbongo na yo ebatelami to etindami",
   "myDevices": "Ba appareil na ngai",
   "help": "Lisalisi",
   "becomeProvider": "Kokoma mosali",

@@ -1478,6 +1478,16 @@
   "fr": "Ouvrir",
   "ln": "Kofungola"
  },
+ "moneySound": {
+  "en": "Money secured sound",
+  "fr": "Son de l'argent sécurisé",
+  "ln": "Mongongo ya mbongo ebatelami"
+ },
+ "moneySoundSub": {
+  "en": "Two notes when your money is secured or paid out",
+  "fr": "Deux notes quand votre argent est sécurisé ou versé",
+  "ln": "Mingongo mibale soki mbongo na yo ebatelami to etindami"
+ },
  "movements": {
   "en": "Activity",
   "fr": "Mouvements",
