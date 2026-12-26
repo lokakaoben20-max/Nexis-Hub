@@ -40,8 +40,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -76,6 +74,7 @@ import com.nexishub.app.data.AppSecurity
 import com.nexishub.app.data.BiometricResult
 import com.nexishub.app.data.CodeRules
 import com.nexishub.app.data.Profile
+import com.nexishub.app.ui.NexisSwitch
 import com.nexishub.app.ui.FlowScaffold
 import com.nexishub.app.ui.InfoNote
 import com.nexishub.app.ui.InitialsAvatar
@@ -461,7 +460,7 @@ fun SecurityScreen() {
                         app.t("lockUseBio", "method" to method), style = body(16, color = p.ink),
                         modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                     )
-                    Switch(
+                    NexisSwitch(
                         checked = biometricsOn,
                         enabled = !busy,
                         onCheckedChange = { on ->
@@ -478,7 +477,7 @@ fun SecurityScreen() {
                                 }
                             }
                         },
-                        colors = SwitchDefaults.colors(checkedTrackColor = Nexis.brand),
+                        tint = Nexis.brand,
                     )
                 }
             }

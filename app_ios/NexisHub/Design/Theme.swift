@@ -23,6 +23,10 @@ enum Nexis {
     static let orgGradient = LinearGradient(
         colors: [Color(hex: 0x0E3A78), Color(hex: 0x021937)], startPoint: .topLeading, endPoint: .bottomTrailing)
 
+    /// Profil prestataire : le bleu du client (choix de Ben du 2026-12-23).
+    static let providerTint = accent
+    static let providerGradient = brandGradient
+
     static let brandGradient = LinearGradient(
         colors: [gradientStart, gradientEnd], startPoint: .topLeading, endPoint: .bottomTrailing)
     static let heroGradient = LinearGradient(
@@ -30,11 +34,11 @@ enum Nexis {
 
     /// Couleurs qui suivent le thème clair ou sombre (mêmes valeurs que
     /// l'app Flutter, NexisPalette).
-    static let bg = Color(light: 0xF6F8FB, dark: 0x0B1424)
+    static let bg = Color(light: 0xFAFAFD, dark: 0x0B1220)
     static let surface = Color(light: 0xFFFFFF, dark: 0x121E33)
     static let ink = Color(light: 0x021937, dark: 0xEAF0FA)
-    static let muted = Color(light: 0x5B667A, dark: 0x9AA7BD)
-    static let line = Color(light: 0xE3E8F0, dark: 0x22314B)
+    static let muted = Color(light: 0x6F7584, dark: 0x8F9BB0)
+    static let line = Color(light: 0xD5DBE5, dark: 0x2A3A57)
     static let soft = Color(light: 0xE8F0FE, dark: 0x1A2B4D)
     static let softInk = Color(light: 0x0A63F0, dark: 0x8DB4FF)
     /// Bleu lisible sur le fond du thème (le bleu Nexis est trop sombre
@@ -42,6 +46,27 @@ enum Nexis {
     static let accent = Color(light: 0x0A63F0, dark: 0x5B8CFF)
     /// Bord des carrés de pictogrammes.
     static let tileLine = Color(light: 0xDCE4F2, dark: 0x22314B)
+    /// Gris des boutons secondaires et des tuiles (style Winix).
+    static let grey = Color(light: 0xF0F1F4, dark: 0x1C273C)
+    /// Contour fin mais visible des cartes et des boutons blancs, et le
+    /// rebord un peu plus foncé dessous (choix de Ben du 2026-12-25,
+    /// maquette « Nouvel aspect NexisHub »).
+    static let edge = Color(light: 0xB8C2D1, dark: 0x3A4C6B)
+    static let edgeRim = Color(light: 0xA3AFC2, dark: 0x2C3B57)
+}
+
+/// Vrai dans l'espace entreprise : barres, carrés d'action, boutons et
+/// icônes prennent le marine du portefeuille de l'entreprise (choix de Ben
+/// du 2026-12-23, maquette « Changements NexisHub »).
+private struct NexisOrgSpaceKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var nexisOrgSpace: Bool {
+        get { self[NexisOrgSpaceKey.self] }
+        set { self[NexisOrgSpaceKey.self] = newValue }
+    }
 }
 
 extension Color {
@@ -98,7 +123,8 @@ enum NexisFont {
 }
 
 extension Font {
-    /// Unbounded : titres, montants importants, boutons de marque.
+    /// Unbounded : titres, montants importants, boutons de marque. Le style
+    /// Winix garde les polices de la charte (choix de Ben du 2026-12-25).
     static func title(_ size: CGFloat, _ weight: Font.Weight = .semibold,
                       relativeTo style: UIFont.TextStyle = .title2) -> Font {
         Font(NexisFont.ui("Unbounded", size, weight, relativeTo: style))

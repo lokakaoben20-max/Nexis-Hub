@@ -198,7 +198,7 @@ private struct MissionFlowHost: ViewModifier {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .animation(.snappy, value: flow.toast)
+            .animation(.spring(response: 0.38, dampingFraction: 0.68), value: flow.toast)
             .task(id: flow.toast) {
                 guard let text = flow.toast else { return }
                 AccessibilityNotification.Announcement(text).post()

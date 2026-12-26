@@ -13,13 +13,19 @@ on:
       - "outils/textes_apps_natives.py"
       - "outils/pictogrammes_apps_natives.py"
       - "outils/pictogrammes_ouverture.py"
+      - "outils/pictogrammes_ronds.py"
       - ".github/workflows/apps-natives.yml"
   workflow_dispatch:
     inputs:
       seulement:
-        description: "Captures iOS à refaire seulement (noms séparés par des espaces, « nom:dark » pour le sombre) ; vide = toutes"
+        description: "Captures à refaire seulement (noms séparés par des espaces, « nom:dark » pour le sombre) ; vide = toutes"
         required: false
         default: ""
+      testeurs:
+        description: "Envoyer cette version aux testeurs (TestFlight sur iPhone, Firebase App Distribution sur Android)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -45,6 +51,8 @@ jobs:
         run: |
           python -m pip install --quiet numpy pillow
           python outils/pictogrammes_ouverture.py --verifier
+      - name: Les pictogrammes sans carré suivent les icônes du catalogue
+        run: python outils/pictogrammes_ronds.py --verifier
 
   ios:
     name: iOS
@@ -119,6 +127,13 @@ jobs:
           name: nexis-hub-ios-ipa
           path: app_ios/livrable/NexisHub-non-signee.ipa
           if-no-files-found: error
+      - name: App pour iPhone dans le journal
+        run: |
+          # Copie lisible depuis le journal quand les artefacts ne sont pas accessibles.
+          echo "@@ZIP NexisHub-non-signee.ipa $(shasum -a 256 livrable/NexisHub-non-signee.ipa | cut -d' ' -f1)"
+          base64 -i livrable/NexisHub-non-signee.ipa | tr -d '\n' | fold -w 60000
+          echo
+          echo "@@FINZIP"
       - name: App pour iPhone branchée au serveur (variable NEXIS_API_BASE_URL du dépôt)
         if: vars.NEXIS_API_BASE_URL != ''
         env:
@@ -166,7 +181,7 @@ jobs:
             done
             exit 0
           fi
-          for screen in welcome phone code signup home missions wallet profile services outgoing kept services-kept services-search photo about; do
+          for screen in welcome phone code signup home missions wallet profile profile-switch profile-pass profile-settings services fan fan-search fan-nomatch outgoing kept services-kept services-search photo about; do
             shoot "$screen" light fr
           done
           for screen in tracking quotes showcase quote-detail pay pending pending-secured pending-failed confirm report mission-done review review-sent dispute decision provider request quote-check job job-onsite job-finished job-released diagnostic-offers diagnostic-pay diagnostic-booked diagnostic-ongoing diagnostic-report diagnostic-propose diagnostic-job diagnostic-job-done diagnostic-findings diagnostic-setting info devices alerts help legal become become-identity become-wrong-side become-verso become-selfie become-review become-passport become-wrong-page become-portfolio portfolio portfolio-locked; do
@@ -188,6 +203,7 @@ jobs:
             shoot "$screen" dark fr
           done
           shoot tracking dark fr
+          shoot fan dark fr
           shoot home dark fr
           shoot home light ln
           shoot welcome light en
@@ -232,6 +248,15 @@ jobs:
           name: nexis-hub-android-apk
           path: app_android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: APK dans le journal
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          # Copie lisible depuis le journal quand les artefacts ne sont pas accessibles.
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          echo "@@ZIP NexisHub-Android.apk $(sha256sum "$APK" | cut -d' ' -f1)"
+          base64 -w0 "$APK" | fold -w 60000
+          echo
+          echo "@@FINZIP"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -246,6 +271,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Captures d'écran
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SEULEMENT: ${{ github.event.inputs.seulement }}
         with:
           api-level: 35
           target: google_apis
@@ -288,3 +315,128 @@ jobs:
           name: nexis-hub-android-apk-serveur
           path: app_android/app/build/outputs/apk/debug/nexis-hub-serveur.apk
           if-no-files-found: error
+
+  # Envoi aux testeurs (demande de Ben du 2026-12-24) : seulement quand on lance
+  # « Run workflow » avec « Envoyer cette version aux testeurs » coché, et
+  # seulement si les secrets du dépôt sont posés. Sans eux, l'étape le dit et
+  # s'arrête sans erreur. Ce qu'il faut créer : docs/envoi-testeurs.md.
+  testflight:
+    name: iPhone vers TestFlight
+    if: github.event_name == 'workflow_dispatch' && inputs.testeurs
+    needs: ios
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app_ios
+    env:
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      ASC_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      NEXIS_API_BASE_URL: ${{ vars.NEXIS_API_BASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secrets Apple posés ?
+        id: pret
+        run: |
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            echo "::notice::Envoi TestFlight sauté : il manque APPLE_TEAM_ID ou la clé App Store Connect (voir docs/envoi-testeurs.md)."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Xcode le plus récent
+        if: steps.pret.outputs.ok == 'true'
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          brew install xcodegen
+          xcodegen generate
+      - name: Archiver, signer et envoyer à TestFlight
+        if: steps.pret.outputs.ok == 'true'
+        run: |
+          set -o pipefail
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s' "$ASC_KEY" > "$KEY"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY"
+                -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          xcodebuild archive -project NexisHub.xcodeproj -scheme NexisHub -configuration Release \
+            -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/NexisHub.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            ${NEXIS_API_BASE_URL:+NEXIS_API_BASE_URL="$NEXIS_API_BASE_URL"} \
+            "${AUTH[@]}" | tail -40
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          # L'export envoie la version à App Store Connect ; les testeurs
+          # internes de TestFlight la reçoivent une fois traitée par Apple.
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/NexisHub.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            "${AUTH[@]}" | tail -40
+          rm -f "$KEY"
+
+  firebase:
+    name: Android vers Firebase App Distribution
+    if: github.event_name == 'workflow_dispatch' && inputs.testeurs
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app_android
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+      FIREBASE_TESTERS_GROUP: ${{ vars.FIREBASE_TESTERS_GROUP || 'testeurs' }}
+      NEXIS_API_BASE_URL: ${{ vars.NEXIS_API_BASE_URL }}
+      NEXIS_FIREBASE_APP_ID: ${{ secrets.NEXIS_FIREBASE_APP_ID }}
+      NEXIS_FIREBASE_API_KEY: ${{ secrets.NEXIS_FIREBASE_API_KEY }}
+      NEXIS_FIREBASE_PROJECT_ID: ${{ secrets.NEXIS_FIREBASE_PROJECT_ID }}
+      NEXIS_FIREBASE_SENDER_ID: ${{ secrets.NEXIS_FIREBASE_SENDER_ID }}
+      NEXIS_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secrets Firebase posés ?
+        id: pret
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ] || [ -z "$FIREBASE_ANDROID_APP_ID" ]; then
+            echo "::notice::Envoi Firebase sauté : il manque FIREBASE_SERVICE_ACCOUNT ou FIREBASE_ANDROID_APP_ID (voir docs/envoi-testeurs.md)."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v4
+        if: steps.pret.outputs.ok == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.pret.outputs.ok == 'true'
+      - name: Compiler l'APK des testeurs
+        if: steps.pret.outputs.ok == 'true'
+        run: ./gradlew --no-daemon assembleDebug
+      - uses: actions/setup-node@v4
+        if: steps.pret.outputs.ok == 'true'
+        with:
+          node-version: "20"
+      - name: Envoyer aux testeurs Firebase
+        if: steps.pret.outputs.ok == 'true'
+        run: |
+          CRED="$RUNNER_TEMP/firebase.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$CRED"
+          export GOOGLE_APPLICATION_CREDENTIALS="$CRED"
+          NOTES="Version ${{ github.run_number }} : $(git log -1 --pretty=%s | cut -c1-200)"
+          npx --yes firebase-tools@13 appdistribution:distribute app/build/outputs/apk/debug/app-debug.apk \
+            --app "$FIREBASE_ANDROID_APP_ID" --groups "$FIREBASE_TESTERS_GROUP" --release-notes "$NOTES"
+          rm -f "$CRED"
+

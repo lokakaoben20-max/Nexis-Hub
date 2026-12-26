@@ -61,14 +61,30 @@ struct NexisHubApp: App {
             _app = State(initialValue: model)
         }
         #endif
-        // Titres des barres de navigation en Unbounded, comme les maquettes.
-        let bar = UINavigationBar.appearance()
-        bar.largeTitleTextAttributes = [
-            .font: NexisFont.ui("Unbounded", 30, .semibold, relativeTo: .largeTitle),
-        ]
-        bar.titleTextAttributes = [
+        // Barres de navigation plates de Nexis (choix de Ben du 2026-12-23) :
+        // fond plein et trait fin, comme les barres des onglets, titres en
+        // Unbounded marine (charte gardée par Ben le 2026-12-25). Le retour d'iOS (flèche et glissement) reste.
+        let look = UINavigationBarAppearance()
+        look.configureWithOpaqueBackground()
+        look.backgroundColor = UIColor(Nexis.surface)
+        look.shadowColor = UIColor(Nexis.edge)
+        look.titleTextAttributes = [
             .font: NexisFont.ui("Unbounded", 17, .semibold, relativeTo: .headline),
+            .foregroundColor: UIColor(Nexis.ink),
         ]
+        look.largeTitleTextAttributes = [
+            .font: NexisFont.ui("Unbounded", 30, .semibold, relativeTo: .largeTitle),
+            .foregroundColor: UIColor(Nexis.ink),
+        ]
+        let bar = UINavigationBar.appearance()
+        bar.standardAppearance = look
+        // Tout en haut de la page, pas de trait : il apparaît en fondu dès
+        // que le contenu défile sous la barre (choix de Ben du 2026-12-25).
+        let atTop = look.copy()
+        atTop.shadowColor = .clear
+        bar.scrollEdgeAppearance = atTop
+        bar.compactAppearance = look
+        bar.tintColor = UIColor(Nexis.ink)
     }
 
     var body: some Scene {
@@ -77,6 +93,8 @@ struct NexisHubApp: App {
                 .environment(app)
                 .environment(\.locale, app.locale)
                 .tint(Nexis.accent)
+                // Interrupteurs Nexis partout (maquette « Les pièces de l'app NexisHub »).
+                .toggleStyle(NexisToggleStyle())
         }
     }
 }

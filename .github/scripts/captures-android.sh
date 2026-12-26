@@ -18,7 +18,18 @@ shoot() { # nom, apparence (yes = sombre), langue
   adb exec-out screencap -p > "captures/android-$1-$([ "$2" = yes ] && echo dark || echo light)-$3.png"
 }
 
-for screen in welcome phone code signup home missions wallet profile services outgoing kept services-kept services-search; do
+# Seulement certains écrans (« nom » clair, « nom:dark » sombre), pour aller vite.
+if [ -n "${SEULEMENT:-}" ]; then
+  for screen in $SEULEMENT; do
+    case "$screen" in
+      *:dark) shoot "${screen%%:*}" yes fr ;;
+      *:ln) shoot "${screen%%:*}" no ln ;;
+      *) shoot "$screen" no fr ;;
+    esac
+  done
+  exit 0
+fi
+for screen in welcome phone code signup home missions wallet profile profile-switch profile-pass profile-settings services fan fan-search fan-nomatch outgoing kept services-kept services-search; do
   shoot "$screen" no fr
 done
 for screen in tracking quotes showcase quote-detail pay pending pending-secured pending-failed confirm report mission-done review review-sent dispute decision provider request quote-check job job-onsite job-finished job-released diagnostic-offers diagnostic-pay diagnostic-booked diagnostic-ongoing diagnostic-report diagnostic-propose diagnostic-job diagnostic-job-done diagnostic-findings diagnostic-setting info devices alerts help legal become become-identity become-wrong-side become-verso become-selfie become-review become-passport become-wrong-page become-portfolio portfolio portfolio-locked; do
@@ -36,6 +47,7 @@ shoot org-photo yes en
 shoot org-photo no ln
 shoot tracking yes fr
 shoot home yes fr
+shoot fan yes fr
 shoot home no ln
 shoot welcome no en
 shoot quote-check no ln

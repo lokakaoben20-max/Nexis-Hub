@@ -50,6 +50,9 @@ targets:
         CFBundleDevelopmentRegion: fr
         CFBundleLocalizations: [fr, ln, en]
         LSRequiresIPhoneOS: true
+        # La barre d'état suit l'écran (Design/StatusBar.swift) : texte blanc
+        # sur la barre marine de l'espace entreprise.
+        UIViewControllerBasedStatusBarAppearance: false
         ITSAppUsesNonExemptEncryption: false
         NexisApiBaseURL: "$(NEXIS_API_BASE_URL)"
         UIAppFonts:
