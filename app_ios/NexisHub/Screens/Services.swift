@@ -409,6 +409,7 @@ enum ServiceFamily {
         return trimmed.isEmpty ? "Autre" : trimmed
     }
 
+    @MainActor
     static func title(_ key: String, _ app: AppModel) -> String {
         switch key {
         case "Maison": app.t("familyHome")
