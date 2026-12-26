@@ -58,6 +58,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.semantics.Role
@@ -165,6 +166,9 @@ val REQUEST_TO_TABS = 2.dp
 /** Ce qu'il faut glisser dans un sens pour ranger ou ressortir le bouton. */
 val TUCK_THRESHOLD = 24.dp
 private val REQUEST_RIM_COLOR = Color(0xFF0645B8)
+
+/** La marge de la page d'accueil, que la rangée de pastilles traverse. */
+private val PILLS_BLEED = 18.dp
 
 /** Ce que l'éventail montre : les plus récents d'abord ; un service nouveau
  * prend la dernière place s'il n'y est pas ; le catalogue complète. */
@@ -352,9 +356,22 @@ fun ServicePills() {
     val ordered = first + catalog.filter { item -> first.none { it.id == item.id } }
     androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
         Text(app.t("actionServices"), style = com.nexishub.app.ui.title(18, color = p.ink))
+        // Les pastilles passent jusqu'au bord de l'écran, des deux côtés, au
+        // lieu de s'arrêter à la marge de la page (choix de Ben du 2026-12-26) :
+        // la rangée déborde de la marge, et la première pastille reste alignée
+        // sur le titre.
         androidx.compose.foundation.lazy.LazyRow(
+            modifier = Modifier.layout { measurable, constraints ->
+                val bleed = PILLS_BLEED.roundToPx()
+                val wide = constraints.copy(
+                    minWidth = constraints.minWidth + bleed * 2,
+                    maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + bleed * 2 else constraints.maxWidth,
+                )
+                val placeable = measurable.measure(wide)
+                layout(placeable.width - bleed * 2, placeable.height) { placeable.place(-bleed, 0) }
+            },
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 2.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = PILLS_BLEED, vertical = 2.dp),
         ) {
             items(ordered.size) { index ->
                 val item = ordered[index]
