@@ -124,6 +124,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import com.nexishub.app.AppModel
 import com.nexishub.app.ui.NexisChoix
@@ -288,34 +289,61 @@ fun Shell(start: Capture?) {
     // Une demande laissée en route se reprend du même bouton.
     val kept = app.keptRequest
     // Le grand bouton se range quand on descend dans la page et revient dès
-    // qu'on remonte (choix de Ben du 2026-12-26) ; tant qu'il est là, la page
-    // s'arrête au-dessus de lui : rien ne reste caché dessous.
+    // qu'on remonte (choix de Ben du 2026-12-26). En douceur : il faut avoir
+    // glissé d'une petite distance dans le même sens pour qu'il bouge, afin
+    // qu'un doigt qui hésite ne le fasse pas clignoter.
     var tucked by remember { mutableStateOf(false) }
     LaunchedEffect(tab) { tucked = false }
-    val scrollWatch = remember {
+    val tuckRun = with(androidx.compose.ui.platform.LocalDensity.current) { TUCK_THRESHOLD.toPx() }
+    val scrollWatch = remember(tuckRun) {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            // Distance parcourue dans le sens actuel du défilement (vers le bas : négatif).
+            var run = 0f
             override fun onPreScroll(
                 available: androidx.compose.ui.geometry.Offset,
                 source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
             ): androidx.compose.ui.geometry.Offset {
-                if (available.y < -1f) tucked = true
-                if (available.y > 1f) tucked = false
-                if (available.y != 0f && app.serviceFanOpen) app.serviceFanOpen = false
+                val step = available.y
+                if (step != 0f) {
+                    run = if ((run >= 0f) == (step >= 0f)) run + step else step
+                    if (run < -tuckRun) tucked = true
+                    if (run > tuckRun) tucked = false
+                }
+                if (step != 0f && app.serviceFanOpen) app.serviceFanOpen = false
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset,
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                // Arrivé en haut de la page, le bouton revient toujours.
+                if (available.y > 0f) { run = 0f; tucked = false }
                 return androidx.compose.ui.geometry.Offset.Zero
             }
         }
     }
     val reduceMotion = com.nexishub.app.ui.rememberReduceMotion()
     val buttonShown = showFab && (!tucked || app.serviceFanOpen)
+    // Un seul bloc blanc en bas, avec un trait fin en haut : le grand bouton
+    // au-dessus des onglets, comme le bouton « Jouer » de Chess.com (choix de
+    // Ben du 2026-12-26). Quand le bouton se range, le bloc redevient les
+    // onglets seuls ; la page s'arrête toujours au-dessus du bloc.
     val hide by androidx.compose.animation.core.animateFloatAsState(
         if (buttonShown) 0f else 1f,
-        if (reduceMotion) tween(0) else tween(220), label = "demande-rangee",
+        if (reduceMotion) tween(0) else tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        label = "demande-rangee",
     )
     val buttonRoom by androidx.compose.animation.core.animateDpAsState(
-        if (buttonShown) REQUEST_FACE + REQUEST_RIM + REQUEST_GAP * 2 else 0.dp,
-        if (reduceMotion) tween(0) else tween(220), label = "demande-place",
+        if (buttonShown) REQUEST_GAP + REQUEST_FACE + REQUEST_RIM + REQUEST_TO_TABS else 0.dp,
+        if (reduceMotion) tween(0) else tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        label = "demande-place",
     )
+    // Hauteur du bloc entier (bouton et onglets) et des onglets seuls.
     var barHeight by remember { mutableStateOf(0.dp) }
+    var tabsHeight by remember { mutableStateOf(0.dp) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
 
     // Barre Nexis (choix de Ben du 2026-12-23) : icônes pleines ou au trait,
     // et une bulle de verre qui glisse d'un onglet à l'autre (ui/Onglets.kt).
@@ -334,18 +362,28 @@ fun Shell(start: Capture?) {
                 bottomBar = {
                     // La barre prend la couleur du profil ouvert : bleu client,
                     // le même bleu pour le prestataire, marine entreprise.
-                    NexisBarreOnglets(
-                        items.filter { shown(it.index) }, tab,
-                        navy = app.orgSpaceId != null,
-                        // Deux touchers sur le Profil : « Changer de profil », comme sur Facebook.
-                        onDoubleTap = { if (it == 3 && app.profileSpaces.size > 1) app.switchingProfile = true },
-                        onSelect = { tab = it },
-                    )
+                    Column(Modifier.fillMaxWidth()) {
+                        // La place du grand bouton, dans le même blanc que les onglets ;
+                        // le bouton lui-même est posé par-dessus, avec l'éventail.
+                        if (app.orgSpaceId == null) {
+                            HorizontalDivider(thickness = 0.5.dp, color = p.line)
+                            Box(Modifier.fillMaxWidth().height(buttonRoom).background(p.surface))
+                        }
+                        NexisBarreOnglets(
+                            items.filter { shown(it.index) }, tab,
+                            navy = app.orgSpaceId != null,
+                            topLine = false,
+                            // Deux touchers sur le Profil : « Changer de profil », comme sur Facebook.
+                            onDoubleTap = { if (it == 3 && app.profileSpaces.size > 1) app.switchingProfile = true },
+                            onSelect = { tab = it },
+                            modifier = Modifier.onSizeChanged { tabsHeight = with(density) { it.height.toDp() } },
+                        )
+                    }
                 },
             ) { padding ->
                 barHeight = padding.calculateBottomPadding()
                 Box(
-                    Modifier.padding(bottom = barHeight + buttonRoom)
+                    Modifier.padding(bottom = barHeight)
                         .nestedScroll(scrollWatch),
                 ) {
                     val orgId = app.orgSpaceId
@@ -366,13 +404,15 @@ fun Shell(start: Capture?) {
                 }
             }
             // « Demander un service » et l'éventail du « × » (choix de Ben du
-            // 2026-12-25), par-dessus la barre : le fond s'assombrit partout.
+            // 2026-12-25), dans le bloc du bas : le fond s'assombrit au-dessus.
             if (showFab) {
                 val label = kept?.let { app.t("reqResumeKept", "service" to it.serviceName(app.language)) }
                     ?: app.t("requestService")
                 ServiceFanLayer(
                     app, app.serviceFanOpen, onClose = { app.serviceFanOpen = false },
-                    bottom = barHeight + REQUEST_GAP,
+                    bottom = tabsHeight + REQUEST_TO_TABS,
+                    // Le bloc du bas reste net : le « × » s'y trouve.
+                    veilBottom = barHeight,
                 ) {
                     if (hide < 1f) {
                         RequestServiceFab(
@@ -384,8 +424,10 @@ fun Shell(start: Capture?) {
                                 else app.serviceFanOpen = !app.serviceFanOpen
                             },
                             modifier = Modifier.graphicsLayer {
-                                alpha = 1f - hide
-                                translationY = hide * (REQUEST_FACE + REQUEST_GAP).toPx()
+                                // Il s'efface un peu avant que sa place ne se referme,
+                                // et descend doucement derrière les onglets.
+                                alpha = (1f - hide * 1.6f).coerceIn(0f, 1f)
+                                translationY = hide * (REQUEST_FACE / 2).toPx()
                             },
                         )
                     }
