@@ -181,6 +181,9 @@ struct NexisTabBar: View {
             }
         }
         .overlay(alignment: .top) { Rectangle().fill(navy ? Color.clear : Nexis.line).frame(height: 0.5) }
+        // Un petit tic quand on change d'onglet (pas quand on retouche
+        // l'onglet déjà ouvert).
+        .sensoryFeedback(.selection, trigger: tab)
     }
 
     /// L'onglet ouvert en marine plein (blanc la nuit et sur la barre marine).

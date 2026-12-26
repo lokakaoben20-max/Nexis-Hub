@@ -154,6 +154,8 @@ fun NexisBarreOnglets(
     val offColor = if (navy) Color.White.copy(alpha = 0.62f) else p.muted
     if (navy) NavigationBarIcons(light = true)
     var lastTap by remember { mutableStateOf(-1 to 0L) }
+    // Un petit tic quand on change d'onglet (pas quand on retouche l'onglet ouvert).
+    TickOnChange(selected)
     Column(Modifier.fillMaxWidth().then(if (navy) Modifier.background(Nexis.orgGradient) else Modifier.background(p.surface))) {
         if (!navy) HorizontalDivider(thickness = 0.5.dp, color = p.line)
         Row(

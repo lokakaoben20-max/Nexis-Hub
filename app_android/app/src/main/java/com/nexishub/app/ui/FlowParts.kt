@@ -361,6 +361,7 @@ private fun StepDot(state: StepState, p: NexisPalette) {
 fun RadioDot(selected: Boolean) {
     val p = LocalPalette.current
     val dot by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.6f), label = "choix")
+    TickWhenSelected(selected)
     Box(
         Modifier.size(24.dp).border(2.dp, if (selected) Nexis.brand else p.ink, CircleShape).padding(5.dp)
             .graphicsLayer { scaleX = 0.2f + 0.8f * dot; scaleY = 0.2f + 0.8f * dot; alpha = dot }
@@ -591,6 +592,7 @@ fun <T> NexisChoix(options: List<Pair<T, String>>, selected: T, onSelect: (T) ->
     val org = LocalOrgSpace.current
     val reduceMotion = rememberReduceMotion()
     val index = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    TickOnChange(index)
     val position by animateFloatAsState(
         index.toFloat(),
         if (reduceMotion) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.7f, stiffness = 500f),
@@ -655,6 +657,7 @@ fun NexisSwitch(
         label = "interrupteur",
     )
     val track = if (checked) tint else pick(0xFFD5DCE7, 0xFF2D3D5A)
+    ToggleFeel(checked)
     Box(
         modifier.size(width = 54.dp, height = 32.dp)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }

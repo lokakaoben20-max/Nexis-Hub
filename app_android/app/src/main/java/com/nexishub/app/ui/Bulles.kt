@@ -144,6 +144,9 @@ fun bulleDegrade(): Brush {
 fun rememberGeste(joue: Int, sonne: Boolean = false): State<Float> {
     val reduceMotion = rememberReduceMotion()
     val t = remember { Animatable(0f) }
+    // Un toucher léger à chaque toucher de la bulle, même avec la réduction
+    // des animations (la vibration n'est pas un mouvement).
+    TapFeel(joue)
     LaunchedEffect(joue, sonne, reduceMotion) {
         if (reduceMotion) { t.snapTo(0f); return@LaunchedEffect }
         if (joue > 0) {
