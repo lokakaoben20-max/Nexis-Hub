@@ -1,34 +1,97 @@
 import SwiftUI
 
-/// Barre d'onglets de Nexis (choix de Ben du 2026-12-23, maquette
-/// « Barre plate NexisHub ») : une barre plate tout en bas, la même que sur
-/// Android, avec des icônes pleines dessinées pour Nexis (la maison avec sa
-/// porte, la mallette, le portefeuille, la personne). Marine au repos, dans
-/// la teinte de l'espace quand l'onglet est ouvert, sur une pastille claire
-/// qui glisse et gonfle un instant comme du verre quand on touche. Elle
-/// remplace la barre du système. Avec « Réduire les animations », rien ne
-/// bouge. Même barre sur Android (ui/Onglets.kt).
+/// Barre d'onglets de Nexis (choix de Ben du 2026-12-26, maquette
+/// « Onglets NexisHub animés ») : une barre plate tout en bas, la même que
+/// sur Android, sans pastille. Un onglet fermé est un contour gris épais et
+/// arrondi ; l'onglet ouvert prend la même forme, pleine, en marine (blanc
+/// la nuit), avec un détail qui n'apparaît qu'à ce moment : l'ouverture
+/// ronde de la maison, la coche sur les cartes de mission, le rabat plein du
+/// portefeuille, la cravate du profil. L'icône fait un petit rebond quand on
+/// l'ouvre ; avec « Réduire les animations », rien ne bouge. Même barre sur
+/// Android (ui/Onglets.kt), mêmes tracés.
 enum Onglet {
     case accueil, missions, portefeuille, profil
 
-    /// Tracés de la grille 24 × 24 (0 = départ, 1 = ligne, 2 = courbe,
-    /// 3 = fermeture) : la forme pleine, les parties évidées (porte de la
-    /// mallette, fermoir, tête…), puis les petits points remis par-dessus.
-    var calques: (plein: [Double], creux: [Double], points: [Double]) {
-        switch self {
-        case .accueil: return ([0, 12, 3.4, 2, 12.5, 3.4, 13, 3.6, 13.4, 3.9, 1, 19.5, 8.9, 2, 20.1, 9.4, 20.5, 10.2, 20.5, 11, 1, 20.5, 19, 2, 20.5, 20.325, 19.425, 21.4, 18.1, 21.4, 1, 14.5, 21.4, 1, 14.5, 16.3, 2, 14.5, 14.919, 13.381, 13.8, 12, 13.8, 2, 10.619, 13.8, 9.5, 14.919, 9.5, 16.3, 1, 9.5, 21.4, 1, 5.9, 21.4, 2, 4.575, 21.4, 3.5, 20.325, 3.5, 19, 1, 3.5, 11, 2, 3.5, 10.2, 3.9, 9.4, 4.5, 8.9, 1, 10.6, 3.9, 2, 11, 3.6, 11.5, 3.4, 12, 3.4, 3],
-                           [],
-                           [])
-        case .missions: return ([0, 10.1, 2.6, 1, 13.9, 2.6, 2, 14.404, 2.6, 14.887, 2.8, 15.244, 3.156, 2, 15.6, 3.513, 15.8, 3.996, 15.8, 4.5, 1, 15.8, 5.9, 2, 15.8, 6.404, 15.6, 6.887, 15.244, 7.244, 2, 14.887, 7.6, 14.404, 7.8, 13.9, 7.8, 1, 10.1, 7.8, 2, 9.596, 7.8, 9.113, 7.6, 8.756, 7.244, 2, 8.4, 6.887, 8.2, 6.404, 8.2, 5.9, 1, 8.2, 4.5, 2, 8.2, 3.996, 8.4, 3.513, 8.756, 3.156, 2, 9.113, 2.8, 9.596, 2.6, 10.1, 2.6, 3, 0, 5.6, 6.6, 1, 18.4, 6.6, 2, 19.946, 6.6, 21.2, 7.854, 21.2, 9.4, 1, 21.2, 17.8, 2, 21.2, 18.543, 20.905, 19.255, 20.38, 19.78, 2, 19.855, 20.305, 19.143, 20.6, 18.4, 20.6, 1, 5.6, 20.6, 2, 4.857, 20.6, 4.145, 20.305, 3.62, 19.78, 2, 3.095, 19.255, 2.8, 18.543, 2.8, 17.8, 1, 2.8, 9.4, 2, 2.8, 7.854, 4.054, 6.6, 5.6, 6.6, 3],
-                           [0, 10.8, 4.4, 1, 13.2, 4.4, 2, 13.412, 4.4, 13.616, 4.484, 13.766, 4.634, 2, 13.916, 4.784, 14, 4.988, 14, 5.2, 1, 14, 5.8, 2, 14, 6.012, 13.916, 6.216, 13.766, 6.366, 2, 13.616, 6.516, 13.412, 6.6, 13.2, 6.6, 1, 10.8, 6.6, 2, 10.588, 6.6, 10.384, 6.516, 10.234, 6.366, 2, 10.084, 6.216, 10, 6.012, 10, 5.8, 1, 10, 5.2, 2, 10, 4.988, 10.084, 4.784, 10.234, 4.634, 2, 10.384, 4.484, 10.588, 4.4, 10.8, 4.4, 3, 0, 2.8, 11.9, 1, 10, 11.9, 1, 10, 13.3, 1, 2.8, 13.3, 3, 0, 14, 11.9, 1, 21.2, 11.9, 1, 21.2, 13.3, 1, 14, 13.3, 3, 0, 11, 11, 1, 13, 11, 2, 13.552, 11, 14, 11.448, 14, 12, 1, 14, 13.2, 2, 14, 13.752, 13.552, 14.2, 13, 14.2, 1, 11, 14.2, 2, 10.448, 14.2, 10, 13.752, 10, 13.2, 1, 10, 12, 2, 10, 11.448, 10.448, 11, 11, 11, 3],
-                           [0, 11.2, 11.7, 1, 12.8, 11.7, 2, 13.076, 11.7, 13.3, 11.924, 13.3, 12.2, 1, 13.3, 13, 2, 13.3, 13.276, 13.076, 13.5, 12.8, 13.5, 1, 11.2, 13.5, 2, 10.924, 13.5, 10.7, 13.276, 10.7, 13, 1, 10.7, 12.2, 2, 10.7, 11.924, 10.924, 11.7, 11.2, 11.7, 3])
-        case .portefeuille: return ([0, 5, 6.9, 1, 15.3, 3.8, 2, 15.778, 3.647, 16.297, 3.701, 16.734, 3.947, 2, 17.171, 4.194, 17.485, 4.612, 17.6, 5.1, 1, 18.1, 6.9, 3, 0, 5.8, 6.8, 1, 18.2, 6.8, 2, 18.996, 6.8, 19.759, 7.116, 20.321, 7.679, 2, 20.884, 8.241, 21.2, 9.004, 21.2, 9.8, 1, 21.2, 18, 2, 21.2, 19.657, 19.857, 21, 18.2, 21, 1, 5.8, 21, 2, 4.143, 21, 2.8, 19.657, 2.8, 18, 1, 2.8, 9.8, 2, 2.8, 9.004, 3.116, 8.241, 3.679, 7.679, 2, 4.241, 7.116, 5.004, 6.8, 5.8, 6.8, 3],
-                           [0, 16.7, 11.4, 1, 19.3, 11.4, 2, 20.681, 11.4, 21.8, 12.519, 21.8, 13.9, 1, 21.8, 13.9, 2, 21.8, 15.281, 20.681, 16.4, 19.3, 16.4, 1, 16.7, 16.4, 2, 15.319, 16.4, 14.2, 15.281, 14.2, 13.9, 1, 14.2, 13.9, 2, 14.2, 12.519, 15.319, 11.4, 16.7, 11.4, 3],
-                           [0, 16.7, 12.8, 2, 16.992, 12.8, 17.272, 12.916, 17.478, 13.122, 2, 17.684, 13.328, 17.8, 13.608, 17.8, 13.9, 2, 17.8, 14.192, 17.684, 14.472, 17.478, 14.678, 2, 17.272, 14.884, 16.992, 15, 16.7, 15, 2, 16.092, 15, 15.6, 14.508, 15.6, 13.9, 2, 15.6, 13.292, 16.092, 12.8, 16.7, 12.8, 3])
-        case .profil: return ([0, 12, 2.6, 2, 17.191, 2.6, 21.4, 6.809, 21.4, 12, 2, 21.4, 17.191, 17.191, 21.4, 12, 21.4, 2, 6.809, 21.4, 2.6, 17.191, 2.6, 12, 2, 2.6, 6.809, 6.809, 2.6, 12, 2.6, 3],
-                           [0, 12, 6.3, 2, 13.712, 6.3, 15.1, 7.688, 15.1, 9.4, 2, 15.1, 11.112, 13.712, 12.5, 12, 12.5, 2, 10.288, 12.5, 8.9, 11.112, 8.9, 9.4, 2, 8.9, 7.688, 10.288, 6.3, 12, 6.3, 3, 0, 6.6, 17.9, 2, 7.7, 15.7, 9.6, 14.5, 12, 14.5, 2, 14.4, 14.5, 16.3, 15.7, 17.4, 17.9, 2, 14.362, 20.745, 9.638, 20.745, 6.6, 17.9, 3],
-                           [])
+    /// Les calques de l'icône, dans l'ordre, sur la grille 24 × 24 : fermé
+    /// (`ouvert` faux) ou ouvert. Tracés repris de la maquette validée.
+    func couches(ouvert: Bool) -> [Couche] {
+        switch (self, ouvert) {
+        case (.accueil, false): return [
+            Couche(.trait, 2.6, [0, 4.2, 11.6, 2, 4.2, 10.4, 4.7, 9.5, 5.6, 8.8, 1, 10.2, 5.2, 2, 11.3, 4.3, 12.7, 4.3, 13.8, 5.2, 1, 18.4, 8.8, 2, 19.3, 9.5, 19.8, 10.4, 19.8, 11.6, 1, 19.8, 16.6, 2, 19.8, 18.9, 18.6, 20.2, 16.4, 20.2, 1, 7.6, 20.2, 2, 5.4, 20.2, 4.2, 18.9, 4.2, 16.6, 3]),
+        ]
+        case (.accueil, true): return [
+            Couche(.plein, 0, [0, 4.2, 11.6, 2, 4.2, 10.4, 4.7, 9.5, 5.6, 8.8, 1, 10.2, 5.2, 2, 11.3, 4.3, 12.7, 4.3, 13.8, 5.2, 1, 18.4, 8.8, 2, 19.3, 9.5, 19.8, 10.4, 19.8, 11.6, 1, 19.8, 16.6, 2, 19.8, 18.9, 18.6, 20.2, 16.4, 20.2, 1, 7.6, 20.2, 2, 5.4, 20.2, 4.2, 18.9, 4.2, 16.6, 3]),
+            Couche(.creux, 0, [0, 9.7, 16.9, 1, 9.7, 15.2, 2, 9.7, 13.9, 10.7, 12.9, 12, 12.9, 2, 13.3, 12.9, 14.3, 13.9, 14.3, 15.2, 1, 14.3, 16.9, 2, 14.3, 17.4, 13.9, 17.8, 13.4, 17.8, 1, 10.6, 17.8, 2, 10.1, 17.8, 9.7, 17.4, 9.7, 16.9, 3]),
+        ]
+        case (.missions, false): return [
+            Couche(.trait, 2.6, [0, 4.899, 5.827, 1, 8.797, 4.927, 2, 10.615, 4.507, 11.735, 5.206, 12.155, 7.025, 1, 13.999, 15.015, 2, 14.419, 16.834, 13.72, 17.953, 11.901, 18.373, 1, 8.003, 19.273, 2, 6.185, 19.693, 5.065, 18.994, 4.645, 17.175, 1, 2.801, 9.185, 2, 2.381, 7.366, 3.08, 6.247, 4.899, 5.827, 3]),
+            Couche(.creux, 0, [0, 14.596, 4.115, 1, 18.688, 5.059, 2, 20.572, 5.494, 21.297, 6.654, 20.862, 8.538, 1, 18.882, 17.112, 2, 18.447, 18.996, 17.288, 19.72, 15.404, 19.285, 1, 11.312, 18.341, 2, 9.428, 17.906, 8.703, 16.746, 9.138, 14.862, 1, 11.118, 6.288, 2, 11.553, 4.404, 12.712, 3.68, 14.596, 4.115, 3]),
+            Couche(.trait, 2.6, [0, 14.596, 4.115, 1, 18.688, 5.059, 2, 20.572, 5.494, 21.297, 6.654, 20.862, 8.538, 1, 18.882, 17.112, 2, 18.447, 18.996, 17.288, 19.72, 15.404, 19.285, 1, 11.312, 18.341, 2, 9.428, 17.906, 8.703, 16.746, 9.138, 14.862, 1, 11.118, 6.288, 2, 11.553, 4.404, 12.712, 3.68, 14.596, 4.115, 3]),
+        ]
+        case (.missions, true): return [
+            Couche(.pale, 0, [0, 4.189, 5.209, 1, 8.476, 4.22, 2, 10.477, 3.758, 11.708, 4.527, 12.17, 6.528, 1, 14.199, 15.317, 2, 14.661, 17.317, 13.892, 18.549, 11.891, 19.011, 1, 7.604, 20, 2, 5.603, 20.462, 4.372, 19.693, 3.91, 17.692, 1, 1.881, 8.903, 2, 1.419, 6.903, 2.188, 5.671, 4.189, 5.209, 3]),
+            Couche(.plein, 0, [0, 14.856, 3.326, 1, 19.357, 4.365, 2, 21.429, 4.844, 22.226, 6.119, 21.748, 8.191, 1, 19.57, 17.623, 2, 19.092, 19.695, 17.817, 20.492, 15.744, 20.014, 1, 11.243, 18.975, 2, 9.171, 18.496, 8.374, 17.221, 8.852, 15.149, 1, 11.03, 5.717, 2, 11.508, 3.645, 12.783, 2.848, 14.856, 3.326, 3]),
+            Couche(.creuxTrait, 1.76, [0, 14.856, 3.326, 1, 19.357, 4.365, 2, 21.429, 4.844, 22.226, 6.119, 21.748, 8.191, 1, 19.57, 17.623, 2, 19.092, 19.695, 17.817, 20.492, 15.744, 20.014, 1, 11.243, 18.975, 2, 9.171, 18.496, 8.374, 17.221, 8.852, 15.149, 1, 11.03, 5.717, 2, 11.508, 3.645, 12.783, 2.848, 14.856, 3.326, 3]),
+            Couche(.creuxTrait, 2.64, [0, 12.39, 11.563, 1, 14.038, 14.201, 1, 18.887, 10.805]),
+        ]
+        case (.portefeuille, false): return [
+            Couche(.trait, 2.2, [0, 6.4, 7.6, 1, 6.4, 7.4, 2, 6.4, 5.667, 7.267, 4.8, 9, 4.8, 1, 18.6, 4.8, 2, 20.333, 4.8, 21.2, 5.667, 21.2, 7.4, 1, 21.2, 10.4]),
+            Couche(.creuxTrait, 5, [0, 5.6, 8.4, 1, 14.8, 8.4, 2, 16.8, 8.4, 17.8, 9.4, 17.8, 11.4, 1, 17.8, 17.4, 2, 17.8, 19.4, 16.8, 20.4, 14.8, 20.4, 1, 5.6, 20.4, 2, 3.6, 20.4, 2.6, 19.4, 2.6, 17.4, 1, 2.6, 11.4, 2, 2.6, 9.4, 3.6, 8.4, 5.6, 8.4, 3]),
+            Couche(.creux, 0, [0, 5.6, 8.4, 1, 14.8, 8.4, 2, 16.8, 8.4, 17.8, 9.4, 17.8, 11.4, 1, 17.8, 17.4, 2, 17.8, 19.4, 16.8, 20.4, 14.8, 20.4, 1, 5.6, 20.4, 2, 3.6, 20.4, 2.6, 19.4, 2.6, 17.4, 1, 2.6, 11.4, 2, 2.6, 9.4, 3.6, 8.4, 5.6, 8.4, 3]),
+            Couche(.trait, 2.2, [0, 5.6, 8.4, 1, 14.8, 8.4, 2, 16.8, 8.4, 17.8, 9.4, 17.8, 11.4, 1, 17.8, 17.4, 2, 17.8, 19.4, 16.8, 20.4, 14.8, 20.4, 1, 5.6, 20.4, 2, 3.6, 20.4, 2.6, 19.4, 2.6, 17.4, 1, 2.6, 11.4, 2, 2.6, 9.4, 3.6, 8.4, 5.6, 8.4, 3]),
+            Couche(.creuxTrait, 4.6, [0, 15.4, 11.4, 1, 19.6, 11.4, 2, 20.667, 11.4, 21.2, 11.933, 21.2, 13, 1, 21.2, 15, 2, 21.2, 16.067, 20.667, 16.6, 19.6, 16.6, 1, 15.4, 16.6, 2, 13.667, 16.6, 12.8, 15.733, 12.8, 14, 2, 12.8, 12.267, 13.667, 11.4, 15.4, 11.4, 3]),
+            Couche(.creux, 0, [0, 15.4, 11.4, 1, 19.6, 11.4, 2, 20.667, 11.4, 21.2, 11.933, 21.2, 13, 1, 21.2, 15, 2, 21.2, 16.067, 20.667, 16.6, 19.6, 16.6, 1, 15.4, 16.6, 2, 13.667, 16.6, 12.8, 15.733, 12.8, 14, 2, 12.8, 12.267, 13.667, 11.4, 15.4, 11.4, 3]),
+            Couche(.trait, 2.2, [0, 15.4, 11.4, 1, 19.6, 11.4, 2, 20.667, 11.4, 21.2, 11.933, 21.2, 13, 1, 21.2, 15, 2, 21.2, 16.067, 20.667, 16.6, 19.6, 16.6, 1, 15.4, 16.6, 2, 13.667, 16.6, 12.8, 15.733, 12.8, 14, 2, 12.8, 12.267, 13.667, 11.4, 15.4, 11.4, 3]),
+            Couche(.plein, 0, [0, 15.6, 12.9, 2, 16.208, 12.9, 16.7, 13.392, 16.7, 14, 2, 16.7, 14.608, 16.208, 15.1, 15.6, 15.1, 2, 14.992, 15.1, 14.5, 14.608, 14.5, 14, 2, 14.5, 13.392, 14.992, 12.9, 15.6, 12.9, 3]),
+        ]
+        case (.portefeuille, true): return [
+            Couche(.trait, 2.2, [0, 6.4, 7.6, 1, 6.4, 7.4, 2, 6.4, 5.667, 7.267, 4.8, 9, 4.8, 1, 18.6, 4.8, 2, 20.333, 4.8, 21.2, 5.667, 21.2, 7.4, 1, 21.2, 10.4]),
+            Couche(.creuxTrait, 3, [0, 5.6, 8.4, 1, 14.8, 8.4, 2, 16.8, 8.4, 17.8, 9.4, 17.8, 11.4, 1, 17.8, 17.4, 2, 17.8, 19.4, 16.8, 20.4, 14.8, 20.4, 1, 5.6, 20.4, 2, 3.6, 20.4, 2.6, 19.4, 2.6, 17.4, 1, 2.6, 11.4, 2, 2.6, 9.4, 3.6, 8.4, 5.6, 8.4, 3]),
+            Couche(.plein, 0, [0, 5.6, 8.4, 1, 14.8, 8.4, 2, 16.8, 8.4, 17.8, 9.4, 17.8, 11.4, 1, 17.8, 17.4, 2, 17.8, 19.4, 16.8, 20.4, 14.8, 20.4, 1, 5.6, 20.4, 2, 3.6, 20.4, 2.6, 19.4, 2.6, 17.4, 1, 2.6, 11.4, 2, 2.6, 9.4, 3.6, 8.4, 5.6, 8.4, 3]),
+            Couche(.plein, 0, [0, 15.4, 11.4, 1, 19.6, 11.4, 2, 20.667, 11.4, 21.2, 11.933, 21.2, 13, 1, 21.2, 15, 2, 21.2, 16.067, 20.667, 16.6, 19.6, 16.6, 1, 15.4, 16.6, 2, 13.667, 16.6, 12.8, 15.733, 12.8, 14, 2, 12.8, 12.267, 13.667, 11.4, 15.4, 11.4, 3]),
+            Couche(.creuxTrait, 1.6, [0, 15.4, 11.4, 1, 19.6, 11.4, 2, 20.667, 11.4, 21.2, 11.933, 21.2, 13, 1, 21.2, 15, 2, 21.2, 16.067, 20.667, 16.6, 19.6, 16.6, 1, 15.4, 16.6, 2, 13.667, 16.6, 12.8, 15.733, 12.8, 14, 2, 12.8, 12.267, 13.667, 11.4, 15.4, 11.4, 3]),
+            Couche(.creux, 0, [0, 15.6, 12.9, 2, 16.208, 12.9, 16.7, 13.392, 16.7, 14, 2, 16.7, 14.608, 16.208, 15.1, 15.6, 15.1, 2, 14.992, 15.1, 14.5, 14.608, 14.5, 14, 2, 14.5, 13.392, 14.992, 12.9, 15.6, 12.9, 3]),
+        ]
+        case (.profil, false): return [
+            Couche(.trait, 2.6, [0, 12, 3.3, 2, 14.154, 3.3, 15.9, 5.046, 15.9, 7.2, 2, 15.9, 9.354, 14.154, 11.1, 12, 11.1, 2, 9.846, 11.1, 8.1, 9.354, 8.1, 7.2, 2, 8.1, 5.046, 9.846, 3.3, 12, 3.3, 3]),
+            Couche(.trait, 2.6, [0, 4, 19.4, 2, 4.133, 15.4, 5.933, 13.4, 9.4, 13.4, 1, 14.6, 13.4, 2, 18.067, 13.4, 19.867, 15.4, 20, 19.4, 2, 20, 19.933, 19.733, 20.2, 19.2, 20.2, 1, 4.8, 20.2, 2, 4.267, 20.2, 4, 19.933, 4, 19.4, 3]),
+        ]
+        case (.profil, true): return [
+            Couche(.plein, 0, [0, 12, 2.6, 2, 14.43, 2.6, 16.4, 4.57, 16.4, 7, 2, 16.4, 9.43, 14.43, 11.4, 12, 11.4, 2, 9.57, 11.4, 7.6, 9.43, 7.6, 7, 2, 7.6, 4.57, 9.57, 2.6, 12, 2.6, 3]),
+            Couche(.plein, 0, [0, 3.2, 19.4, 2, 3.333, 15.533, 5.2, 13.2, 8.8, 12.4, 1, 15.2, 12.4, 2, 18.8, 13.2, 20.667, 15.533, 20.8, 19.4, 2, 20.8, 20.333, 20.333, 20.8, 19.4, 20.8, 1, 4.6, 20.8, 2, 3.667, 20.8, 3.2, 20.333, 3.2, 19.4, 3]),
+            Couche(.creux, 0, [0, 9, 12.4, 1, 12, 20.4, 1, 15, 12.4, 3]),
+            Couche(.plein, 0, [0, 11, 12.9, 1, 13, 12.9, 1, 12.7, 14.3, 1, 11.3, 14.3, 3]),
+            Couche(.plein, 0, [0, 11.3, 14.8, 1, 12.7, 14.8, 1, 13.2, 18.4, 1, 12, 19.8, 1, 10.8, 18.4, 3]),
+        ]
         }
+    }
+}
+
+/// Un calque d'icône d'onglet. Les tracés : 0 = départ, 1 = ligne,
+/// 2 = courbe, 3 = fermeture.
+struct Couche {
+    enum Genre {
+        /// Rempli de la couleur de l'onglet.
+        case plein
+        /// Rempli d'un ton clair de la couleur (la carte de derrière).
+        case pale
+        /// Un trait arrondi de la couleur.
+        case trait
+        /// Évidé : laisse voir la barre derrière.
+        case creux
+        /// Un trait évidé, qui sépare deux parties.
+        case creuxTrait
+    }
+
+    let genre: Genre
+    /// Épaisseur du trait, en unités de la grille.
+    let largeur: Double
+    let data: [Double]
+
+    init(_ genre: Genre, _ largeur: Double, _ data: [Double]) {
+        self.genre = genre
+        self.largeur = largeur
+        self.data = data
     }
 }
 
@@ -39,152 +102,75 @@ struct NexisTabItem: Identifiable {
     var id: AppTab { tab }
 }
 
-/// Le geste de chaque icône quand on ouvre son onglet (choix de Ben du
-/// 2026-12-23, maquette « Changements NexisHub ») : la porte de la maison
-/// s'ouvre, la poignée de la mallette se lève, un billet sort du
-/// portefeuille, la tête fait oui. Les parties qui bougent sont des
-/// sous-tracés des calques, repérés par leur rang.
-struct GesteOnglet {
-    var pleinMobile: Set<Int> = []
-    var creuxMobile: Set<Int> = []
-    /// Montée de la partie mobile, en unités de la grille 24 × 24.
-    var montee: Double = 0
-    /// Rotation de la partie mobile, en degrés, autour de `pivot`.
-    var angle: Double = 0
-    var pivot = UnitPoint.center
-    /// La maison : une porte qui apparaît puis s'ouvre.
-    var porte = false
-}
-
-extension Onglet {
-    var geste: GesteOnglet {
-        switch self {
-        case .accueil: return GesteOnglet(porte: true)
-        case .missions: return GesteOnglet(pleinMobile: [0], creuxMobile: [0], montee: 2.2)
-        case .portefeuille: return GesteOnglet(pleinMobile: [0], montee: 3, angle: -8, pivot: UnitPoint(x: 5 / 24, y: 6.9 / 24))
-        case .profil: return GesteOnglet(creuxMobile: [0], montee: 1.7)
-        }
-    }
-
-    /// La porte de la maison, dans l'ouverture du calque.
-    static let porte: [Double] = [0, 9.5, 21.4, 1, 9.5, 16.3, 2, 9.5, 14.919, 10.619, 13.8, 12, 13.8,
-                                  2, 13.381, 13.8, 14.5, 14.919, 14.5, 16.3, 1, 14.5, 21.4, 3]
-}
-
-/// Découpe un tracé en sous-tracés (chacun finit par une fermeture).
-func sousTraces(_ data: [Double]) -> [[Double]] {
-    var parts: [[Double]] = []
-    var current: [Double] = []
-    var i = 0
-    while i < data.count {
-        let op = Int(data[i])
-        let n = op == 2 ? 7 : op == 3 ? 1 : 3
-        current.append(contentsOf: data[i ..< min(i + n, data.count)])
-        i += n
-        if op == 3 { parts.append(current); current = [] }
-    }
-    if !current.isEmpty { parts.append(current) }
-    return parts
-}
-
-/// Les sous-tracés d'un calque gardés (`mobile` vrai) ou laissés (faux).
-private func choisir(_ data: [Double], _ rangs: Set<Int>, mobile: Bool) -> [Double] {
-    sousTraces(data).enumerated().filter { rangs.contains($0.offset) == mobile }.flatMap(\.element)
-}
-
-/// Les valeurs du geste : le rebond de l'icône et l'avancée du geste.
-private struct ValeursGeste {
-    var scale = 1.0
-    var phase = 1.0
-}
-
-/// L'icône d'un onglet : un petit rebond et son geste quand on l'ouvre. Les
-/// parties évidées laissent voir la pastille derrière.
+/// L'icône d'un onglet, fermée ou ouverte, avec un petit rebond à l'ouverture.
 struct OngletIcone: View {
     let onglet: Onglet
     let on: Bool
-    let tint: Color
-    /// La couleur des onglets fermés (blanc sur la barre marine).
-    var off: Color = Nexis.ink
+    let couleur: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        // Onglets sobres (choix de Ben du 2026-12-24, maquette « Concordance
-        // NexisHub », version A) : l'icône change seulement de couleur, sans
-        // geste ni rebond ; c'est la pastille de verre qui bouge.
-        let couleur = on ? tint : off
-        dessin(couleur, phase: 1)
-            .frame(width: 27, height: 27)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: on)
-            .accessibilityHidden(true)
-    }
-
-    private func dessin(_ couleur: Color, phase: Double) -> some View {
-        let c = onglet.calques
-        let g = onglet.geste
-        let k = 27.0 / 24
-        let lift = sin(.pi * phase)
-        // La porte apparaît, pivote sur son bord gauche, puis s'efface.
-        let porteVue = phase < 0.25 ? phase / 0.25 : phase > 0.85 ? max(0, (1 - phase) / 0.15) : 1
-        let porteLargeur = phase < 0.25 ? 1 : max(0.1, 1 - (phase - 0.25) / 0.55 * 0.9)
-        return ZStack {
-            BulleForme(data: choisir(c.plein, g.pleinMobile, mobile: false)).fill(couleur)
-            BulleForme(data: choisir(c.plein, g.pleinMobile, mobile: true)).fill(couleur)
-                .rotationEffect(.degrees(g.angle * lift), anchor: g.pivot)
-                .offset(y: -g.montee * lift * k)
-            BulleForme(data: choisir(c.creux, g.creuxMobile, mobile: false)).fill(Color.black).blendMode(.destinationOut)
-            BulleForme(data: choisir(c.creux, g.creuxMobile, mobile: true)).fill(Color.black).blendMode(.destinationOut)
-                .offset(y: -g.montee * lift * k)
-            BulleForme(data: c.points).fill(couleur)
-            if g.porte {
-                BulleForme(data: Onglet.porte).fill(couleur)
-                    .opacity(porteVue)
-                    .scaleEffect(x: porteLargeur, y: 1, anchor: UnitPoint(x: 9.5 / 24, y: 0.5))
+        let couches = onglet.couches(ouvert: on)
+        Canvas { ctx, size in
+            let rect = CGRect(origin: .zero, size: size)
+            let k = size.width / 24
+            for c in couches {
+                let path = BulleForme(data: c.data).path(in: rect)
+                let style = StrokeStyle(lineWidth: c.largeur * k, lineCap: .round, lineJoin: .round)
+                switch c.genre {
+                case .plein:
+                    ctx.blendMode = .normal
+                    ctx.fill(path, with: .color(couleur))
+                case .pale:
+                    ctx.blendMode = .normal
+                    ctx.fill(path, with: .color(couleur.opacity(0.38)))
+                case .trait:
+                    ctx.blendMode = .normal
+                    ctx.stroke(path, with: .color(couleur), style: style)
+                case .creux:
+                    ctx.blendMode = .destinationOut
+                    ctx.fill(path, with: .color(.black))
+                case .creuxTrait:
+                    ctx.blendMode = .destinationOut
+                    ctx.stroke(path, with: .color(.black), style: style)
+                }
             }
         }
-        .compositingGroup()
+        .frame(width: 28, height: 28)
+        .keyframeAnimator(initialValue: 1.0, trigger: on) { vue, echelle in
+            vue.scaleEffect(echelle)
+        } keyframes: { _ in
+            if on && !reduceMotion {
+                CubicKeyframe(0.78, duration: 0.01)
+                SpringKeyframe(1.12, duration: 0.2, spring: .snappy)
+                SpringKeyframe(1.0, duration: 0.22, spring: .smooth)
+            } else {
+                LinearKeyframe(1.0, duration: 0.01)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
 struct NexisTabBar: View {
-    @Environment(\.colorScheme) private var scheme
     @Binding var tab: AppTab
     let items: [NexisTabItem]
-    let tint: Color
     /// Espace entreprise : la barre prend le marine de la barre du haut, les
-    /// icônes en blanc et l'onglet ouvert en blanc léger avec un petit trait
+    /// icônes en blanc et l'onglet ouvert en blanc avec un petit trait
     /// dessous (choix de Ben du 2026-12-24, maquette « Barre du bas marine NexisHub »).
     var navy = false
     /// Deux touchers rapides sur un onglet (le Profil ouvre « Changer de profil »).
     var onDoubleTap: ((AppTab) -> Void)? = nil
     @State private var lastTap: (tab: AppTab, at: Date)? = nil
-    /// Bords gauche et droit de la bulle de verre.
-    @State private var left: CGFloat = 0
-    @State private var right: CGFloat = 0
-    /// Vrai pendant le petit gonflement de la pastille.
-    @State private var pressed = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        GeometryReader { geo in
-            let width = geo.size.width / CGFloat(max(items.count, 1))
-            ZStack(alignment: .topLeading) {
-                lens
-                    .frame(width: max(right - left, 0), height: 60)
-                    .offset(x: left, y: 3)
-                HStack(spacing: 0) {
-                    ForEach(items) { item in
-                        button(item, width: width)
-                    }
-                }
+        HStack(spacing: 10) {
+            ForEach(items) { item in
+                button(item)
             }
-            .onAppear { snap(width) }
-            .onChange(of: geo.size.width) { snap(width) }
-            .onChange(of: items.map(\.tab)) { snap(width) }
-            .onChange(of: tab) { old, new in move(from: old, to: new, width: width) }
         }
         .frame(height: 66)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 2)
         .background {
@@ -197,24 +183,12 @@ struct NexisTabBar: View {
         .overlay(alignment: .top) { Rectangle().fill(navy ? Color.clear : Nexis.line).frame(height: 0.5) }
     }
 
-    /// Sur la barre marine, l'onglet ouvert est blanc, les autres blanc passé.
-    private var onColor: Color { navy ? Color.white : tint }
-    /// Les onglets fermés en gris, comme Winix (choix de Ben du 2026-12-25).
+    /// L'onglet ouvert en marine plein (blanc la nuit et sur la barre marine).
+    private var onColor: Color { navy ? Color.white : Nexis.ink }
+    /// Les onglets fermés en gris.
     private var offColor: Color { navy ? Color.white.opacity(0.62) : Nexis.muted }
 
-    /// La pastille de l'onglet ouvert : bleu clair, elle gonfle un instant
-    /// comme du verre quand on touche un onglet, puis se pose.
-    private var lens: some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        return shape
-            .fill(navy ? Color.white.opacity(pressed ? 0.2 : 0.14) : tint.opacity(pressed ? 0.16 : (scheme == .dark ? 0.18 : 0.10)))
-            .overlay(shape.strokeBorder(Color.white.opacity(pressed && scheme != .dark ? 0.9 : 0), lineWidth: 1))
-            .shadow(color: tint.opacity(pressed ? 0.22 : 0), radius: 10, y: 6)
-            .scaleEffect(x: pressed ? 1.12 : 1, y: pressed ? 1.2 : 1)
-            .allowsHitTesting(false)
-    }
-
-    private func button(_ item: NexisTabItem, width: CGFloat) -> some View {
+    private func button(_ item: NexisTabItem) -> some View {
         let on = item.tab == tab
         return Button {
             let now = Date.now
@@ -226,10 +200,10 @@ struct NexisTabBar: View {
             }
             tab = item.tab
         } label: {
-            VStack(spacing: 4) {
-                OngletIcone(onglet: item.onglet, on: on, tint: onColor, off: offColor)
+            VStack(spacing: 7) {
+                OngletIcone(onglet: item.onglet, on: on, couleur: on ? onColor : offColor)
                 Text(item.title)
-                    .font(.body(12, .semibold, relativeTo: .caption2))
+                    .font(.body(11.5, on ? .semibold : .medium, relativeTo: .caption2))
                     .foregroundStyle(on ? onColor : offColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -238,7 +212,7 @@ struct NexisTabBar: View {
                     Capsule().fill(Color.white).frame(width: 18, height: 3).opacity(on ? 1 : 0)
                 }
             }
-            .frame(width: width, height: 66)
+            .frame(maxWidth: .infinity, minHeight: 66)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -246,36 +220,5 @@ struct NexisTabBar: View {
         .profileSwitchSource("tab-\(item.tab)")
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
-    }
-
-    private func edges(_ index: Int, _ width: CGFloat) -> (CGFloat, CGFloat) {
-        (CGFloat(index) * width + 6, CGFloat(index + 1) * width - 6)
-    }
-
-    private func snap(_ width: CGFloat) {
-        guard let i = items.firstIndex(where: { $0.tab == tab }) else { left = 0; right = 0; return }
-        (left, right) = edges(i, width)
-    }
-
-    private func move(from old: AppTab, to new: AppTab, width: CGFloat) {
-        guard let to = items.firstIndex(where: { $0.tab == new }) else { snap(width); return }
-        let (l, r) = edges(to, width)
-        let from = items.firstIndex(where: { $0.tab == old }) ?? to
-        if reduceMotion || from == to {
-            left = l
-            right = r
-            return
-        }
-        // Pastille douce (choix de Ben du 2026-12-24, version A) : elle glisse
-        // d'un bloc, sans s'étirer ni rebondir ; l'effet de verre reste.
-        withAnimation(.spring(response: 0.36, dampingFraction: 1)) {
-            left = l
-            right = r
-        }
-        // La pastille gonfle un instant comme du verre, puis se pose.
-        withAnimation(.spring(response: 0.18, dampingFraction: 0.6)) { pressed = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            withAnimation(.spring(response: 0.36, dampingFraction: 0.55)) { pressed = false }
-        }
     }
 }

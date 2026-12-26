@@ -85,7 +85,7 @@ struct ShellView: View {
                     // au-dessus de lui : rien ne reste caché dessous.
                     Color.clear.frame(height: requestButtonShown ? RequestServiceButton.room : 0)
                         .allowsHitTesting(false)
-                    NexisTabBar(tab: $tab, items: tabItems, tint: barTint, navy: app.orgSpaceId != nil) { tapped in
+                    NexisTabBar(tab: $tab, items: tabItems, navy: app.orgSpaceId != nil) { tapped in
                         // Deux touchers sur le Profil : « Changer de profil »,
                         // comme sur Facebook.
                         if tapped == .profile && app.profileSpaces.count > 1 { app.openProfileSwitch(from: "tab-profile") }
