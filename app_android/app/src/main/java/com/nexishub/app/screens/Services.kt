@@ -2,6 +2,35 @@ package com.nexishub.app.screens
 
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,10 +46,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -50,8 +75,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -72,10 +95,7 @@ import com.nexishub.app.data.CatalogService
 import com.nexishub.app.ui.Illustration
 import com.nexishub.app.ui.IllustrationImage
 import com.nexishub.app.ui.LocalPalette
-import com.nexishub.app.ui.NewBadge
 import com.nexishub.app.ui.Pictogrammes
-import com.nexishub.app.ui.PictoParcours
-import com.nexishub.app.ui.PictoParcoursIcon
 import com.nexishub.app.ui.Nexis
 import com.nexishub.app.ui.PrimaryButton
 import com.nexishub.app.ui.ServiceTile
@@ -229,58 +249,157 @@ private fun ServiceGrid(
             specialtyMatch(it) != null
     }
     val kept = app.keptRequest
+    // Familles dans l'ordre du catalogue du serveur.
+    val families = filtered.groupBy { serviceFamilyKey(it.category) }.toList()
+    val list = rememberLazyListState()
+    val focusManager = LocalFocusManager.current
+    var searching by remember { mutableStateOf(false) }
+    // La recherche se range en loupe à côté du titre quand on descend, et
+    // revient en haut de page ou au toucher de la loupe (choix de Ben du 2026-12-26).
+    var compact by remember { mutableStateOf(false) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    LaunchedEffect(list) {
+        snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }.collect { (index, offset) ->
+            val atTop = index == 0 && offset <= with(density) { 4.dp.toPx() }
+            val past = index > 0 || offset > with(density) { TUCK_THRESHOLD.toPx() }
+            if (atTop) compact = false else if (past && !searching && query.isEmpty()) compact = true
+        }
+    }
+    val reduceMotion = com.nexishub.app.ui.rememberReduceMotion()
+    val motion = if (reduceMotion) tween<Float>(200) else tween(380, easing = FastOutSlowInEasing)
+    val titleSize by animateFloatAsState(if (compact) 13.5f else 16f, motion, label = "titre-services")
+    val searchFocus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxHeight(0.92f)) {
-        SheetHeader(app.t("whichService"), onBack = null, onClose = onClose)
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 100.dp),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 32.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        // Le titre, avec la loupe quand la recherche est rangée.
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(app.t(if (canRequest) "pickServiceHint" else "servicesComingSoon"), style = body(15, color = p.muted))
-                    OutlinedTextField(
-                        value = query, onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text(app.t("searchService")) },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                        singleLine = true, shape = RoundedCornerShape(28.dp), textStyle = body(16, color = p.ink),
+            RoundIconButton(Icons.Rounded.Close, app.t("close"), onClose)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                app.t("allServices"), style = title(16, color = p.ink).copy(fontSize = titleSize.sp), maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            AnimatedVisibility(
+                compact, enter = fadeIn(tween(250)) + scaleIn(initialScale = 0.6f),
+                exit = fadeOut(tween(200)) + scaleOut(targetScale = 0.6f),
+            ) {
+                RoundIconButton(Icons.Rounded.Search, app.t("searchService")) {
+                    compact = false
+                    scope.launch { delay(250); runCatching { searchFocus.requestFocus() } }
+                }
+            }
+        }
+        if (compact) Box(Modifier.fillMaxWidth().height(0.5.dp).background(p.line))
+        AnimatedVisibility(
+            !compact,
+            enter = if (reduceMotion) fadeIn(tween(200)) else expandVertically(tween(380)) + fadeIn(tween(300)),
+            exit = if (reduceMotion) fadeOut(tween(200)) else shrinkVertically(tween(380)) + fadeOut(tween(250)),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp).fillMaxWidth().height(48.dp).nexisCard(p)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = p.muted, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) Text(app.t("searchService"), style = body(15, color = p.muted), maxLines = 1)
+                    BasicTextField(
+                        query, { query = it }, singleLine = true, textStyle = body(15, color = p.ink),
+                        cursorBrush = SolidColor(Nexis.brand),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                        modifier = Modifier.fillMaxWidth().focusRequester(searchFocus).onFocusChanged { searching = it.isFocused },
                     )
-                    if (canRequest && needle.isEmpty() && kept != null) {
-                        KeptCard(kept, onResume = { resume(kept) }, onDelete = { app.keep(null) })
-                    }
-                    if (filtered.isEmpty()) {
-                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IllustrationImage(Illustration.AUCUN_RESULTAT, 170.dp)
-                            Text(app.t("noServiceMatches"), style = body(15, color = p.muted), textAlign = TextAlign.Center)
+                }
+                if (query.isNotEmpty()) {
+                    Icon(
+                        Icons.Rounded.Close, contentDescription = app.t("close"), tint = p.muted,
+                        modifier = Modifier.size(20.dp).clip(CircleShape).clickable { query = "" },
+                    )
+                }
+            }
+        }
+        LazyColumn(
+            state = list, modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (!canRequest) item { Text(app.t("servicesComingSoon"), style = body(14, color = p.muted)) }
+            if (canRequest && needle.isEmpty() && kept != null) item {
+                KeptCard(kept, onResume = { resume(kept) }, onDelete = { app.keep(null) })
+            }
+            if (filtered.isEmpty()) item {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IllustrationImage(Illustration.AUCUN_RESULTAT, 170.dp)
+                    Text(app.t("noServiceMatches"), style = body(15, color = p.muted), textAlign = TextAlign.Center)
+                }
+            }
+            items(families, key = { it.first }) { (family, items) ->
+                Column(Modifier.fillMaxWidth().nexisCard(p).padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 8.dp)) {
+                    Text(serviceFamilyTitle(family, app), style = title(12, color = p.muted).copy(fontSize = 11.5.sp), modifier = Modifier.padding(horizontal = 4.dp))
+                    Spacer(Modifier.height(8.dp))
+                    items.chunked(3).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { item ->
+                                ServiceCell(
+                                    item, tours[item.id] ?: 0, delays[item.id] ?: 0L,
+                                    if (canRequest) ({ onPick(item) }) else null,
+                                    match = specialtyMatch(item), modifier = Modifier.weight(1f),
+                                )
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
             }
-            items(filtered, key = { it.id }) { item ->
-                ServiceCell(
-                    item, tours[item.id] ?: 0, delays[item.id] ?: 0L, if (canRequest) ({ onPick(item) }) else null,
-                    match = specialtyMatch(item),
-                )
-            }
-            if (canRequest) item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(
-                    Modifier.fillMaxWidth().nexisCard(p).clickable(role = Role.Button, onClick = onDescribe).padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(44.dp).background(p.soft, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                        PictoParcoursIcon(PictoParcours.DECRIRE, size = 38.dp)
-                    }
-                    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                        Text(app.t("cantFindService"), style = body(15, FontWeight.SemiBold, p.ink))
-                        Text(app.t("cantFindHint"), style = body(13, color = p.muted))
-                    }
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = p.muted)
-                }
+        }
+        // « Décrire mon besoin », fixé en bas pendant tout le défilement.
+        if (canRequest) {
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(p.line))
+            Row(
+                Modifier.background(p.surface).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 8.dp)
+                    .navigationBarsPadding().fillMaxWidth().heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(Nexis.brand.copy(alpha = 0.1f))
+                    .clickable(role = Role.Button, onClickLabel = app.t("cantFindHint"), onClick = onDescribe)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.EditNote, contentDescription = null, tint = p.accent, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(app.t("describeNeed"), style = body(14, FontWeight.SemiBold, p.ink), modifier = Modifier.weight(1f))
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = p.muted)
             }
         }
     }
+}
+
+/** Bouton rond à contour fin, pour fermer la page ou rouvrir la recherche. */
+@Composable
+private fun RoundIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).background(p.surface, CircleShape).border(1.dp, p.edge, CircleShape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, contentDescription = null, tint = p.ink, modifier = Modifier.size(19.dp)) }
+}
+
+/** La famille d'un service, telle que le serveur la publie. */
+fun serviceFamilyKey(category: String?): String = category?.trim()?.takeIf { it.isNotEmpty() } ?: "Autre"
+
+/** Le titre d'une famille dans la langue de l'app ; une famille que l'app ne
+ * connaît pas garde le nom du serveur. */
+fun serviceFamilyTitle(key: String, app: com.nexishub.app.AppModel): String = when (key) {
+    "Maison" -> app.t("familyHome")
+    "Digital" -> app.t("familyDigital")
+    "Beauté" -> app.t("familyBeauty")
+    "Autre" -> app.t("familyOther")
+    else -> key
 }
 
 /** La demande laissée en route, à reprendre ou à effacer. */
@@ -308,34 +427,37 @@ private fun KeptCard(kept: KeptRequest, onResume: () -> Unit, onDelete: () -> Un
 }
 
 @Composable
-private fun ServiceCell(item: CatalogService, tour: Int, delayMs: Long, onClick: (() -> Unit)?, match: String? = null) {
+private fun ServiceCell(
+    item: CatalogService, tour: Int, delayMs: Long, onClick: (() -> Unit)?, match: String? = null,
+    modifier: Modifier = Modifier,
+) {
     val app = LocalApp.current
     val p = LocalPalette.current
-    val shape = RoundedCornerShape(20.dp)
+    val name = item.label(app.language)
     Column(
-        Modifier.heightIn(min = 112.dp).clip(shape).background(p.surface, shape).border(0.5.dp, p.line, shape)
+        modifier.heightIn(min = 70.dp).clip(RoundedCornerShape(12.dp))
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .padding(vertical = 12.dp, horizontal = 6.dp),
+            .semantics(mergeDescendants = true) {
+                contentDescription = if (item.isNew) app.t("fanNewService", "service" to name) else name
+            }
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
+        // Ronds de 40 dp et noms en 9,5 (choix de Ben du 2026-12-26).
         Box {
-            ServiceTile(item, 52.dp, tour, delayMs)
-            // La pastille déborde sur le coin du carré sans prendre de place :
-            // le carré reste centré dans la case, comme les autres.
+            ServiceTile(item, 40.dp, tour, delayMs)
             if (item.isNew) {
                 Box(
-                    Modifier.align(Alignment.TopEnd).layout { measurable, constraints ->
-                        val badge = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
-                        layout(0, 0) { badge.place(-badge.width + 16.dp.roundToPx(), -4.dp.roundToPx()) }
-                    },
-                ) { NewBadge() }
+                    Modifier.align(Alignment.TopEnd).size(9.dp)
+                        .background(Nexis.danger, CircleShape).border(2.dp, p.surface, CircleShape),
+                )
             }
         }
-        Text(item.label(app.language), style = body(13, FontWeight.SemiBold, p.ink), textAlign = TextAlign.Center, maxLines = 2)
+        Text(name, style = body(10, FontWeight.Medium, p.ink).copy(fontSize = 9.5.sp, lineHeight = 12.sp), textAlign = TextAlign.Center, maxLines = 2)
         if (match != null) {
             Text(
-                app.t("searchMatchSpecialty", "name" to match), style = body(12, color = p.accent),
+                app.t("searchMatchSpecialty", "name" to match), style = body(9, color = p.accent),
                 textAlign = TextAlign.Center, maxLines = 2,
             )
         }

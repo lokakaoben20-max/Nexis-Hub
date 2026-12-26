@@ -1015,6 +1015,13 @@
   "diagWriteNote": "The client reads it with your quote. Between 10 and 2,000 characters.",
   "heldShort": "{amount} held",
   "fanNewService": "{service}, new",
+  "yourServices": "Your services",
+  "searchResults": "Results",
+  "serviceJustAdded": "New on NexisHub",
+  "familyHome": "Home",
+  "familyDigital": "Digital",
+  "familyBeauty": "Beauty",
+  "familyOther": "Other services",
   "profileSwitchTitle": "Switch profile",
   "profilePassing": "Switching to your {kind} profile",
   "@profilePassing": {

@@ -438,6 +438,7 @@ class ServerRepository(
                 id = id, baseName = names["fr"] ?: id, color = service?.color ?: NEUTRAL,
                 translations = names, service = service, serverKey = key,
                 specialties = (0 until (specialties?.length() ?: 0)).mapNotNull { specialty(specialties!!.getJSONObject(it)) },
+                category = if (item.isNull("category")) null else item.optString("category").takeIf { it.isNotBlank() },
             )
         }
 

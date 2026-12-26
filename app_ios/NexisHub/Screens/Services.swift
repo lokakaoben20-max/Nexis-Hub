@@ -12,17 +12,26 @@ private struct Resumed {
     let refusal: String?
 }
 
-/// « Quel service ? » : le catalogue publié par le serveur, en grille,
-/// avec recherche. Ouvert en feuille (verre sur iOS 26 et 27).
+/// « Tous les services » (choix de Ben du 2026-12-26, maquette « Carte des
+/// services au-dessus de la recherche NexisHub ») : le catalogue publié par le
+/// serveur, rangé par famille dans des ronds. La recherche est en haut ; quand
+/// on descend, elle se range et une loupe apparaît à côté du titre, qui
+/// rétrécit un peu ; elle revient en haut de page ou au toucher de la loupe.
+/// « Décrire mon besoin » reste fixé en bas pendant tout le défilement.
+/// Ouvert en feuille par « Tout voir » de la carte des services.
 struct ServicePickerView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let onRequested: () -> Void
 
     @State private var catalog: [CatalogService] = []
     @State private var query = ""
     @State private var path: [PickerStep] = []
     @State private var resumed: Resumed?
+    /// La recherche rangée en loupe à côté du titre.
+    @State private var compact = false
+    @FocusState private var searching: Bool
 
     /// Le premier tour des pictogrammes ne se joue qu'une fois par appareil.
     @AppStorage("nexis.tourPictogrammesVu") private var tourSeen = false
@@ -31,58 +40,54 @@ struct ServicePickerView: View {
     @State private var tours: [String: Int] = [:]
     @State private var delays: [String: Double] = [:]
 
-    private let columns = [GridItem(.adaptive(minimum: 96), spacing: 12)]
+    /// Ce qu'il faut descendre pour ranger la recherche.
+    private static let tuckAfter: CGFloat = 24
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    // Demandes pas encore branchées : le catalogue se regarde
-                    // seulement, sans rien qui fasse semblant d'envoyer.
-                    Text(app.t(canRequest ? "pickServiceHint" : "servicesComingSoon"))
-                        .font(.body(15)).foregroundStyle(Nexis.muted)
-                    if canRequest, query.isEmpty, let kept = app.keptRequest { keptCard(kept) }
-                    if filtered.isEmpty {
-                        VStack(spacing: 8) {
-                            Illustration.aucunResultat.image(height: 170)
-                            Text(app.t("noServiceMatches"))
-                                .font(.body(15)).foregroundStyle(Nexis.muted)
-                                .multilineTextAlignment(.center)
+            VStack(spacing: 0) {
+                header
+                if !compact { searchBox.transition(.move(edge: .top).combined(with: .opacity)) }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        // Demandes pas encore branchées : le catalogue se regarde
+                        // seulement, sans rien qui fasse semblant d'envoyer.
+                        if !canRequest {
+                            Text(app.t("servicesComingSoon"))
+                                .font(.body(14)).foregroundStyle(Nexis.muted)
                         }
-                        .frame(maxWidth: .infinity)
-                    }
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(filtered) { item in
-                            let match = specialtyMatch(item)
-                            if canRequest {
-                                NavigationLink(value: PickerStep.request(item.id)) {
-                                    ServiceCell(item: item, match: match, tour: tours[item.id] ?? 0,
-                                                delay: delays[item.id] ?? 0)
-                                }
-                                .buttonStyle(.plain)
-                            } else {
-                                ServiceCell(item: item, match: match, tour: tours[item.id] ?? 0,
-                                            delay: delays[item.id] ?? 0)
+                        if canRequest, query.isEmpty, let kept = app.keptRequest { keptCard(kept) }
+                        if filtered.isEmpty {
+                            VStack(spacing: 8) {
+                                Illustration.aucunResultat.image(height: 170)
+                                Text(app.t("noServiceMatches"))
+                                    .font(.body(15)).foregroundStyle(Nexis.muted)
+                                    .multilineTextAlignment(.center)
                             }
+                            .frame(maxWidth: .infinity)
+                        }
+                        ForEach(families, id: \.key) { family in
+                            familyCard(family.key, family.items)
                         }
                     }
-                    if canRequest { notInList }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 24)
                 }
-                .padding(.horizontal, 18)
-                .padding(.bottom, 24)
+                .onScrollGeometryChange(for: CGFloat.self) { geo in
+                    geo.contentOffset.y + geo.contentInsets.top
+                } action: { _, offset in
+                    if offset <= 4 { compact = false }
+                    else if offset > Self.tuckAfter, !searching, query.isEmpty { compact = true }
+                }
+                .scrollDismissesKeyboard(.immediately)
             }
             .background(Nexis.bg)
-            .navigationTitle(app.t("whichService"))
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: app.t("searchService"))
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(role: .cancel) { dismiss() } label: {
-                        Image(systemName: "xmark")
-                    }
-                    .accessibilityLabel(app.t("close"))
-                }
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if canRequest { describeBar }
             }
+            .animation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.38), value: compact)
             .navigationDestination(for: PickerStep.self) { step in
                 switch step {
                 case .request(let id):
@@ -108,6 +113,145 @@ struct ServicePickerView: View {
         }
         .presentationDetents([.large])
         .nexisSheet()
+    }
+
+    /// Le titre, avec la loupe quand la recherche est rangée.
+    private var header: some View {
+        HStack(spacing: 12) {
+            Button(role: .cancel) { dismiss() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Nexis.ink)
+                    .frame(width: 40, height: 40)
+                    .background(Nexis.surface, in: Circle())
+                    .overlay(Circle().strokeBorder(Nexis.edge, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(app.t("close"))
+            Text(app.t("allServices"))
+                .font(.title(compact ? 13.5 : 16, relativeTo: .headline))
+                .foregroundStyle(Nexis.ink)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if compact {
+                Button {
+                    compact = false
+                    Task { try? await Task.sleep(for: .milliseconds(250)); searching = true }
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Nexis.ink)
+                        .frame(width: 40, height: 40)
+                        .background(Nexis.surface, in: Circle())
+                        .overlay(Circle().strokeBorder(Nexis.edge, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(app.t("searchService"))
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
+        .overlay(alignment: .bottom) {
+            if compact { Rectangle().fill(Nexis.line).frame(height: 0.5) }
+        }
+    }
+
+    private var searchBox: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Nexis.muted)
+            TextField(app.t("searchService"), text: $query)
+                .font(.body(15))
+                .foregroundStyle(Nexis.ink)
+                .focused($searching)
+                .submitLabel(.search)
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Nexis.muted)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(app.t("close"))
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 48)
+        .nxCard(padding: 0)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 2)
+    }
+
+    /// Les services d'une famille, trois par ligne.
+    private func familyCard(_ key: String, _ items: [CatalogService]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(ServiceFamily.title(key, app))
+                .font(.title(11.5, relativeTo: .caption1))
+                .foregroundStyle(Nexis.muted)
+                .padding(.horizontal, 4)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+                ForEach(items) { item in
+                    let match = specialtyMatch(item)
+                    if canRequest {
+                        NavigationLink(value: PickerStep.request(item.id)) {
+                            ServiceCell(item: item, match: match, tour: tours[item.id] ?? 0,
+                                        delay: delays[item.id] ?? 0)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        ServiceCell(item: item, match: match, tour: tours[item.id] ?? 0,
+                                    delay: delays[item.id] ?? 0)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        .nxCard(padding: 0)
+    }
+
+    /// Les familles dans l'ordre du catalogue du serveur.
+    private var families: [(key: String, items: [CatalogService])] {
+        var order: [String] = []
+        var groups: [String: [CatalogService]] = [:]
+        for item in filtered {
+            let key = ServiceFamily.key(item.category)
+            if groups[key] == nil { order.append(key) }
+            groups[key, default: []].append(item)
+        }
+        return order.map { ($0, groups[$0] ?? []) }
+    }
+
+    /// « Décrire mon besoin », fixé en bas pendant tout le défilement.
+    private var describeBar: some View {
+        NavigationLink(value: PickerStep.describe) {
+            HStack(spacing: 10) {
+                Image(systemName: "square.and.pencil")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Nexis.accent)
+                Text(app.t("describeNeed"))
+                    .font(.body(14, .semibold, relativeTo: .subheadline))
+                    .foregroundStyle(Nexis.ink)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Nexis.muted)
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 48)
+            .background(Nexis.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(app.t("cantFindHint"))
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(Nexis.surface.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(Nexis.line).frame(height: 0.5) }
     }
 
     /// La première fois, chaque carré fait un tour de ses objets, l'un après
@@ -213,25 +357,6 @@ struct ServicePickerView: View {
         .nxCard(padding: 14)
         .transition(.opacity.combined(with: .move(edge: .top)))
     }
-
-    private var notInList: some View {
-        NavigationLink(value: PickerStep.describe) {
-            HStack(spacing: 14) {
-                PictoParcours.decrire.image(size: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(app.t("cantFindService"))
-                        .font(.body(15, .semibold)).foregroundStyle(Nexis.ink)
-                    Text(app.t("cantFindHint"))
-                        .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
-                        .multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").foregroundStyle(Nexis.muted)
-            }
-            .nxCard(padding: 14)
-        }
-        .buttonStyle(.plain)
-    }
 }
 
 private struct ServiceCell: View {
@@ -243,34 +368,55 @@ private struct ServiceCell: View {
     var delay: Double = 0
 
     var body: some View {
-        VStack(spacing: 10) {
-            ServiceTile(item, size: 52, tour: tour, delay: delay)
+        VStack(spacing: 5) {
+            // Ronds de 40 points et noms en 9,5 (choix de Ben du 2026-12-26).
+            ServiceTile(item, size: 40, tour: tour, delay: delay)
                 .overlay(alignment: .topTrailing) {
-                    if item.isNew { NewBadge().offset(x: 4, y: -4) }
+                    if item.isNew {
+                        Circle().fill(Nexis.danger).frame(width: 9, height: 9)
+                            .overlay(Circle().stroke(Nexis.surface, lineWidth: 2))
+                            .accessibilityHidden(true)
+                    }
                 }
             Text(item.name(app.language))
-                .font(.body(13, .semibold, relativeTo: .footnote))
+                .font(.body(9.5, .medium, relativeTo: .caption2))
                 .foregroundStyle(Nexis.ink)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
-                .minimumScaleFactor(0.85)
             if let match {
                 Text(app.t("searchMatchSpecialty", ["name": match]))
-                    .font(.body(11.5, relativeTo: .caption2))
+                    .font(.body(9, relativeTo: .caption2))
                     .foregroundStyle(Nexis.accent)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
-                    .padding(.horizontal, 6)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 112)
-        .padding(.vertical, 12)
-        .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .strokeBorder(Nexis.line, lineWidth: 0.5))
-        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .frame(maxWidth: .infinity, minHeight: 70, alignment: .top)
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(item.isNew ? app.t("fanNewService", ["service": item.name(app.language)]) : item.name(app.language))
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// La famille d'un service, telle que le serveur la publie, avec son titre
+/// dans la langue de l'app ; une famille que l'app ne connaît pas garde le nom
+/// du serveur.
+enum ServiceFamily {
+    static func key(_ category: String?) -> String {
+        let trimmed = category?.trimmingCharacters(in: .whitespaces) ?? ""
+        return trimmed.isEmpty ? "Autre" : trimmed
+    }
+
+    static func title(_ key: String, _ app: AppModel) -> String {
+        switch key {
+        case "Maison": app.t("familyHome")
+        case "Digital": app.t("familyDigital")
+        case "Beauté": app.t("familyBeauty")
+        case "Autre": app.t("familyOther")
+        default: key
+        }
     }
 }
 

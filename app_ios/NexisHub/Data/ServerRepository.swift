@@ -352,7 +352,8 @@ final class ServerRepository: NexisRepository {
         return CatalogService(id: id, baseName: item.names["fr"] ?? id,
                               color: service.flatMap { colors[$0] } ?? 0x5B6475,
                               translations: item.names, service: service, serverKey: item.key,
-                              specialties: (specialties[item.key] ?? []).compactMap(Self.specialty))
+                              specialties: (specialties[item.key] ?? []).compactMap(Self.specialty),
+                              category: item.category)
     }
 
     /// Une spécialité sans mode que l'app connaît, ou dont la fiche est
@@ -376,6 +377,7 @@ private struct CatalogBody: Decodable {
     struct Item: Decodable {
         let key: String
         let names: [String: String]
+        let category: String?
     }
 
     struct Specialty: Decodable {
