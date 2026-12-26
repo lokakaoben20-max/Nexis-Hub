@@ -19,6 +19,7 @@ import com.nexishub.app.data.QuotePreview
 import com.nexishub.app.data.QuoteRules
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.graphics.SolidColor
+import com.nexishub.app.ui.NexisSound
 import com.nexishub.app.ui.rememberGeste
 import com.nexishub.app.ui.BulleIcone
 import com.nexishub.app.ui.Bulle
@@ -894,6 +895,8 @@ fun ProviderJobScreen(missionId: Int) {
             val nowFinished = ProviderStep.FINISHED !in old.steps && ProviderStep.FINISHED in loaded.steps
             val nowReleased = old.releasedAt == null && loaded.releasedAt != null
             if (nowFinished || nowReleased) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            // L'argent est versé : le son, comme pour le client.
+            if (nowReleased) NexisSound.moneySecured()
         }
     }
     val shown = job ?: return FlowLoading(app.t("jobTitle"))

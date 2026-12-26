@@ -128,6 +128,18 @@ final class AppModel {
     private(set) var servicePausedUntil: Date?
     private let pauseDefaults: UserDefaults
 
+    /// Le son de l'argent sécurisé ou versé (réglage du Profil, ouvert
+    /// par défaut), gardé sur ce téléphone.
+    var moneySound: Bool {
+        didSet { pauseDefaults.set(moneySound, forKey: "moneySound") }
+    }
+
+    /// Joue le son de l'argent sécurisé ou versé, si le réglage le permet.
+    /// À n'appeler qu'après la confirmation du serveur.
+    func playMoneySound() {
+        if moneySound { NexisSound.shared.moneySecured() }
+    }
+
     func setServicePause(until date: Date?) {
         servicePausedUntil = date
         if let date { pauseDefaults.set(date, forKey: "servicePausedUntil") }
@@ -160,6 +172,7 @@ final class AppModel {
         keptStore = KeptRequestStore(defaults: defaults)
         pauseDefaults = defaults
         servicePausedUntil = defaults.object(forKey: "servicePausedUntil") as? Date
+        moneySound = defaults.object(forKey: "moneySound") as? Bool ?? true
         keptRequest = keptStore.load()
         let device = Locale.preferredLanguages.first.map { String($0.prefix(2)) }
         self.language = language ?? (device.flatMap { Self.languages.contains($0) ? $0 : nil } ?? "fr")

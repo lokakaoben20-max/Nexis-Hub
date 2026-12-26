@@ -823,7 +823,11 @@ struct ProviderJobView: View {
             if let old = job {
                 withAnimation(NexisMotion.enter) { job = loaded }
                 if old.steps[.finished] == nil, loaded.steps[.finished] != nil { finishedTick += 1 }
-                if old.releasedAt == nil, loaded.releasedAt != nil { releasedTick += 1 }
+                if old.releasedAt == nil, loaded.releasedAt != nil {
+                    releasedTick += 1
+                    // L'argent est versé : le son, comme pour le client.
+                    app.playMoneySound()
+                }
             } else {
                 job = loaded
             }

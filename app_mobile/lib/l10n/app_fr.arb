@@ -115,6 +115,8 @@
   "phone": "Téléphone",
   "commune": "Commune",
   "language": "Langue",
+  "moneySound": "Son de l'argent sécurisé",
+  "moneySoundSub": "Deux notes quand votre argent est sécurisé ou versé",
   "myDevices": "Mes appareils",
   "help": "Aide",
   "becomeProvider": "Devenir prestataire",

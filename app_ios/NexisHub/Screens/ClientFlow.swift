@@ -896,6 +896,8 @@ struct PaymentWaiting: View {
         // Une vibration pour un vrai événement : la réponse du serveur.
         .sensoryFeedback(.success, trigger: seal) { _, new in new == .secured }
         .sensoryFeedback(.error, trigger: seal) { _, new in new == .failed }
+        // Le son, avec le bouclier : seulement quand le serveur dit « sécurisé ».
+        .onChange(of: seal) { _, new in if new == .secured { app.playMoneySound() } }
         .task {
             // Un seul envoi par écran ; les captures de la CI montrent chaque état sans payer.
             guard !started else { return }
@@ -1014,6 +1016,8 @@ struct ConfirmView: View {
         busy = true
         do {
             _ = try await app.repository.confirmDone(missionId: mission.id)
+            // Le serveur a versé l'argent au prestataire.
+            app.playMoneySound()
             app.dataChanged()
             flow.restart(at: .missionDone(mission.id))
         } catch {

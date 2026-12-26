@@ -100,6 +100,8 @@ class MainActivity : FragmentActivity() {
         // Une demande laissée en route reste sur ce téléphone ; pas pour les captures.
         val keptStore = if (capture != null) MemoryKeptRequestStore() else PrefsKeptRequestStore(applicationContext)
         app = AppModel(repository, texts, security, language, keptStore = keptStore)
+        // Le son de l'argent sécurisé ; les captures restent muettes.
+        if (capture == null) com.nexishub.app.ui.NexisSound.init(applicationContext)
         api?.onSessionLost = { runOnUiThread { if (app.signedIn) app.signOut() } }
         api?.onMaintenance = { runOnUiThread { app.serviceRefused() } }
         app.capture = capture?.code

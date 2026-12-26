@@ -77,6 +77,8 @@
   "phone": "Phone",
   "commune": "Commune",
   "language": "Language",
+  "moneySound": "Money secured sound",
+  "moneySoundSub": "Two notes when your money is secured or paid out",
   "myDevices": "My devices",
   "help": "Help",
   "becomeProvider": "Become a provider",
