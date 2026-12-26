@@ -158,6 +158,7 @@ import com.nexishub.app.ui.ServiceTile
 import com.nexishub.app.ui.StepItem
 import com.nexishub.app.ui.StepList
 import com.nexishub.app.ui.StepState
+import com.nexishub.app.ui.TickOnChange
 import com.nexishub.app.ui.body
 import com.nexishub.app.ui.clock
 import com.nexishub.app.ui.daysLeft
@@ -1134,6 +1135,7 @@ private fun ReviewScreen(missionId: Int, sent: Boolean) {
         ) {
             Text(app.t("reviewTitle", "name" to shown.providerFirstName), style = title(20, color = p.ink), textAlign = TextAlign.Center)
             Text(app.t("reviewQuestion"), style = body(15, color = p.muted), textAlign = TextAlign.Center)
+            TickOnChange(rating)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 6.dp)) {
                 for (star in 1..5) {
                     val label = app.t("reviewStar", "count" to star.toString())

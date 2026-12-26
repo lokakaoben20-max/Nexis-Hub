@@ -371,6 +371,8 @@ struct RadioDot: View {
         }
         .frame(width: 24, height: 24)
         .animation(.spring(response: 0.25, dampingFraction: 0.6), value: selected)
+        // Un tic quand ce choix devient le choix retenu.
+        .sensoryFeedback(.selection, trigger: selected) { _, new in new }
     }
 }
 
@@ -665,6 +667,7 @@ struct NexisChoix<T: Hashable>: View {
         .frame(height: 42)
         .background(Nexis.grey, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7), value: index)
+        .sensoryFeedback(.selection, trigger: index)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
     }
@@ -743,6 +746,8 @@ private struct NexisToggleBody: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Le petit choc de l'interrupteur d'iOS, perdu avec le style Nexis.
+        .sensoryFeedback(.impact(weight: .light), trigger: on)
         .opacity(isEnabled ? 1 : 0.5)
         .accessibilityRepresentation {
             Toggle(isOn: configuration.$isOn) { configuration.label }

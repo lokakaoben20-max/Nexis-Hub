@@ -1107,6 +1107,7 @@ private struct ReviewView: View {
                     }
                 }
                 .padding(.vertical, 6)
+                .sensoryFeedback(.selection, trigger: rating)
                 TextField(app.t("reviewHint"), text: $text, axis: .vertical)
                     .font(.body(15))
                     .lineLimit(3...6)

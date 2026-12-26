@@ -205,6 +205,13 @@ struct BulleAnimee<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        geste
+            // Un choc doux à chaque toucher de la bulle, même avec la
+            // réduction des animations (la vibration n'est pas un mouvement).
+            .sensoryFeedback(.impact(flexibility: .soft), trigger: joue)
+    }
+
+    @ViewBuilder private var geste: some View {
         if reduceMotion {
             content(0)
         } else if sonne {
