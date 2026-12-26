@@ -95,6 +95,8 @@ struct ShellView: View {
                         // Au toucher, il se replie en « × » rond au bord droit
                         // et l'éventail s'ouvre au-dessus (overlay plus bas).
                         RequestServiceButton()
+                            // Replié en « × », il reste au bord droit, sous l'éventail.
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                             .padding(.horizontal, 16)
                             .padding(.top, RequestServiceButton.gap)
                             .padding(.bottom, RequestServiceButton.toTabs)
