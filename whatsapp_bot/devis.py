@@ -68,7 +68,7 @@ def handles(choice: str | None, state: dict) -> bool:
 
 def _number(choice: str, prefix: str) -> int | None:
     value = choice[len(prefix) :]
-    return int(value) if value.isdigit() else None
+    return int(value) if value.isdecimal() else None
 
 
 class QuotesFlow:
@@ -147,11 +147,16 @@ class QuotesFlow:
             )
             if _unpaid(mission):
                 messages.append(await self.conversation.payments.pay_card(message.bsuid, {**quote, "mission_id": mission["mission_id"]}, lang))
+        # Diagnostic avant devis : propositions à choisir, ou réservation.
+        view = answer.get("diagnostic") or {}
+        diagnostic = await self.conversation.diagnostics.cards(message.bsuid, mission, view, lang)
+        messages += diagnostic
         if not accepted:
             for quote in open_quotes:
                 messages += self._quote_messages(quote, lang)
-            if not open_quotes and mission.get("status") in ("pending", "quoted"):
-                messages.append(meta.Text(text("wa_no_quotes_yet", lang)))
+            if not open_quotes and not diagnostic and mission.get("status") in ("pending", "quoted"):
+                key = "wa_diag_no_offers_yet" if view.get("policy") == "required" else "wa_no_quotes_yet"
+                messages.append(meta.Text(text(key, lang)))
         # Demande payée : arrivée, fin, problème, avis (suivi.py).
         messages += await self.conversation.follow.cards(message.bsuid, mission, answer.get("review"), lang, answer.get("money") or {})
         messages.append(self.conversation._menu(lang, name))
@@ -243,7 +248,9 @@ class QuotesFlow:
 
     # --- Nouvelles conditions -------------------------------------------------------------
 
-    async def _show_terms(self, message, quote_id, lang):
+    async def _show_terms(self, message, quote_id, lang, *, offer_id=None):
+        """Conditions à accepter avant de décider d'un devis, ou d'une
+        proposition de diagnostic (`offer_id`)."""
         status = await self.backend.terms(message.bsuid)
         documents = [
             {"document_key": item["document_key"], "version": item["version"]}
@@ -259,29 +266,31 @@ class QuotesFlow:
                 buttons=((TERMS_ACCEPT, text("wa_btn_accept", lang)), (TERMS_DECLINE, text("wa_btn_decline", lang))),
             )
         )
-        return messages, {"step": TERMS_STEP, "documents": documents, "quote_id": quote_id}
+        return messages, {"step": TERMS_STEP, "documents": documents, "quote_id": quote_id, "offer_id": offer_id}
 
     async def _on_terms(self, message, state, lang, name, choice):
         if choice == TERMS_DECLINE:
             return [meta.Text(text("wa_terms_update_generic_declined", lang)), self.conversation._menu(lang, name)], {}
         if choice != TERMS_ACCEPT:
             # Autre chose qu'une réponse : on repose la question.
-            return await self._show_terms(message, state.get("quote_id"), lang)
+            return await self._show_terms(message, state.get("quote_id"), lang, offer_id=state.get("offer_id"))
         try:
             await self.backend.accept_terms(message.bsuid, message.message_id, role="client", documents=state.get("documents") or [])
         except Refused as refusal:
             if refusal.code in TERMS_REFUSALS:
-                messages, state = await self._show_terms(message, state.get("quote_id"), lang)
+                messages, state = await self._show_terms(message, state.get("quote_id"), lang, offer_id=state.get("offer_id"))
                 return [meta.Text(text("wa_terms_changed", lang)), *messages], state
             return self.conversation._refused(refusal, lang, {}).as_pair()
-        # Conditions acceptées : le devis est remontré, la personne décide
+        # Conditions acceptées : la demande est remontrée, la personne décide
         # par un nouvel appui (nouveau message, nouvelle clé).
-        quote_id = state.get("quote_id")
         try:
-            quote = (await self.backend.quote(message.bsuid, int(quote_id))).get("quote") or {}
+            if state.get("offer_id") is not None:
+                decided = (await self.backend.diagnostic_offer(message.bsuid, int(state["offer_id"]))).get("offer") or {}
+            else:
+                decided = (await self.backend.quote(message.bsuid, int(state.get("quote_id")))).get("quote") or {}
         except (Refused, TypeError, ValueError):
             return [self.conversation._menu(lang, name)], {}
-        return await self._mission(message, quote.get("mission_id"), lang, name)
+        return await self._mission(message, decided.get("mission_id"), lang, name)
 
     async def _service_names(self, bsuid: str, lang: str) -> dict:
         catalogue = await self.backend.services(bsuid)
@@ -295,7 +304,7 @@ def status_label(mission: dict, lang: str) -> str:
     status = mission.get("status")
     if status == "confirmed":
         key = "wa_status_confirmed_paid" if mission.get("payment_status") == "paid_escrow" else "wa_status_confirmed_unpaid"
-    elif status in ("pending", "quoted", "in_progress", "awaiting_confirmation", "completed", "cancelled", "disputed"):
+    elif status in ("pending", "diagnostic_booked", "diagnosing", "quoted", "in_progress", "awaiting_confirmation", "completed", "cancelled", "disputed"):
         key = f"wa_status_{status}"
     else:
         key = "wa_status_other"

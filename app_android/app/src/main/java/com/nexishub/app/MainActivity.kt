@@ -24,6 +24,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.nexishub.app.screens.ProfileSwitchSheet
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
@@ -171,9 +175,23 @@ fun NexisRoot(app: AppModel, capture: Capture?) {
         onDispose { lifecycle.removeObserver(observer) }
     }
     val hidden = app.locked || app.covered || app.maintenanceCovers
-    Box(Modifier.fillMaxSize()) {
-        // Derrière le verrou, rien n'est lu par TalkBack.
-        Box(if (hidden) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
+    Box(
+        Modifier.fillMaxSize().pointerInput(Unit) {
+            // Le dernier endroit touché : « Changer de profil » en sort.
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    event.changes.firstOrNull { it.changedToDown() }?.let {
+                        app.lastTouchX = it.position.x
+                        app.lastTouchY = it.position.y
+                    }
+                }
+            }
+        },
+    ) {
+        // Derrière le verrou, rien n'est lu par TalkBack ; derrière la fenêtre
+        // « Changer de profil » non plus.
+        Box(if (hidden || app.switchingProfile) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
             Crossfade(targetState = app.signedIn, label = "session") { signedIn ->
                 when {
                     !signedIn -> EntryFlow(start)
@@ -182,6 +200,7 @@ fun NexisRoot(app: AppModel, capture: Capture?) {
                 }
             }
         }
+        if (app.signedIn && !hidden) ProfileSwitchSheet()
         AnimatedVisibility(visible = app.maintenanceCovers, enter = fadeIn(), exit = fadeOut()) {
             MaintenanceScreen()
         }
@@ -221,6 +240,10 @@ enum class Capture(
     MISSIONS(true, tab = 1),
     WALLET(true, tab = 2),
     PROFILE(true, tab = 3),
+    // Changer de profil : la fenêtre des profils, puis l'écran de passage.
+    PROFILE_SWITCH(true, tab = 3),
+    PROFILE_PASS(true, tab = 3),
+    PROFILE_SETTINGS(true, tab = 3),
     SERVICES(true, tab = 0, picker = true),
 
     // Demande qui part (« Annuler »), demande gardée et recherche par spécialité.
@@ -229,6 +252,10 @@ enum class Capture(
     SERVICES_KEPT(true, tab = 0, picker = true),
     SERVICES_SEARCH(true, tab = 0, picker = true),
     SERVICES_NOMATCH(true, tab = 0, picker = true),
+    // L'éventail du « × » : ouvert, avec une recherche, sans résultat.
+    FAN(true, tab = 0),
+    FAN_SEARCH(true, tab = 0),
+    FAN_NOMATCH(true, tab = 0),
 
     // Écrans de mission (voir MissionRoute.forCapture).
     TRACKING(true, tab = 1),
@@ -250,9 +277,22 @@ enum class Capture(
     REQUEST(true, tab = 0, provider = true),
     QUOTE_CHECK(true, tab = 0, provider = true),
     JOB(true, tab = 0, provider = true),
+    JOB_CODE(true, tab = 0, provider = true),
     JOB_ONSITE(true, tab = 0, provider = true),
     JOB_FINISHED(true, tab = 0, provider = true),
     JOB_RELEASED(true, tab = 0, provider = true),
+
+    // Diagnostic offert ou payant (voir Diagnostic.kt).
+    DIAGNOSTIC_OFFERS(true, tab = 1),
+    DIAGNOSTIC_PAY(true, tab = 1),
+    DIAGNOSTIC_BOOKED(true, tab = 1),
+    DIAGNOSTIC_ONGOING(true, tab = 1),
+    DIAGNOSTIC_REPORT(true, tab = 1),
+    DIAGNOSTIC_PROPOSE(true, tab = 0, provider = true),
+    DIAGNOSTIC_JOB(true, tab = 0, provider = true),
+    DIAGNOSTIC_JOB_DONE(true, tab = 0, provider = true),
+    DIAGNOSTIC_FINDINGS(true, tab = 0, provider = true),
+    DIAGNOSTIC_SETTING(true, tab = 3, provider = true),
 
     // Écrans vides (illustrations) : aucune mission, aucune notification, demande sans devis.
     MISSIONS_EMPTY(true, tab = 1),
@@ -329,7 +369,8 @@ enum class Capture(
 /** Captures dont l'état de départ est réglé par le dépôt de démonstration. */
 private val EMPTY_CAPTURES = setOf(
     "missions-empty", "quotes-empty", "provider-empty", "notifications-offline",
-    "job-onsite", "job-finished", "job-released",
+    "job-code", "job-onsite", "job-finished", "job-released",
+    "diagnostic-booked", "diagnostic-ongoing", "diagnostic-report", "diagnostic-job-done", "diagnostic-findings",
 )
 
 /** Captures en mode maintenance (voir AppModel.maintenance). */

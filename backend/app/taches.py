@@ -103,6 +103,7 @@ CALENDRIER: dict[str, Tache] = {
     "purge-nonces": Tache(tasks.purge_request_nonces, Frequence(minute=30)),
     "purge-cles-idempotence": Tache(tasks.purge_idempotency_keys, Frequence(heure=3, minute=15)),
     "purge-echecs-connexion": Tache(tasks.purge_login_failures, Frequence(minute=45)),
+    "purge-identite": Tache(tasks.purge_identity_files, Frequence(heure=2, minute=30)),
     "envoi-notifications": Tache(tasks.send_notifications, Frequence(toutes_les_minutes=1)),
 }
 

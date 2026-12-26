@@ -392,6 +392,7 @@ private struct StepHeader: View {
             if let why {
                 WhySheet(why: why) { explaining = false }
                     .presentationDetents([.medium, .large])
+                    .nexisSheet()
             }
         }
     }
@@ -571,6 +572,7 @@ private struct SpecialtyStep: View {
                 choose(specialty)
             }
             .presentationDetents([.medium, .large])
+            .nexisSheet()
         }
     }
 

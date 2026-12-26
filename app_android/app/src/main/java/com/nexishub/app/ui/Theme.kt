@@ -61,21 +61,35 @@ data class NexisPalette(
     /** Bord des carrés de pictogrammes. */
     val tileLine: Color,
 ) {
+    /** Gris des boutons secondaires et des tuiles (style Winix). */
+    val grey: Color get() = if (bg == Color(0xFF0B1220)) Color(0xFF1C273C) else Color(0xFFF0F1F4)
+
+    /** Contour fin mais visible des cartes et des boutons blancs, et le
+     * rebord un peu plus foncé dessous (choix de Ben du 2026-12-25,
+     * maquette « Nouvel aspect NexisHub »). */
+    val edge: Color get() = if (bg == Color(0xFF0B1220)) Color(0xFF3A4C6B) else Color(0xFFB8C2D1)
+    val edgeRim: Color get() = if (bg == Color(0xFF0B1220)) Color(0xFF2C3B57) else Color(0xFFA3AFC2)
+
     companion object {
         val Light = NexisPalette(
-            bg = Color(0xFFF6F8FB), surface = Color.White, ink = Nexis.navy,
-            muted = Color(0xFF5B667A), line = Color(0xFFE3E8F0), soft = Color(0xFFE8F0FE),
+            bg = Color(0xFFFAFAFD), surface = Color.White, ink = Nexis.navy,
+            muted = Color(0xFF6F7584), line = Color(0xFFD5DBE5), soft = Color(0xFFE8F0FE),
             softInk = Nexis.brand, accent = Nexis.brand, tileLine = Color(0xFFDCE4F2),
         )
         val Dark = NexisPalette(
-            bg = Color(0xFF0B1424), surface = Color(0xFF121E33), ink = Color(0xFFEAF0FA),
-            muted = Color(0xFF9AA7BD), line = Color(0xFF22314B), soft = Color(0xFF1A2B4D),
+            bg = Color(0xFF0B1220), surface = Color(0xFF121E33), ink = Color(0xFFEAF0FA),
+            muted = Color(0xFF8F9BB0), line = Color(0xFF2A3A57), soft = Color(0xFF1A2B4D),
             softInk = Color(0xFF8DB4FF), accent = Color(0xFF5B8CFF), tileLine = Color(0xFF22314B),
         )
     }
 }
 
 val LocalPalette = staticCompositionLocalOf { NexisPalette.Light }
+
+/** Vrai dans l'espace entreprise : barres, carrés d'action, boutons et icônes
+ * prennent le marine du portefeuille de l'entreprise (choix de Ben du
+ * 2026-12-23, maquette « Changements NexisHub »). */
+val LocalOrgSpace = androidx.compose.runtime.compositionLocalOf { false }
 
 /** Unbounded et Inter sont des polices variables : chaque graisse pose la
  * valeur de son axe « wght », comme l'app Flutter (fontVariations). */
@@ -87,7 +101,8 @@ private fun variable(res: Int, vararg weights: Int): FontFamily = FontFamily(
 )
 
 val Unbounded = variable(R.font.unbounded, 400, 500, 600, 700)
-val Inter = variable(R.font.inter, 400, 500, 600, 700)
+// Le style Winix garde les polices de la charte (choix de Ben du 2026-12-25).
+val Inter = variable(R.font.inter, 400, 500, 600, 700, 800)
 
 /** Raccourcis de la charte : `title` en Unbounded, `body` en Inter. */
 fun title(size: Int, weight: FontWeight = FontWeight.SemiBold, color: Color = Color.Unspecified) =
@@ -117,7 +132,8 @@ private val typography = Typography().let { base ->
 }
 
 private val shapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
+    // Champs de saisie aux coins de 14, comme les maquettes Nexis.
+    extraSmall = RoundedCornerShape(14.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(22.dp),
@@ -155,5 +171,51 @@ fun NexisTheme(content: @Composable () -> Unit) {
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides palette) {
         MaterialTheme(colorScheme = colors, typography = typography, shapes = shapes, content = content)
+    }
+}
+
+/** Les icônes de la barre d'état (l'heure, le réseau, la batterie) en blanc
+ * (`light` vrai) ou en marine, tant que cet écran est montré ; l'écran
+ * suivant reprend le réglage d'avant. L'espace entreprise est marine jusqu'en
+ * haut de l'écran (plainte de Ben du 2026-12-24 : la barre paraissait coupée
+ * en deux couleurs). */
+@androidx.compose.runtime.Composable
+fun StatusBarIcons(light: Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (view.isInEditMode) return
+    androidx.compose.runtime.DisposableEffect(light) {
+        var context = view.context
+        while (context is android.content.ContextWrapper && context !is android.app.Activity) context = context.baseContext
+        val window = (context as? android.app.Activity)?.window
+        if (window == null) {
+            onDispose { }
+        } else {
+            val controller = androidx.core.view.WindowCompat.getInsetsController(window, view)
+            val before = controller.isAppearanceLightStatusBars
+            controller.isAppearanceLightStatusBars = !light
+            onDispose { controller.isAppearanceLightStatusBars = before }
+        }
+    }
+}
+
+/** Les icônes de la barre de navigation du téléphone (tout en bas) en blanc
+ * (`light` vrai) tant que cet écran est montré, sur la barre d'onglets marine
+ * de l'espace entreprise. */
+@androidx.compose.runtime.Composable
+fun NavigationBarIcons(light: Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (view.isInEditMode) return
+    androidx.compose.runtime.DisposableEffect(light) {
+        var context = view.context
+        while (context is android.content.ContextWrapper && context !is android.app.Activity) context = context.baseContext
+        val window = (context as? android.app.Activity)?.window
+        if (window == null) {
+            onDispose { }
+        } else {
+            val controller = androidx.core.view.WindowCompat.getInsetsController(window, view)
+            val before = controller.isAppearanceLightNavigationBars
+            controller.isAppearanceLightNavigationBars = !light
+            onDispose { controller.isAppearanceLightNavigationBars = before }
+        }
     }
 }

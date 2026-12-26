@@ -99,4 +99,8 @@ enum RequestResumption: Equatable {
     case kept(KeptRequest)
     /// La demande qui n'a pas pu partir, avec le refus à expliquer.
     case failed(ServiceRequestDraft, refusal: String)
+    /// Un service touché dans l'éventail du bouton : sa demande s'ouvre directement.
+    case service(String)
+    /// « Décrire mon besoin », quand la recherche de l'éventail ne trouve rien.
+    case describe
 }

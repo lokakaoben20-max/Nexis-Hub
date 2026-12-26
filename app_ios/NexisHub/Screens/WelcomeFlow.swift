@@ -583,7 +583,7 @@ struct CodeView: View {
                 Toast(text: notice).padding(.bottom, 20).transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.snappy, value: notice)
+        .animation(.spring(response: 0.38, dampingFraction: 0.68), value: notice)
         .task(id: notice) {
             guard let shown = notice else { return }
             AccessibilityNotification.Announcement(shown).post()

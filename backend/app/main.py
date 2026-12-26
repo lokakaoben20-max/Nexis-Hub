@@ -570,6 +570,13 @@ class DiagnosticPayPayload(BaseModel):
     method: Literal["wallet"]
 
 
+class DiagnosticCancelPayload(BaseModel):
+    """Ce que le client a confirmé : annuler avant l'arrivée, ou ne pas
+    poursuivre une fois le diagnostic fait."""
+
+    outcome: Literal["cancel", "stop"]
+
+
 class DiagnosticIntentPayload(BaseModel):
     phone: str
     operator: str
@@ -2011,16 +2018,19 @@ def reject_diagnostic_offer(
 @idempotent
 def cancel_diagnostic(
     mission_id: int,
+    payload: DiagnosticCancelPayload,
     request: Request,
     response: Response,
     actor: Actor = Depends(current_actor),
     idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
 ):
     """Le client arrête la demande : sur place avant « je suis arrivé », ou
-    une fois le diagnostic fait, tant qu'aucun devis n'est payé."""
+    une fois le diagnostic fait, tant qu'aucun devis n'est payé. Si ce qu'il
+    a confirmé ne correspond plus : 409 `diagnostic_state_changed`."""
     return _diagnostic_decision(
         request, response, actor, idempotency_key,
-        lambda db, client: diagnostic.cancel_by_client(db, mission_id, client),
+        lambda db, client: diagnostic.cancel_by_client(db, mission_id, client, payload.outcome),
+        body=payload.model_dump(),
     )
 
 
@@ -3703,11 +3713,13 @@ def admin_decide_client_request(request_id: int, payload: ClientRequestDecisionP
 @router.get("/api/admin/files/{file_id}")
 @terms_exempt
 def admin_read_file(file_id: str, actor: Actor = Depends(current_actor)):
-    """Contenu déchiffré d'un fichier, pour un admin seulement."""
+    """Contenu déchiffré d'un fichier, pour un admin seulement. Jamais une
+    pièce d'identité ni une vidéo du visage : elles ne s'ouvrent que dans la
+    console, pour un vérificateur d'identité (backend/app/identite.py)."""
     _require_admin(actor)
     with SessionLocal() as db:
         stored = db.get(StoredFile, file_id) if len(file_id) == 32 else None
-        if stored is None:
+        if stored is None or fichiers.is_identity(stored):
             raise HTTPException(status_code=404, detail={"code": "file_not_found"})
         try:
             data = fichiers.read(stored)

@@ -233,6 +233,35 @@ class Backend:
     async def reject_quote(self, bsuid: str, key: str, quote_id: int) -> dict:
         return await self._call("POST", f"/api/bot/quotes/{quote_id}/reject", bsuid, key=key)
 
+    # --- Diagnostic avant devis -----------------------------------------------------
+
+    async def diagnostic_offer(self, bsuid: str, offer_id: int) -> dict:
+        """Une proposition reçue par la personne, et son prix figé."""
+        return await self._call("GET", f"/api/bot/diagnostic-offers/{offer_id}", bsuid)
+
+    async def accept_diagnostic_offer(self, bsuid: str, key: str, offer_id: int) -> dict:
+        """Choisit une proposition offerte ; payante, le backend répond
+        `diagnostic_payment_required`."""
+        return await self._call("POST", f"/api/bot/diagnostic-offers/{offer_id}/accept", bsuid, key=key)
+
+    async def pay_diagnostic_offer(self, bsuid: str, key: str, offer_id: int) -> dict:
+        """Choisit une proposition payante en la payant par le portefeuille."""
+        return await self._call("POST", f"/api/bot/diagnostic-offers/{offer_id}/pay", bsuid, body={"method": "wallet"}, key=key)
+
+    async def create_diagnostic_payment_intent(self, bsuid: str, key: str, offer_id: int, *, phone: str, operator: str) -> dict:
+        """Demande Mobile Money ; la proposition n'est choisie qu'à
+        l'arrivée de l'argent."""
+        body = {"phone": phone, "operator": operator}
+        return await self._call("POST", f"/api/bot/diagnostic-offers/{offer_id}/payment-intents", bsuid, body=body, key=key)
+
+    async def reject_diagnostic_offer(self, bsuid: str, key: str, offer_id: int) -> dict:
+        return await self._call("POST", f"/api/bot/diagnostic-offers/{offer_id}/reject", bsuid, key=key)
+
+    async def cancel_diagnostic(self, bsuid: str, key: str, mission_id: int, outcome: str) -> dict:
+        """Annule avant l'arrivée (`cancel`), ou ne poursuit pas après le
+        diagnostic (`stop`)."""
+        return await self._call("POST", f"/api/bot/missions/{mission_id}/diagnostic/cancel", bsuid, body={"outcome": outcome}, key=key)
+
     async def wallet(self, bsuid: str) -> dict:
         return await self._call("GET", "/api/me/wallet", bsuid)
 

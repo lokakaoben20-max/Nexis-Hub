@@ -651,7 +651,7 @@ def _without_location(state: dict) -> dict:
 
 def _page(choice: str) -> int:
     value = choice[len(PAGE_ROW) :]
-    return int(value) if value.isdigit() else 0
+    return int(value) if value.isdecimal() else 0
 
 
 def _requestable(catalogue: dict) -> set[str]:

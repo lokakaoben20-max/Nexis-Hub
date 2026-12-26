@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -242,6 +243,10 @@ private fun AppModel.decisionTitle(decision: TeamDecision): String = when (decis
             SwitchName.SERVICE -> "teamSwitchOpenService"
         }
     )
+    is TeamDecision.Rate -> t("teamRateTitle", "rate" to decision.new.formatted(language))
+    is TeamDecision.HeldDiagnostic ->
+        if (decision.refund) t("teamDisputeRefund", "name" to decision.client)
+        else t("teamDisputeRelease", "name" to decision.provider)
     TeamDecision.Unavailable -> t("teamUnavailable")
 }
 
@@ -272,6 +277,17 @@ private fun AppModel.decisionRows(decision: TeamDecision): List<Pair<String, Str
         decision.from.takeIf { it.isNotBlank() }?.let { t("teamRowFrom") to it },
     )
     is TeamDecision.SwitchOpen -> listOf(t("teamRowReason") to decision.reason)
+    is TeamDecision.Rate -> listOf(
+        t("teamRowRateNew") to decision.new.formatted(language),
+        t("teamRowRateCurrent") to (decision.current?.formatted(language) ?: t("teamRateNone")),
+        t("teamRowReason") to decision.reason,
+    )
+    is TeamDecision.HeldDiagnostic -> listOf(
+        t("teamRowMission") to missionLabel(decision.missionId),
+        t("teamRowClient") to decision.client,
+        t("teamRowProvider") to decision.provider,
+        t("teamRowHeld") to money(decision.amount),
+    )
     TeamDecision.Unavailable -> emptyList()
 }
 
@@ -447,7 +463,7 @@ private fun ConfirmDecision(confirmation: TeamConfirmation, onDone: () -> Unit) 
                 confirmation.choices.forEach { number ->
                     val chosen = picked == number
                     Box(
-                        Modifier.weight(1f).heightIn(min = 72.dp)
+                        Modifier.weight(1f).heightIn(min = 72.dp).clip(RoundedCornerShape(16.dp))
                             .background(if (chosen) p.soft else p.surface, RoundedCornerShape(16.dp))
                             .border(
                                 BorderStroke(if (chosen) 2.dp else 1.dp, if (chosen) Nexis.brand else p.line),
