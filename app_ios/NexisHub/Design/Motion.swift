@@ -374,7 +374,7 @@ struct PresenceCodeBoxes: View {
         let border: Color = switch phase {
         case .confirmed: Nexis.ok
         case .wrong: Nexis.danger
-        default: caret ? Nexis.brand : (filled ? Nexis.ink : Color(light: 0x8792A3, dark: 0x5B667A))
+        default: caret ? Nexis.brand : (filled ? Nexis.ink : Nexis.edge)
         }
         let fill: Color = switch phase {
         case .confirmed: ok.background
@@ -395,7 +395,15 @@ struct PresenceCodeBoxes: View {
             }
         }
         .frame(width: 56, height: 64)
-        .background(fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        // Contour visible et rebord de 2 points dessous, comme les cartes et
+        // les boutons Nexis (maquette « Nouvel aspect NexisHub »).
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+            ZStack {
+                shape.fill(phase == .confirmed || phase == .wrong ? border : Nexis.edgeRim).offset(y: 2)
+                shape.fill(fill)
+            }
+        }
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(border, lineWidth: caret ? 2 : 1.5)

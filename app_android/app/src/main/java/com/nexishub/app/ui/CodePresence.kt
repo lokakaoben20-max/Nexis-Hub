@@ -22,9 +22,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -144,14 +147,13 @@ private fun CodeBox(digit: String, caret: Boolean, phase: CodePhase, index: Int,
     val (okBackground, okText) = (if (dark) PillTone.OK.dark else PillTone.OK.light).let { Color(it.first) to Color(it.second) }
     val (badBackground, badText) = (if (dark) PillTone.BAD.dark else PillTone.BAD.light).let { Color(it.first) to Color(it.second) }
     val filled = digit.isNotEmpty()
-    val rest = if (dark) Color(0xFF5B667A) else Color(0xFF8792A3)
     // Le vert arrive case après case : 40 ms de décalage.
     val spec = tween<Color>(if (reduceMotion) 0 else 160, delayMillis = if (phase == CodePhase.CONFIRMED && !reduceMotion) index * 40 else 0)
     val border by animateColorAsState(
         when (phase) {
             CodePhase.CONFIRMED -> Nexis.ok
             CodePhase.WRONG -> Nexis.danger
-            else -> if (caret) Nexis.brand else if (filled) p.ink else rest
+            else -> if (caret) Nexis.brand else if (filled) p.ink else p.edge
         },
         spec, label = "bord",
     )
@@ -179,8 +181,18 @@ private fun CodeBox(digit: String, caret: Boolean, phase: CodePhase, index: Int,
         }
     }
     val shape = RoundedCornerShape(14.dp)
+    val coloured = phase == CodePhase.CONFIRMED || phase == CodePhase.WRONG
     Box(
         Modifier.size(width = 56.dp, height = 64.dp)
+            // Contour visible et rebord de 2 dp dessous, comme les cartes et
+            // les boutons Nexis (maquette « Nouvel aspect NexisHub »).
+            .drawBehind {
+                val r = 14.dp.toPx()
+                drawRoundRect(
+                    if (coloured) border else p.edgeRim, topLeft = Offset(0f, 2.dp.toPx()), size = size,
+                    cornerRadius = CornerRadius(r, r),
+                )
+            }
             .background(background, shape)
             .border(if (caret) 2.dp else 1.5.dp, border, shape),
         contentAlignment = Alignment.Center,
