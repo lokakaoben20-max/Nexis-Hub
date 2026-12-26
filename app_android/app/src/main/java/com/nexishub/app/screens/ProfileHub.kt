@@ -534,7 +534,7 @@ fun ProfileSettingsSheet(isProvider: Boolean, devicesCount: Int, onOpen: (Missio
                     }
                     NexisSwitch(
                         checked = NexisSound.enabled,
-                        onCheckedChange = { NexisSound.setEnabled(it) },
+                        onCheckedChange = { NexisSound.choose(it) },
                         modifier = Modifier.semantics { contentDescription = app.t("moneySound") },
                     )
                 }

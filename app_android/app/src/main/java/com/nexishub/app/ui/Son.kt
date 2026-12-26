@@ -42,7 +42,7 @@ object NexisSound {
         }
     }
 
-    fun setEnabled(value: Boolean) {
+    fun choose(value: Boolean) {
         enabled = value
         context?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putBoolean(KEY, value)?.apply()
         if (value) play()
