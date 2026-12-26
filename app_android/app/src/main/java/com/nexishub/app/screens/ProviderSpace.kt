@@ -18,6 +18,15 @@ import com.nexishub.app.data.QuoteDraftLine
 import com.nexishub.app.data.QuotePreview
 import com.nexishub.app.data.QuoteRules
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.graphics.SolidColor
+import com.nexishub.app.ui.rememberGeste
+import com.nexishub.app.ui.BulleIcone
+import com.nexishub.app.ui.Bulle
+import androidx.compose.runtime.mutableIntStateOf
+import com.nexishub.app.data.NotificationPage
+import com.nexishub.app.data.AppFeature
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +43,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -61,12 +71,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SelectableDates
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -111,6 +116,9 @@ import com.nexishub.app.data.ProviderStep
 import com.nexishub.app.ui.CodePhase
 import com.nexishub.app.ui.ConfirmedBadge
 import com.nexishub.app.ui.DoneBar
+import com.nexishub.app.ui.AmountPill
+import com.nexishub.app.ui.NexisSwitch
+import com.nexishub.app.ui.NexisChoix
 import com.nexishub.app.ui.Illustration
 import com.nexishub.app.ui.IllustrationImage
 import com.nexishub.app.ui.FlowLoading
@@ -203,16 +211,7 @@ object PriceInput {
 @Composable
 fun SpaceSwitch() {
     val app = LocalApp.current
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        listOf(false to app.t("spaceClient"), true to app.t("spaceProvider")).forEachIndexed { index, (value, label) ->
-            SegmentedButton(
-                selected = app.providerSpace == value,
-                onClick = { app.providerSpace = value },
-                shape = SegmentedButtonDefaults.itemShape(index, 2),
-                label = { Text(label, style = body(14, FontWeight.SemiBold)) },
-            )
-        }
-    }
+    NexisChoix(listOf(false to app.t("spaceClient"), true to app.t("spaceProvider")), app.providerSpace) { value -> app.providerSpace = value }
 }
 
 /** « Limete et Gombe », « Limete, Gombe et Ngaliema ». */
@@ -253,58 +252,61 @@ fun ProviderHomeTab(onTab: (Int) -> Unit) {
     var home by remember { mutableStateOf<ProviderHome?>(null) }
     var profile by remember { mutableStateOf<Profile?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var notifications by remember { mutableStateOf(NotificationPage.EMPTY) }
+    var showNotifications by remember { mutableStateOf(false) }
     LaunchedEffect(app.revision) {
+        app.resumeServiceIfPauseEnded()
         home = attempt { app.repository.providerHome() }
         profile = attempt { app.repository.profile() }
+        if (app.has(AppFeature.BELL)) notifications = attempt { app.repository.notifications() } ?: notifications
     }
     val greeting = profile?.let {
         app.t(if (LocalTime.now().hour < 12) "helloHome" else "eveningHome", "name" to it.firstName)
     } ?: "NexisHub"
-    TabScaffold(greeting) { padding ->
+    var pausing by remember { mutableStateOf(false) }
+    // La pause s'ouvre depuis la roue (« Faire une pause »).
+    LaunchedEffect(app.servicePauseOpen) { if (app.servicePauseOpen) { app.servicePauseOpen = false; pausing = true } }
+    // Le signe « En service » à la place de l'interrupteur (choix de Ben du
+    // 2026-12-23) : il ouvre la fenêtre de pause.
+    TabScaffold(
+        greeting,
+        actions = {
+            // La cloche, comme sur l'accueil du client (choix de Ben du 2026-12-25).
+            if (app.has(AppFeature.BELL)) {
+                var bellTaps by remember { mutableIntStateOf(0) }
+                val unread = notifications.unreadCount > 0
+                val bellT by rememberGeste(bellTaps, sonne = unread)
+                IconButton(
+                    onClick = { bellTaps++; showNotifications = true },
+                    modifier = Modifier.semantics { contentDescription = app.t("notifications") },
+                ) {
+                    BadgedBox(badge = { if (unread) Badge(containerColor = Nexis.danger) }) {
+                        BulleIcone(Bulle.CLOCHE, bellT, size = 24.dp, brush = SolidColor(p.ink))
+                    }
+                }
+            }
+            ProfileSwitchAvatar(
+                serviceDot = home?.let {
+                    when {
+                        it.inService -> Nexis.ok
+                        app.servicePausedUntil != null -> Nexis.wait
+                        else -> Color(0xFFA9B3C2)
+                    }
+                },
+            )
+        },
+        flat = true,
+    ) { padding ->
         val shown = home
         LazyColumn(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = padding.calculateTopPadding(), bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item { SpaceSwitch() }
             if (shown == null) return@LazyColumn
-            item {
-                Row(Modifier.fillMaxWidth().nexisCard(p).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(9.dp).background(if (shown.inService) Nexis.ok else Color(0xFFC9D0DB), CircleShape))
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(app.t(if (shown.inService) "inService" else "offService"), style = body(15, FontWeight.Bold, p.ink))
-                        Text(
-                            if (shown.inService) app.t("inServiceSub", "communes" to app.communesList(shown.communes)) else app.t("offServiceSub"),
-                            style = body(13, color = p.muted),
-                        )
-                    }
-                    Switch(
-                        checked = shown.inService,
-                        enabled = !saving,
-                        onCheckedChange = { value ->
-                            saving = true
-                            scope.launch {
-                                try {
-                                    app.repository.setInService(value)
-                                    app.dataChanged()
-                                } catch (cancel: CancellationException) {
-                                    throw cancel
-                                } catch (_: Exception) {
-                                    flow.say(app.t("actionFailed"))
-                                } finally {
-                                    saving = false
-                                }
-                            }
-                        },
-                        colors = SwitchDefaults.colors(checkedTrackColor = Nexis.ok),
-                        modifier = Modifier.semantics { contentDescription = app.t("inService") },
-                    )
-                }
-            }
             item { ProviderMoneyCard(shown) }
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(app.t("newRequests"), style = title(17, color = p.ink), modifier = Modifier.weight(1f))
+                    Text(app.t("newRequests"), style = title(18, color = p.ink), modifier = Modifier.weight(1f))
                     TextButton(onClick = { onTab(1) }) { Text(app.t("seeAll"), style = body(14, FontWeight.SemiBold, p.accent)) }
                 }
             }
@@ -314,37 +316,55 @@ fun ProviderHomeTab(onTab: (Int) -> Unit) {
                 else -> items(shown.requests, key = { "r${it.missionId}" }) { RequestCard(it) }
             }
             if (shown.jobs.isNotEmpty()) {
-                item { Text(app.t("jobsInProgress"), style = title(17, color = p.ink), modifier = Modifier.padding(top = 6.dp)) }
+                item { Text(app.t("jobsInProgress"), style = title(18, color = p.ink), modifier = Modifier.padding(top = 6.dp)) }
                 items(shown.jobs, key = { "j${it.missionId}" }) { JobCard(it) }
             }
         }
+    }
+    if (pausing) {
+        ServicePauseSheet(
+            inService = home?.inService ?: true,
+            communes = home?.communes.orEmpty(),
+            onDismiss = { pausing = false },
+            onSettings = {
+                app.requestedTab = 3
+                app.settingsOpen = true
+            },
+        )
+    }
+    if (showNotifications) {
+        NotificationsSheet(notifications, onChange = { notifications = it }) { showNotifications = false }
     }
 }
 
 @Composable
 private fun ProviderMoneyCard(home: ProviderHome) {
     val app = LocalApp.current
-    val shape = RoundedCornerShape(24.dp)
+    val p = LocalPalette.current
+    val gold = Color.White
+    // Solde sur la carte bleu Nexis, comme le client (maquette « Nexis en bleu »,
+    // choix de Ben du 2026-12-25).
     Column(
-        Modifier.fillMaxWidth().background(
-            androidx.compose.ui.graphics.Brush.linearGradient(
-                0f to Nexis.halo, 0.45f to Nexis.gradientStart, 1f to Nexis.gradientEnd,
-            ),
-            shape,
-        ).padding(18.dp).semantics(mergeDescendants = true) { },
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nexis.brandGradient)
+            .padding(16.dp).semantics(mergeDescendants = true) { },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
             "${app.t("available")} · ${if (home.available.currency == Currency.CDF) "FC" else "USD"}",
             style = body(13, color = Color.White.copy(alpha = 0.85f)),
         )
-        Text(if (app.amountsHidden) "•••" else app.money(home.available), style = title(28, color = Color.White), maxLines = 1)
-        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+        Text(if (app.amountsHidden) "•••" else app.money(home.available), style = title(30, color = Color.White), maxLines = 1)
+        Row(
+            Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .background(Color.White.copy(alpha = 0.16f))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Lock, contentDescription = null, tint = gold, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
             Text(
                 app.t("securedUntilConfirm", "amount" to (if (app.amountsHidden) "•••" else app.money(home.secured))),
-                style = body(13, color = Color.White),
+                style = body(13, FontWeight.SemiBold, gold),
             )
         }
     }
@@ -378,10 +398,10 @@ fun ProviderMissionsTab() {
                     }
                 }
             }
-            item { Text(app.t("jobsInProgress"), style = title(17, color = p.ink)) }
+            item { Text(app.t("jobsInProgress"), style = title(18, color = p.ink)) }
             if (shown.jobs.isEmpty()) item { EmptyLine(app.t("noMissions")) }
             items(shown.jobs, key = { "j${it.missionId}" }) { JobCard(it) }
-            item { Text(app.t("newRequests"), style = title(17, color = p.ink), modifier = Modifier.padding(top = 6.dp)) }
+            item { Text(app.t("newRequests"), style = title(18, color = p.ink), modifier = Modifier.padding(top = 6.dp)) }
             if (shown.requests.isEmpty()) item { EmptyLine(app.t("noRequests")) }
             items(shown.requests, key = { "r${it.missionId}" }) { RequestCard(it) }
         }
@@ -416,11 +436,11 @@ private fun RequestCard(request: ProviderRequest) {
             when {
                 request.quoted -> Pill(PillTone.OK, app.t("quoteSentPill"), Icons.Rounded.Check)
                 request.waitsForClient -> Pill(PillTone.OK, app.t("diagProposed"), Icons.Rounded.Check)
-                fresh -> Text(
-                    app.t("newPill"),
-                    style = body(11, FontWeight.Bold, Nexis.ok),
-                    modifier = Modifier.background(pick(0xFFE3F5EA, 0xFF16351F), CircleShape).padding(horizontal = 8.dp, vertical = 3.dp),
-                )
+                // Nouveau : un petit point rouge, sans le mot (choix de Ben du 2026-12-25).
+                fresh -> {
+                    val label = app.t("newPill")
+                    Box(Modifier.size(12.dp).background(Nexis.danger, CircleShape).semantics { contentDescription = label })
+                }
                 else -> Pill(PillTone.WAIT, app.requestAge(request.receivedAt), Icons.Rounded.Schedule)
             }
         }
@@ -442,21 +462,34 @@ private fun JobCard(job: ProviderJob) {
     val flow = LocalFlow.current
     val p = LocalPalette.current
     Row(
-        Modifier.fillMaxWidth().nexisCard(p).clickable(role = Role.Button) { flow.push(MissionRoute.Job(job.missionId)) }.padding(14.dp),
+        Modifier.fillMaxWidth().nexisCard(p).clickable(role = Role.Button) { flow.push(MissionRoute.Job(job.missionId)) }.padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ServiceTile(job.service, 44.dp)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+        // Le prix dans un bloc bleu plein à gauche, comme Winix (choix de Ben du 2026-12-25).
+        Box(
+            Modifier.widthIn(min = 92.dp).height(46.dp).clip(RoundedCornerShape(10.dp)).background(Nexis.brand)
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                when {
+                    // Diagnostic à faire : son prix (ou « Offert »), pas celui d'un travail.
+                    job.diagnostic != null && job.diagnostic.fee == null -> app.t("diagFree")
+                    app.amountsHidden -> "•••"
+                    job.diagnostic != null -> app.money(job.diagnostic.fee!!)
+                    else -> app.money(job.amount)
+                },
+                style = body(14, FontWeight.ExtraBold, Color.White), maxLines = 1,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        ServiceTile(job.service, 38.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
             Text(
                 "${job.service.label(app.language)} · ${job.commune}",
                 style = body(15, FontWeight.Bold, p.ink), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(app.jobStatus(job), style = body(13, color = p.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (job.diagnostic != null) {
-            DiagnosticPricePill(job.diagnostic)
-        } else {
-            PaymentPill(if (job.releasedAt == null) PaymentState.SECURED else PaymentState.RELEASED, app.money(job.amount))
+            Text(app.jobStatus(job), style = body(13, FontWeight.Medium, p.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -974,11 +1007,11 @@ fun ProviderJobScreen(missionId: Int) {
                     Text(app.t("shareLocation"), style = body(15, FontWeight.Bold, p.ink))
                     Text(app.t("shareLocationSub", "name" to name), style = body(13, color = p.muted))
                 }
-                Switch(
+                NexisSwitch(
                     checked = shown.sharing,
                     enabled = !busy,
                     onCheckedChange = { value -> perform { repo.setSharing(missionId, value) } },
-                    colors = SwitchDefaults.colors(checkedTrackColor = Nexis.ok),
+                    tint = Nexis.brand,
                     modifier = Modifier.semantics { contentDescription = app.t("shareLocation") },
                 )
             }

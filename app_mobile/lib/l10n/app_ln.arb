@@ -179,7 +179,7 @@
   "offService": "Nazali na mosala te",
   "inServiceSub": "Ozali kozwa bosengi ya {communes}",
   "offServiceSub": "Ozali kozwa bosengi ya sika te",
-  "offServiceHint": "Fungola « Nazali na mosala » mpo na kozwa bosengi ya basombi.",
+  "offServiceHint": "Simba « Hors service » na likolo mpo na kozwa basenga lisusu.",
   "andList": "{head} mpe {last}",
   "securedUntilConfirm": "{amount} ebatelami, ekopesama soki mosombi andimi",
   "newRequests": "Bosengi ya sika",
@@ -1012,5 +1012,90 @@
   "diagJobPaidOut": "Diagnostic efutami : {amount} na portefeuille na yo",
   "diagWrite": "Makambo omoni",
   "diagWriteHint": "Oyo omoni, ntina na yango mpe mosala ya kosala",
-  "diagWriteNote": "Mosombi akotanga yango elongo na devis na yo. Kobanda makomi 10 kino 2 000."
+  "diagWriteNote": "Mosombi akotanga yango elongo na devis na yo. Kobanda makomi 10 kino 2 000.",
+  "heldShort": "{amount} ebombami",
+  "fanNewService": "{service}, ya sika",
+  "profileSwitchTitle": "Kobongola profil",
+  "profilePassing": "Tozali kokende na profil na yo ya {kind}",
+  "@profilePassing": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "profileNow": "Ozali na profil na yo ya {kind}",
+  "@profileNow": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "oneMoment": "Zela moke…",
+  "profileKindClient": "mosombi",
+  "profileKindProvider": "mosali",
+  "profileKindOrg": "kompani",
+  "spaceOrg": "Kompani",
+  "profileNewMission": "Mosala 1 ya sika",
+  "profileNewMissions": "Misala {count} ya sika",
+  "@profileNewMissions": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "profileSwitchHint": "Simba mpo na kobongola profil",
+  "servicePausedTitle": "Ozali na pause",
+  "servicePausedSub": "Basombi bamonaka yo te sikoyo.",
+  "servicePauseHour": "Pause ya ngonga moko",
+  "servicePauseHourSub": "Basenga ekozongela na {time}",
+  "@servicePauseHourSub": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "servicePauseMorning": "Pause tii lobi na tongo",
+  "servicePauseMorningSub": "Kozongela na {time}",
+  "@servicePauseMorningSub": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceStop": "Kozwa lisusu basenga te",
+  "serviceStopSub": "Tii okozongela",
+  "serviceStopHold": "Tia mosapi mpe tika yango mpo na kotelemisa",
+  "serviceResume": "Kozongela sikoyo",
+  "serviceResumeSub": "Basenga ekoya noki",
+  "serviceInSettings": "Kobongola na ba réglages",
+  "servicePauseRow": "Kopema mwa moke",
+  "servicePausedUntil": "Pause · {time}",
+  "@servicePausedUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "receiveRequests": "Kozwa basenga",
+  "settingsTitle": "Ba réglages",
+  "settingsDisplay": "Komonana",
+  "settingsSecurity": "Bobateli",
+  "settingsHelpInfo": "Bansango",
+  "settingsSession": "Kokɔta",
+  "profileVerified": "Endimami",
+  "profileStatWallet": "Ezali",
+  "profileStatHeld": "{amount} ebatelami sikoyo",
+  "@profileStatHeld": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  }
 }

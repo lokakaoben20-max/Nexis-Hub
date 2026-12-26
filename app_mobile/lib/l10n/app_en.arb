@@ -179,7 +179,7 @@
   "offService": "Off duty",
   "inServiceSub": "You get requests from {communes}",
   "offServiceSub": "You don't get new requests",
-  "offServiceHint": "Turn on “On duty” to get requests from clients.",
+  "offServiceHint": "Tap “Off duty” at the top to receive requests again.",
   "andList": "{head} and {last}",
   "securedUntilConfirm": "{amount} secured, paid out when the client confirms",
   "newRequests": "New requests",
@@ -1012,5 +1012,90 @@
   "diagJobPaidOut": "Diagnostic paid: {amount} in your wallet",
   "diagWrite": "Your findings",
   "diagWriteHint": "What you saw, the cause and the work to do",
-  "diagWriteNote": "The client reads it with your quote. Between 10 and 2,000 characters."
+  "diagWriteNote": "The client reads it with your quote. Between 10 and 2,000 characters.",
+  "heldShort": "{amount} held",
+  "fanNewService": "{service}, new",
+  "profileSwitchTitle": "Switch profile",
+  "profilePassing": "Switching to your {kind} profile",
+  "@profilePassing": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "profileNow": "You're in your {kind} profile",
+  "@profileNow": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "oneMoment": "One moment…",
+  "profileKindClient": "client",
+  "profileKindProvider": "provider",
+  "profileKindOrg": "business",
+  "spaceOrg": "Business",
+  "profileNewMission": "1 new mission",
+  "profileNewMissions": "{count} new missions",
+  "@profileNewMissions": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "profileSwitchHint": "Tap to switch profile",
+  "servicePausedTitle": "You're on a break",
+  "servicePausedSub": "Clients can't see you for now.",
+  "servicePauseHour": "One-hour break",
+  "servicePauseHourSub": "Requests come back at {time}",
+  "@servicePauseHourSub": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "servicePauseMorning": "Break until tomorrow morning",
+  "servicePauseMorningSub": "Back at {time}",
+  "@servicePauseMorningSub": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceStop": "Stop receiving requests",
+  "serviceStopSub": "Until you start again",
+  "serviceStopHold": "Press and hold to stop",
+  "serviceResume": "Start again now",
+  "serviceResumeSub": "Requests arrive right away",
+  "serviceInSettings": "Change in settings",
+  "servicePauseRow": "Take a break",
+  "servicePausedUntil": "On break · {time}",
+  "@servicePausedUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "receiveRequests": "Receive requests",
+  "settingsTitle": "Settings",
+  "settingsDisplay": "Display",
+  "settingsSecurity": "Security",
+  "settingsHelpInfo": "Information",
+  "settingsSession": "Session",
+  "profileVerified": "Verified",
+  "profileStatWallet": "Available",
+  "profileStatHeld": "{amount} held safe right now",
+  "@profileStatHeld": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  }
 }

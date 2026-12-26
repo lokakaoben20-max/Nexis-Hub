@@ -419,7 +419,7 @@
     }
   },
   "offServiceSub": "Vous ne recevez pas de nouvelles demandes",
-  "offServiceHint": "Active « En service » pour recevoir les demandes des clients.",
+  "offServiceHint": "Touchez « Hors service » en haut pour recevoir à nouveau les demandes.",
   "andList": "{head} et {last}",
   "@andList": {
     "placeholders": {
@@ -1891,5 +1891,104 @@
   },
   "diagWrite": "Votre constat",
   "diagWriteHint": "Ce que vous avez vu, la cause et le travail à faire",
-  "diagWriteNote": "Le client le lit avec votre devis. Entre 10 et 2 000 caractères."
+  "diagWriteNote": "Le client le lit avec votre devis. Entre 10 et 2 000 caractères.",
+  "heldShort": "{amount} bloqués",
+  "@heldShort": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "fanNewService": "{service}, nouveau",
+  "@fanNewService": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "profileSwitchTitle": "Changer de profil",
+  "profilePassing": "Passage à votre profil {kind}",
+  "@profilePassing": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "profileNow": "Vous êtes dans votre profil {kind}",
+  "@profileNow": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "oneMoment": "Un instant…",
+  "profileKindClient": "client",
+  "profileKindProvider": "prestataire",
+  "profileKindOrg": "entreprise",
+  "spaceOrg": "Entreprise",
+  "profileNewMission": "1 nouvelle mission",
+  "profileNewMissions": "{count} nouvelles missions",
+  "@profileNewMissions": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "profileSwitchHint": "Touchez pour changer de profil",
+  "servicePausedTitle": "Vous êtes en pause",
+  "servicePausedSub": "Les clients ne vous voient pas pour le moment.",
+  "servicePauseHour": "Pause d'une heure",
+  "servicePauseHourSub": "Les demandes reprennent à {time}",
+  "@servicePauseHourSub": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "servicePauseMorning": "Pause jusqu'à demain matin",
+  "servicePauseMorningSub": "Reprise à {time}",
+  "@servicePauseMorningSub": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceStop": "Ne plus recevoir de demandes",
+  "serviceStopSub": "Jusqu'à ce que vous repreniez",
+  "serviceStopHold": "Gardez le doigt appuyé pour arrêter",
+  "serviceResume": "Reprendre maintenant",
+  "serviceResumeSub": "Les demandes arrivent tout de suite",
+  "serviceInSettings": "Changer dans les réglages",
+  "servicePauseRow": "Faire une pause",
+  "servicePausedUntil": "En pause · {time}",
+  "@servicePausedUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "receiveRequests": "Recevoir des demandes",
+  "settingsTitle": "Réglages",
+  "settingsDisplay": "Affichage",
+  "settingsSecurity": "Sécurité",
+  "settingsHelpInfo": "Informations",
+  "settingsSession": "Session",
+  "profileVerified": "Vérifié",
+  "profileStatWallet": "Disponible",
+  "profileStatHeld": "{amount} sécurisés en ce moment",
+  "@profileStatHeld": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -13,11 +13,11 @@ class PictogrammesSpecialitesTest {
 
     @Test
     fun rechercheEtRepli() {
-        assertEquals(R.drawable.specialite_2d_electricite_luminaires,
+        assertEquals(R.drawable.rond_specialite_2d_electricite_luminaires,
             PictogrammesSpecialites.ressource("service_electricite", "luminaires"))
-        assertEquals(R.drawable.service_2d_plomberie_tuyau,
+        assertEquals(R.drawable.rond_service_2d_plomberie_tuyau,
             PictogrammesSpecialites.ressource("plomberie", "luminaires"))
-        assertEquals(R.drawable.service_2d_autre_grille,
+        assertEquals(R.drawable.rond_service_2d_autre_grille,
             PictogrammesSpecialites.ressource("inconnu", null))
     }
 }

@@ -60,13 +60,9 @@ struct SpaceSwitch: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Picker(app.t("spaceProvider"), selection: Binding(
+        NexisChoix(app.t("spaceProvider"), selection: Binding(
             get: { app.providerSpace },
-            set: { if $0 { app.openProviderSpace() } else { app.openClientSpace() } })) {
-            Text(app.t("spaceClient")).tag(false)
-            Text(app.t("spaceProvider")).tag(true)
-        }
-        .pickerStyle(.segmented)
+            set: { if $0 { app.openProviderSpace() } else { app.openClientSpace() } }), options: [(false, app.t("spaceClient")), (true, app.t("spaceProvider"))])
     }
 }
 
@@ -109,6 +105,9 @@ struct ProviderHomeView: View {
     @State private var home: ProviderHome?
     @State private var profile: Profile?
     @State private var saving = false
+    @State private var pausing = false
+    @State private var notifications: NotificationPage = .empty
+    @State private var showingNotifications = false
 
     var body: some View {
         NavigationStack(path: $flow.path) {
@@ -116,20 +115,51 @@ struct ProviderHomeView: View {
                 if let home { content(home) } else { FlowLoading(label: app.t("spaceProvider")) }
             }
             .background(Nexis.bg)
-            .greetingHeader(greeting)
+            // Le signe « En service » à la place de l'interrupteur (choix de
+            // Ben du 2026-12-23) : il ouvre la fenêtre de pause.
+            .greetingHeader(greeting) {
+                // La cloche, comme sur l'accueil du client (choix de Ben du 2026-12-25).
+                if app.has(.bell) {
+                    HeaderIconButton(systemImage: "bell", label: app.t("notifications"),
+                                     dot: notifications.unreadCount > 0) {
+                        showingNotifications = true
+                    }
+                }
+                ProfileSwitchAvatar(serviceDot: home.map { serviceDotColor($0.inService) })
+            }
+            .navigationDestination(isPresented: $showingNotifications) {
+                NotificationsView(page: $notifications)
+            }
+            .onChange(of: showingNotifications) { app.notificationsOpen = showingNotifications }
+            .sheet(isPresented: $pausing) {
+                ServicePauseSheet(inService: home?.inService ?? true, communes: home?.communes ?? []) {
+                    app.requestedTab = .profile
+                    app.settingsOpen = true
+                }
+            }
             .missionDestinations()
         }
         .missionFlow(flow, tab: .home)
         .task(id: app.revision) {
+            await app.resumeServiceIfPauseEnded()
             home = try? await app.repository.providerHome()
             profile = try? await app.repository.profile()
+            if app.has(.bell), let page = try? await app.repository.notifications(before: nil) { notifications = page }
         }
+        // La pause s'ouvre depuis la roue (« Faire une pause »).
+        .onChange(of: app.servicePauseOpen) { if app.servicePauseOpen { app.servicePauseOpen = false; pausing = true } }
+        .onAppear { if app.servicePauseOpen { app.servicePauseOpen = false; pausing = true } }
         .onAppear {
             if let routes = MissionRoute.forCapture(app.capture), flow.path.isEmpty,
                MissionRoute.providerCaptures.contains(app.capture ?? "") {
                 flow.path = routes
             }
         }
+    }
+
+    private func serviceDotColor(_ inService: Bool) -> Color {
+        if inService { return Nexis.ok }
+        return app.servicePausedUntil != nil ? Nexis.wait : Color(hex: 0xA9B3C2)
     }
 
     private var greeting: String {
@@ -141,27 +171,9 @@ struct ProviderHomeView: View {
     private func content(_ home: ProviderHome) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                SpaceSwitch()
-                HStack(spacing: 12) {
-                    Circle().fill(home.inService ? Nexis.ok : Color(hex: 0xC9D0DB)).frame(width: 9, height: 9)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(app.t(home.inService ? "inService" : "offService"))
-                            .font(.body(15, .bold)).foregroundStyle(Nexis.ink)
-                        Text(home.inService ? app.t("inServiceSub", ["communes": app.communesList(home.communes)])
-                                            : app.t("offServiceSub"))
-                            .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
-                    }
-                    Spacer(minLength: 8)
-                    Toggle(app.t("inService"), isOn: Binding(get: { home.inService },
-                                                             set: { value in Task { await setInService(value) } }))
-                        .labelsHidden()
-                        .tint(Nexis.ok)
-                        .disabled(saving)
-                }
-                .nxCard(padding: 14)
                 moneyCard(home)
                 HStack(alignment: .firstTextBaseline) {
-                    Text(app.t("newRequests")).font(.title(17)).foregroundStyle(Nexis.ink)
+                    Text(app.t("newRequests")).font(.title(18)).foregroundStyle(Nexis.ink)
                     Spacer()
                     Button(app.t("seeAll")) { onTab(.missions) }
                         .font(.body(14, .semibold))
@@ -176,7 +188,7 @@ struct ProviderHomeView: View {
                     ForEach(home.requests) { request in RequestCard(request: request) }
                 }
                 if !home.jobs.isEmpty {
-                    Text(app.t("jobsInProgress")).font(.title(17)).foregroundStyle(Nexis.ink).padding(.top, 6)
+                    Text(app.t("jobsInProgress")).font(.title(18)).foregroundStyle(Nexis.ink).padding(.top, 6)
                     ForEach(home.jobs) { job in JobCard(job: job) }
                 }
             }
@@ -186,40 +198,30 @@ struct ProviderHomeView: View {
     }
 
     private func moneyCard(_ home: ProviderHome) -> some View {
+        // Solde sur la carte bleu Nexis, comme le client (maquette « Nexis en
+        // bleu », choix de Ben du 2026-12-25).
         VStack(alignment: .leading, spacing: 6) {
             Text("\(app.t("available")) · \(home.available.currency == .cdf ? "FC" : "USD")")
-                .font(.body(13, relativeTo: .footnote)).foregroundStyle(.white.opacity(0.85))
+                .font(.body(13, relativeTo: .footnote)).foregroundStyle(Color.white.opacity(0.85))
             Text(app.amountsHidden ? "•••" : app.money(home.available))
-                .font(.title(28, .semibold, relativeTo: .largeTitle))
+                .font(.title(30, relativeTo: .largeTitle))
                 .foregroundStyle(.white)
                 .monospacedDigit()
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
             Label(app.t("securedUntilConfirm", ["amount": app.amountsHidden ? "•••" : app.money(home.secured)]),
-                  systemImage: "checkmark.shield.fill")
-                .font(.body(13, relativeTo: .footnote))
+                  systemImage: "lock.fill")
+                .font(.body(13, .semibold, relativeTo: .footnote))
                 .foregroundStyle(.white)
-                .padding(.top, 4)
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.top, 6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .background(LinearGradient(stops: [.init(color: Nexis.halo, location: 0),
-                                           .init(color: Nexis.gradientStart, location: 0.45),
-                                           .init(color: Nexis.gradientEnd, location: 1)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .padding(16)
+        .background(Nexis.brandGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .combine)
-    }
-
-    private func setInService(_ value: Bool) async {
-        saving = true
-        defer { saving = false }
-        do {
-            try await app.repository.setInService(value)
-            app.dataChanged()
-        } catch {
-            flow.say(app.t("actionFailed"))
-        }
     }
 }
 
@@ -251,10 +253,10 @@ struct ProviderMissionsView: View {
                             Illustration.rienIci.image(height: 170)
                                 .frame(maxWidth: .infinity).padding(.top, 8)
                         }
-                        Text(app.t("jobsInProgress")).font(.title(17)).foregroundStyle(Nexis.ink)
+                        Text(app.t("jobsInProgress")).font(.title(18)).foregroundStyle(Nexis.ink)
                         if home.jobs.isEmpty { EmptyLine(text: app.t("noMissions")) }
                         ForEach(home.jobs) { job in JobCard(job: job) }
-                        Text(app.t("newRequests")).font(.title(17)).foregroundStyle(Nexis.ink).padding(.top, 6)
+                        Text(app.t("newRequests")).font(.title(18)).foregroundStyle(Nexis.ink).padding(.top, 6)
                         if home.requests.isEmpty { EmptyLine(text: app.t("noRequests")) }
                         ForEach(home.requests) { request in RequestCard(request: request) }
                     }
@@ -263,7 +265,7 @@ struct ProviderMissionsView: View {
                 .padding(.bottom, 24)
             }
             .background(Nexis.bg)
-            .navigationTitle(app.t("myMissions"))
+            .greetingHeader(app.t("myMissions"))
             .missionDestinations()
         }
         .missionFlow(flow, tab: .missions)
@@ -298,11 +300,10 @@ struct RequestCard: View {
                 } else if request.waitsForClient {
                     Pill(tone: .ok, systemImage: "checkmark", text: app.t("diagProposed"))
                 } else if fresh {
-                    Text(app.t("newPill"))
-                        .font(.body(11, .bold, relativeTo: .caption2))
-                        .foregroundStyle(Nexis.ok)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color(light: 0xE3F5EA, dark: 0x16351F), in: Capsule())
+                    // Nouveau : un petit point rouge, sans le mot (choix de Ben du 2026-12-25).
+                    Circle().fill(Nexis.danger)
+                        .frame(width: 12, height: 12)
+                        .accessibilityLabel(app.t("newPill"))
                 } else {
                     Pill(tone: .wait, systemImage: "clock", text: app.requestAge(request.receivedAt))
                 }
@@ -332,24 +333,39 @@ struct JobCard: View {
     @Environment(MissionFlow.self) private var flow
     let job: ProviderJob
 
+    /// Diagnostic à faire : son prix (ou « Offert »), pas celui d'un travail.
+    private var priceText: String {
+        if let diagnostic = job.diagnostic {
+            guard let fee = diagnostic.fee else { return app.t("diagFree") }
+            return app.amountsHidden ? "•••" : app.money(fee)
+        }
+        return app.amountsHidden ? "•••" : app.money(job.amount)
+    }
+
     var body: some View {
         Button { flow.push(.job(job.missionId)) } label: {
-            HStack(spacing: 12) {
-                ServiceTile(job.service, size: 44)
-                VStack(alignment: .leading, spacing: 3) {
+            // Le prix dans un bloc bleu plein à gauche, comme Winix (choix de
+            // Ben du 2026-12-25).
+            HStack(spacing: 10) {
+                Text(priceText)
+                    .font(.body(14, .heavy, relativeTo: .subheadline))
+                    .foregroundStyle(.white)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 10)
+                    .frame(minWidth: 92, minHeight: 46)
+                    .background(Nexis.brand, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                ServiceTile(job.service, size: 38)
+                VStack(alignment: .leading, spacing: 1) {
                     Text("\(job.service.name(app.language)) · \(job.commune)")
-                        .font(.body(15.5, .bold)).foregroundStyle(Nexis.ink).lineLimit(1)
+                        .font(.body(15, .bold)).foregroundStyle(Nexis.ink).lineLimit(1)
                     Text(app.jobStatus(job))
-                        .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted).lineLimit(1)
+                        .font(.body(13, .medium, relativeTo: .footnote)).foregroundStyle(Nexis.muted).lineLimit(1)
                 }
-                Spacer(minLength: 8)
-                if let diagnostic = job.diagnostic {
-                    DiagnosticPricePill(diagnostic: diagnostic)
-                } else {
-                    PaymentPill(state: job.releasedAt == nil ? .secured : .released, text: app.money(job.amount))
-                }
+                Spacer(minLength: 0)
             }
-            .nxCard(padding: 14)
+            .nxCard(padding: 6)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -708,6 +724,7 @@ struct SendQuoteView: View {
                 }
         }
         .presentationDetents([.large])
+        .nexisSheet()
     }
 
     private var draft: QuoteDraft? {

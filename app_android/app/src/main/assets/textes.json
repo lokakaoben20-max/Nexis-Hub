@@ -1024,6 +1024,11 @@
   "fr": "Bonsoir, {name}",
   "ln": "Mbote, {name}"
  },
+ "fanNewService": {
+  "en": "{service}, new",
+  "fr": "{service}, nouveau",
+  "ln": "{service}, ya sika"
+ },
  "faqContestA": {
   "en": "Yes, once, within 3 days of the decision. Another person at NexisHub then reviews the case.",
   "fr": "Oui, une fois, dans les 3 jours qui suivent la décision. Une autre personne de NexisHub revoit alors le dossier.",
@@ -1148,6 +1153,11 @@
   "en": "{amount} held for your ongoing missions",
   "fr": "{amount} bloqués pour vos missions en cours",
   "ln": "{amount} ebombami mpo na misala na yo ezali kokende"
+ },
+ "heldShort": {
+  "en": "{amount} held",
+  "fr": "{amount} bloqués",
+  "ln": "{amount} ebombami"
  },
  "heldTip": {
   "en": "This money is still yours. It is set aside to pay the professional once the mission is done and you have confirmed it.",
@@ -1709,9 +1719,9 @@
   "ln": "Nazali na mosala te"
  },
  "offServiceHint": {
-  "en": "Turn on “On duty” to get requests from clients.",
-  "fr": "Active « En service » pour recevoir les demandes des clients.",
-  "ln": "Fungola « Nazali na mosala » mpo na kozwa bosengi ya basombi."
+  "en": "Tap “Off duty” at the top to receive requests again.",
+  "fr": "Touchez « Hors service » en haut pour recevoir à nouveau les demandes.",
+  "ln": "Simba « Hors service » na likolo mpo na kozwa basenga lisusu."
  },
  "offServiceSub": {
   "en": "You don't get new requests",
@@ -1727,6 +1737,11 @@
   "en": "Got it",
   "fr": "Compris",
   "ln": "Nayoki"
+ },
+ "oneMoment": {
+  "en": "One moment…",
+  "fr": "Un instant…",
+  "ln": "Zela moke…"
  },
  "optional": {
   "en": "optional",
@@ -2964,6 +2979,66 @@
   "fr": "Montant demandé au client",
   "ln": "Mbongo osengi na mosombi"
  },
+ "profileKindClient": {
+  "en": "client",
+  "fr": "client",
+  "ln": "mosombi"
+ },
+ "profileKindOrg": {
+  "en": "business",
+  "fr": "entreprise",
+  "ln": "kompani"
+ },
+ "profileKindProvider": {
+  "en": "provider",
+  "fr": "prestataire",
+  "ln": "mosali"
+ },
+ "profileNewMission": {
+  "en": "1 new mission",
+  "fr": "1 nouvelle mission",
+  "ln": "Mosala 1 ya sika"
+ },
+ "profileNewMissions": {
+  "en": "{count} new missions",
+  "fr": "{count} nouvelles missions",
+  "ln": "Misala {count} ya sika"
+ },
+ "profileNow": {
+  "en": "You're in your {kind} profile",
+  "fr": "Vous êtes dans votre profil {kind}",
+  "ln": "Ozali na profil na yo ya {kind}"
+ },
+ "profilePassing": {
+  "en": "Switching to your {kind} profile",
+  "fr": "Passage à votre profil {kind}",
+  "ln": "Tozali kokende na profil na yo ya {kind}"
+ },
+ "profileStatHeld": {
+  "en": "{amount} held safe right now",
+  "fr": "{amount} sécurisés en ce moment",
+  "ln": "{amount} ebatelami sikoyo"
+ },
+ "profileStatWallet": {
+  "en": "Available",
+  "fr": "Disponible",
+  "ln": "Ezali"
+ },
+ "profileSwitchHint": {
+  "en": "Tap to switch profile",
+  "fr": "Touchez pour changer de profil",
+  "ln": "Simba mpo na kobongola profil"
+ },
+ "profileSwitchTitle": {
+  "en": "Switch profile",
+  "fr": "Changer de profil",
+  "ln": "Kobongola profil"
+ },
+ "profileVerified": {
+  "en": "Verified",
+  "fr": "Vérifié",
+  "ln": "Endimami"
+ },
  "protectAdvice": {
   "en": "Don't use your Mobile Money PIN or your date of birth. Never give it to anyone, not even NexisHub.",
   "fr": "N'utilisez pas votre code secret Mobile Money ni votre date de naissance. Ne le donnez à personne, même pas à NexisHub.",
@@ -3267,6 +3342,11 @@
   "en": "Get it by {channel} instead",
   "fr": "Recevoir plutôt par {channel}",
   "ln": "Kozwa na {channel} na esika"
+ },
+ "receiveRequests": {
+  "en": "Receive requests",
+  "fr": "Recevoir des demandes",
+  "ln": "Kozwa basenga"
  },
  "recentMovements": {
   "en": "Latest movements",
@@ -3868,6 +3948,51 @@
   "fr": "Envoyer le devis",
   "ln": "Tinda devis"
  },
+ "serviceInSettings": {
+  "en": "Change in settings",
+  "fr": "Changer dans les réglages",
+  "ln": "Kobongola na ba réglages"
+ },
+ "servicePauseHour": {
+  "en": "One-hour break",
+  "fr": "Pause d'une heure",
+  "ln": "Pause ya ngonga moko"
+ },
+ "servicePauseHourSub": {
+  "en": "Requests come back at {time}",
+  "fr": "Les demandes reprennent à {time}",
+  "ln": "Basenga ekozongela na {time}"
+ },
+ "servicePauseMorning": {
+  "en": "Break until tomorrow morning",
+  "fr": "Pause jusqu'à demain matin",
+  "ln": "Pause tii lobi na tongo"
+ },
+ "servicePauseMorningSub": {
+  "en": "Back at {time}",
+  "fr": "Reprise à {time}",
+  "ln": "Kozongela na {time}"
+ },
+ "servicePauseRow": {
+  "en": "Take a break",
+  "fr": "Faire une pause",
+  "ln": "Kopema mwa moke"
+ },
+ "servicePausedSub": {
+  "en": "Clients can't see you for now.",
+  "fr": "Les clients ne vous voient pas pour le moment.",
+  "ln": "Basombi bamonaka yo te sikoyo."
+ },
+ "servicePausedTitle": {
+  "en": "You're on a break",
+  "fr": "Vous êtes en pause",
+  "ln": "Ozali na pause"
+ },
+ "servicePausedUntil": {
+  "en": "On break · {time}",
+  "fr": "En pause · {time}",
+  "ln": "Pause · {time}"
+ },
  "serviceRequestDemo": {
   "en": "This is a test request.",
   "fr": "Cette demande est une simulation.",
@@ -3898,10 +4023,60 @@
   "fr": "Retrouvez-la dans vos missions, sous « En attente de devis ».",
   "ln": "Okokuta yango na Misala na ngai, na kati ya misala oyo ezali kozela devis."
  },
+ "serviceResume": {
+  "en": "Start again now",
+  "fr": "Reprendre maintenant",
+  "ln": "Kozongela sikoyo"
+ },
+ "serviceResumeSub": {
+  "en": "Requests arrive right away",
+  "fr": "Les demandes arrivent tout de suite",
+  "ln": "Basenga ekoya noki"
+ },
+ "serviceStop": {
+  "en": "Stop receiving requests",
+  "fr": "Ne plus recevoir de demandes",
+  "ln": "Kozwa lisusu basenga te"
+ },
+ "serviceStopHold": {
+  "en": "Press and hold to stop",
+  "fr": "Gardez le doigt appuyé pour arrêter",
+  "ln": "Tia mosapi mpe tika yango mpo na kotelemisa"
+ },
+ "serviceStopSub": {
+  "en": "Until you start again",
+  "fr": "Jusqu'à ce que vous repreniez",
+  "ln": "Tii okozongela"
+ },
  "servicesComingSoon": {
   "en": "Soon you will be able to request these services right in the app. Meanwhile, use NexisHub on Telegram or WhatsApp.",
   "fr": "Bientôt, vous pourrez demander ces services directement dans l'app. En attendant, utilisez NexisHub sur Telegram ou WhatsApp.",
   "ln": "Na mwa ntango moke, okoki kosenga misala oyo mpenza na kati ya app. Sikoyo, salela NexisHub na Telegram to WhatsApp."
+ },
+ "settingsDisplay": {
+  "en": "Display",
+  "fr": "Affichage",
+  "ln": "Komonana"
+ },
+ "settingsHelpInfo": {
+  "en": "Information",
+  "fr": "Informations",
+  "ln": "Bansango"
+ },
+ "settingsSecurity": {
+  "en": "Security",
+  "fr": "Sécurité",
+  "ln": "Bobateli"
+ },
+ "settingsSession": {
+  "en": "Session",
+  "fr": "Session",
+  "ln": "Kokɔta"
+ },
+ "settingsTitle": {
+  "en": "Settings",
+  "fr": "Réglages",
+  "ln": "Ba réglages"
  },
  "settleHint": {
   "en": "You can still sort it out with {name}. If you both agree, say so here and we close the dispute.",
@@ -4037,6 +4212,11 @@
   "en": "Client",
   "fr": "Client",
   "ln": "Mosombi"
+ },
+ "spaceOrg": {
+  "en": "Business",
+  "fr": "Entreprise",
+  "ln": "Kompani"
  },
  "spaceProvider": {
   "en": "Provider",
