@@ -399,11 +399,30 @@ private fun serviceDetail(app: AppModel, item: CatalogService, needle: String): 
     return if (item.isNew) app.t("serviceJustAdded") else null
 }
 
-/** « Il y a 2 jours » : quand un service a été demandé, dans la langue de l'app. */
+/** « Il y a 2 jours » : quand un service a été demandé, dans la langue de
+ * l'app (pas celle du téléphone), comme sur iPhone. */
 fun requestedWhen(date: java.time.Instant, language: String, now: java.time.Instant = java.time.Instant.now()): String {
-    val text = android.text.format.DateUtils.getRelativeTimeSpanString(
-        date.toEpochMilli(), now.toEpochMilli(), android.text.format.DateUtils.DAY_IN_MILLIS,
-    ).toString()
+    val locale = android.icu.util.ULocale.forLanguageTag(language)
+    val formatter = android.icu.text.RelativeDateTimeFormatter.getInstance(locale)
+    val zone = java.time.ZoneId.systemDefault()
+    val days = java.time.temporal.ChronoUnit.DAYS.between(date.atZone(zone).toLocalDate(), now.atZone(zone).toLocalDate())
+    val text = when {
+        days <= 0 -> formatter.format(
+            android.icu.text.RelativeDateTimeFormatter.Direction.THIS, android.icu.text.RelativeDateTimeFormatter.AbsoluteUnit.DAY,
+        )
+        days == 1L -> formatter.format(
+            android.icu.text.RelativeDateTimeFormatter.Direction.LAST, android.icu.text.RelativeDateTimeFormatter.AbsoluteUnit.DAY,
+        )
+        else -> {
+            val (amount, unit) = when {
+                days < 7 -> days to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.DAYS
+                days < 30 -> days / 7 to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.WEEKS
+                days < 365 -> days / 30 to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.MONTHS
+                else -> days / 365 to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.YEARS
+            }
+            formatter.format(amount.toDouble(), android.icu.text.RelativeDateTimeFormatter.Direction.LAST, unit)
+        }
+    }
     return text.replaceFirstChar { it.titlecase(java.util.Locale.forLanguageTag(language)) }
 }
 
