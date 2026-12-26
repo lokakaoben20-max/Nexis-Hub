@@ -74,9 +74,9 @@ struct ServicePickerView: View {
             .background(Nexis.bg)
             .navigationTitle(app.t("whichService"))
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, prompt: app.t("searchService"))
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: app.t("searchService"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button(role: .cancel) { dismiss() } label: {
                         Image(systemName: "xmark")
                     }
@@ -107,6 +107,7 @@ struct ServicePickerView: View {
             }
         }
         .presentationDetents([.large])
+        .nexisSheet()
     }
 
     /// La première fois, chaque carré fait un tour de ses objets, l'un après
@@ -165,6 +166,10 @@ struct ServicePickerView: View {
         case .failed(let draft, let refusal):
             resumed = Resumed(draft: draft, refusal: refusal)
             path = [.resume]
+        case .service(let id):
+            if catalog.contains(where: { $0.id == id }) { path = [.request(id)] }
+        case .describe:
+            path = [.describe]
         }
     }
 
@@ -241,7 +246,7 @@ private struct ServiceCell: View {
         VStack(spacing: 10) {
             ServiceTile(item, size: 52, tour: tour, delay: delay)
                 .overlay(alignment: .topTrailing) {
-                    if item.isNew { NewBadge().offset(x: 14, y: -8) }
+                    if item.isNew { NewBadge().offset(x: 4, y: -4) }
                 }
             Text(item.name(app.language))
                 .font(.body(13, .semibold, relativeTo: .footnote))

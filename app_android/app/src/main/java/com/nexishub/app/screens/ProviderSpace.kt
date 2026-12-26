@@ -18,6 +18,15 @@ import com.nexishub.app.data.QuoteDraftLine
 import com.nexishub.app.data.QuotePreview
 import com.nexishub.app.data.QuoteRules
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.graphics.SolidColor
+import com.nexishub.app.ui.rememberGeste
+import com.nexishub.app.ui.BulleIcone
+import com.nexishub.app.ui.Bulle
+import androidx.compose.runtime.mutableIntStateOf
+import com.nexishub.app.data.NotificationPage
+import com.nexishub.app.data.AppFeature
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +43,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -44,6 +54,7 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NearMe
@@ -60,12 +71,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SelectableDates
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -95,10 +101,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.nexishub.app.AppModel
 import com.nexishub.app.LocalApp
 import com.nexishub.app.data.Currency
+import com.nexishub.app.data.DiagnosticRules
 import com.nexishub.app.data.Money
 import com.nexishub.app.data.PaymentState
 import com.nexishub.app.data.PresenceResult
@@ -107,8 +113,12 @@ import com.nexishub.app.data.ProviderHome
 import com.nexishub.app.data.ProviderJob
 import com.nexishub.app.data.ProviderRequest
 import com.nexishub.app.data.ProviderStep
+import com.nexishub.app.ui.CodePhase
 import com.nexishub.app.ui.ConfirmedBadge
 import com.nexishub.app.ui.DoneBar
+import com.nexishub.app.ui.AmountPill
+import com.nexishub.app.ui.NexisSwitch
+import com.nexishub.app.ui.NexisChoix
 import com.nexishub.app.ui.Illustration
 import com.nexishub.app.ui.IllustrationImage
 import com.nexishub.app.ui.FlowLoading
@@ -125,6 +135,7 @@ import com.nexishub.app.ui.PersonHeader
 import com.nexishub.app.ui.PhotoSlot
 import com.nexishub.app.ui.Pill
 import com.nexishub.app.ui.PillTone
+import com.nexishub.app.ui.PresenceCodeBoxes
 import com.nexishub.app.ui.PrimaryButton
 import com.nexishub.app.ui.RoundIconButton
 import com.nexishub.app.ui.SectionTitle
@@ -146,6 +157,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlinx.coroutines.delay
 
 // Espace prestataire, repris des écrans Flutter
 // (app_mobile/lib/screens/provider) : accueil « En service », demandes,
@@ -199,16 +211,7 @@ object PriceInput {
 @Composable
 fun SpaceSwitch() {
     val app = LocalApp.current
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        listOf(false to app.t("spaceClient"), true to app.t("spaceProvider")).forEachIndexed { index, (value, label) ->
-            SegmentedButton(
-                selected = app.providerSpace == value,
-                onClick = { app.providerSpace = value },
-                shape = SegmentedButtonDefaults.itemShape(index, 2),
-                label = { Text(label, style = body(14, FontWeight.SemiBold)) },
-            )
-        }
-    }
+    NexisChoix(listOf(false to app.t("spaceClient"), true to app.t("spaceProvider")), app.providerSpace) { value -> app.providerSpace = value }
 }
 
 /** « Limete et Gombe », « Limete, Gombe et Ngaliema ». */
@@ -226,6 +229,9 @@ fun AppModel.requestAge(at: Instant): String {
 fun AppModel.jobStatus(job: ProviderJob): String {
     val name = job.clientFirstName
     return when {
+        job.diagnostic != null && ProviderStep.FINISHED in job.steps -> t("diagJobSent")
+        job.diagnostic != null && ProviderStep.ARRIVED in job.steps -> t("diagJobReport")
+        job.diagnostic != null && ProviderStep.LEFT_HOME !in job.steps -> t("diagJobToDo")
         job.releasedAt != null -> t("jobReleasedTitle")
         ProviderStep.FINISHED in job.steps -> t("jobWaitingClient", "name" to name)
         ProviderStep.ARRIVED in job.steps -> t("jobOnSite")
@@ -246,58 +252,61 @@ fun ProviderHomeTab(onTab: (Int) -> Unit) {
     var home by remember { mutableStateOf<ProviderHome?>(null) }
     var profile by remember { mutableStateOf<Profile?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var notifications by remember { mutableStateOf(NotificationPage.EMPTY) }
+    var showNotifications by remember { mutableStateOf(false) }
     LaunchedEffect(app.revision) {
+        app.resumeServiceIfPauseEnded()
         home = attempt { app.repository.providerHome() }
         profile = attempt { app.repository.profile() }
+        if (app.has(AppFeature.BELL)) notifications = attempt { app.repository.notifications() } ?: notifications
     }
     val greeting = profile?.let {
         app.t(if (LocalTime.now().hour < 12) "helloHome" else "eveningHome", "name" to it.firstName)
     } ?: "NexisHub"
-    TabScaffold(greeting) { padding ->
+    var pausing by remember { mutableStateOf(false) }
+    // La pause s'ouvre depuis la roue (« Faire une pause »).
+    LaunchedEffect(app.servicePauseOpen) { if (app.servicePauseOpen) { app.servicePauseOpen = false; pausing = true } }
+    // Le signe « En service » à la place de l'interrupteur (choix de Ben du
+    // 2026-12-23) : il ouvre la fenêtre de pause.
+    TabScaffold(
+        greeting,
+        actions = {
+            // La cloche, comme sur l'accueil du client (choix de Ben du 2026-12-25).
+            if (app.has(AppFeature.BELL)) {
+                var bellTaps by remember { mutableIntStateOf(0) }
+                val unread = notifications.unreadCount > 0
+                val bellT by rememberGeste(bellTaps, sonne = unread)
+                IconButton(
+                    onClick = { bellTaps++; showNotifications = true },
+                    modifier = Modifier.semantics { contentDescription = app.t("notifications") },
+                ) {
+                    BadgedBox(badge = { if (unread) Badge(containerColor = Nexis.danger) }) {
+                        BulleIcone(Bulle.CLOCHE, bellT, size = 24.dp, brush = SolidColor(p.ink))
+                    }
+                }
+            }
+            ProfileSwitchAvatar(
+                serviceDot = home?.let {
+                    when {
+                        it.inService -> Nexis.ok
+                        app.servicePausedUntil != null -> Nexis.wait
+                        else -> Color(0xFFA9B3C2)
+                    }
+                },
+            )
+        },
+        flat = true,
+    ) { padding ->
         val shown = home
         LazyColumn(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = padding.calculateTopPadding(), bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item { SpaceSwitch() }
             if (shown == null) return@LazyColumn
-            item {
-                Row(Modifier.fillMaxWidth().nexisCard(p).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(9.dp).background(if (shown.inService) Nexis.ok else Color(0xFFC9D0DB), CircleShape))
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(app.t(if (shown.inService) "inService" else "offService"), style = body(15, FontWeight.Bold, p.ink))
-                        Text(
-                            if (shown.inService) app.t("inServiceSub", "communes" to app.communesList(shown.communes)) else app.t("offServiceSub"),
-                            style = body(13, color = p.muted),
-                        )
-                    }
-                    Switch(
-                        checked = shown.inService,
-                        enabled = !saving,
-                        onCheckedChange = { value ->
-                            saving = true
-                            scope.launch {
-                                try {
-                                    app.repository.setInService(value)
-                                    app.dataChanged()
-                                } catch (cancel: CancellationException) {
-                                    throw cancel
-                                } catch (_: Exception) {
-                                    flow.say(app.t("actionFailed"))
-                                } finally {
-                                    saving = false
-                                }
-                            }
-                        },
-                        colors = SwitchDefaults.colors(checkedTrackColor = Nexis.ok),
-                        modifier = Modifier.semantics { contentDescription = app.t("inService") },
-                    )
-                }
-            }
             item { ProviderMoneyCard(shown) }
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(app.t("newRequests"), style = title(17, color = p.ink), modifier = Modifier.weight(1f))
+                    Text(app.t("newRequests"), style = title(18, color = p.ink), modifier = Modifier.weight(1f))
                     TextButton(onClick = { onTab(1) }) { Text(app.t("seeAll"), style = body(14, FontWeight.SemiBold, p.accent)) }
                 }
             }
@@ -307,37 +316,55 @@ fun ProviderHomeTab(onTab: (Int) -> Unit) {
                 else -> items(shown.requests, key = { "r${it.missionId}" }) { RequestCard(it) }
             }
             if (shown.jobs.isNotEmpty()) {
-                item { Text(app.t("jobsInProgress"), style = title(17, color = p.ink), modifier = Modifier.padding(top = 6.dp)) }
+                item { Text(app.t("jobsInProgress"), style = title(18, color = p.ink), modifier = Modifier.padding(top = 6.dp)) }
                 items(shown.jobs, key = { "j${it.missionId}" }) { JobCard(it) }
             }
         }
+    }
+    if (pausing) {
+        ServicePauseSheet(
+            inService = home?.inService ?: true,
+            communes = home?.communes.orEmpty(),
+            onDismiss = { pausing = false },
+            onSettings = {
+                app.requestedTab = 3
+                app.settingsOpen = true
+            },
+        )
+    }
+    if (showNotifications) {
+        NotificationsSheet(notifications, onChange = { notifications = it }) { showNotifications = false }
     }
 }
 
 @Composable
 private fun ProviderMoneyCard(home: ProviderHome) {
     val app = LocalApp.current
-    val shape = RoundedCornerShape(24.dp)
+    val p = LocalPalette.current
+    val gold = Color.White
+    // Solde sur la carte bleu Nexis, comme le client (maquette « Nexis en bleu »,
+    // choix de Ben du 2026-12-25).
     Column(
-        Modifier.fillMaxWidth().background(
-            androidx.compose.ui.graphics.Brush.linearGradient(
-                0f to Nexis.halo, 0.45f to Nexis.gradientStart, 1f to Nexis.gradientEnd,
-            ),
-            shape,
-        ).padding(18.dp).semantics(mergeDescendants = true) { },
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nexis.brandGradient)
+            .padding(16.dp).semantics(mergeDescendants = true) { },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
             "${app.t("available")} · ${if (home.available.currency == Currency.CDF) "FC" else "USD"}",
             style = body(13, color = Color.White.copy(alpha = 0.85f)),
         )
-        Text(if (app.amountsHidden) "•••" else app.money(home.available), style = title(28, color = Color.White), maxLines = 1)
-        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+        Text(if (app.amountsHidden) "•••" else app.money(home.available), style = title(30, color = Color.White), maxLines = 1)
+        Row(
+            Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .background(Color.White.copy(alpha = 0.16f))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Lock, contentDescription = null, tint = gold, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
             Text(
                 app.t("securedUntilConfirm", "amount" to (if (app.amountsHidden) "•••" else app.money(home.secured))),
-                style = body(13, color = Color.White),
+                style = body(13, FontWeight.SemiBold, gold),
             )
         }
     }
@@ -371,10 +398,10 @@ fun ProviderMissionsTab() {
                     }
                 }
             }
-            item { Text(app.t("jobsInProgress"), style = title(17, color = p.ink)) }
+            item { Text(app.t("jobsInProgress"), style = title(18, color = p.ink)) }
             if (shown.jobs.isEmpty()) item { EmptyLine(app.t("noMissions")) }
             items(shown.jobs, key = { "j${it.missionId}" }) { JobCard(it) }
-            item { Text(app.t("newRequests"), style = title(17, color = p.ink), modifier = Modifier.padding(top = 6.dp)) }
+            item { Text(app.t("newRequests"), style = title(18, color = p.ink), modifier = Modifier.padding(top = 6.dp)) }
             if (shown.requests.isEmpty()) item { EmptyLine(app.t("noRequests")) }
             items(shown.requests, key = { "r${it.missionId}" }) { RequestCard(it) }
         }
@@ -393,7 +420,7 @@ private fun RequestCard(request: ProviderRequest) {
     val fresh = Duration.between(request.receivedAt, Instant.now()).toMinutes() < 10 && !request.quoted
     Column(
         Modifier.fillMaxWidth().nexisCard(p)
-            .clickable(enabled = !request.quoted, role = Role.Button) { flow.push(MissionRoute.SendQuote(request.missionId)) }
+            .clickable(enabled = !request.quoted && !request.waitsForClient, role = Role.Button) { flow.push(request.nextRoute) }
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -408,15 +435,20 @@ private fun RequestCard(request: ProviderRequest) {
             }
             when {
                 request.quoted -> Pill(PillTone.OK, app.t("quoteSentPill"), Icons.Rounded.Check)
-                fresh -> Text(
-                    app.t("newPill"),
-                    style = body(11, FontWeight.Bold, Nexis.ok),
-                    modifier = Modifier.background(pick(0xFFE3F5EA, 0xFF16351F), CircleShape).padding(horizontal = 8.dp, vertical = 3.dp),
-                )
+                request.waitsForClient -> Pill(PillTone.OK, app.t("diagProposed"), Icons.Rounded.Check)
+                // Nouveau : un petit point rouge, sans le mot (choix de Ben du 2026-12-25).
+                fresh -> {
+                    val label = app.t("newPill")
+                    Box(Modifier.size(12.dp).background(Nexis.danger, CircleShape).semantics { contentDescription = label })
+                }
                 else -> Pill(PillTone.WAIT, app.requestAge(request.receivedAt), Icons.Rounded.Schedule)
             }
         }
-        if (fresh) PrimaryButton(app.t("sendAQuote"), { flow.push(MissionRoute.SendQuote(request.missionId)) })
+        if (request.diagnostic != null) {
+            if (!request.quoted && !request.waitsForClient) DiagnosticRequestButtons(request)
+        } else if (fresh) {
+            PrimaryButton(app.t("sendAQuote"), { flow.push(MissionRoute.SendQuote(request.missionId)) })
+        }
         if (request.quoted && request.sentQuote != null) {
             OutlineButton(app.t("quoteRevise"), { flow.push(MissionRoute.SendQuote(request.missionId)) })
         }
@@ -430,18 +462,35 @@ private fun JobCard(job: ProviderJob) {
     val flow = LocalFlow.current
     val p = LocalPalette.current
     Row(
-        Modifier.fillMaxWidth().nexisCard(p).clickable(role = Role.Button) { flow.push(MissionRoute.Job(job.missionId)) }.padding(14.dp),
+        Modifier.fillMaxWidth().nexisCard(p).clickable(role = Role.Button) { flow.push(MissionRoute.Job(job.missionId)) }.padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ServiceTile(job.service, 44.dp)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+        // Le prix dans un bloc bleu plein à gauche, comme Winix (choix de Ben du 2026-12-25).
+        Box(
+            Modifier.widthIn(min = 92.dp).height(46.dp).clip(RoundedCornerShape(10.dp)).background(Nexis.brand)
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                when {
+                    // Diagnostic à faire : son prix (ou « Offert »), pas celui d'un travail.
+                    job.diagnostic != null && job.diagnostic.fee == null -> app.t("diagFree")
+                    app.amountsHidden -> "•••"
+                    job.diagnostic != null -> app.money(job.diagnostic.fee!!)
+                    else -> app.money(job.amount)
+                },
+                style = body(14, FontWeight.ExtraBold, Color.White), maxLines = 1,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        ServiceTile(job.service, 38.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
             Text(
                 "${job.service.label(app.language)} · ${job.commune}",
                 style = body(15, FontWeight.Bold, p.ink), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(app.jobStatus(job), style = body(13, color = p.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(app.jobStatus(job), style = body(13, FontWeight.Medium, p.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        PaymentPill(if (job.releasedAt == null) PaymentState.SECURED else PaymentState.RELEASED, app.money(job.amount))
     }
 }
 
@@ -494,6 +543,8 @@ private fun SendQuoteScreenContent(missionId: Int) {
     var preview by remember { mutableStateOf<QuotePreview?>(null) }
     /** Le devis envoyé a déjà rempli les champs (correction). */
     var filled by remember { mutableStateOf(false) }
+    /** Le constat, demandé avec le premier devis après un diagnostic. */
+    var findings by remember { mutableStateOf("") }
 
     fun draftLines(): List<QuoteDraftLine>? {
         val out = lines.map { line ->
@@ -509,7 +560,8 @@ private fun SendQuoteScreenContent(missionId: Int) {
     fun draft(): QuoteDraft? {
         val drafted = draftLines() ?: return null
         val chosen = slot ?: return null
-        return QuoteDraft(currency, drafted, chosen)
+        val report = if (request?.diagnostic?.needsFindings == true) DiagnosticRules.findings(findings) ?: return null else null
+        return QuoteDraft(currency, drafted, chosen, report)
     }
 
     /** « Vérifier le devis » : le serveur calcule, l'app montre. */
@@ -552,6 +604,8 @@ private fun SendQuoteScreenContent(missionId: Int) {
             lines.add(LineInput(nextId++, "Déplacement", price = "2 000"))
             slot = read.slotChoices.firstOrNull()
             check()
+        } else if (app.capture == DIAGNOSTIC_FINDINGS_CAPTURE) {
+            findings = "Le disjoncteur du salon est grillé et deux prises ont chauffé. Il faut les remplacer et refaire le raccord."
         }
     }
     val shown = request ?: return FlowLoading(app.t("sendAQuote"))
@@ -585,6 +639,7 @@ private fun SendQuoteScreenContent(missionId: Int) {
                 OutlineButton(app.t("quoteEdit"), { preview = null }, enabled = !busy)
             },
         ) {
+            if (shown.diagnostic?.needsFindings == true) FindingsCard(app.t("diagWrite"), DiagnosticRules.findings(findings).orEmpty())
             Column(Modifier.fillMaxWidth().nexisCard(p).padding(16.dp)) {
                 QuoteLinesList(reviewed.lines, reviewed.total, totalLabel = app.t("quoteTotalClient"))
             }
@@ -609,7 +664,7 @@ private fun SendQuoteScreenContent(missionId: Int) {
         }
         return
     }
-    val ready = draftLines() != null && slot != null && (!shown.quoted || revising)
+    val ready = draft() != null && shown.quoteOpen && (!shown.quoted || revising)
     val slots = shown.slotChoices + listOfNotNull(custom)
     FlowScaffold(
         app.t(if (revising) "quoteRevise" else "sendAQuote"), onBack = flow::back, subtitle = subtitle,
@@ -632,6 +687,7 @@ private fun SendQuoteScreenContent(missionId: Int) {
             }
         }
         if (revising) InfoNote(app.t("quoteReviseNote"), NoteKind.VIOLET, Icons.Rounded.Edit)
+        if (shown.diagnostic?.needsFindings == true) FindingsField(findings, enabled = !busy) { findings = it }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { SectionTitle(app.t("yourPrice")) }
             Box {
@@ -823,8 +879,10 @@ fun ProviderJobScreen(missionId: Int) {
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<ProviderJob?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var code by remember { mutableStateOf("") }
+    // Capture de la CI : deux chiffres déjà tapés.
+    var code by remember { mutableStateOf(if (app.capture == "job-code") "25" else "") }
     var codeError by remember { mutableStateOf<String?>(null) }
+    var codePhase by remember { mutableStateOf(CodePhase.IDLE) }
     // Vibrations de réussite : seulement quand l'écran, déjà ouvert, reçoit du
     // serveur le nouvel état (jamais à l'ouverture d'une mission déjà terminée).
     val haptics = LocalHapticFeedback.current
@@ -854,6 +912,44 @@ fun ProviderJobScreen(missionId: Int) {
             }
         }
     }
+    /** Le quatrième chiffre envoie le code. Bon code : les cases restent
+     * vertes un instant, puis l'écran passe à « sur place ». Code faux : la
+     * rangée rougit, secoue, puis se vide pour un nouvel essai. */
+    fun sendCode(entered: String) {
+        if (codePhase != CodePhase.IDLE || busy) return
+        busy = true
+        codePhase = CodePhase.CHECKING
+        scope.launch {
+            try {
+                val result = app.repository.enterPresenceCode(missionId, entered)
+                val after = app.repository.providerJob(missionId)
+                when (result) {
+                    PresenceResult.CONFIRMED -> {
+                        codeError = null
+                        codePhase = CodePhase.CONFIRMED
+                        delay(CODE_CONFIRMED_PAUSE_MS)
+                    }
+                    PresenceResult.WRONG_CODE -> {
+                        codeError = app.plural("wrongCode", after.codeAttemptsLeft)
+                        codePhase = CodePhase.WRONG
+                        delay(CODE_WRONG_PAUSE_MS)
+                    }
+                    PresenceResult.LOCKED -> codeError = app.t("codeLocked", "name" to shown.clientFirstName)
+                }
+                code = ""
+                codePhase = CodePhase.IDLE
+                app.dataChanged()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                code = ""
+                codePhase = CodePhase.IDLE
+                flow.say(app.t("actionFailed"))
+            } finally {
+                busy = false
+            }
+        }
+    }
     val name = shown.clientFirstName
     val steps = shown.steps
     val arrived = ProviderStep.ARRIVED in steps
@@ -874,8 +970,10 @@ fun ProviderJobScreen(missionId: Int) {
         app.t("jobTitle"), onBack = flow::back, subtitle = "${shown.service.label(app.language)} · ${shown.commune}",
         bottom = {
             when {
-                finished -> DoneBar(app.t("stepWorkDone"))
+                finished -> DoneBar(app.t(if (shown.diagnostic != null) "diagJobSent" else "stepWorkDone"))
                 waitingArrival -> Unit
+                arrived && shown.diagnostic != null ->
+                    PrimaryButton(app.t("diagJobWrite"), { flow.push(MissionRoute.SendQuote(missionId)) }, icon = Icons.Rounded.Edit)
                 arrived -> HoldToConfirmButton(
                     app.t("btnFinished"), app.t("holdHint"), app.t("finishConfirmTitle"),
                     app.t("finishConfirmYes"), app.t("cancel"), busy,
@@ -892,7 +990,9 @@ fun ProviderJobScreen(missionId: Int) {
             PersonHeader(shown.clientInitials, shown.clientColor, shown.clientName, subtitle = shown.place) {
                 RoundIconButton(Icons.AutoMirrored.Rounded.Chat, app.t("messageLabel")) { flow.comingSoon = app.t("messageLabel") }
             }
-            if (released) {
+            if (shown.diagnostic != null) {
+                DiagnosticPricePill(shown.diagnostic, detailed = true)
+            } else if (released) {
                 PaymentPill(PaymentState.RELEASED)
             } else {
                 PaymentPill(PaymentState.SECURED, app.t("securedAmount", "amount" to app.money(shown.amount)))
@@ -907,11 +1007,11 @@ fun ProviderJobScreen(missionId: Int) {
                     Text(app.t("shareLocation"), style = body(15, FontWeight.Bold, p.ink))
                     Text(app.t("shareLocationSub", "name" to name), style = body(13, color = p.muted))
                 }
-                Switch(
+                NexisSwitch(
                     checked = shown.sharing,
                     enabled = !busy,
                     onCheckedChange = { value -> perform { repo.setSharing(missionId, value) } },
-                    colors = SwitchDefaults.colors(checkedTrackColor = Nexis.ok),
+                    tint = Nexis.brand,
                     modifier = Modifier.semantics { contentDescription = app.t("shareLocation") },
                 )
             }
@@ -919,7 +1019,7 @@ fun ProviderJobScreen(missionId: Int) {
         Box(Modifier.fillMaxWidth().nexisCard(p).padding(16.dp)) {
             StepList(
                 listOf(
-                    item(app.t("pStepPaid"), ProviderStep.CLIENT_PAID),
+                    item(app.t(if (shown.diagnostic != null) "diagJobChosen" else "pStepPaid"), ProviderStep.CLIENT_PAID),
                     item(app.t("pStepLeft"), ProviderStep.LEFT_HOME),
                     item(
                         app.t(if (arrived) "pStepOnSite" else "pStepArrive"), ProviderStep.ARRIVED,
@@ -929,54 +1029,33 @@ fun ProviderJobScreen(missionId: Int) {
                             else -> null
                         },
                     ),
-                    item(app.t("pStepDone"), ProviderStep.FINISHED),
+                    item(app.t(if (shown.diagnostic != null) "diagJobReport" else "pStepDone"), ProviderStep.FINISHED),
                 ),
             )
         }
         if (waitingArrival) {
             InfoNote(app.t("arrivalWaiting", "name" to name))
             if (shown.codeAttemptsLeft > 0) {
-                Column(Modifier.fillMaxWidth().nexisCard(p).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxWidth().nexisCard(p).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(app.t("presenceCode"), style = body(15, FontWeight.SemiBold, p.ink))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = code,
-                            onValueChange = { code = it.filter { c -> c in '0'..'9' }.take(4) },
-                            enabled = !busy,
-                            singleLine = true,
-                            placeholder = { Text("••••", style = title(22, color = p.muted)) },
-                            textStyle = title(22, color = p.ink).copy(letterSpacing = 8.sp),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).semantics { contentDescription = app.t("presenceCode") },
-                        )
-                        PrimaryButton(
-                            app.t("confirmCode"),
-                            {
-                                val entered = code
-                                perform {
-                                    val result = repo.enterPresenceCode(missionId, entered)
-                                    val after = repo.providerJob(missionId)
-                                    code = ""
-                                    codeError = when (result) {
-                                        PresenceResult.CONFIRMED -> null
-                                        PresenceResult.WRONG_CODE -> app.plural("wrongCode", after.codeAttemptsLeft)
-                                        PresenceResult.LOCKED -> app.t("codeLocked", "name" to name)
-                                    }
-                                }
-                            },
-                            Modifier.width(130.dp),
-                            enabled = code.length == 4,
-                            loading = busy,
-                        )
+                    PresenceCodeBoxes(
+                        code, { code = it }, codePhase, app.t("presenceCode"),
+                        onComplete = { entered -> sendCode(entered) },
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        when (codePhase) {
+                            CodePhase.CHECKING -> Text(app.t("codeChecking"), style = body(13, FontWeight.SemiBold, p.muted))
+                            CodePhase.CONFIRMED -> Pill(PillTone.OK, app.t("arrivalConfirmed"), Icons.Rounded.CheckCircle)
+                            else -> codeError?.let { Text(it, style = body(13, FontWeight.SemiBold, Nexis.danger), textAlign = TextAlign.Center) }
+                        }
                     }
-                    codeError?.let { Text(it, style = body(13, FontWeight.SemiBold, Nexis.danger)) }
                 }
             } else {
                 InfoNote(app.t("codeLocked", "name" to name), NoteKind.DANGER, Icons.Rounded.Lock)
             }
         }
-        AnimatedVisibility(finished && !released, enter = JobCardEnter, exit = fadeOut(tween(160))) {
+        AnimatedVisibility(finished && !released && shown.diagnostic == null, enter = JobCardEnter, exit = fadeOut(tween(160))) {
             JobStateCard(app.t("finishedWaitTitle", "name" to name), app.t("finishedWaitText")) {
                 Box(Modifier.size(84.dp).border(4.dp, Nexis.brand, CircleShape), contentAlignment = Alignment.Center) {
                     Text(app.t("finishedWaitBadge"), style = title(17, color = p.ink))
@@ -1008,3 +1087,9 @@ private fun JobStateCard(heading: String, text: String, badge: @Composable () ->
         Text(text, style = body(15, color = p.muted), textAlign = TextAlign.Center)
     }
 }
+
+/** Le vert reste visible avant le passage à « sur place ». */
+private const val CODE_CONFIRMED_PAUSE_MS = 1_200L
+
+/** Secousse (320 ms) puis rangée rouge visible avant qu'elle se vide. */
+private const val CODE_WRONG_PAUSE_MS = 920L

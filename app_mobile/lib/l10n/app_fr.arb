@@ -419,7 +419,7 @@
     }
   },
   "offServiceSub": "Vous ne recevez pas de nouvelles demandes",
-  "offServiceHint": "Active « En service » pour recevoir les demandes des clients.",
+  "offServiceHint": "Touchez « Hors service » en haut pour recevoir à nouveau les demandes.",
   "andList": "{head} et {last}",
   "@andList": {
     "placeholders": {
@@ -550,6 +550,7 @@
       }
     }
   },
+  "codeChecking": "Vérification du code…",
   "finishedNote": "{name} a 48 h pour confirmer ou signaler un problème. Sans réponse, l'argent vous est versé au bout de 48 h.",
   "@finishedNote": {
     "placeholders": {
@@ -1667,6 +1668,18 @@
   "teamRowAsked": "Demandé",
   "teamRowReceived": "Reçu",
   "teamRowMission": "Mission",
+  "teamRateTitle": "Passer le taux à {rate} ?",
+  "@teamRateTitle": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "teamRowRateNew": "Nouveau taux",
+  "teamRowRateCurrent": "Taux en vigueur",
+  "teamRateNone": "Aucun",
+  "teamRowHeld": "Diagnostic bloqué",
   "quoteLinesIntro": "Détaillez votre prix ligne par ligne : main d'œuvre, matériel, déplacement… Un devis simple peut n'avoir qu'une ligne.",
   "quoteCurrency": "Devise du devis",
   "quoteLineTitle": "Ligne {number}",
@@ -1748,5 +1761,234 @@
   },
   "quoteSeeDetail": "Voir le détail du devis",
   "quoteDetailTitle": "Détail du devis",
-  "quoteTotal": "Total"
+  "quoteTotal": "Total",
+  "diagTitle": "Diagnostic",
+  "diagFree": "Offert",
+  "diagStatusBooked": "Diagnostic prévu",
+  "diagStatusOngoing": "Diagnostic en cours, devis attendu",
+  "diagOffersReady": "{count, plural, =1{1 proposition de diagnostic} other{{count} propositions de diagnostic}}",
+  "@diagOffersReady": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "diagOffersTitle": "Choisir un diagnostic",
+  "diagOffersIntro": "Ce travail demande d'abord un diagnostic. Le prestataire que vous choisissez voit le problème, puis vous envoie son constat et son devis.",
+  "diagOffersNone": "Pas encore de proposition",
+  "diagOffersNoneText": "Les prestataires qui répondent s'affichent ici, avec leur prix ou « offert ».",
+  "diagOffersNote": "Le prix du diagnostic s'ajoute au devis. NexisHub le garde jusqu'au diagnostic. Sans diagnostic dans les 24 heures, vous êtes remboursé.",
+  "diagValidUntil": "Valable jusqu'à : {when}",
+  "@diagValidUntil": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "diagChooseTitle": "Choisir {name} ?",
+  "@diagChooseTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "diagChooseText": "Le diagnostic est offert : vous n'avez rien à payer. Le prestataire est prévenu et a 24 heures pour le faire.",
+  "diagPayNote": "NexisHub garde l'argent jusqu'au diagnostic, puis le verse à {name}. Sans diagnostic dans les 24 heures, vous êtes remboursé.",
+  "@diagPayNote": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "diagPaidText": "{amount} sont gardés par NexisHub jusqu'au diagnostic.",
+  "@diagPaidText": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "diagClosed": "Cette proposition n'est plus ouverte. Voici l'état de votre demande.",
+  "diagStepChosen": "Prestataire choisi",
+  "diagStepChosenSub": "Il a 24 heures pour faire le diagnostic",
+  "diagStepReport": "Constat et devis reçus",
+  "diagFindings": "Constat du prestataire",
+  "diagSeeQuote": "Voir le devis",
+  "diagPaidOut": "Versé au prestataire",
+  "diagCancel": "Annuler le diagnostic",
+  "diagCancelTitle": "Annuler le diagnostic ?",
+  "diagCancelText": "Le prestataire est prévenu et votre demande est close.",
+  "diagCancelPaidText": "{amount} reviennent sur votre portefeuille. Le prestataire est prévenu et votre demande est close.",
+  "@diagCancelPaidText": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "diagStop": "Ne pas poursuivre",
+  "diagStopTitle": "Ne pas poursuivre ?",
+  "diagStopText": "Ses devis en attente sont refusés, le prestataire est prévenu et votre demande est close.",
+  "diagStopPaidText": "Le diagnostic a été fait : son prix reste acquis au prestataire. Ses devis en attente sont refusés et votre demande est close.",
+  "diagConfirm": "Oui, confirmer",
+  "diagKeep": "Non, revenir",
+  "diagCancelled": "Diagnostic annulé",
+  "diagStopped": "Demande close",
+  "diagChanged": "Le diagnostic a avancé entre-temps : rien n'a été annulé.",
+  "diagSetting": "Mon diagnostic",
+  "diagSettingNone": "À choisir : offert ou payant",
+  "diagSettingIntro": "Certains travaux demandent un diagnostic avant le devis. Choisissez ce que le client paie pour le vôtre.",
+  "diagSettingFree": "Offert",
+  "diagSettingFreeSub": "Le client ne paie rien pour le diagnostic",
+  "diagSettingPaid": "Payant",
+  "diagSettingPaidSub": "{min} minimum, sans commission NexisHub",
+  "@diagSettingPaidSub": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      }
+    }
+  },
+  "diagSettingFee": "Prix du diagnostic",
+  "diagSettingFeeError": "Tapez un prix d'au moins {min}.",
+  "@diagSettingFeeError": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      }
+    }
+  },
+  "diagSettingNote": "Le client paie avant le diagnostic et ce prix s'ajoute à votre devis. Vous le recevez dès votre arrivée confirmée, ou à l'envoi du constat pour un travail à distance.",
+  "diagSettingRate": "En francs, NexisHub applique son taux du jour.",
+  "diagSettingKept": "Une proposition déjà envoyée garde son prix.",
+  "diagSettingSave": "Enregistrer",
+  "diagSettingSaved": "Réglage enregistré",
+  "diagPropose": "Proposer mon diagnostic",
+  "diagProposed": "Diagnostic proposé",
+  "diagProposeRequired": "Ce travail demande un diagnostic avant tout devis.",
+  "diagProposeOptional": "Vous pouvez proposer un diagnostic, ou envoyer un devis tout de suite.",
+  "diagProposeNote": "Le client compare les propositions, puis choisit. La vôtre est valable 72 heures.",
+  "diagProposeNeedsSetting": "Choisissez d'abord si votre diagnostic est offert ou payant.",
+  "diagProposeSent": "Proposition envoyée",
+  "diagYours": "Votre diagnostic",
+  "diagChangeSetting": "Changer",
+  "diagJobChosen": "Le client vous a choisi",
+  "diagJobToDo": "Diagnostic à faire",
+  "diagJobReport": "Constat et devis à envoyer",
+  "diagJobSent": "Constat et devis envoyés",
+  "diagJobWrite": "Écrire le constat et le devis",
+  "diagJobPaidOut": "Diagnostic payé : {amount} sur votre portefeuille",
+  "@diagJobPaidOut": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "diagWrite": "Votre constat",
+  "diagWriteHint": "Ce que vous avez vu, la cause et le travail à faire",
+  "diagWriteNote": "Le client le lit avec votre devis. Entre 10 et 2 000 caractères.",
+  "heldShort": "{amount} bloqués",
+  "@heldShort": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "fanNewService": "{service}, nouveau",
+  "@fanNewService": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "profileSwitchTitle": "Changer de profil",
+  "profilePassing": "Passage à votre profil {kind}",
+  "@profilePassing": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "profileNow": "Vous êtes dans votre profil {kind}",
+  "@profileNow": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "oneMoment": "Un instant…",
+  "profileKindClient": "client",
+  "profileKindProvider": "prestataire",
+  "profileKindOrg": "entreprise",
+  "spaceOrg": "Entreprise",
+  "profileNewMission": "1 nouvelle mission",
+  "profileNewMissions": "{count} nouvelles missions",
+  "@profileNewMissions": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "profileSwitchHint": "Touchez pour changer de profil",
+  "servicePausedTitle": "Vous êtes en pause",
+  "servicePausedSub": "Les clients ne vous voient pas pour le moment.",
+  "servicePauseHour": "Pause d'une heure",
+  "servicePauseHourSub": "Les demandes reprennent à {time}",
+  "@servicePauseHourSub": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "servicePauseMorning": "Pause jusqu'à demain matin",
+  "servicePauseMorningSub": "Reprise à {time}",
+  "@servicePauseMorningSub": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceStop": "Ne plus recevoir de demandes",
+  "serviceStopSub": "Jusqu'à ce que vous repreniez",
+  "serviceStopHold": "Gardez le doigt appuyé pour arrêter",
+  "serviceResume": "Reprendre maintenant",
+  "serviceResumeSub": "Les demandes arrivent tout de suite",
+  "serviceInSettings": "Changer dans les réglages",
+  "servicePauseRow": "Faire une pause",
+  "servicePausedUntil": "En pause · {time}",
+  "@servicePausedUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "receiveRequests": "Recevoir des demandes",
+  "settingsTitle": "Réglages",
+  "settingsDisplay": "Affichage",
+  "settingsSecurity": "Sécurité",
+  "settingsHelpInfo": "Informations",
+  "settingsSession": "Session",
+  "profileVerified": "Vérifié",
+  "profileStatWallet": "Disponible",
+  "profileStatHeld": "{amount} sécurisés en ce moment",
+  "@profileStatHeld": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  }
 }

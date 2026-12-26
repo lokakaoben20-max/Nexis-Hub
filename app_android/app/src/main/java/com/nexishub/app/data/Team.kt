@@ -89,6 +89,19 @@ sealed interface TeamDecision {
 
     data class SwitchOpen(val name: SwitchName, val reason: String) : TeamDecision
 
+    /** Taux du dollar en francs, pour les diagnostics payants. */
+    data class Rate(val new: DollarRate, val current: DollarRate?, val reason: String) : TeamDecision
+
+    /** Diagnostic payé, arrêté par « Ce n'est pas lui » : rembourser le client
+     * ou payer le prestataire. */
+    data class HeldDiagnostic(
+        val refund: Boolean,
+        val missionId: Int,
+        val client: String,
+        val provider: String,
+        val amount: Money,
+    ) : TeamDecision
+
     /** L'élément a changé depuis l'ordinateur : seul le refus reste. */
     data object Unavailable : TeamDecision
 }
@@ -106,6 +119,29 @@ data class TeamConfirmation(
 sealed interface TeamOutcome {
     data object Done : TeamOutcome
     data class Failed(val code: String) : TeamOutcome
+}
+
+/** Taux « 1 $ = 2 850,50 FC », fixé par le serveur (backend/app/taux.py).
+ * Gardé en centièmes de franc : l'app l'affiche, elle ne calcule rien avec. */
+data class DollarRate(val hundredths: Long) {
+    fun formatted(language: String): String {
+        val francs = Money(hundredths / 100, Currency.CDF).formatted(language)
+        val cents = hundredths % 100
+        if (cents == 0L) return "1 $ = $francs"
+        val point = if (language == "en") "." else ","
+        return "1 $ = ${francs.removeSuffix(" FC")}$point${cents.toString().padStart(2, '0')} FC"
+    }
+
+    companion object {
+        /** « 2850.00 » du serveur ; null si ce n'est pas un taux lisible. */
+        fun fromServer(text: String?): DollarRate? {
+            val value = text?.toBigDecimalOrNull() ?: return null
+            if (value.signum() <= 0 || value >= BigDecimal(10_000_000)) return null
+            return runCatching {
+                DollarRate(value.movePointRight(2).setScale(0, java.math.RoundingMode.UNNECESSARY).longValueExact())
+            }.getOrNull()
+        }
+    }
 }
 
 /** Montant écrit par le serveur (« 44100.00 ») dans l'unité de l'app. */

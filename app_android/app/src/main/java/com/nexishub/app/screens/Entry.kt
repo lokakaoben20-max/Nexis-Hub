@@ -8,6 +8,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import com.nexishub.app.ui.NexisSwitch
 import com.nexishub.app.ui.rememberReduceMotion
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -17,8 +18,6 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
@@ -109,6 +108,7 @@ import com.nexishub.app.data.CodeChannel
 import com.nexishub.app.data.DrcPhone
 import com.nexishub.app.ui.LocalPalette
 import com.nexishub.app.ui.Nexis
+import com.nexishub.app.ui.NexisMessage
 import com.nexishub.app.ui.PrimaryButton
 import com.nexishub.app.ui.body
 import com.nexishub.app.ui.nexisCard
@@ -745,12 +745,7 @@ private fun CodeScreen(step: EntryStep.Code, onBack: () -> Unit, onSignup: () ->
             }
         }
         notice?.let {
-            Text(
-                it, style = body(15, FontWeight.Medium, Color.White),
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp, start = 24.dp, end = 24.dp)
-                    .background(Nexis.navy.copy(alpha = 0.94f), CircleShape).padding(horizontal = 18.dp, vertical = 12.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-            )
+            NexisMessage(it, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp))
         }
     }
     if (noAccount) {
@@ -909,7 +904,7 @@ private fun SignupScreen(phone: String, onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(app.t("signupAcceptTerms"), style = body(15, color = p.ink), modifier = Modifier.weight(1f))
-                Switch(checked = accepted, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = Nexis.brand))
+                NexisSwitch(checked = accepted, onCheckedChange = null)
             }
         }
         if (failed) Text(app.t("signupFailed"), style = body(14, color = Nexis.danger), modifier = Modifier.padding(top = 12.dp))

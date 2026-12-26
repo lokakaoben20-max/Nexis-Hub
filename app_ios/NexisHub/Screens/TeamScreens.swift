@@ -39,6 +39,10 @@ extension AppModel {
             case .payouts: return t("teamSwitchOpenPayouts")
             case .service: return t("teamSwitchOpenService")
             }
+        case .rate(let new, _, _):
+            return t("teamRateTitle", ["rate": new.formatted(language)])
+        case .heldDiagnostic(let refund, _, let client, let provider, _):
+            return refund ? t("teamDisputeRefund", ["name": client]) : t("teamDisputeRelease", ["name": provider])
         case .unavailable:
             return t("teamUnavailable")
         }
@@ -66,6 +70,15 @@ extension AppModel {
             if !from.isEmpty { rows.append((t("teamRowFrom"), from)) }
         case .switchOpen(_, let reason):
             rows.append((t("teamRowReason"), reason))
+        case .rate(let new, let current, let reason):
+            rows.append((t("teamRowRateNew"), new.formatted(language)))
+            rows.append((t("teamRowRateCurrent"), current?.formatted(language) ?? t("teamRateNone")))
+            rows.append((t("teamRowReason"), reason))
+        case .heldDiagnostic(_, let missionId, let client, let provider, let amount):
+            rows.append((t("teamRowMission"), Self.missionLabel(missionId)))
+            rows.append((t("teamRowClient"), client))
+            rows.append((t("teamRowProvider"), provider))
+            rows.append((t("teamRowHeld"), money(amount)))
         case .unavailable:
             break
         }

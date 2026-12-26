@@ -63,6 +63,8 @@ struct QuoteDraft: Hashable {
     let currency: Currency
     let lines: [QuoteDraftLine]
     let slot: Date
+    /// Le constat, avec le premier devis qui suit un diagnostic seulement.
+    var findings: String? = nil
 }
 
 /// Le devis calculé par le serveur avant l'envoi (« Vérifier le devis ») :
@@ -156,8 +158,22 @@ struct ProviderRequest: Identifiable, Hashable {
     var quoted: Bool = false
     /// Le devis envoyé, tant que le client ne l'a pas accepté.
     var sentQuote: SentQuote? = nil
+    /// Le diagnostic que ce travail demande, ou `nil` (devis direct).
+    var diagnostic: RequestDiagnostic? = nil
 
     var id: Int { missionId }
+
+    /// Diagnostic proposé : au client de choisir.
+    var waitsForClient: Bool {
+        guard let diagnostic else { return false }
+        return diagnostic.proposed && !diagnostic.needsFindings && sentQuote == nil
+    }
+
+    /// Pas de devis tant que le diagnostic obligatoire n'est pas fait.
+    var quoteOpen: Bool {
+        guard let diagnostic, sentQuote == nil, !diagnostic.needsFindings else { return true }
+        return diagnostic.policy != .required && !diagnostic.proposed
+    }
 }
 
 /// Les étapes d'une mission vue par le prestataire.
@@ -176,7 +192,7 @@ struct ProviderJob: Identifiable, Hashable {
     /// Le lieu exact, donné seulement une fois la mission payée.
     let place: String
     /// L'argent sécurisé du client pour cette mission.
-    let amount: Money
+    var amount: Money
     var steps: [ProviderStep: Date]
     var sharing: Bool = false
     /// « Je suis arrivé » envoyé ; l'arrivée attend la preuve du client.
@@ -185,6 +201,8 @@ struct ProviderJob: Identifiable, Hashable {
     /// L'argent versé au prestataire : le client a confirmé, ou les 48 h
     /// sont passées sans signalement. Jusque-là il reste sécurisé.
     var releasedAt: Date? = nil
+    /// Diagnostic à faire (et non un travail) : son prix, versé à l'arrivée.
+    var diagnostic: JobDiagnostic? = nil
 
     var id: Int { missionId }
     var clientFirstName: String { String(clientName.split(separator: " ").first ?? "") }

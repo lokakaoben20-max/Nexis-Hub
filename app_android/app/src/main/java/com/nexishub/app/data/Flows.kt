@@ -48,7 +48,13 @@ data class QuoteLine(
 data class QuoteDraftLine(val description: String, val quantityHundredths: Long?, val unitPrice: Money)
 
 /** Un devis prêt à vérifier ou à envoyer. */
-data class QuoteDraft(val currency: Currency, val lines: List<QuoteDraftLine>, val slot: Instant)
+data class QuoteDraft(
+    val currency: Currency,
+    val lines: List<QuoteDraftLine>,
+    val slot: Instant,
+    /** Le constat, avec le premier devis qui suit un diagnostic seulement. */
+    val findings: String? = null,
+)
 
 /** Le devis calculé par le serveur avant l'envoi (« Vérifier le devis ») :
  * total payé par le client, commission NexisHub et net du prestataire. */
@@ -116,7 +122,18 @@ data class ProviderRequest(
     val quoted: Boolean = false,
     /** Le devis envoyé, tant que le client ne l'a pas accepté. */
     val sentQuote: SentQuote? = null,
-)
+    /** Le diagnostic que ce travail demande, ou `null` (devis direct). */
+    val diagnostic: RequestDiagnostic? = null,
+) {
+    /** Diagnostic proposé : au client de choisir. */
+    val waitsForClient: Boolean
+        get() = diagnostic != null && diagnostic.proposed && !diagnostic.needsFindings && sentQuote == null
+
+    /** Pas de devis tant que le diagnostic obligatoire n'est pas fait. */
+    val quoteOpen: Boolean
+        get() = diagnostic == null || diagnostic.needsFindings || sentQuote != null ||
+            (diagnostic.policy != DiagnosticPolicy.REQUIRED && !diagnostic.proposed)
+}
 
 /** Les étapes d'une mission vue par le prestataire. */
 enum class ProviderStep { CLIENT_PAID, LEFT_HOME, ARRIVED, FINISHED }
@@ -141,6 +158,8 @@ data class ProviderJob(
     /** L'argent versé au prestataire : le client a confirmé, ou les 48 h
      * sont passées sans signalement. Jusque-là il reste sécurisé. */
     val releasedAt: Instant? = null,
+    /** Diagnostic à faire (et non un travail) : son prix, versé à l'arrivée. */
+    val diagnostic: JobDiagnostic? = null,
 ) {
     val clientFirstName: String get() = clientName.split(" ").first()
 }

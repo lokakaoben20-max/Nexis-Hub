@@ -521,6 +521,28 @@ class ServerRepository(
                 "switch_open" -> SwitchName.fromServer(details.optStringOrNull("switch"))
                     ?.let { TeamDecision.SwitchOpen(name = it, reason = details.optStringOrNull("reason") ?: "") }
                     ?: TeamDecision.Unavailable
+                "rate_set" -> {
+                    val rate = details.getJSONObject("rate")
+                    val new = DollarRate.fromServer(rate.optStringOrNull("new_rate"))
+                    val written = rate.optStringOrNull("current_rate")
+                    val current = DollarRate.fromServer(written)
+                    // Un taux illisible ne se confirme pas à l'aveugle.
+                    if (new == null || (written != null && current == null)) TeamDecision.Unavailable
+                    else TeamDecision.Rate(new, current, rate.optStringOrNull("reason") ?: "")
+                }
+                "diagnostic_held_decide" -> {
+                    val held = details.getJSONObject("diagnostic")
+                    val decision = held.optStringOrNull("decision")
+                    val amount = serverMoney(held.optStringOrNull("amount"), held.optStringOrNull("currency"))
+                    if (amount == null || decision !in setOf("refund", "release")) TeamDecision.Unavailable
+                    else TeamDecision.HeldDiagnostic(
+                        refund = decision == "refund",
+                        missionId = held.getInt("mission_id"),
+                        client = held.optStringOrNull("client_name") ?: "",
+                        provider = held.optStringOrNull("provider_name") ?: "",
+                        amount = amount,
+                    )
+                }
                 else -> TeamDecision.Unavailable
             }
         }

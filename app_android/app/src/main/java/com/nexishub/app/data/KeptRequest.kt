@@ -119,4 +119,8 @@ sealed interface RequestResumption {
     data class Kept(val request: KeptRequest) : RequestResumption
     /** La demande qui n'a pas pu partir, avec le refus à expliquer. */
     data class Failed(val draft: ServiceRequestDraft, val refusal: String) : RequestResumption
+    /** Un service touché dans l'éventail du bouton : sa demande s'ouvre directement. */
+    data class Service(val id: String) : RequestResumption
+    /** « Décrire mon besoin », quand la recherche de l'éventail ne trouve rien. */
+    data object Describe : RequestResumption
 }

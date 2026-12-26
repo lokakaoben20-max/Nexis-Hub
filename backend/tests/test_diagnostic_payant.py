@@ -194,7 +194,7 @@ def test_on_site_the_presence_code_pays_the_provider(api, backend, catalogue):
         books_are_right(db)
     # Payé dès le diagnostic commencé, même si le client ne poursuit pas.
     assert quote(api, mission_id, 11, findings=FINDINGS).status_code == 200
-    stopped = api.post(f"/api/bot/missions/{mission_id}/diagnostic/cancel", headers=tg(CLIENT))
+    stopped = api.post(f"/api/bot/missions/{mission_id}/diagnostic/cancel", json={"outcome": "stop"}, headers=tg(CLIENT))
     assert stopped.status_code == 200, stopped.text
     with backend.database.SessionLocal() as db:
         assert ledger.balance(db, ledger.WALLET, provider_account, "USD") == Decimal("8.00")
@@ -227,7 +227,7 @@ def test_remote_the_written_diagnostic_pays_the_provider(api, backend, catalogue
 def test_cancel_before_arrival_refunds_the_client(api, backend, catalogue):
     mission_id, _, provider_account = booked_paid(api, backend)
     for _ in range(2):  # rejoué : un seul remboursement
-        cancelled = api.post(f"/api/bot/missions/{mission_id}/diagnostic/cancel", headers=tg(CLIENT))
+        cancelled = api.post(f"/api/bot/missions/{mission_id}/diagnostic/cancel", json={"outcome": "cancel"}, headers=tg(CLIENT))
         assert cancelled.status_code == 200, cancelled.text
     with backend.database.SessionLocal() as db:
         assert wallet(db, CLIENT) == Decimal("10.00")

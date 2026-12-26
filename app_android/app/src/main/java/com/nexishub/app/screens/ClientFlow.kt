@@ -84,6 +84,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -120,6 +121,7 @@ import com.nexishub.app.data.DisputeReason
 import com.nexishub.app.data.Mission
 import com.nexishub.app.data.MissionStatus
 import com.nexishub.app.data.MobileOperator
+import com.nexishub.app.data.Money
 import com.nexishub.app.data.PayAccount
 import com.nexishub.app.data.PaymentState
 import com.nexishub.app.data.Quote
@@ -135,6 +137,7 @@ import com.nexishub.app.ui.IllustrationImage
 import com.nexishub.app.ui.InfoNote
 import com.nexishub.app.ui.LocalPalette
 import com.nexishub.app.ui.Nexis
+import com.nexishub.app.ui.NexisMessage
 import com.nexishub.app.ui.NoteKind
 import com.nexishub.app.ui.OperatorBadge
 import com.nexishub.app.ui.OutlineButton
@@ -146,6 +149,8 @@ import com.nexishub.app.ui.Pill
 import com.nexishub.app.ui.PillTone
 import com.nexishub.app.ui.PlaceLine
 import com.nexishub.app.ui.PrimaryButton
+import com.nexishub.app.ui.NexisButtonKind
+import com.nexishub.app.ui.NexisButton
 import com.nexishub.app.ui.RoundIconButton
 import com.nexishub.app.ui.SealPhase
 import com.nexishub.app.ui.SectionTitle
@@ -153,6 +158,7 @@ import com.nexishub.app.ui.ServiceTile
 import com.nexishub.app.ui.StepItem
 import com.nexishub.app.ui.StepList
 import com.nexishub.app.ui.StepState
+import com.nexishub.app.ui.TickOnChange
 import com.nexishub.app.ui.body
 import com.nexishub.app.ui.clock
 import com.nexishub.app.ui.daysLeft
@@ -191,6 +197,14 @@ sealed interface MissionRoute {
     data class Review(val missionId: Int, val sent: Boolean = false) : MissionRoute
     data class DisputeCase(val missionId: Int) : MissionRoute
     data class SendQuote(val missionId: Int) : MissionRoute
+
+    // Diagnostic (voir Diagnostic.kt).
+    data class DiagnosticOffers(val missionId: Int) : MissionRoute
+    data class DiagnosticPay(val missionId: Int, val offerId: Int) : MissionRoute
+    data class DiagnosticPending(val missionId: Int, val offerId: Int, val operator: MobileOperator) : MissionRoute
+    data class DiagnosticFollow(val missionId: Int) : MissionRoute
+    data class DiagnosticPropose(val missionId: Int) : MissionRoute
+    data object DiagnosticSetting : MissionRoute
     data class Job(val missionId: Int) : MissionRoute
 
     // Écrans ouverts depuis le profil.
@@ -232,7 +246,14 @@ sealed interface MissionRoute {
             "dispute" -> listOf(DisputeCase(47))
             "decision" -> listOf(DisputeCase(44))
             "request", QUOTE_CHECK_CAPTURE -> listOf(SendQuote(71))
-            "job", "job-onsite", "job-finished", "job-released" -> listOf(Job(61))
+            "job", "job-code", "job-onsite", "job-finished", "job-released" -> listOf(Job(61))
+            "diagnostic-offers" -> listOf(DiagnosticOffers(54))
+            "diagnostic-pay" -> listOf(DiagnosticOffers(54), DiagnosticPay(54, 541))
+            "diagnostic-booked", "diagnostic-ongoing", "diagnostic-report" -> listOf(DiagnosticFollow(54))
+            "diagnostic-propose" -> listOf(DiagnosticPropose(73))
+            "diagnostic-job", "diagnostic-job-done" -> listOf(Job(62))
+            DIAGNOSTIC_FINDINGS_CAPTURE -> listOf(Job(62), SendQuote(62))
+            "diagnostic-setting" -> listOf(DiagnosticSetting)
             "info" -> listOf(ProfileInfo)
             "devices" -> listOf(Devices)
             "alerts" -> listOf(NotificationSettings)
@@ -269,7 +290,9 @@ class MissionFlow {
     /** Comme l'app Flutter (`openMission`) : l'écran qui suit l'état réel. */
     fun open(mission: Mission, app: AppModel) {
         when (mission.status) {
-            MissionStatus.PENDING -> pendingNotice = mission
+            MissionStatus.PENDING ->
+                if (mission.diagnosticOffers == null) pendingNotice = mission else push(MissionRoute.DiagnosticOffers(mission.id))
+            MissionStatus.DIAGNOSTIC_BOOKED, MissionStatus.DIAGNOSING -> push(MissionRoute.DiagnosticFollow(mission.id))
             MissionStatus.QUOTED -> push(MissionRoute.Quotes(mission.id))
             MissionStatus.CONFIRMED, MissionStatus.IN_PROGRESS, MissionStatus.AWAITING_CONFIRMATION ->
                 push(MissionRoute.Tracking(mission.id))
@@ -355,19 +378,14 @@ fun MissionFlowHost(flow: MissionFlow, tabs: @Composable () -> Unit) {
             }
             AnimatedVisibility(
                 visible = flow.toast != null,
-                enter = slideInVertically { it } + fadeIn(),
+                // Le message court monte avec un petit rebond.
+                enter = slideInVertically(spring(dampingRatio = 0.62f, stiffness = 500f)) { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp),
             ) {
-                Text(
-                    flow.toast.orEmpty(),
-                    style = body(15, FontWeight.Medium, Color.White),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 24.dp)
-                        .background(Nexis.navy.copy(alpha = 0.94f), CircleShape)
-                        .padding(horizontal = 18.dp, vertical = 12.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                )
+                var shown by remember { mutableStateOf(flow.toast.orEmpty()) }
+                flow.toast?.let { shown = it }
+                NexisMessage(shown)
             }
         }
     }
@@ -411,6 +429,12 @@ private fun MissionScreen(route: MissionRoute) {
         is MissionRoute.DisputeCase -> DisputeScreen(route.missionId)
         is MissionRoute.SendQuote -> SendQuoteScreen(route.missionId)
         is MissionRoute.Job -> ProviderJobScreen(route.missionId)
+        is MissionRoute.DiagnosticOffers -> DiagnosticOffersScreen(route.missionId)
+        is MissionRoute.DiagnosticPay -> DiagnosticPayScreen(route.missionId, route.offerId)
+        is MissionRoute.DiagnosticPending -> DiagnosticPendingScreen(route.missionId, route.offerId, route.operator)
+        is MissionRoute.DiagnosticFollow -> DiagnosticFollowScreen(route.missionId)
+        is MissionRoute.DiagnosticPropose -> DiagnosticProposeScreen(route.missionId)
+        MissionRoute.DiagnosticSetting -> DiagnosticSettingScreen()
         MissionRoute.ProfileInfo -> ProfileInfoScreen()
         MissionRoute.Devices -> DevicesScreen()
         MissionRoute.NotificationSettings -> NotificationSettingsScreen()
@@ -622,6 +646,7 @@ private fun QuotesScreenContent(missionId: Int) {
             shown.wanted?.let { Pill(PillTone.WAIT, it, Icons.Rounded.CalendarToday) }
             Pill(PillTone.WAIT, listOfNotNull(shown.commune, shown.detail).joinToString(", "), Icons.Rounded.Place)
         }
+        DiagnosticReminder(missionId)
         quotes.forEachIndexed { index, quote ->
             key(quote.id) {
                 val entering = remember { MutableTransitionState(quote.id !in arrived).apply { targetState = true } }
@@ -685,12 +710,10 @@ private fun QuoteCard(quote: Quote, best: Boolean, onShowcase: (() -> Unit)?, on
             if (best) {
                 PrimaryButton(label, onChoose)
             } else {
-                FilledTonalButton(
-                    onClick = onChoose,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = CircleShape,
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = p.soft, contentColor = p.softInk),
-                ) { Text(label, style = body(16, FontWeight.SemiBold)) }
+                // Le même bouton blanc à bord marine que sur iPhone.
+                NexisButton(onClick = onChoose, kind = NexisButtonKind.SECONDARY) {
+                    Text(label, style = body(16, FontWeight.SemiBold))
+                }
             }
         }
         if (best) {
@@ -768,19 +791,34 @@ private fun PayScreenContent(missionId: Int, quoteId: Int) {
     val p = LocalPalette.current
     var mission by remember { mutableStateOf<Mission?>(null) }
     var quote by remember { mutableStateOf<Quote?>(null) }
-    var accounts by remember { mutableStateOf(emptyList<PayAccount>()) }
-    var picked by remember { mutableStateOf<MobileOperator?>(null) }
-    val scope = rememberCoroutineScope()
     LaunchedEffect(app.revision) {
         mission = attempt { app.repository.mission(missionId) }
         quote = attempt { app.repository.quotes(missionId) }?.firstOrNull { it.id == quoteId }
-        accounts = attempt { app.repository.payAccounts() }.orEmpty()
     }
     val shown = mission
     val chosenQuote = quote
     if (shown == null || chosenQuote == null) return FlowLoading(app.t("payTitle"))
+    PayForm(
+        shown, "${chosenQuote.providerName} · ${app.slot(chosenQuote.slot)}", chosenQuote.price, chosenQuote.firstName,
+        note = app.t("paySecuredNote", "name" to chosenQuote.firstName),
+    ) { operator -> flow.push(MissionRoute.Pending(shown.id, chosenQuote.id, operator)) }
+}
+
+/** Le formulaire de paiement, le même pour un devis et pour un diagnostic.
+ * `onPay` ne vient qu'après le code ou l'empreinte. */
+@Composable
+internal fun PayForm(
+    shown: Mission, line: String, price: Money, firstName: String, note: String, onPay: (MobileOperator) -> Unit,
+) {
+    val app = LocalApp.current
+    val flow = LocalFlow.current
+    val p = LocalPalette.current
+    var accounts by remember { mutableStateOf(emptyList<PayAccount>()) }
+    var picked by remember { mutableStateOf<MobileOperator?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(app.revision) { accounts = attempt { app.repository.payAccounts() }.orEmpty() }
     val chosen = picked ?: accounts.firstOrNull { it.maskedNumber != null }?.operator
-    val amount = app.money(chosenQuote.price)
+    val amount = app.money(price)
     FlowScaffold(
         app.t("payTitle"), onBack = flow::back,
         bottom = {
@@ -790,8 +828,8 @@ private fun PayScreenContent(missionId: Int, quoteId: Int) {
                     // Le code ou l'empreinte d'abord : sans lui, rien ne part.
                     chosen?.let { operator ->
                         scope.launch {
-                            val reason = app.t("guardPay", "amount" to amount, "name" to chosenQuote.firstName)
-                            if (app.confirmMoneyOut(reason)) flow.push(MissionRoute.Pending(shown.id, chosenQuote.id, operator))
+                            val reason = app.t("guardPay", "amount" to amount, "name" to firstName)
+                            if (app.confirmMoneyOut(reason)) onPay(operator)
                         }
                     }
                 },
@@ -806,7 +844,7 @@ private fun PayScreenContent(missionId: Int, quoteId: Int) {
         ) {
             ServiceTile(shown, 54.dp)
             Text(app.place(shown), style = body(16, FontWeight.Bold, p.ink), modifier = Modifier.padding(top = 6.dp))
-            Text("${chosenQuote.providerName} · ${app.slot(chosenQuote.slot)}", style = body(14, color = p.muted))
+            Text(line, style = body(14, color = p.muted))
             Text(amount, style = title(30, color = p.accent), maxLines = 1, modifier = Modifier.padding(top = 4.dp))
         }
         SectionTitle(app.t("payWith"))
@@ -820,7 +858,7 @@ private fun PayScreenContent(missionId: Int, quoteId: Int) {
                 subtitle = account.maskedNumber ?: app.t("addNumber"),
             ) { OperatorBadge(account.operator) }
         }
-        InfoNote(app.t("paySecuredNote", "name" to chosenQuote.firstName), icon = Icons.Rounded.VerifiedUser)
+        InfoNote(note, icon = Icons.Rounded.VerifiedUser)
     }
 }
 
@@ -836,23 +874,36 @@ private fun PaymentPendingScreen(missionId: Int, quoteId: Int, operator: MobileO
 @Composable
 private fun PaymentPendingScreenContent(missionId: Int, quoteId: Int, operator: MobileOperator) {
     val app = LocalApp.current
+    var quote by remember { mutableStateOf<Quote?>(null) }
+    LaunchedEffect(Unit) { quote = attempt { app.repository.quotes(missionId) }?.firstOrNull { it.id == quoteId } }
+    val amount = quote?.let { app.money(it.price) } ?: ""
+    PaymentWaiting(
+        operator, amount, quote?.firstName ?: "", securedText = app.t("paySecuredText", "amount" to amount),
+    ) { MissionRoute.Tracking(app.repository.pay(missionId, quoteId, operator).id) }
+}
+
+/** L'attente de l'opérateur, la même pour un devis et pour un diagnostic.
+ * `pay` rend l'écran à ouvrir une fois l'argent sécurisé. */
+@Composable
+internal fun PaymentWaiting(
+    operator: MobileOperator, amount: String, firstName: String, securedText: String, pay: suspend () -> MissionRoute,
+) {
+    val app = LocalApp.current
     val flow = LocalFlow.current
     val p = LocalPalette.current
     val haptics = LocalHapticFeedback.current
-    var quote by remember { mutableStateOf<Quote?>(null) }
     var seal by remember { mutableStateOf(SealPhase.WAITING) }
     val sentAt = remember { Instant.now() }
     // Un seul envoi par écran : rien ne part deux fois si l'écran se redessine.
     LaunchedEffect(Unit) {
-        quote = attempt { app.repository.quotes(missionId) }?.firstOrNull { it.id == quoteId }
         // Les captures de la CI montrent chaque état sans payer.
         when (app.capture) {
             "pending" -> return@LaunchedEffect
             "pending-secured" -> { seal = SealPhase.SECURED; return@LaunchedEffect }
             "pending-failed" -> { seal = SealPhase.FAILED; return@LaunchedEffect }
         }
-        val paid = try {
-            app.repository.pay(missionId, quoteId, operator)
+        val next = try {
+            pay()
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
@@ -865,7 +916,7 @@ private fun PaymentPendingScreenContent(missionId: Int, quoteId: Int, operator: 
         try {
             delay(SECURED_PAUSE_MS)
         } finally {
-            flow.restart(MissionRoute.Tracking(paid.id))
+            flow.restart(next)
         }
     }
     // Une vibration pour un vrai événement : la réponse du serveur.
@@ -878,7 +929,6 @@ private fun PaymentPendingScreenContent(missionId: Int, quoteId: Int, operator: 
     }
     val failed = seal == SealPhase.FAILED
     val secured = seal == SealPhase.SECURED
-    val amount = quote?.let { app.money(it.price) } ?: ""
     // Pendant l'attente, le retour ne ferme pas l'écran.
     BackHandler(enabled = !failed) { }
     FlowScaffold(
@@ -897,7 +947,7 @@ private fun PaymentPendingScreenContent(missionId: Int, quoteId: Int, operator: 
         Text(
             when (seal) {
                 SealPhase.WAITING -> app.t("pendingText", "operator" to operator.displayName, "amount" to amount)
-                SealPhase.SECURED -> app.t("paySecuredText", "amount" to amount)
+                SealPhase.SECURED -> securedText
                 SealPhase.FAILED -> app.t("actionFailed")
             },
             style = body(15, color = if (failed) Nexis.danger else p.muted),
@@ -918,7 +968,7 @@ private fun PaymentPendingScreenContent(missionId: Int, quoteId: Int, operator: 
                         state = if (secured) StepState.DONE else StepState.NOW,
                     ),
                     StepItem(
-                        app.t("pendingSecured"), app.t("pendingNotify", "name" to (quote?.firstName ?: "")),
+                        app.t("pendingSecured"), app.t("pendingNotify", "name" to firstName),
                         state = if (secured) StepState.DONE else StepState.TODO,
                     ),
                 ),
@@ -1085,6 +1135,7 @@ private fun ReviewScreen(missionId: Int, sent: Boolean) {
         ) {
             Text(app.t("reviewTitle", "name" to shown.providerFirstName), style = title(20, color = p.ink), textAlign = TextAlign.Center)
             Text(app.t("reviewQuestion"), style = body(15, color = p.muted), textAlign = TextAlign.Center)
+            TickOnChange(rating)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 6.dp)) {
                 for (star in 1..5) {
                     val label = app.t("reviewStar", "count" to star.toString())

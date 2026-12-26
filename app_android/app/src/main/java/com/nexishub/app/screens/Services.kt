@@ -49,6 +49,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalContext
@@ -106,10 +107,16 @@ fun ServicePickerSheet(onDismiss: () -> Unit, onRequested: () -> Unit) {
     // Ce que le bouton « Reprendre » ou la liste des missions demande de rouvrir.
     var step by remember {
         val failed = app.resumption as? RequestResumption.Failed
-        mutableStateOf<PickerStep>(failed?.let { PickerStep.Resume(it.draft, it.refusal) } ?: PickerStep.Grid)
+        mutableStateOf<PickerStep>(
+            when {
+                failed != null -> PickerStep.Resume(failed.draft, failed.refusal)
+                app.resumption is RequestResumption.Describe -> PickerStep.Describe
+                else -> PickerStep.Grid
+            },
+        )
     }
     // La demande gardée se rouvre depuis la grille, une fois le catalogue lu.
-    LaunchedEffect(Unit) { if (app.resumption is RequestResumption.Failed) app.resumption = null }
+    LaunchedEffect(Unit) { if (app.resumption is RequestResumption.Failed || app.resumption is RequestResumption.Describe) app.resumption = null }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = p.bg) {
         AnimatedContent(targetState = step, label = "picker") { current ->
             when (current) {
@@ -179,6 +186,8 @@ private fun ServiceGrid(
         if (app.capture == "services-search") query = "fuite"
         if (app.capture == "services-nomatch") query = "zzzz"
         (app.resumption as? RequestResumption.Kept)?.let { resume(it.request) }
+        // Un service touché dans l'éventail du « × » : sa demande s'ouvre directement.
+        (app.resumption as? RequestResumption.Service)?.let { s -> catalog.firstOrNull { it.id == s.id }?.let(onPick) }
         app.resumption = null
     }
     // La première fois (une seule fois par appareil), chaque carré fait un tour
@@ -304,7 +313,7 @@ private fun ServiceCell(item: CatalogService, tour: Int, delayMs: Long, onClick:
     val p = LocalPalette.current
     val shape = RoundedCornerShape(20.dp)
     Column(
-        Modifier.heightIn(min = 112.dp).background(p.surface, shape).border(0.5.dp, p.line, shape)
+        Modifier.heightIn(min = 112.dp).clip(shape).background(p.surface, shape).border(0.5.dp, p.line, shape)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(vertical = 12.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -318,7 +327,7 @@ private fun ServiceCell(item: CatalogService, tour: Int, delayMs: Long, onClick:
                 Box(
                     Modifier.align(Alignment.TopEnd).layout { measurable, constraints ->
                         val badge = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
-                        layout(0, 0) { badge.place(-badge.width + 26.dp.roundToPx(), -8.dp.roundToPx()) }
+                        layout(0, 0) { badge.place(-badge.width + 16.dp.roundToPx(), -4.dp.roundToPx()) }
                     },
                 ) { NewBadge() }
             }

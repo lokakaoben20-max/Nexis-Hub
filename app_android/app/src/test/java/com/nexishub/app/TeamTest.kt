@@ -3,6 +3,7 @@ package com.nexishub.app
 import com.nexishub.app.data.ApiClient
 import com.nexishub.app.data.ConsoleCode
 import com.nexishub.app.data.Currency
+import com.nexishub.app.data.DollarRate
 import com.nexishub.app.data.MemorySessionVault
 import com.nexishub.app.data.Money
 import com.nexishub.app.data.NexisRefusal
@@ -86,6 +87,54 @@ class TeamTest {
         assertEquals(TeamDecision.Unavailable, gone.decision)
         // Lecture signée par la clé du téléphone.
         assertTrue(server.header("/api/app/v1/admin/confirmations", "X-Request-Signature") != null)
+    }
+
+    @Test
+    fun theRateAndAHeldDiagnosticAreConfirmedOnThePhone() = runBlocking {
+        server.on("GET", "/api/app/v1/admin/confirmations", 200, """{"confirmations": [
+              {"id": "r1", "action": "rate_set", "choices": [12, 47, 83], "browser": null,
+               "created_at": "2026-12-12T09:59:50", "expires_at": "2026-12-12T10:01:50",
+               "details": {"rate": {"currency": "CDF", "new_rate": "2850.50", "current_rate": "2800.00", "reason": "Marché"}}},
+              {"id": "r2", "action": "rate_set", "choices": [12, 47, 83], "browser": null,
+               "created_at": "2026-12-12T09:59:50", "expires_at": "2026-12-12T10:01:50",
+               "details": {"rate": {"currency": "CDF", "new_rate": "2850.00", "current_rate": null, "reason": "Premier taux"}}},
+              {"id": "r3", "action": "rate_set", "choices": [12, 47, 83], "browser": null,
+               "created_at": "2026-12-12T09:59:50", "expires_at": "2026-12-12T10:01:50",
+               "details": {"rate": {"currency": "CDF", "new_rate": "beaucoup", "current_rate": null, "reason": "?"}}},
+              {"id": "d1", "action": "diagnostic_held_decide", "choices": [12, 47, 83], "browser": null,
+               "created_at": "2026-12-12T09:59:50", "expires_at": "2026-12-12T10:01:50",
+               "details": {"diagnostic": {"mission_id": 42, "service": "plomberie", "client_name": "Ana", "provider_name": "Paul",
+                                          "amount": "22800", "currency": "CDF", "decision": "refund"}}},
+              {"id": "d2", "action": "diagnostic_held_decide", "choices": [12, 47, 83], "browser": null,
+               "created_at": "2026-12-12T09:59:50", "expires_at": "2026-12-12T10:01:50",
+               "details": {"diagnostic": {"mission_id": 42, "service": "plomberie", "client_name": "Ana", "provider_name": "Paul",
+                                          "amount": "22800.00", "currency": "CDF", "decision": "release"}}},
+              {"id": "d3", "action": "diagnostic_held_decide", "choices": [12, 47, 83], "browser": null,
+               "created_at": "2026-12-12T09:59:50", "expires_at": "2026-12-12T10:01:50",
+               "details": {"diagnostic": {"mission_id": 42, "service": "plomberie", "client_name": "Ana", "provider_name": "Paul",
+                                          "amount": null, "currency": "CDF", "decision": "release"}}},
+              {"id": "d4", "action": "diagnostic_held_decide", "choices": [12, 47, 83], "browser": null,
+               "created_at": "2026-12-12T09:59:50", "expires_at": "2026-12-12T10:01:50",
+               "details": {"diagnostic": {"mission_id": 42, "service": "plomberie", "client_name": "Ana", "provider_name": "Paul",
+                                          "amount": "22800", "currency": "CDF", "decision": "split"}}}
+        ]}""")
+        val rate = DollarRate(285_050)
+        assertEquals(
+            listOf(
+                TeamDecision.Rate(rate, DollarRate(280_000), "Marché"),
+                TeamDecision.Rate(DollarRate(285_000), null, "Premier taux"),
+                TeamDecision.Unavailable,
+                TeamDecision.HeldDiagnostic(true, 42, "Ana", "Paul", Money(22_800, Currency.CDF)),
+                TeamDecision.HeldDiagnostic(false, 42, "Ana", "Paul", Money(22_800, Currency.CDF)),
+                TeamDecision.Unavailable,
+                TeamDecision.Unavailable,
+            ),
+            repo.teamConfirmations().map { it.decision },
+        )
+        assertEquals("1 $ = 2\u202F850,50 FC", rate.formatted("fr"))
+        assertEquals("1 $ = 2,850 FC", DollarRate(285_000).formatted("en"))
+        assertNull(DollarRate.fromServer("0"))
+        assertNull(DollarRate.fromServer("2850.505"))
     }
 
     @Test

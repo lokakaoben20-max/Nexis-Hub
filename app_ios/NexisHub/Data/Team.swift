@@ -63,6 +63,11 @@ enum TeamDecision: Hashable {
                  paid: Money?, providerShare: Money?, percentage: Int?)
     case mismatch(toWallet: Bool, client: String, missionId: Int?, asked: Money?, received: Money?, from: String)
     case switchOpen(SwitchName, reason: String)
+    /// Taux du dollar en francs, pour les diagnostics payants.
+    case rate(new: DollarRate, current: DollarRate?, reason: String)
+    /// Diagnostic payé, arrêté par « Ce n'est pas lui » : rembourser le client
+    /// ou payer le prestataire.
+    case heldDiagnostic(refund: Bool, missionId: Int, client: String, provider: String, amount: Money)
     /// L'élément a changé depuis l'ordinateur : seul le refus reste.
     case unavailable
 }
@@ -80,6 +85,31 @@ struct TeamConfirmation: Identifiable, Hashable {
 enum TeamOutcome: Hashable {
     case done
     case failed(String)
+}
+
+/// Taux « 1 $ = 2 850,50 FC », fixé par le serveur (backend/app/taux.py).
+/// Gardé en centièmes de franc : l'app l'affiche, elle ne calcule rien avec.
+struct DollarRate: Hashable {
+    let hundredths: Int
+
+    /// « 2850.00 » du serveur ; nil si ce n'est pas un taux lisible.
+    init?(server text: String?) {
+        guard let text, let value = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")),
+              value > 0, value < 10_000_000 else { return nil }
+        var scaled = value * 100
+        var rounded = Decimal()
+        NSDecimalRound(&rounded, &scaled, 0, .plain)
+        guard rounded == scaled else { return nil }
+        hundredths = NSDecimalNumber(decimal: rounded).intValue
+    }
+
+    func formatted(_ language: String) -> String {
+        let francs = Money(hundredths / 100, .cdf).formatted(language)
+        let cents = hundredths % 100
+        guard cents > 0 else { return "1 $ = \(francs)" }
+        let digits = francs.replacingOccurrences(of: " FC", with: "")
+        return "1 $ = \(digits)\(language == "en" ? "." : ",")\(cents < 10 ? "0" : "")\(cents) FC"
+    }
 }
 
 /// Montant écrit par le serveur (« 44100.00 ») dans l'unité de l'app.
