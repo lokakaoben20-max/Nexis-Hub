@@ -21,7 +21,7 @@ Descente : refusée dès qu'un compte entreprise existe, son portefeuille et
 son historique seraient perdus.
 
 Revision ID: c0e1a2b3d4f5
-Revises: f3a4b5c6d7e8
+Revises: f1e2d3c4b5a6
 Create Date: 2026-12-25
 """
 
@@ -31,7 +31,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "c0e1a2b3d4f5"
-down_revision: Union[str, Sequence[str], None] = "f3a4b5c6d7e8"
+down_revision: Union[str, Sequence[str], None] = "f1e2d3c4b5a6"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

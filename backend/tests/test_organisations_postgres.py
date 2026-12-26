@@ -20,7 +20,7 @@ from backend.tests.test_app_devices_migration import alembic
 
 URL = os.getenv("NEXIS_TEST_POSTGRES_URL", "")
 REVISION = "c0e1a2b3d4f5"
-PREVIOUS = "f3a4b5c6d7e8"
+PREVIOUS = "f1e2d3c4b5a6"
 NOW = datetime(2026, 12, 25, 9, 0, 0)
 
 pytestmark = pytest.mark.skipif(not URL, reason="NEXIS_TEST_POSTGRES_URL absent : pas de Postgres de test")

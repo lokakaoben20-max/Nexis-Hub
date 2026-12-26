@@ -124,6 +124,16 @@ def test_a_person_never_verified_cannot_create_an_organization(db):
     assert db.scalar(select(func.count()).select_from(NexisAccount).where(NexisAccount.kind == "organization")) == 0
 
 
+def test_a_client_whose_identity_was_accepted_creates_an_organization(db, monkeypatch):
+    person = unverified_person(db)
+    accepted = {person}
+    monkeypatch.setattr(organisations.identite, "personne_verifiee", lambda _db, account_id: account_id in accepted)
+
+    organization = create(db, person)
+
+    assert organization.created_by_account_id == person
+
+
 def test_a_suspended_provider_is_not_a_verified_person(db):
     person = verified_person(db)
     profils.set_suspended(db, person, True)

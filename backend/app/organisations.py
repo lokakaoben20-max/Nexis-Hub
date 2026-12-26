@@ -31,6 +31,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from backend.app import identite
 from backend.app.models import (
     ORGANIZATION_ACTIVITIES,
     ORGANIZATION_KIND,
@@ -197,9 +198,12 @@ def person_verified(db: Session, account_id: int) -> bool:
     """La personne a-t-elle déjà été vérifiée par l'équipe (pièce et visage) ?
 
     Seul endroit où les comptes entreprises lisent la vérification d'une
-    personne. Aujourd'hui : un profil prestataire accepté par l'équipe et non
-    suspendu. Quand le serveur d'identité (pièce + vidéo pour toute personne)
-    existera, cette fonction lira sa règle à lui, et rien d'autre ne changera."""
+    personne. Une personne vérifiée ne l'est jamais une seconde fois
+    (décision de Ben du 27/11/2026) : c'est vrai d'une identité acceptée par
+    le serveur d'identité (`identite.personne_verifiee`), et d'un prestataire
+    déjà accepté par l'équipe sur sa pièce et son visage, non suspendu."""
+    if identite.personne_verifiee(db, account_id):
+        return True
     profile = db.get(ProviderProfile, account_id)
     return profile is not None and profile.verified_at is not None and not profile.is_suspended
 
