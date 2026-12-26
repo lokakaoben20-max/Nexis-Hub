@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -164,3 +166,38 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawShield(appear: 
     measure.getSegment(0f, measure.length * checked.coerceIn(0f, 1f), drawn, true)
     drawPath(drawn, Color.White, style = Stroke(size.minDimension * 0.05f, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
+
+// Vibrations des pièces Nexis : un petit tic quand un choix change (onglet,
+// choix à deux, choix rond, étoile), le choc de l'interrupteur, un toucher
+// léger sur les bulles. Comme sur iPhone, elles suivent le changement de
+// valeur, pas le premier affichage, et le réglage « vibrations au toucher »
+// du téléphone les coupe toutes.
+
+@Composable
+private fun HapticOnChange(value: Any?, type: (Any?) -> HapticFeedbackType?) {
+    val haptics = LocalHapticFeedback.current
+    val seen = remember { arrayOf(value) }
+    LaunchedEffect(value) {
+        if (seen[0] == value) return@LaunchedEffect
+        seen[0] = value
+        type(value)?.let { haptics.performHapticFeedback(it) }
+    }
+}
+
+/** Un tic quand [value] change (onglet, choix à deux, étoiles). */
+@Composable
+fun TickOnChange(value: Any?) = HapticOnChange(value) { HapticFeedbackType.SegmentTick }
+
+/** Un tic quand ce choix rond devient le choix retenu. */
+@Composable
+fun TickWhenSelected(selected: Boolean) = HapticOnChange(selected) { if (it == true) HapticFeedbackType.SegmentTick else null }
+
+/** Le choc de l'interrupteur, à l'ouverture et à la fermeture. */
+@Composable
+fun ToggleFeel(checked: Boolean) = HapticOnChange(checked) {
+    if (it == true) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff
+}
+
+/** Un toucher léger sur une bulle, à chaque changement de [taps]. */
+@Composable
+fun TapFeel(taps: Int) = HapticOnChange(taps) { HapticFeedbackType.VirtualKey }
