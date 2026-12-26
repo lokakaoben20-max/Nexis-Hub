@@ -18,6 +18,10 @@ struct ShellView: View {
     @Namespace private var profileZoom
     /// Hauteur de la barre d'onglets, pour poser le bouton juste au-dessus.
     @State private var barHeight: CGFloat = 76
+    /// Hauteur du bloc du bas (bouton et onglets), pour que le voile de
+    /// l'éventail s'arrête au-dessus.
+    @State private var blockHeight: CGFloat = 76
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var showsRequestButton: Bool {
         (tab == .home || tab == .missions) && !app.providerSpace && app.orgSpaceId == nil
@@ -80,18 +84,40 @@ struct ShellView: View {
         // l'écran a toute la place.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !app.openFlowTabs.contains(tab) {
+                // Un seul bloc blanc en bas, avec un trait fin en haut : le grand
+                // bouton « Demander un service » au-dessus des onglets, comme le
+                // bouton « Jouer » de Chess.com (choix de Ben du 2026-12-26). Le
+                // bouton se range en douceur quand on descend et revient quand on
+                // remonte ; le bloc redevient alors les onglets seuls. La page
+                // s'arrête toujours au-dessus du bloc : rien ne reste caché dessous.
                 VStack(spacing: 0) {
-                    // Tant que « Demander un service » est là, la page s'arrête
-                    // au-dessus de lui : rien ne reste caché dessous.
-                    Color.clear.frame(height: requestButtonShown ? RequestServiceButton.room : 0)
-                        .allowsHitTesting(false)
-                    NexisTabBar(tab: $tab, items: tabItems, navy: app.orgSpaceId != nil) { tapped in
+                    if requestButtonShown {
+                        // Au toucher, il se replie en « × » rond au bord droit
+                        // et l'éventail s'ouvre au-dessus (overlay plus bas).
+                        RequestServiceButton()
+                            // Replié en « × », il reste au bord droit, sous l'éventail.
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .padding(.horizontal, 16)
+                            .padding(.top, RequestServiceButton.gap)
+                            .padding(.bottom, RequestServiceButton.toTabs)
+                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    }
+                    NexisTabBar(tab: $tab, items: tabItems, navy: app.orgSpaceId != nil, topLine: false) { tapped in
                         // Deux touchers sur le Profil : « Changer de profil »,
                         // comme sur Facebook.
                         if tapped == .profile && app.profileSpaces.count > 1 { app.openProfileSwitch(from: "tab-profile") }
                     }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
                 }
+                .clipped()
+                .background {
+                    if app.orgSpaceId == nil { Nexis.surface.ignoresSafeArea(edges: .bottom) }
+                }
+                .overlay(alignment: .top) {
+                    if app.orgSpaceId == nil { Rectangle().fill(Nexis.line).frame(height: 0.5) }
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { blockHeight = $0 }
+                .animation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.38), value: requestButtonShown)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -104,7 +130,9 @@ struct ShellView: View {
             if showsRequestButton && app.serviceFanOpen {
                 Rectangle().fill(Color.black.opacity(0.32))
                     .background(.ultraThinMaterial.opacity(0.5))
-                    .ignoresSafeArea()
+                    .ignoresSafeArea(edges: .top)
+                    // Le bloc du bas reste net : le « × » s'y trouve.
+                    .padding(.bottom, blockHeight)
                     .onTapGesture { app.serviceFanOpen = false }
                     .accessibilityLabel(app.t("close"))
                     .accessibilityAddTraits(.isButton)
@@ -112,14 +140,12 @@ struct ShellView: View {
             }
         }
         .overlay(alignment: .bottomTrailing) {
+            // L'éventail part du « × », dans le bloc du bas.
             if requestButtonShown {
-                ZStack(alignment: .bottomTrailing) {
-                    ServiceFan()
-                    RequestServiceButton()
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, barHeight + RequestServiceButton.gap)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                ServiceFan()
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, barHeight + RequestServiceButton.toTabs + RequestServiceButton.rim)
+                    .transition(.opacity)
             }
         }
         .animation(.smooth(duration: 0.3), value: app.serviceFanOpen)
@@ -128,7 +154,7 @@ struct ShellView: View {
             app.requestButtonTucked = false
         }
         .onChange(of: app.contentScrolls) { if app.serviceFanOpen { app.serviceFanOpen = false } }
-        .animation(.snappy(duration: 0.22), value: requestButtonShown)
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.38), value: requestButtonShown)
         .onChange(of: showsRequestButton) { if !showsRequestButton { app.serviceFanOpen = false } }
         .animation(.snappy, value: showsRequestButton)
         .animation(.snappy, value: app.openFlowTabs.contains(tab))
@@ -274,12 +300,12 @@ private struct RequestServiceButton: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var plusTaps = 0
 
-    /// Hauteur de la face, du rebord, et écart avec la barre et le contenu.
+    /// Hauteur de la face, du rebord, écart avec le trait du bloc au-dessus
+    /// et avec les onglets en dessous.
     static let face: CGFloat = 58
     static let rim: CGFloat = 4
     static let gap: CGFloat = 12
-    /// Place que le bouton prend au-dessus de la barre.
-    static var room: CGFloat { face + rim + gap * 2 }
+    static let toTabs: CGFloat = 2
 
     var body: some View {
         let narrow = app.serviceFanOpen
@@ -361,17 +387,27 @@ private struct RequestButtonStyle: ButtonStyle {
 }
 
 /// Le grand bouton se range quand on descend dans la page et revient dès
-/// qu'on remonte (choix de Ben du 2026-12-26).
+/// qu'on remonte (choix de Ben du 2026-12-26). En douceur : il faut avoir
+/// glissé d'une petite distance dans le même sens pour qu'il bouge, afin qu'un
+/// doigt qui hésite ne le fasse pas clignoter.
 struct TucksRequestButton: ViewModifier {
     @Environment(AppModel.self) private var app
+    /// Distance parcourue dans le sens actuel du défilement.
+    @State private var run: CGFloat = 0
+
+    /// Ce qu'il faut glisser dans un sens pour ranger ou ressortir le bouton.
+    static let threshold: CGFloat = 24
 
     func body(content: Content) -> some View {
         content.onScrollGeometryChange(for: CGFloat.self) { geo in
             geo.contentOffset.y + geo.contentInsets.top
         } action: { old, new in
-            if new <= 4 { app.requestButtonTucked = false }
-            else if new > old + 1 { app.requestButtonTucked = true }
-            else if new < old - 1 { app.requestButtonTucked = false }
+            // En haut de page, le bouton est toujours là.
+            if new <= 4 { run = 0; app.requestButtonTucked = false; return }
+            let step = new - old
+            run = (run >= 0) == (step >= 0) ? run + step : step
+            if run > Self.threshold { app.requestButtonTucked = true }
+            else if run < -Self.threshold { app.requestButtonTucked = false }
         }
     }
 }
