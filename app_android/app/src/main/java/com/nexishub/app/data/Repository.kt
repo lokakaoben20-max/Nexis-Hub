@@ -599,20 +599,20 @@ class DemoRepository(
      * un service tout juste approuvé apparaît. */
     override suspend fun serviceCatalog(): List<CatalogService> = listOf(
         CatalogService("plomberie", "Plomberie", 0xFF0350E6, service = Service.PLOMBERIE,
-            lastRequested = if (isSample) ago(days = 2) else null, specialties = demoPlumbing),
+            lastRequested = if (isSample) ago(days = 2) else null, specialties = demoPlumbing, category = "Maison"),
         CatalogService("nettoyage", "Nettoyage", 0xFF1E8A4C, service = Service.NETTOYAGE,
-            lastRequested = if (isSample) ago(days = 6) else null),
-        CatalogService("electricite", "Électricité", 0xFFC98200, service = Service.ELECTRICITE, recommended = true),
-        CatalogService("climatisation", "Climatisation", 0xFF0A84D6, service = Service.CLIMATISATION),
+            lastRequested = if (isSample) ago(days = 6) else null, category = "Maison"),
+        CatalogService("electricite", "Électricité", 0xFFC98200, service = Service.ELECTRICITE, recommended = true, category = "Maison"),
+        CatalogService("climatisation", "Climatisation", 0xFF0A84D6, service = Service.CLIMATISATION, category = "Maison"),
         CatalogService("informatique", "Informatique", 0xFF021937, service = Service.INFORMATIQUE,
-            specialties = demoComputing),
+            specialties = demoComputing, category = "Digital"),
         CatalogService("peinture", "Peinture", 0xFFB4531A,
-            translations = mapOf("en" to "Painting", "ln" to "Kopakola langi"), isNew = true),
-        CatalogService("coiffure", "Coiffure", 0xFFC2416B, service = Service.COIFFURE),
-        CatalogService("graphisme", "Graphisme", 0xFF494C95, service = Service.GRAPHISME),
-        CatalogService("jardinage", "Jardinage", 0xFF4F8A10, service = Service.JARDINAGE),
+            translations = mapOf("en" to "Painting", "ln" to "Kopakola langi"), isNew = true, category = "Maison"),
+        CatalogService("coiffure", "Coiffure", 0xFFC2416B, service = Service.COIFFURE, category = "Beauté"),
+        CatalogService("graphisme", "Graphisme", 0xFF494C95, service = Service.GRAPHISME, category = "Digital"),
+        CatalogService("jardinage", "Jardinage", 0xFF4F8A10, service = Service.JARDINAGE, category = "Maison"),
         CatalogService("demenagement", "Déménagement", 0xFF2B6CB0,
-            translations = mapOf("en" to "Moving", "ln" to "Kokende kofanda esika mosusu"), isNew = true),
+            translations = mapOf("en" to "Moving", "ln" to "Kokende kofanda esika mosusu"), isNew = true, category = "Maison"),
     )
 
     /** Aperçu : quelques spécialités du catalogue proposé, pour montrer le

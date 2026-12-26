@@ -184,6 +184,9 @@ data class CatalogService(
     /** Spécialités publiées par le serveur, dans son ordre. Vide : le service
      * se demande sans spécialité. */
     val specialties: List<CatalogSpecialty> = emptyList(),
+    /** Famille du service, telle que le serveur la publie (`Maison`,
+     * `Digital`, `Beauté`…) : la page « Tous les services » les range ainsi. */
+    val category: String? = null,
 ) {
     fun label(language: String): String =
         translations[language]?.takeIf { it.isNotBlank() } ?: service?.label(language) ?: baseName
