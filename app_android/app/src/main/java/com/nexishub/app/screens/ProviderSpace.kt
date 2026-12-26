@@ -154,7 +154,6 @@ import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlinx.coroutines.delay
@@ -260,9 +259,9 @@ fun ProviderHomeTab(onTab: (Int) -> Unit) {
         profile = attempt { app.repository.profile() }
         if (app.has(AppFeature.BELL)) notifications = attempt { app.repository.notifications() } ?: notifications
     }
-    val greeting = profile?.let {
-        app.t(if (LocalTime.now().hour < 12) "helloHome" else "eveningHome", "name" to it.firstName)
-    } ?: "NexisHub"
+    // Le titre de l'accueil reprend le nom de l'onglet, sans salutation
+    // (choix de Ben du 2026-12-26).
+    val greeting = app.t("navHome")
     var pausing by remember { mutableStateOf(false) }
     // La pause s'ouvre depuis la roue (« Faire une pause »).
     LaunchedEffect(app.servicePauseOpen) { if (app.servicePauseOpen) { app.servicePauseOpen = false; pausing = true } }
