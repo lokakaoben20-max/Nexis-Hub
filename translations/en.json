@@ -1051,8 +1051,16 @@
   "app_notification_identity_rejected_body": "See why and send a new file.",
   "app_notification_identity_revoked_title": "Verification withdrawn",
   "app_notification_identity_revoked_body": "Contact the NexisHub team to learn more.",
-  "provider_identity_in_app": "🪪 <b>Last step: your identity</b>\n\nOpen the NexisHub app and complete the identity check: a photo of your ID and a short video of your face. It is done only in the app, never here.\n\nThe NexisHub team activates your profile once your identity is verified.",
+  "provider_identity_in_app": "🪪 <b>Last step: your identity and your photo</b>\n\nOpen the NexisHub app and complete the identity check: a photo of your ID and a short video of your face. Also add your profile photo: your clients will see it when you arrive. It is done only in the app, never here.\n\nThe NexisHub team activates your profile once your identity and photo are verified.",
   "provider_identity_moved_to_app": "🪪 The identity check is now done in the NexisHub app, no longer in this bot. You will do it after signing up. Let's continue.",
   "admin_new_provider_identity_missing": "🪪 Identity not verified yet: the person must do it in the app. The provider cannot be activated before that.",
-  "admin_provider_identity_ready": "✅ <b>Provider ready to activate</b>\n\n<b>{nom}</b>'s identity is verified. Open the console, “Providers to verify” section, to activate the profile."
+  "admin_provider_identity_ready": "✅ <b>Provider ready to activate</b>\n\n<b>{nom}</b>'s identity and profile photo are verified. Open the console, “Providers to verify” section, to activate the profile.",
+  "admin_profile_photo_pending": "🖼 <b>Profile photo to compare with the ID</b>\n\nPhoto {reference}. Open the team console, “Identities” section.",
+  "profile_photo_approved": "✅ <b>Your profile photo is accepted</b>\n\nYour clients will see it when you arrive.",
+  "profile_photo_rejected": "❌ <b>Your profile photo was not accepted</b>\n\nOpen the NexisHub app to see why and choose another one.",
+  "app_notification_profile_photo_approved_title": "Profile photo accepted",
+  "app_notification_profile_photo_approved_body": "Your clients will see it when you arrive.",
+  "app_notification_profile_photo_rejected_title": "Profile photo refused",
+  "app_notification_profile_photo_rejected_body": "Open your profile to choose another one.",
+  "admin_new_provider_photo_missing": "🖼 Profile photo not verified yet: the person chooses it in the app. The provider cannot be activated before."
 }

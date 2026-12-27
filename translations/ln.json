@@ -1053,8 +1053,16 @@
   "app_notification_identity_rejected_body": "Tala ntina mpe tinda dosie ya sika.",
   "app_notification_identity_revoked_title": "Bandimi elongolami",
   "app_notification_identity_revoked_body": "Solola na ekipi ya NexisHub mpo na koyeba makambo mosusu.",
-  "provider_identity_in_app": "🪪 <b>Etape ya suka : bomoto na yo</b>\n\nFungola app NexisHub mpe sala vérification ya bomoto : foto ya karte na yo mpe vidéo moke ya elongi na yo. Esalemaka kaka na app, kasi awa te.\n\nEkipi ya NexisHub ekofungola makambo na yo soki bomoto na yo endimami.",
+  "provider_identity_in_app": "🪪 <b>Etape ya suka : bomoto na yo mpe foto na yo</b>\n\nFungola app NexisHub mpe sala vérification ya bomoto : foto ya karte na yo mpe vidéo moke ya elongi na yo. Bakisa mpe foto ya profil na yo : basombi na yo bakomona yango ntango okokoma. Esalemaka kaka na app, kasi awa te.\n\nEkipi ya NexisHub ekofungola makambo na yo soki bomoto mpe foto na yo endimami.",
   "provider_identity_moved_to_app": "🪪 Vérification ya bomoto esalemaka sikoyo na app NexisHub, na bot oyo lisusu te. Okosala yango sima ya komikomisa. Tokoba.",
   "admin_new_provider_identity_missing": "🪪 Bomoto endimami naino te : moto asengeli kosala yango na app. Mosali akoki kofungolama te liboso.",
-  "admin_provider_identity_ready": "✅ <b>Mosali azali pene ya kofungolama</b>\n\nBomoto ya <b>{nom}</b> endimami. Fungola console, esika « Prestataires à vérifier », mpo na kofungola makambo na ye."
+  "admin_provider_identity_ready": "✅ <b>Mosali azali pene ya kofungolama</b>\n\nBomoto mpe foto ya <b>{nom}</b> endimami. Fungola console, esika « Prestataires à vérifier », mpo na kofungola makambo na ye.",
+  "admin_profile_photo_pending": "🖼 <b>Foto ya profil ya kokokanisa na karte</b>\n\nFoto {reference}. Fungola console ya ekipi, esika « Identités ».",
+  "profile_photo_approved": "✅ <b>Foto na yo ya profil endimami</b>\n\nBasombi na yo bakomona yango ntango okokóma epai na bango.",
+  "profile_photo_rejected": "❌ <b>Foto na yo ya profil endimami te</b>\n\nFungola app NexisHub mpo na koyeba ntina mpe kopona mosusu.",
+  "app_notification_profile_photo_approved_title": "Foto ya profil endimami",
+  "app_notification_profile_photo_approved_body": "Basombi na yo bakomona yango ntango okokóma.",
+  "app_notification_profile_photo_rejected_title": "Foto ya profil endimami te",
+  "app_notification_profile_photo_rejected_body": "Fungola profil na yo mpo na kopona mosusu.",
+  "admin_new_provider_photo_missing": "🖼 Foto ya profil etalami naino te : moto akopona yango na app. Mosali akoki kofungolama liboso te."
 }

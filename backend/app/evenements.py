@@ -23,7 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 import lignes_devis
-from backend.app import ledger, profils
+from backend.app import ledger, notifications, profils
 from backend.app.models import (
     REMOTE_MODE,
     BotMission,
@@ -707,12 +707,16 @@ def presence_question(db: Session, mission: BotMission, code: str, asked_at: dat
     """« Votre prestataire est-il arrivé ? », avec la photo et le prénom du
     prestataire (le client vérifie que c'est bien la personne inscrite) et
     son code de présence. Une question par déclaration d'arrivée."""
+    from backend.app import photos_profil
+
     provider = profils.provider_profile(db, mission.provider_account_id)
     name = (provider.full_name or "").split()[0] if provider is not None and provider.full_name else "—"
     media = None
-    if provider is not None and provider.selfie_file_id:
-        # Sans photo (ou photo refusée par Telegram), la question part quand même.
-        media = {"kind": "photo", "channel": "telegram", "id": provider.selfie_file_id, "optional": True}
+    photo = photos_profil.verified(db, mission.provider_account_id)
+    if photo is not None:
+        # La photo acceptée par un vérificateur, comparée à la pièce (décision
+        # de Ben du 27/12/2026). Si son envoi échoue, la question part quand même.
+        media = {"kind": "photo", "channel": notifications.STORED, "id": photo.file_id, "optional": True}
     enqueue(
         db,
         event_key=f"presence_question:{mission.mission_id}:{asked_at:%Y%m%d%H%M%S%f}",
@@ -853,13 +857,19 @@ def provider_submitted(db: Session, provider: ProviderProfile, submitted_at: dat
             "communes": ", ".join(communes),
         },
     )
-    from backend.app import identite
+    from backend.app import identite, photos_profil
 
     if not identite.personne_verifiee(db, provider.account_id):
         enqueue_admins(
             db,
             event_key=f"admin_provider_pending_identity:{stamp}",
             message_key="admin_new_provider_identity_missing",
+        )
+    if not photos_profil.photo_verifiee(db, provider.account_id):
+        enqueue_admins(
+            db,
+            event_key=f"admin_provider_pending_photo:{stamp}",
+            message_key="admin_new_provider_photo_missing",
         )
     documents = [
         (f"portfolio{position}", file_id, "admin_new_provider_portfolio_caption")
@@ -932,15 +942,55 @@ def identity_decided(db: Session, submission) -> None:
         account_id=submission.account_id,
         message_key=IDENTITY_DECISION_MESSAGES[submission.status],
     )
-    provider = profils.provider_profile(db, submission.account_id)
-    if submission.status == "approved" and provider is not None and provider.status == "pending_verification":
-        # Le prestataire attendait son identité : l'équipe peut l'activer.
-        enqueue_admins(
-            db,
-            event_key=f"admin_provider_identity_ready:{submission.id}",
-            message_key="admin_provider_identity_ready",
-            params={"nom": provider.full_name or ""},
-        )
+    if submission.status == "approved":
+        _provider_ready(db, submission.account_id, f"identity:{submission.id}")
+
+
+def _provider_ready(db: Session, account_id: int, cause: str) -> None:
+    """Prestataire en attente dont l'identité et la photo de profil sont
+    maintenant acceptées : l'équipe peut revoir son profil et l'activer."""
+    from backend.app import identite, photos_profil
+
+    provider = profils.provider_profile(db, account_id)
+    if provider is None or provider.status != "pending_verification":
+        return
+    if not (identite.personne_verifiee(db, account_id) and photos_profil.photo_verifiee(db, account_id)):
+        return
+    enqueue_admins(
+        db,
+        event_key=f"admin_provider_identity_ready:{cause}",
+        message_key="admin_provider_identity_ready",
+        params={"nom": provider.full_name or ""},
+    )
+
+
+def profile_photo_submitted(db: Session, photo) -> None:
+    """Photo de prestataire à comparer à sa pièce. L'équipe n'est prévenue
+    que si l'identité est déjà acceptée : sinon la photo se revoit avec le
+    dossier d'identité, déjà annoncé."""
+    from backend.app import identite
+
+    if not identite.personne_verifiee(db, photo.account_id):
+        return
+    enqueue_admins(
+        db,
+        event_key=f"admin_profile_photo_pending:{photo.id}",
+        message_key="admin_profile_photo_pending",
+        params={"reference": f"PH-{photo.id:05d}"},
+    )
+
+
+def profile_photo_decided(db: Session, photo) -> None:
+    """La personne apprend la décision sur sa photo ; le motif d'un refus se
+    lit dans l'app."""
+    enqueue(
+        db,
+        event_key=f"profile_photo_{photo.status}:{photo.id}",
+        account_id=photo.account_id,
+        message_key="profile_photo_approved" if photo.status == "approved" else "profile_photo_rejected",
+    )
+    if photo.status == "approved":
+        _provider_ready(db, photo.account_id, f"photo:{photo.id}")
 
 
 def client_request_decided(db: Session, request: ClientServiceRequest) -> None:

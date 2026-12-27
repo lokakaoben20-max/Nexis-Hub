@@ -60,10 +60,33 @@ attente est acceptée. La reprise de l'ancienne base remet « à vérifier » un
 prestataire vérifié sur selfie Telegram seulement, et la migration a9c8e7d6b5f4
 fait de même dans une base existante (un profil suspendu reste suspendu).
 
-Reste à faire : photo de profil vérifiée, montrée au client à l'arrivée
-(décision de Ben du 27/12 ; d'ici là l'ancien selfie Telegram reste affiché),
-et l'hébergement devra créer le coffre d'identité, son secret et une rétention
-bornée des sauvegardes.
+**Photo de profil (2026-12-27, `backend/app/photos_profil.py`)** : toute
+personne, client ou prestataire, a une photo de profil envoyée depuis l'app
+(`PUT`, `GET`, `DELETE /api/app/v1/me/profile-photo`, demandes signées), JPEG
+nettoyé de ses métadonnées, chiffré dans le coffre des photos, au plus 10 par
+jour. Décision de Ben du 27/12 : le prestataire la **choisit dans sa galerie
+ou la prend à la caméra** (pas forcément en direct) ; c'est le vérificateur
+d'identité qui la compare à la pièce d'un dossier accepté, dans la page
+« Identités » (onglet « Photos de profil » et dossier de la personne). Aucune
+IA ne la regarde. Pour un prestataire :
+- `profils.verify_provider` refuse `photo_not_verified` sans photo acceptée,
+  et rétablir un suspendu l'exige aussi ; la migration b4d5e6f7a8c9 remet
+  « à vérifier » les prestataires activés (aucun n'a encore de photo
+  acceptée) ;
+- une nouvelle photo attend la revue ; les clients voient l'ancienne
+  photo acceptée jusqu'à la décision ; un prestataire ne retire pas sa photo,
+  il la remplace ;
+- une identité retirée met fin à la photo acceptée ;
+- à l'arrivée, la question « Il est là ? » porte la photo acceptée
+  (Telegram : envoyée comme fichier ; WhatsApp : déposée chez Meta, en tête
+  des boutons ; l'app : `GET /api/app/v1/missions/{id}/provider-photo`, pour
+  le client de la mission seulement). L'ancien selfie Telegram n'est plus
+  montré.
+Le fichier d'une photo remplacée, retirée ou refusée est effacé par la tâche
+quotidienne d'effacement des identités.
+
+Reste à faire : l'hébergement devra créer le coffre d'identité, son secret et
+une rétention bornée des sauvegardes.
 
 ## 1. Ce que l'app envoie
 

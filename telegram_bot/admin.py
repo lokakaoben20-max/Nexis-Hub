@@ -928,6 +928,10 @@ PROVIDER_REFUSALS = {
         "Son identité n'est pas encore vérifiée. Il la fait dans l'app NexisHub (pièce + vidéo), "
         "puis un vérificateur l'accepte dans la console, rubrique « Identités »."
     ),
+    "photo_not_verified": (
+        "Sa photo de profil n'est pas encore acceptée. Il la choisit dans l'app NexisHub, "
+        "puis un vérificateur la compare à sa pièce dans la console, rubrique « Identités »."
+    ),
 }
 
 

@@ -167,10 +167,31 @@ FAILURE_ALERT_PREFIX = "notification_failed:"
 _EVENT_KEY = re.compile(r"[a-z0-9_]+(:[A-Za-z0-9_.-]+)*")
 _ACTION = re.compile(r"[A-Za-z0-9_:.-]{1,64}")
 MEDIA_KINDS = ("photo", "voice", "video_note")
+# Pièce jointe gardée par NexisHub lui-même (`stored_files`, une photo de
+# profil acceptée) : chaque expéditeur la dépose chez son canal à l'envoi.
+STORED = "nexis"
+MEDIA_SOURCES = CHANNELS + (STORED,)
 
 
 def _utcnow() -> datetime:
     return datetime.utcnow()
+
+
+def stored_photo(db: Session, file_id: str) -> bytes | None:
+    """Contenu d'une pièce jointe gardée par NexisHub (`STORED`), ou None si
+    elle n'existe plus (photo remplacée et effacée entre-temps) ou ne se lit
+    pas. Chaque expéditeur la dépose ensuite chez son canal."""
+    from backend.app import fichiers
+    from backend.app.models import StoredFile
+
+    stored = db.get(StoredFile, file_id)
+    if stored is None or stored.deleted_at is not None or stored.content_type != "image/jpeg":
+        return None
+    try:
+        return fichiers.read(stored)
+    except (fichiers.FileRefused, fichiers.StorageNotConfigured) as error:
+        logger.error("Photo %s illisible pour un envoi : %s", file_id, error)
+        return None
 
 
 # --- Création ------------------------------------------------------------------
@@ -221,7 +242,8 @@ def _check_content(event_key: str, message_key: str, params: dict, buttons: list
         if (
             not set(media) <= {"kind", "channel", "id", "optional"}
             or media.get("kind") not in MEDIA_KINDS
-            or media.get("channel") not in CHANNELS
+            or media.get("channel") not in MEDIA_SOURCES
+            or (media.get("channel") == STORED and media.get("kind") != "photo")
             or not isinstance(media.get("id"), str)
             or not media["id"]
         ):

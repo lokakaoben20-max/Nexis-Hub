@@ -258,6 +258,14 @@ class WhatsAppTransport:
             if media is not None and media.get("channel") != notifications.WHATSAPP and not media.get("optional"):
                 return notifications.Outcome("refused", error="media_other_channel")
             content = free_message(rendered, lang)
+            if media is not None and media.get("channel") == notifications.STORED:
+                # Photo gardée par NexisHub (photo de profil acceptée) : déposée
+                # chez Meta, puis montrée avec le message. Dépôt impossible :
+                # le message part sans elle (photo facultative).
+                data = notifications.stored_photo(db, media["id"])
+                media_id = _upload_image(data) if data is not None else None
+                if media_id is not None:
+                    content = with_image(content, media_id)
         # Numéro prouvé par WhatsApp à l'inscription quand Meta l'a donné,
         # sinon l'identifiant WhatsApp de la personne (BSUID).
         address = {"to": account.phone_e164.lstrip("+")} if account is not None and account.phone_e164 else {"recipient": identity.external_id}
@@ -280,6 +288,44 @@ class WhatsAppTransport:
         except httpx.HTTPError as error:
             return notifications.Outcome("uncertain", error=f"transport:{type(error).__name__}")
         return _outcome(response, template=template)
+
+
+MAX_IMAGE_CAPTION = 1024
+
+
+def with_image(content: dict, media_id: str) -> dict:
+    """Le message avec sa photo : en tête des boutons, ou photo légendée pour
+    un texte seul. Une liste ne porte pas d'image chez Meta : inchangée."""
+    if content.get("type") == "text" and len(content["text"]["body"]) <= MAX_IMAGE_CAPTION:
+        return {"type": "image", "image": {"id": media_id, "caption": content["text"]["body"]}}
+    if content.get("type") == "interactive" and content["interactive"].get("type") == "button":
+        interactive = dict(content["interactive"], header={"type": "image", "image": {"id": media_id}})
+        return {"type": "interactive", "interactive": interactive}
+    return content
+
+
+def _upload_image(data: bytes) -> str | None:
+    """Dépose une photo JPEG chez Meta ; son identifiant, ou None. Un échec
+    ici n'a rien envoyé à la personne."""
+    url = f"{_setting('WHATSAPP_GRAPH_URL', DEFAULT_GRAPH_URL).rstrip('/')}/{_setting('WHATSAPP_PHONE_NUMBER_ID')}/media"
+    headers = {"Authorization": f"Bearer {_setting('WHATSAPP_ACCESS_TOKEN')}"}
+    try:
+        response = _http_post(
+            url,
+            data={"messaging_product": "whatsapp", "type": "image/jpeg"},
+            files={"file": ("photo.jpg", data, "image/jpeg")},
+            headers=headers,
+            timeout=TIMEOUT,
+        )
+        answer = response.json() if response.status_code == 200 else {}
+    except (httpx.HTTPError, ValueError) as error:
+        logger.warning("Photo non déposée chez Meta : %s", error)
+        return None
+    media_id = answer.get("id") if isinstance(answer, dict) else None
+    if not isinstance(media_id, str) or not media_id:
+        logger.warning("Photo non déposée chez Meta (réponse %s)", response.status_code)
+        return None
+    return media_id
 
 
 def _error_code(answer) -> int | None:

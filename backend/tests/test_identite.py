@@ -450,13 +450,16 @@ def test_withdrawing_an_identity_suspends_the_provider_too(client, browser, env,
     tokens, phone, submission_id = submitted(client, database)
     with database.SessionLocal() as session:
         account_id = profils_de_test.provider(session, PERSON_TELEGRAM_ID, "Grâce Mbala", verified=False).account_id
+        # Sa photo de profil est déjà comparée : il n'attendait que son identité.
+        profils_de_test.photo_acceptee(session, account_id)
+        session.commit()
     reviewer(database)
     connect(client, browser, env, admin, qr)
     decide(browser, submission_id, {"action": "approve", "checks": CHECKS})
     with database.SessionLocal() as session:
-        # Il attendait son identité : l'équipe est prévenue qu'elle peut l'activer.
+        # L'équipe est prévenue qu'elle peut l'activer.
         assert session.query(models.Notification).filter_by(
-            event_key=f"admin_provider_identity_ready:{submission_id}"
+            event_key=f"admin_provider_identity_ready:identity:{submission_id}"
         ).count() >= 1
     activated = browser.post(
         f"{CONSOLE}/providers/{account_id}/decision", json={"action": "verify", "checks": {"profile_reviewed": True}}, headers=WRITE

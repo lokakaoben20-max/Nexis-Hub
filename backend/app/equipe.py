@@ -17,7 +17,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from backend.app import crud, diagnostic, fichiers, identite, interrupteurs, ledger, mobile_money, profils, taux
+from backend.app import crud, diagnostic, fichiers, identite, interrupteurs, ledger, mobile_money, photos_profil, profils, taux
 from backend.app.models import (
     SWITCHES,
     BotMission,
@@ -461,6 +461,7 @@ def provider_view(db: Session, provider: ProviderProfile) -> dict[str, Any]:
         "total_reviews": provider.total_reviews,
         "created_at": iso(provider.created_at),
         "identity": identity_summary(db, account_id),
+        "photo": photo_summary(db, account_id),
         "files": {
             "portfolio": [ref for ref in (_file_ref(db, file_id) for file_id in provider.portfolio_file_ids or []) if ref],
         },
@@ -479,6 +480,22 @@ def identity_summary(db: Session, account_id: int) -> dict[str, Any]:
         "reference": None if latest is None else f"ID-{latest.id:05d}",
         "decided_at": None if latest is None else iso(latest.decided_at),
         "decided_by": None if latest is None else person_name(db, latest.decided_by_account_id),
+    }
+
+
+def photo_summary(db: Session, account_id: int) -> dict[str, Any]:
+    """La photo de profil que voient les clients (acceptée), et celle qui
+    attend la revue d'un vérificateur, par leur seul numéro : le fichier
+    s'ouvre dans la page « Identités »."""
+    accepted = photos_profil.verified(db, account_id)
+    waiting = photos_profil.pending_of(db, account_id)
+    return {
+        "verified": accepted is not None,
+        "photo_id": None if accepted is None else accepted.id,
+        "decided_at": None if accepted is None else iso(accepted.decided_at),
+        "decided_by": None if accepted is None else person_name(db, accepted.decided_by_account_id),
+        "pending_id": None if waiting is None else waiting.id,
+        "pending_reference": None if waiting is None else f"PH-{waiting.id:05d}",
     }
 
 
@@ -556,6 +573,7 @@ def team_summary(db: Session) -> dict[str, int]:
         "client_requests": crud.pending_client_request_count(db),
         "service_requests": crud.pending_service_request_count(db),
         "identities": identite.pending_count(db),
+        "profile_photos": photos_profil.pending_count(db),
     }
 
 

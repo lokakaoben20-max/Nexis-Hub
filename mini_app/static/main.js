@@ -589,7 +589,7 @@ function homeScreen() {
 }
 
 function pendingBlock(me) {
-  const docs = Boolean(me.identity_verified);
+  const docs = Boolean(me.identity_verified && me.photo_verified);
   const step = (cls, title, sub) => el("div", { class: `step ${cls}` },
     el("span", { class: "d" }, cls === "done" ? icon("i-check") : null),
     el("div", {}, el("b", { text: title }), sub ? el("small", { text: sub }) : null));

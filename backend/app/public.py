@@ -30,7 +30,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.exc import IntegrityError
 
@@ -54,6 +54,7 @@ from backend.app import (
     maintenance,
     mobile_money,
     models,
+    photos_profil,
     profils,
     push,
     specialties,
@@ -414,6 +415,9 @@ def _me_view(db, account_id: int) -> dict[str, Any]:
         "profile": None
         if profile is None
         else {"first_name": profile.first_name, "last_name": profile.last_name, "commune": profile.commune},
+        # Photo de profil (backend/app/photos_profil.py) : son état, jamais le
+        # fichier, qui se lit par GET /me/profile-photo.
+        "profile_photo": photos_profil.owner_view(db, account_id),
     }
 
 
@@ -1043,6 +1047,119 @@ async def submit_identity(
             return outcome.body
 
     return await run_in_threadpool(deposit)
+
+
+# --- Photo de profil (backend/app/photos_profil.py) ----------------------------------
+
+
+def _photo_refusal(error: photos_profil.PhotoRefused) -> HTTPException:
+    return HTTPException(status_code=error.http_status, detail={"code": error.code})
+
+
+def _signed_principal(db, request: Request, body: bytes, headers: dict) -> app_sessions.AppPrincipal:
+    return app_sessions.verify_signed_request(
+        db,
+        access_token=_bearer(headers["authorization"]),
+        method=request.method,
+        path=request.url.path,
+        body=body,
+        timestamp=headers["timestamp"],
+        nonce=headers["nonce"],
+        signature=headers["signature"],
+    )
+
+
+def _photo_response(data: bytes) -> Response:
+    # Photo d'une personne : jamais gardée par un cache partagé.
+    return Response(content=data, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+
+
+@router.put("/me/profile-photo")
+async def upload_my_profile_photo(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Nouvelle photo de profil (JPEG dans le corps, demande signée : une
+    demande rejouée est refusée). Elle remplace la précédente ; pour un
+    prestataire, elle attend la revue d'un vérificateur."""
+    body = await _bounded_body(request, photos_profil.MAX_BYTES)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def store() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = _signed_principal(db, request, body, headers)
+            try:
+                photos_profil.upload(db, principal.account_id, body)
+                db.commit()
+            except photos_profil.PhotoRefused as error:
+                db.rollback()
+                raise _photo_refusal(error) from error
+            except fichiers.StorageNotConfigured as error:
+                db.rollback()
+                logger.error("Coffre des photos non configuré : %s", error)
+                raise HTTPException(status_code=503, detail={"code": "file_storage_unavailable"}) from error
+            return {"profile_photo": photos_profil.owner_view(db, principal.account_id)}
+
+    return await run_in_threadpool(store)
+
+
+@router.delete("/me/profile-photo")
+async def remove_my_profile_photo(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Retire la photo (demande signée). Un prestataire la remplace
+    seulement (`provider_photo_required`). Sans photo, rien ne change."""
+    body = await _bounded_body(request, 1024)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    with SessionLocal() as db:
+        principal = _signed_principal(db, request, body, headers)
+        try:
+            photos_profil.remove(db, principal.account_id)
+            db.commit()
+        except photos_profil.PhotoRefused as error:
+            db.rollback()
+            raise _photo_refusal(error) from error
+        return {"profile_photo": photos_profil.owner_view(db, principal.account_id)}
+
+
+@router.get("/me/profile-photo")
+def my_profile_photo(authorization: str | None = Header(default=None)) -> Response:
+    """La photo de la personne, telle qu'elle la voit (la plus récente)."""
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        photo = photos_profil.own(db, principal.account_id)
+        if photo is None:
+            raise HTTPException(status_code=404, detail={"code": "photo_not_found"})
+        try:
+            return _photo_response(photos_profil.content(db, photo))
+        except photos_profil.PhotoRefused as error:
+            raise _photo_refusal(error) from error
+
+
+@router.get("/missions/{mission_id}/provider-photo")
+def mission_provider_photo(mission_id: int, authorization: str | None = Header(default=None)) -> Response:
+    """Pour le client de la mission : la photo du prestataire acceptée par un
+    vérificateur (comparée à sa pièce), pour le reconnaître à l'arrivée. Pour
+    quelqu'un d'autre, la mission n'existe pas."""
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        mission = db.get(BotMission, mission_id)
+        if mission is None or mission.client_account_id != principal.account_id:
+            raise HTTPException(status_code=404, detail={"code": "mission_not_found"})
+        photo = photos_profil.verified(db, mission.provider_account_id)
+        if photo is None:
+            raise HTTPException(status_code=404, detail={"code": "photo_not_found"})
+        try:
+            return _photo_response(photos_profil.content(db, photo))
+        except photos_profil.PhotoRefused as error:
+            raise _photo_refusal(error) from error
 
 
 @router.get("/me/missions")

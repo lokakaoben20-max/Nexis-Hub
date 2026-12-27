@@ -761,8 +761,8 @@ async def _terminer_inscription_prestataire(callback: CallbackQuery, state: FSMC
         reply_markup=clavier_prestataire(lang),
     )
     await callback.answer(get_message("toast_registration_complete", lang))
-    if provider["status"] == "pending_verification" and not provider.get("identity_verified"):
-        # Seule étape qui reste de son côté : la vérification d'identité, dans l'app.
+    if provider["status"] == "pending_verification" and not (provider.get("identity_verified") and provider.get("photo_verified")):
+        # Seule étape qui reste de son côté : identité et photo de profil, dans l'app.
         await callback.message.answer(get_message("provider_identity_in_app", lang), parse_mode="HTML")
     # Le dossier part aux admins par le backend, écrit avec l'inscription
     # (backend/app/evenements.py : provider_submitted).

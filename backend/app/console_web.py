@@ -28,10 +28,10 @@ from fastapi import APIRouter, Cookie, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ValidationError
 
-from backend.app import console, crud, equipe, fichiers, identite, interrupteurs, ledger, profils
+from backend.app import console, crud, equipe, fichiers, identite, interrupteurs, ledger, photos_profil, profils
 from backend.app.app_auth import AuthError
 from backend.app import database
-from backend.app.models import IDENTITY_SUBMISSION_STATUSES, Device, IdentitySubmission, NexisAccount, StoredFile
+from backend.app.models import IDENTITY_SUBMISSION_STATUSES, Device, IdentitySubmission, NexisAccount, ProfilePhoto, StoredFile
 
 PREFIX = "/api/console/v1"
 COOKIE = "__Host-nexis_console"
@@ -472,6 +472,8 @@ def _identity_view(db, submission: IdentitySubmission, *, detail: bool = False) 
             "by": equipe.person_name(db, submission.legal_hold_by_account_id),
         },
         "files": files,
+        # Photo de profil de la personne, à comparer à cette pièce.
+        "photo": equipe.photo_summary(db, submission.account_id),
     }
     if detail:
         view["events"] = [
@@ -590,6 +592,94 @@ async def identity_legal_hold(
             raise _refusal(error) from error
         logger.info("Console : admin %s, dossier d'identité %s, blocage légal %s", session.account_id, submission_id, payload.hold)
         return {"submission": _identity_view(db, submission, detail=True)}
+
+
+# --- Photos de profil (backend/app/photos_profil.py) ---------------------------------------
+# Réservé aux vérificateurs d'identité : la photo d'un prestataire se compare
+# à la pièce de son dossier d'identité accepté.
+
+
+def _photo_view(db, photo: ProfilePhoto) -> dict[str, Any]:
+    submission = identite.latest_submission(db, photo.account_id)
+    return {
+        "id": photo.id,
+        "reference": f"PH-{photo.id:05d}",
+        "status": photo.status,
+        "ended": photo.ended_at is not None,
+        "person_name": identite.profile_name(db, photo.account_id),
+        "is_provider": profils.provider_profile(db, photo.account_id) is not None,
+        "identity_verified": identite.personne_verifiee(db, photo.account_id),
+        "identity_submission_id": None if submission is None else submission.id,
+        "identity_reference": None if submission is None else f"ID-{submission.id:05d}",
+        "sent_at": equipe.iso(photo.created_at),
+        "decided_at": equipe.iso(photo.decided_at),
+        "decided_by": equipe.person_name(db, photo.decided_by_account_id),
+        "reason_code": photo.reason_code,
+    }
+
+
+@router.get("/profile-photos")
+def profile_photos(limit: int = 50, nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, Any]:
+    """Photos de prestataires en attente, la plus ancienne d'abord."""
+    with database.SessionLocal() as db:
+        _reviewer_session(db, nexis_console)
+        return {"photos": [_photo_view(db, photo) for photo in photos_profil.pending(db, limit)]}
+
+
+@router.get("/profile-photos/{photo_id}")
+def profile_photo(photo_id: int, nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, Any]:
+    with database.SessionLocal() as db:
+        _reviewer_session(db, nexis_console)
+        photo = db.get(ProfilePhoto, photo_id)
+        if photo is None:
+            raise HTTPException(status_code=404, detail={"code": "photo_not_found"})
+        return {"photo": _photo_view(db, photo)}
+
+
+@router.get("/profile-photos/{photo_id}/file")
+def profile_photo_file(photo_id: int, nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> Response:
+    with database.SessionLocal() as db:
+        session = _reviewer_session(db, nexis_console)
+        photo = db.get(ProfilePhoto, photo_id)
+        if photo is None:
+            raise HTTPException(status_code=404, detail={"code": "photo_not_found"})
+        try:
+            data = photos_profil.content(db, photo)
+        except photos_profil.PhotoRefused as error:
+            raise _refusal(error) from error
+        except fichiers.StorageNotConfigured as error:
+            raise HTTPException(status_code=503, detail={"code": "file_storage_unavailable"}) from error
+        logger.info("Console : admin %s ouvre la photo de profil %s", session.account_id, photo_id)
+        return Response(
+            content=data,
+            media_type="image/jpeg",
+            headers={**SECURITY_HEADERS, "Content-Security-Policy": "default-src 'none'; sandbox"},
+        )
+
+
+class PhotoDecisionPayload(BaseModel):
+    action: str = Field(max_length=16)
+    reason_code: str | None = Field(default=None, max_length=30)
+
+
+@router.post("/profile-photos/{photo_id}/decision")
+async def profile_photo_decision(
+    photo_id: int, request: Request, nexis_console: str | None = Cookie(default=None, alias=COOKIE)
+) -> dict[str, Any]:
+    _check_write(request)
+    payload = _payload(PhotoDecisionPayload, await request.body())
+    with database.SessionLocal() as db:
+        session = _reviewer_session(db, nexis_console)
+        try:
+            photo = photos_profil.decide(
+                db, photo_id=photo_id, reviewer_account_id=session.account_id, action=payload.action, reason_code=payload.reason_code
+            )
+            db.commit()
+        except photos_profil.PhotoRefused as error:
+            db.rollback()
+            raise _refusal(error) from error
+        logger.info("Console : admin %s, photo de profil %s, %s", session.account_id, photo_id, payload.action)
+        return {"photo": _photo_view(db, photo)}
 
 
 # --- Actions --------------------------------------------------------------------------------

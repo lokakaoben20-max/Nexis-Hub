@@ -107,6 +107,9 @@
     idle: "Session fermée après une heure sans activité.",
     checks_required: "Cochez tous les contrôles avant de valider.",
     identity_not_verified: "L'identité de cette personne n'est pas vérifiée : elle doit la faire dans l'app, puis un vérificateur l'accepte.",
+    photo_not_verified: "La photo de profil de ce prestataire n'est pas encore acceptée : un vérificateur la compare d'abord à sa pièce.",
+    photo_not_pending: "Cette photo a changé entre-temps. La liste est à jour.",
+    photo_not_found: "Cette photo n'existe plus.",
     identity_reviewer_required: "La lecture des pièces d'identité est réservée aux vérificateurs désignés.",
     identity_submission_not_found: "Ce dossier d'identité n'existe plus.",
     identity_submission_not_pending: "Ce dossier a changé entre-temps. La liste est à jour.",
@@ -347,7 +350,7 @@
         group.title ? el("div", { class: "nav-title", text: group.title }) : null,
         group.items.filter(visible).map((name) => {
           const info = PAGES[name];
-          const count = info.badge && state.summary ? state.summary.waiting[info.badge] : 0;
+          const count = info.badge && state.summary ? waitingCount(info.badge) : 0;
           return el(
             "a",
             { class: "nav-item" + (name === page ? " active" : ""), href: "#" + name, "aria-current": name === page ? "page" : null },
@@ -386,13 +389,20 @@
     });
   }
 
+  // « Identités » attend les dossiers et les photos de profil à comparer.
+  function waitingCount(badge) {
+    const waiting = state.summary.waiting;
+    if (badge === "identities") return (waiting.identities || 0) + (waiting.profile_photos || 0);
+    return waiting[badge];
+  }
+
   function updateBadges() {
     if (!state.summary) return;
     for (const link of document.querySelectorAll(".nav-item")) {
       const name = link.getAttribute("href").slice(1);
       const info = PAGES[name];
       if (!info || !info.badge) continue;
-      const count = state.summary.waiting[info.badge];
+      const count = waitingCount(info.badge);
       const old = link.querySelector(".badge");
       if (old) old.remove();
       if (count) link.append(el("span", { class: "badge", text: String(count) }));
@@ -1034,6 +1044,7 @@
     ["revoked", "Retirées"],
     ["superseded", "Remplacées"],
     ["all", "Toutes"],
+    ["photos", "Photos de profil"],
   ];
   const IDENTITY_STATUS = {
     submitted: ["À vérifier", "amber"],
@@ -1081,6 +1092,7 @@
         renderShell();
       })
     );
+    if (state.identityTab === "photos") return renderPhotoQueue(main);
     loading(main);
     let data;
     try {
@@ -1131,6 +1143,135 @@
       );
     }
     main.append(list);
+  }
+
+  // --- Photos de profil (comparées à la pièce) ------------------------------
+  const PHOTO_REASONS = [
+    ["face_mismatch", "Ce n'est pas la personne de la pièce"],
+    ["not_a_face", "Le visage ne se voit pas"],
+    ["unclear", "Photo floue, sombre ou trop petite"],
+    ["other", "Autre raison"],
+  ];
+
+  async function renderPhotoQueue(main) {
+    loading(main);
+    let data;
+    try {
+      data = await api("GET", "/profile-photos");
+    } catch (error) {
+      return failure(main, error);
+    }
+    main.lastChild.remove();
+    if (!data.photos.length) {
+      main.append(el("div", { class: "card empty", text: "Aucune photo de profil à comparer." }));
+      return;
+    }
+    main.append(el("div", { class: "stack" }, data.photos.map((photo) => photoCard(photo))));
+  }
+
+  // Une photo de prestataire, à comparer à la pièce du dossier accepté.
+  function photoCard(photo) {
+    const src = API + "/profile-photos/" + photo.id + "/file";
+    const card = el(
+      "div",
+      { class: "card" },
+      el("div", { class: "spread" }, el("h3", { text: photo.reference + " · " + (photo.person_name || "Sans nom") }),
+        el("span", { class: "pill amber", text: "À comparer" })),
+      el("div", { class: "facts" },
+        fact("Envoyée", when(photo.sent_at)),
+        fact("Dossier d'identité", photo.identity_reference || "Aucun")),
+      el("div", { class: "docs" },
+        el("a", { class: "doc wide", href: src, target: "_blank", rel: "noopener" }, el("img", { src, alt: "Photo de profil" }), el("div", { class: "small muted", text: "Photo de profil" })))
+    );
+    card.append(photoActions(photo));
+    return card;
+  }
+
+  function photoActions(photo) {
+    const path = "/profile-photos/" + photo.id + "/decision";
+    const open = photo.identity_submission_id
+      ? el("button", {
+          text: "Ouvrir le dossier " + photo.identity_reference,
+          onclick: () => {
+            state.identityOpen = photo.identity_submission_id;
+            renderShell();
+          },
+        })
+      : null;
+    if (!photo.identity_verified) {
+      return el("div", { class: "choice" }, open, el("span", { class: "small muted", text: "Acceptez d'abord l'identité : la photo se compare à sa pièce." }));
+    }
+    return el(
+      "div",
+      { class: "choice" },
+      el("button", {
+        class: "primary",
+        text: "C'est la personne de la pièce",
+        onclick: () => photoDecide(path, { action: "approve" }, "Photo acceptée. Les clients la verront à l'arrivée."),
+      }),
+      el("button", {
+        class: "danger",
+        text: "Refuser la photo",
+        onclick: () => photoReasonDialog(photo, (reason_code) => photoDecide(path, { action: "reject", reason_code }, "Photo refusée. La personne est prévenue.")),
+      }),
+      open
+    );
+  }
+
+  async function photoDecide(path, body, doneText) {
+    try {
+      await api("POST", path, body);
+      toast(doneText);
+      await refreshSummary();
+      renderShell();
+    } catch (error) {
+      if (error.status !== 401) toast(message(error.code), "red");
+      if (error.code === "photo_not_pending") renderShell();
+    }
+  }
+
+  function photoReasonDialog(photo, onDone) {
+    const select = el(
+      "select",
+      { "aria-label": "Raison" },
+      el("option", { value: "", text: "Choisir une raison…" }),
+      PHOTO_REASONS.map(([code, text]) => el("option", { value: code, text }))
+    );
+    const go = el("button", { class: "danger", text: "Refuser" });
+    const error = el("p", { class: "notice red", hidden: true, text: "Choisissez une raison." });
+    go.addEventListener("click", () => {
+      if (!select.value) {
+        error.hidden = false;
+        return;
+      }
+      closeDialog();
+      onDone(select.value);
+    });
+    dialog(
+      el("h2", { text: "Refuser la photo " + photo.reference + " ?" }),
+      el("p", { class: "muted", text: "La personne voit la raison dans l'app et peut en choisir une autre." }),
+      select,
+      error,
+      el("div", { class: "buttons" }, el("button", { text: "Annuler", onclick: closeDialog }), go)
+    );
+  }
+
+  // Dans un dossier : la photo de profil de la personne, pour la comparer.
+  function identityPhoto(item) {
+    const photo = item.photo;
+    const id = photo.pending_id || photo.photo_id;
+    if (!id) return el("p", { class: "small muted", text: "Pas encore de photo de profil." });
+    const src = API + "/profile-photos/" + id + "/file";
+    const label = photo.pending_id ? "Photo de profil à comparer (" + photo.pending_reference + ")" : "Photo de profil acceptée";
+    const box = el("div", {},
+      el("div", { class: "docs" }, el("a", { class: "doc wide", href: src, target: "_blank", rel: "noopener" }, el("img", { src, alt: label }), el("div", { class: "small muted", text: label }))));
+    if (photo.pending_id) {
+      box.append(photoActions({
+        id: photo.pending_id, reference: photo.pending_reference, identity_verified: item.status === "approved",
+        identity_submission_id: null,
+      }));
+    }
+    return box;
   }
 
   function identityFile(item, usage) {
@@ -1194,7 +1335,9 @@
       item.legal_hold
         ? el("p", { class: "notice red", text: "Blocage légal depuis le " + when(item.legal_hold.at) + " (" + (item.legal_hold.by || "équipe") + ") : " + item.legal_hold.reason + ". Rien n'est effacé tant qu'il dure." })
         : null,
-      el("div", { class: "docs" }, ["recto", "verso", "video"].map((usage) => identityFile(item, usage)))
+      el("div", { class: "docs" }, ["recto", "verso", "video"].map((usage) => identityFile(item, usage))),
+      item.is_provider ? el("h3", { class: "section", text: "Photo de profil, montrée aux clients à l'arrivée" }) : null,
+      item.is_provider ? identityPhoto(item) : null
     );
 
     if (item.status === "submitted") {
@@ -1366,6 +1509,27 @@
     return el("p", { class: "notice" }, text + " ", open);
   }
 
+  function photoLine(photo) {
+    if (photo.verified && !photo.pending_id) {
+      return el("p", { class: "notice green", text: "Photo de profil acceptée" + (photo.decided_by ? " par " + photo.decided_by : "") + (photo.decided_at ? " le " + when(photo.decided_at) : "") + "." });
+    }
+    const text = photo.pending_id
+      ? "Photo de profil à comparer à la pièce (" + photo.pending_reference + ")" + (photo.verified ? " ; les clients voient encore l'ancienne." : ".")
+      : "Pas encore de photo de profil : la personne la choisit dans l'app NexisHub.";
+    const open = photo.pending_id && state.me && state.me.identity_reviewer
+      ? el("button", {
+          class: "link",
+          text: "Ouvrir les photos",
+          onclick: () => {
+            state.identityOpen = null;
+            state.identityTab = "photos";
+            location.hash = "#identites";
+          },
+        })
+      : null;
+    return el("p", { class: photo.verified ? "notice green" : "notice" }, text + " ", open);
+  }
+
   async function renderProviders(main) {
     state.providerTab = state.providerTab || "pending_verification";
     main.replaceChildren(
@@ -1418,7 +1582,8 @@
       provider.pending_services.length
         ? el("p", { class: "small muted", text: "Services en attente : " + provider.pending_services.join(", ") })
         : null,
-      identityLine(provider.identity)
+      identityLine(provider.identity),
+      photoLine(provider.photo)
     );
     if (provider.status === "pending_verification") {
       if (provider.files.portfolio.length) {
@@ -1432,10 +1597,10 @@
         return { name, box, row: el("label", { class: "check", for: box.id }, box, el("span", { text })) };
       });
       const verify = el("button", { class: "primary", text: "Vérifier et activer", disabled: true });
-      const identityOk = provider.identity.verified;
+      const identityOk = provider.identity.verified && provider.photo.verified;
       const hint = el("span", {
         class: "small muted",
-        text: identityOk ? "Cochez le contrôle pour activer." : "Activation possible une fois l'identité vérifiée.",
+        text: identityOk ? "Cochez le contrôle pour activer." : "Activation possible une fois l'identité et la photo de profil vérifiées.",
       });
       const sync = () => {
         const all = identityOk && boxes.every((item) => item.box.checked);
