@@ -449,10 +449,19 @@ def test_withdrawing_an_identity_suspends_the_provider_too(client, browser, env,
     database, _ = env
     tokens, phone, submission_id = submitted(client, database)
     with database.SessionLocal() as session:
-        profils_de_test.provider(session, PERSON_TELEGRAM_ID, "Grâce Mbala")
+        account_id = profils_de_test.provider(session, PERSON_TELEGRAM_ID, "Grâce Mbala", verified=False).account_id
     reviewer(database)
     connect(client, browser, env, admin, qr)
     decide(browser, submission_id, {"action": "approve", "checks": CHECKS})
+    with database.SessionLocal() as session:
+        # Il attendait son identité : l'équipe est prévenue qu'elle peut l'activer.
+        assert session.query(models.Notification).filter_by(
+            event_key=f"admin_provider_identity_ready:{submission_id}"
+        ).count() >= 1
+    activated = browser.post(
+        f"{CONSOLE}/providers/{account_id}/decision", json={"action": "verify", "checks": {"profile_reviewed": True}}, headers=WRITE
+    )
+    assert activated.json()["provider"]["verified"] is True
 
     revoked = decide(browser, submission_id, {"action": "revoke", "reason_code": "other", "reason_text": "Pièce signalée volée."})
 
@@ -461,6 +470,8 @@ def test_withdrawing_an_identity_suspends_the_provider_too(client, browser, env,
         row = session.get(models.IdentitySubmission, submission_id)
         assert not identite.personne_verifiee(session, row.account_id)
         assert profils_de_test.profils.provider_profile(session, row.account_id).is_suspended
+    lifted = browser.post(f"{CONSOLE}/providers/{account_id}/decision", json={"action": "unsuspend"}, headers=WRITE)
+    assert lifted.status_code == 409 and lifted.json()["detail"]["code"] == "identity_not_verified"
 
 
 def test_a_legal_hold_needs_a_reason_and_is_logged(client, browser, env, admin, qr):

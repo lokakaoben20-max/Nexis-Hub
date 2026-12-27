@@ -28,6 +28,7 @@ from backend.app import (
     devis_pdf,
     evenements,
     fichiers,
+    identite,
     idempotency,
     interrupteurs,
     ledger,
@@ -707,6 +708,8 @@ def _provider_to_dict(db, provider: ProviderProfile) -> dict:
         "average_rating": provider.average_rating,
         "total_reviews": provider.total_reviews,
         "is_verified": profils.is_verified(provider),
+        # Identité (pièce + vidéo) acceptée dans l'app : exigée pour l'activer.
+        "identity_verified": identite.personne_verifiee(db, provider.account_id),
         "is_suspended": provider.is_suspended,
         "consecutive_ignored": provider.consecutive_ignored,
         **_wallet_fields(db, provider.account_id),
@@ -3140,8 +3143,8 @@ class ProviderProfilePayload(BaseModel):
     specialties: list[ProviderSpecialtyPayload] | None = Field(default=None, max_length=120)
     communes: list[str] = Field(max_length=50)
     language: str | None = Field(default=None, max_length=5)
-    id_document_file_id: str | None = Field(default=None, max_length=profils.MAX_FILE_ID_LENGTH)
-    selfie_file_id: str | None = Field(default=None, max_length=profils.MAX_FILE_ID_LENGTH)
+    # Plus de pièce ni de selfie par un canal : l'identité se vérifie dans
+    # l'app seulement (backend/app/identite.py, décision de Ben du 25/12/2026).
     portfolio_file_ids: list[str] | None = Field(default=None, max_length=profils.MAX_PORTFOLIO_FILES)
     phone_verified: bool = False
     # Case des CGU et des conditions des prestataires, cochée à la fin de
@@ -3408,8 +3411,6 @@ def save_my_provider_profile(payload: ProviderProfilePayload, actor: Actor = Dep
                 phone_number=payload.phone_number,
                 services=payload.services,
                 communes=payload.communes,
-                id_document_file_id=payload.id_document_file_id,
-                selfie_file_id=payload.selfie_file_id,
                 portfolio_file_ids=payload.portfolio_file_ids,
             )
             if payload.specialties is not None:

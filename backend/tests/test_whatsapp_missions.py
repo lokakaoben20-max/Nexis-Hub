@@ -57,10 +57,11 @@ def verified_provider(api, backend, telegram_id=PROVIDER, service="service_netto
     }
     response = api.put("/api/me/provider-profile", json=payload, headers=as_telegram(telegram_id))
     assert response.status_code == 200, response.json()
-    from backend.app import profils
 
     with backend.database.SessionLocal() as db:
-        profils.verify_provider(db, response.json()["account_id"])
+        from backend.tests import profils_de_test
+
+        profils_de_test.verify(db, response.json()["account_id"])
         db.commit()
     assert api.patch("/api/me/provider-profile/status", json={"status": "available"}, headers=as_telegram(telegram_id)).status_code == 200
 

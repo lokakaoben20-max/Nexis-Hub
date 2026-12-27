@@ -170,10 +170,9 @@ def _register_provider(test_client, telegram_id, services, communes, verified=Tr
     if verified:
         # Validation de l'équipe, par la règle du backend (sans ajouter
         # d'admin, qui recevrait les alertes des tests).
-        from backend.app import profils
 
         with importlib.import_module("backend.app.database").SessionLocal() as db:
-            profils.verify_provider(db, response.json()["account_id"])
+            profils_de_test.verify(db, response.json()["account_id"])
             db.commit()
         response = test_client.get("/api/me/profile", headers=_as(telegram_id))
     return response.json()["provider"]

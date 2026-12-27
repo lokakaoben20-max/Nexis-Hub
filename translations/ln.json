@@ -37,10 +37,6 @@
   "provider_choose_communes": "📍 Na bakomine nini okoki kosala ?\n\nOkoki kopona ebele.",
   "choose_one_commune": "Pona ata komine moko.",
   "provider_registered": "✅ <b>Makambo ya mosali esalemi.</b>\n\nEzalela : <b>{status}</b>\nBadge : <b>{badge}</b>\n\nMakambo na yo ebombami. Validation admin mpe matching ekoya sima.\n\n🧾 <b>Ba devis na yo</b> : okokoma yango molongo na molongo (mosala ya maboko, matériel…). Matériel ezali na mokumba na yo : okofutama na suka ya mission, elongo na devis mobimba. Commission NexisHub ezwami na mbongo nyonso ya devis, matériel mpe.",
-  "provider_id_document_prompt": "🪪 <b>Bosoleli ya bosolo na yo</b>\n\nTinda foto ya mokanda ya bomoto to pasiporo na yo mpo na kosilisa komikomisa na yo.",
-  "provider_id_document_invalid": "Tinda foto ya mokanda ya bomoto na yo.",
-  "provider_selfie_prompt": "🤳 Sikoyo tinda selfie (foto ya elongi na yo), mpo na kotala soki yo moko nde ozali na mokanda ya bomoto.",
-  "provider_selfie_invalid": "Tinda foto ya elongi na yo.",
   "provider_portfolio_prompt": "📸 Tinda ba foto ya misala oyo osili kosala soki ozali na yango (optionnel), to fina mbala moko Nasilisi.",
   "provider_portfolio_invalid": "Tinda foto, to fina Nasilisi.",
   "provider_portfolio_added": "✅ Foto ebakisami ({count}). Tinda mosusu to fina Nasilisi.",
@@ -285,8 +281,6 @@
   "admin_new_provider_summary": "🆕 <b>Mosali ya sika azali kozela validation</b>\n\nKombo : <b>{nom}</b>\nTelefone : <b>{telephone}</b>\nMisala : {services}\nBakomine : {communes}",
   "admin_webhook_down": "⚠️ <b>Nexis Hub ezali kokoma te na Internet</b>\n\nAdresi {url} ekomaka lisusu te epai ya bot ({raison}). Bamesaje oyo batindi na bot mpe Mini App ekomaka lisusu te na serveur.\n\nSoki bot ezali kotambola na PC : fungola PowerShell lokola administrateur mpe koma <code>Restart-Service cloudflared</code>.",
   "admin_webhook_recovered": "✅ <b>Nexis Hub ezali kokoma lisusu</b>\n\nAdresi {url} ezali koyanola lisusu. Ekataki pene na miniti {minutes}.",
-  "admin_new_provider_id_caption": "Mokanda ya identité",
-  "admin_new_provider_selfie_caption": "Selfie",
   "admin_new_provider_portfolio_caption": "Portfolio",
   "admin_new_provider_approve_prompt": "Ondimi mosali oyo ?",
   "unexpected_message": "Nazalaki kozela nsango oyo te. Salela bisika ya kofina ya nsango ya nsuka, to tinda /start mpo na kozonga na liste ya kopona.",
@@ -1058,5 +1052,9 @@
   "app_notification_identity_rejected_title": "Botaleli endimami te",
   "app_notification_identity_rejected_body": "Tala ntina mpe tinda dosie ya sika.",
   "app_notification_identity_revoked_title": "Bandimi elongolami",
-  "app_notification_identity_revoked_body": "Solola na ekipi ya NexisHub mpo na koyeba makambo mosusu."
+  "app_notification_identity_revoked_body": "Solola na ekipi ya NexisHub mpo na koyeba makambo mosusu.",
+  "provider_identity_in_app": "🪪 <b>Etape ya suka : bomoto na yo</b>\n\nFungola app NexisHub mpe sala vérification ya bomoto : foto ya karte na yo mpe vidéo moke ya elongi na yo. Esalemaka kaka na app, kasi awa te.\n\nEkipi ya NexisHub ekofungola makambo na yo soki bomoto na yo endimami.",
+  "provider_identity_moved_to_app": "🪪 Vérification ya bomoto esalemaka sikoyo na app NexisHub, na bot oyo lisusu te. Okosala yango sima ya komikomisa. Tokoba.",
+  "admin_new_provider_identity_missing": "🪪 Bomoto endimami naino te : moto asengeli kosala yango na app. Mosali akoki kofungolama te liboso.",
+  "admin_provider_identity_ready": "✅ <b>Mosali azali pene ya kofungolama</b>\n\nBomoto ya <b>{nom}</b> endimami. Fungola console, esika « Prestataires à vérifier », mpo na kofungola makambo na ye."
 }

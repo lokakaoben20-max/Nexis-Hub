@@ -83,6 +83,6 @@ français. Les refus du serveur portent leur code dans l'en-tête `X-Nexis-Code`
 code dans la langue de la personne. Tout texte ajouté va dans les trois langues.
 
 La page affiche, sans jamais les calculer, les montants et soldes du backend :
-USD avec deux décimales, francs congolais sans décimales. Les identifiants des
-photos de la pièce d'identité et du selfie ne quittent jamais le serveur
-(`has_documents` seulement).
+USD avec deux décimales, francs congolais sans décimales. L'identité se vérifie
+dans l'app (pièce + vidéo) : la page lit seulement `identity_verified`, et les
+anciens identifiants Telegram des photos ne quittent jamais le serveur.

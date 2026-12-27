@@ -260,7 +260,9 @@ def test_simultaneous_declines_are_all_counted(sessions):
         profils.register_provider(
             db, account_id, full_name="Jean", phone_number=None, services=["service_plomberie"], communes=["Gombe"]
         )
-        profils.verify_provider(db, account_id)
+        from backend.tests import profils_de_test
+
+        profils_de_test.verify(db, account_id)
         db.commit()
 
     def decline(_index):
@@ -284,7 +286,9 @@ def test_one_alert_declined_simultaneously_counts_once(sessions):
         profils.register_provider(
             db, account_id, full_name="Jean", phone_number=None, services=["service_plomberie"], communes=["Gombe"]
         )
-        profils.verify_provider(db, account_id)
+        from backend.tests import profils_de_test
+
+        profils_de_test.verify(db, account_id)
         db.commit()
         mission, _ = crud.create_mission(
             db, channel=ledger.TELEGRAM, client_external_id="42", creation_key="k1", service="service_plomberie",

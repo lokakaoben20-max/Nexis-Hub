@@ -419,7 +419,10 @@ def _int(target: str) -> int:
 
 PROVIDER_ACTIONS = ("verify", "reject", "suspend", "unsuspend")
 # Contrôles de la pièce d'identité, tous cochés avant d'activer.
-PROVIDER_CHECKS = ("name_matches", "face_matches", "document_valid")
+# L'identité (pièce + vidéo) est contrôlée à part par un vérificateur
+# (backend/app/identite.py) et exigée par profils.verify_provider. Activer un
+# prestataire, c'est contrôler son profil de métier.
+PROVIDER_CHECKS = ("profile_reviewed",)
 MISSION_LIST_STATUSES = ("pending", "quoted", "accepted", "in_progress", "awaiting_confirmation", "completed", "disputed")
 
 
@@ -457,11 +460,25 @@ def provider_view(db: Session, provider: ProviderProfile) -> dict[str, Any]:
         "average_rating": provider.average_rating,
         "total_reviews": provider.total_reviews,
         "created_at": iso(provider.created_at),
+        "identity": identity_summary(db, account_id),
         "files": {
-            "id_document": _file_ref(db, provider.id_document_file_id),
-            "selfie": _file_ref(db, provider.selfie_file_id),
             "portfolio": [ref for ref in (_file_ref(db, file_id) for file_id in provider.portfolio_file_ids or []) if ref],
         },
+    }
+
+
+def identity_summary(db: Session, account_id: int) -> dict[str, Any]:
+    """Où en est l'identité de la personne, sans ses fichiers : ils
+    s'ouvrent seulement dans la page « Identités », réservée aux
+    vérificateurs, où chaque ouverture est journalisée."""
+    latest = identite.latest_submission(db, account_id)
+    return {
+        "verified": identite.personne_verifiee(db, account_id),
+        "status": None if latest is None else latest.status,
+        "submission_id": None if latest is None else latest.id,
+        "reference": None if latest is None else f"ID-{latest.id:05d}",
+        "decided_at": None if latest is None else iso(latest.decided_at),
+        "decided_by": None if latest is None else person_name(db, latest.decided_by_account_id),
     }
 
 
@@ -543,8 +560,8 @@ def team_summary(db: Session) -> dict[str, int]:
 
 
 def decide_provider(db: Session, account_id: int, action: str, checks: dict | None) -> ProviderProfile:
-    """Décision sur un prestataire. Activer exige les trois contrôles de la
-    pièce cochés par l'admin."""
+    """Décision sur un prestataire. Activer exige le contrôle du profil coché
+    par l'admin, et une identité acceptée (vérifiée par profils)."""
     if action not in PROVIDER_ACTIONS:
         raise DecisionRefused("invalid_request", 422)
     if profils.provider_profile(db, account_id) is None:

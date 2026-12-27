@@ -220,6 +220,7 @@ h3.section { margin: 18px 0 10px; }
 .empty { text-align: center; padding: 48px 20px; color: var(--muted); }
 .notice { padding: 12px 14px; border-radius: 12px; background: var(--amber-soft); color: var(--amber); font-size: 14px; }
 .notice.red { background: var(--red-soft); color: var(--red); }
+.notice.green { background: var(--green-soft); color: var(--green); }
 
 /* --- Fenêtres --------------------------------------------------------- */
 

@@ -46,13 +46,15 @@ def _telegram(telegram_id=PROVIDER):
 def _accepted_quote(backend):
     """Prestataire vérifié, client WhatsApp, mission, devis accepté et 100 USD
     au wallet du client."""
-    from backend.app import ledger, profils
+    from backend.app import ledger
 
     with TestClient(backend.app) as api:
         provider = {"full_name": "Prestataire", "phone_number": "+243800000000", "services": ["service_nettoyage"], "communes": ["Gombe"]}
         account_id = api.put("/api/me/provider-profile", json=provider, headers=_telegram()).json()["account_id"]
         with backend.database.SessionLocal() as db:
-            profils.verify_provider(db, account_id)
+            from backend.tests import profils_de_test
+
+            profils_de_test.verify(db, account_id)
             db.commit()
         assert api.patch("/api/me/provider-profile/status", json={"status": "available"}, headers=_telegram()).status_code == 200
         client = {"display_name": "Mado", "language": "fr", "phone": "+243810000006"}
