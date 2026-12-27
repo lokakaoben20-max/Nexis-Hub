@@ -223,7 +223,6 @@ enum ServerDate {
 /// deviennent `NexisRefusal(code:)` ; un réseau absent devient `offline`.
 /// Un jeton d'accès expiré est renouvelé une seule fois, par la clé du
 /// téléphone ; si le renouvellement échoue, la session est fermée.
-@MainActor
 /// Réponse lue telle quelle (un fichier), sans la décoder en JSON.
 struct RawBody: Decodable {
     let data: Data
@@ -235,6 +234,7 @@ struct RawBody: Decodable {
     }
 }
 
+@MainActor
 final class ApiClient {
     let baseURL: URL
     private let vault: SessionVault
