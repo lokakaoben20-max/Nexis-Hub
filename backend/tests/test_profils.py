@@ -85,7 +85,7 @@ def test_a_new_provider_waits_for_verification(db):
 
 def test_registering_again_never_changes_the_status_of_a_verified_provider(db):
     provider, _ = register(db, 7)
-    profils.verify_provider(db, provider.account_id)
+    profils_de_test.verify(db, provider.account_id)
     profils.set_own_availability(db, provider.account_id, "offline")
     db.commit()
 
@@ -221,14 +221,36 @@ def test_a_provider_from_before_the_rule_keeps_his_services_but_cannot_add(db):
 def test_admin_verification_makes_the_provider_available_and_is_idempotent(db):
     provider, _ = register(db, 7)
 
-    provider = profils.verify_provider(db, provider.account_id)
+    provider = profils_de_test.verify(db, provider.account_id)
     first_verification = provider.verified_at
     assert (provider.status, provider.badge) == ("available", "verified")
 
     profils.set_own_availability(db, provider.account_id, "offline")
-    provider = profils.verify_provider(db, provider.account_id)
+    provider = profils_de_test.verify(db, provider.account_id)
     assert provider.status == "offline", "une seconde validation ne change rien"
     assert provider.verified_at == first_verification
+
+
+def test_a_provider_is_never_activated_without_an_accepted_identity(db):
+    provider, _ = register(db, 7)
+
+    refused("identity_not_verified", profils.verify_provider, db, provider.account_id)
+    assert (provider.status, provider.verified_at) == ("pending_verification", None)
+
+    profils_de_test.identite_acceptee(db, provider.account_id)
+    assert profils.verify_provider(db, provider.account_id).status == "available"
+
+
+def test_a_withdrawn_identity_cannot_be_bypassed_by_lifting_the_suspension(db):
+    provider, _ = register(db, 7)
+    submission = profils_de_test.identite_acceptee(db, provider.account_id)
+    profils.verify_provider(db, provider.account_id)
+    profils.set_suspended(db, provider.account_id, True)
+    submission.status, submission.reason_code = "revoked", "other"
+    db.flush()
+
+    refused("identity_not_verified", profils.set_suspended, db, provider.account_id, False)
+    assert profils.set_suspended(db, provider.account_id, True).is_suspended, "suspendre reste possible"
 
 
 def test_a_rejected_provider_cannot_be_verified_before_registering_again(db):
@@ -240,7 +262,7 @@ def test_a_rejected_provider_cannot_be_verified_before_registering_again(db):
 
 def test_a_verified_provider_cannot_be_rejected(db):
     provider, _ = register(db, 7)
-    profils.verify_provider(db, provider.account_id)
+    profils_de_test.verify(db, provider.account_id)
 
     refused("provider_not_pending", profils.reject_provider, db, provider.account_id)
 
@@ -264,14 +286,14 @@ def test_an_unverified_provider_can_never_make_himself_available(db, status):
 @pytest.mark.parametrize("status", ["paused", "pending_verification", "rejected", "suspended", "n'importe quoi"])
 def test_a_provider_only_chooses_available_or_offline(db, status):
     provider, _ = register(db, 7)
-    profils.verify_provider(db, provider.account_id)
+    profils_de_test.verify(db, provider.account_id)
 
     refused("status_not_allowed", profils.set_own_availability, db, provider.account_id, status)
 
 
 def test_a_suspended_provider_cannot_change_his_availability(db):
     provider, _ = register(db, 7)
-    profils.verify_provider(db, provider.account_id)
+    profils_de_test.verify(db, provider.account_id)
     profils.set_suspended(db, provider.account_id, True)
 
     refused("provider_suspended", profils.set_own_availability, db, provider.account_id, "available")
@@ -279,7 +301,7 @@ def test_a_suspended_provider_cannot_change_his_availability(db):
 
 def test_suspension_keeps_the_status_and_is_idempotent(db):
     provider, _ = register(db, 7)
-    profils.verify_provider(db, provider.account_id)
+    profils_de_test.verify(db, provider.account_id)
     profils.set_own_availability(db, provider.account_id, "offline")
 
     provider = profils.set_suspended(db, provider.account_id, True)
@@ -305,7 +327,7 @@ def test_unknown_provider(db):
 
 def test_the_third_declined_mission_in_a_row_pauses_an_available_provider(db):
     provider, _ = register(db, 7)
-    profils.verify_provider(db, provider.account_id)
+    profils_de_test.verify(db, provider.account_id)
 
     for expected in (1, 2):
         provider = profils.record_declined_alert(db, provider.account_id)
@@ -316,7 +338,7 @@ def test_the_third_declined_mission_in_a_row_pauses_an_available_provider(db):
 
 def test_coming_back_from_pause_resets_the_counter(db):
     provider, _ = register(db, 7)
-    profils.verify_provider(db, provider.account_id)
+    profils_de_test.verify(db, provider.account_id)
     for _ in range(3):
         profils.record_declined_alert(db, provider.account_id)
 
@@ -333,7 +355,7 @@ def test_declines_never_make_an_offline_or_unverified_provider_available(db):
     assert pending.status == "pending_verification"
 
     offline, _ = register(db, 8)
-    profils.verify_provider(db, offline.account_id)
+    profils_de_test.verify(db, offline.account_id)
     profils.set_own_availability(db, offline.account_id, "offline")
     for _ in range(4):
         offline = profils.record_declined_alert(db, offline.account_id)
@@ -342,7 +364,7 @@ def test_declines_never_make_an_offline_or_unverified_provider_available(db):
 
 def test_answering_a_mission_resets_the_counter(db):
     provider, _ = register(db, 7)
-    profils.verify_provider(db, provider.account_id)
+    profils_de_test.verify(db, provider.account_id)
     profils.record_declined_alert(db, provider.account_id)
     profils.record_declined_alert(db, provider.account_id)
 
@@ -519,7 +541,7 @@ def photo(db, account_id):
 
 def verified(db, telegram_id, services=("service_plomberie",)):
     provider, _ = register(db, telegram_id, services=list(services))
-    profils.verify_provider(db, provider.account_id)
+    profils_de_test.verify(db, provider.account_id)
     db.commit()
     return provider.account_id
 

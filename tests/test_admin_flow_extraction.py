@@ -153,6 +153,8 @@ def test_admin_provider_actions_by_account(live_backend):
     # Un autre prestataire d'abord : le compte et le telegram_id diffèrent.
     live_backend.provider(2020, "Autre", verified=False)
     account_id = live_backend.provider(2021, "Cible", verified=False)
+    live_backend.identity_accepted(2020)
+    live_backend.identity_accepted(2021)
     live_backend.sent.clear()
 
     bot = DummyBot()

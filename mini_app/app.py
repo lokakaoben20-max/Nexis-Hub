@@ -342,9 +342,10 @@ def page_provider(provider: dict | None) -> dict | None:
     if provider is None:
         return None
     page = {key: value for key, value in provider.items() if key not in PRIVATE_PROVIDER_FIELDS}
-    # Seulement « documents envoyés ou non » : les identifiants Telegram des
-    # photos (pièce d'identité, selfie) ne quittent pas le serveur.
-    page["has_documents"] = bool(provider.get("id_document_file_id") and provider.get("selfie_file_id"))
+    # L'identité se vérifie dans l'app (pièce + vidéo) : la page dit seulement
+    # si elle est acceptée. Les anciens identifiants Telegram des photos ne
+    # quittent pas le serveur.
+    page["identity_verified"] = bool(provider.get("identity_verified"))
     page["rating"] = provider.get("average_rating") or 0
     return page
 

@@ -310,6 +310,9 @@ def test_whatsapp_accepts_again_once_per_message(api, backend, published):
 def test_a_provider_goes_offline_freely_but_needs_the_terms_to_be_available(api, backend, published):
     assert provider_signup(api, terms=terms("telegram_bot", *PROVIDER_TERMS_V1)).status_code == 200
     account_id = api.get("/api/me/profile", headers=tg(PROVIDER)).json()["account_id"]
+    with importlib.import_module("backend.app.database").SessionLocal() as db:
+        profils_de_test.identite_acceptee(db, account_id)
+        db.commit()
     assert api.post(f"/api/admin/providers/{account_id}/verify", headers=tg(ADMIN)).status_code == 200
     publish(backend, conditions.PROVIDER_TERMS, "v2")
     refused = api.patch("/api/me/provider-profile/status", json={"status": "available"}, headers=tg(PROVIDER))

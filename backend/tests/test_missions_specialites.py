@@ -79,6 +79,9 @@ def provider(api, telegram_id, specialties, communes=("Gombe",)):
     })
     assert saved.status_code == 200, saved.text
     account_id = api.get("/api/me/profile", headers=tg(telegram_id)).json()["account_id"]
+    with importlib.import_module("backend.app.database").SessionLocal() as db:
+        profils_de_test.identite_acceptee(db, account_id)
+        db.commit()
     assert api.post(f"/api/admin/providers/{account_id}/verify", headers=tg(ADMIN)).status_code == 200
     assert api.patch("/api/me/provider-profile/status", json={"status": "available"}, headers=tg(telegram_id)).status_code == 200
     return account_id

@@ -835,8 +835,10 @@ def device_not_me(db: Session, device_id: int, account_id: int) -> None:
 
 def provider_submitted(db: Session, provider: ProviderProfile, submitted_at: datetime) -> None:
     """Prestataire en attente de vérification : chaque admin reçoit son
-    dossier (résumé, pièce d'identité, selfie, photos de travaux, puis les
-    boutons Approuver / Refuser). Une fois par inscription ou réinscription."""
+    dossier (résumé, état de son identité, photos de travaux, puis les
+    boutons Approuver / Refuser). Une fois par inscription ou réinscription.
+    La pièce et la vidéo ne partent jamais sur Telegram : elles se revoient
+    dans la console, page « Identités » (backend/app/identite.py)."""
     stamp = f"{provider.account_id}:{submitted_at:%Y%m%d%H%M%S%f}"
     services = profils.provider_services(db, provider.account_id)
     communes = profils.provider_communes(db, provider.account_id)
@@ -851,10 +853,15 @@ def provider_submitted(db: Session, provider: ProviderProfile, submitted_at: dat
             "communes": ", ".join(communes),
         },
     )
+    from backend.app import identite
+
+    if not identite.personne_verifiee(db, provider.account_id):
+        enqueue_admins(
+            db,
+            event_key=f"admin_provider_pending_identity:{stamp}",
+            message_key="admin_new_provider_identity_missing",
+        )
     documents = [
-        ("id", provider.id_document_file_id, "admin_new_provider_id_caption"),
-        ("selfie", provider.selfie_file_id, "admin_new_provider_selfie_caption"),
-    ] + [
         (f"portfolio{position}", file_id, "admin_new_provider_portfolio_caption")
         for position, file_id in enumerate(provider.portfolio_file_ids or [])
     ]
@@ -925,6 +932,15 @@ def identity_decided(db: Session, submission) -> None:
         account_id=submission.account_id,
         message_key=IDENTITY_DECISION_MESSAGES[submission.status],
     )
+    provider = profils.provider_profile(db, submission.account_id)
+    if submission.status == "approved" and provider is not None and provider.status == "pending_verification":
+        # Le prestataire attendait son identité : l'équipe peut l'activer.
+        enqueue_admins(
+            db,
+            event_key=f"admin_provider_identity_ready:{submission.id}",
+            message_key="admin_provider_identity_ready",
+            params={"nom": provider.full_name or ""},
+        )
 
 
 def client_request_decided(db: Session, request: ClientServiceRequest) -> None:

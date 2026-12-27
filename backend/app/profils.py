@@ -50,6 +50,14 @@ from backend.app.models import (
     Specialty,
 )
 
+def _identite():
+    """Règle « personne vérifiée » (backend/app/identite.py), importée à
+    l'appel : `identite` lit les profils."""
+    from backend.app import identite
+
+    return identite
+
+
 def _events():
     """Notifications écrites avec la décision (backend/app/evenements.py),
     importé ici à l'appel : `evenements` lit les profils."""
@@ -783,12 +791,16 @@ def set_own_availability(db: Session, account_id: int, status: str) -> ProviderP
 def verify_provider(db: Session, account_id: int) -> ProviderProfile:
     """Validation par l'admin : le prestataire devient vérifié et disponible.
     Déjà vérifié : rien ne change (même réponse). Refusé : il doit d'abord se
-    réinscrire (nouvelle demande)."""
+    réinscrire (nouvelle demande). Exige une identité acceptée par un
+    vérificateur (pièce + vidéo dans l'app, décision de Ben du 25/12/2026) :
+    sans elle, refus `identity_not_verified`, quel que soit le canal."""
     provider = _locked_provider(db, account_id)
     if is_verified(provider):
         return provider
     if provider.status != "pending_verification":
         raise ProfileRefused("provider_not_pending")
+    if not _identite().personne_verifiee(db, account_id):
+        raise ProfileRefused("identity_not_verified")
     provider.verified_at = _now()
     provider.status = "available"
     if provider.badge == "pending":
@@ -815,8 +827,12 @@ def reject_provider(db: Session, account_id: int) -> ProviderProfile:
 
 
 def set_suspended(db: Session, account_id: int, suspended: bool) -> ProviderProfile:
-    """Suspension ou rétablissement par l'admin. Idempotent."""
+    """Suspension ou rétablissement par l'admin. Idempotent. Rétablir exige
+    une identité acceptée : une identité retirée suspend le prestataire
+    (identite.decide) et un simple rétablissement ne la contourne pas."""
     provider = _locked_provider(db, account_id)
+    if provider.is_suspended and not suspended and not _identite().personne_verifiee(db, account_id):
+        raise ProfileRefused("identity_not_verified")
     if provider.is_suspended != suspended:
         provider.is_suspended = suspended
         provider.suspended_at = _now() if suspended else None

@@ -170,10 +170,9 @@ def _register_provider(test_client, telegram_id, services, communes, verified=Tr
     if verified:
         # Validation de l'équipe, par la règle du backend (sans ajouter
         # d'admin, qui recevrait les alertes des tests).
-        from backend.app import profils
 
         with importlib.import_module("backend.app.database").SessionLocal() as db:
-            profils.verify_provider(db, response.json()["account_id"])
+            profils_de_test.verify(db, response.json()["account_id"])
             db.commit()
         response = test_client.get("/api/me/profile", headers=_as(telegram_id))
     return response.json()["provider"]
@@ -939,6 +938,12 @@ def test_verify_provider_endpoint_sets_is_verified(tmp_path, monkeypatch, backen
     with _authed_client(backend_main) as test_client:
         pending = _register_provider(test_client, 1, ["service_nettoyage"], ["Gombe"], verified=False)
         assert pending["is_verified"] is False
+
+        refused = test_client.post(f"/api/admin/providers/{pending['account_id']}/verify", headers=_as(TEST_ADMIN))
+        assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "identity_not_verified")
+        with database_module.SessionLocal() as db:
+            profils_de_test.identite_acceptee(db, pending["account_id"])
+            db.commit()
 
         response = test_client.post(f"/api/admin/providers/{pending['account_id']}/verify", headers=_as(TEST_ADMIN))
         assert response.status_code == 200

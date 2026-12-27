@@ -166,7 +166,6 @@ def verified_provider(main, telegram_id: int = 7, service: str = "service_nettoy
     service dans sa commune. Rend son compte."""
     from fastapi.testclient import TestClient
 
-    from backend.app import profils
 
     headers = {"X-API-Key": TELEGRAM_KEY, "X-Actor-Channel": "telegram", "X-Actor-Id": str(telegram_id)}
     payload = {
@@ -184,7 +183,9 @@ def verified_provider(main, telegram_id: int = 7, service: str = "service_nettoy
         assert response.status_code == 200, response.json()
         account_id = response.json()["account_id"]
         with main.database.SessionLocal() as db:
-            profils.verify_provider(db, account_id)
+            from backend.tests import profils_de_test
+
+            profils_de_test.verify(db, account_id)
             db.commit()
         status = api.patch("/api/me/provider-profile/status", json={"status": "available"}, headers=headers)
         assert status.status_code == 200, status.json()

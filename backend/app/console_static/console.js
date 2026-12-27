@@ -106,6 +106,7 @@
     expired: "La session a expiré. Reconnectez la console.",
     idle: "Session fermée après une heure sans activité.",
     checks_required: "Cochez tous les contrôles avant de valider.",
+    identity_not_verified: "L'identité de cette personne n'est pas vérifiée : elle doit la faire dans l'app, puis un vérificateur l'accepte.",
     identity_reviewer_required: "La lecture des pièces d'identité est réservée aux vérificateurs désignés.",
     identity_submission_not_found: "Ce dossier d'identité n'existe plus.",
     identity_submission_not_pending: "Ce dossier a changé entre-temps. La liste est à jour.",
@@ -1336,11 +1337,34 @@
     paused: ["En pause", "amber"],
     rejected: ["Refusé", "red"],
   };
-  const CHECKS = [
-    ["name_matches", "Le nom de la pièce est celui du profil"],
-    ["face_matches", "Le visage du selfie est celui de la pièce"],
-    ["document_valid", "La pièce est lisible et pas expirée"],
-  ];
+  // L'identité (pièce + vidéo) se contrôle dans la page « Identités ». Ici,
+  // on contrôle le profil de métier ; le serveur exige l'identité acceptée.
+  const CHECKS = [["profile_reviewed", "Les services, les communes et les réalisations sont cohérents"]];
+
+  function identityLine(identity) {
+    if (identity.verified) {
+      return el("p", { class: "notice green", text: "Identité vérifiée" + (identity.decided_by ? " par " + identity.decided_by : "") + (identity.decided_at ? " le " + when(identity.decided_at) : "") + "." });
+    }
+    const pending = identity.status === "submitted";
+    const text = pending
+      ? "Identité en cours de vérification (dossier " + identity.reference + ")."
+      : identity.status === "rejected"
+        ? "Dossier d'identité refusé : la personne doit en envoyer un nouveau depuis l'app."
+        : identity.status === "revoked"
+          ? "Identité retirée : ce prestataire ne peut pas être activé."
+          : "Identité pas encore envoyée : la personne doit la faire dans l'app NexisHub.";
+    const open = pending && state.me && state.me.identity_reviewer
+      ? el("button", {
+          class: "link",
+          text: "Ouvrir le dossier",
+          onclick: () => {
+            state.identityOpen = identity.submission_id;
+            location.hash = "#identites";
+          },
+        })
+      : null;
+    return el("p", { class: "notice" }, text + " ", open);
+  }
 
   async function renderProviders(main) {
     state.providerTab = state.providerTab || "pending_verification";
@@ -1393,24 +1417,28 @@
       ),
       provider.pending_services.length
         ? el("p", { class: "small muted", text: "Services en attente : " + provider.pending_services.join(", ") })
-        : null
+        : null,
+      identityLine(provider.identity)
     );
     if (provider.status === "pending_verification") {
-      card.append(
-        el("div", { class: "docs" }, fileView(provider.files.id_document, "Pièce d'identité"), fileView(provider.files.selfie, "Selfie")),
-        provider.files.portfolio.length
-          ? el("div", {}, el("p", { class: "small muted", text: "Réalisations, montrées aux clients seulement après votre accord" }),
-              el("div", { class: "docs" }, provider.files.portfolio.map((ref, index) => fileView(ref, "Réalisation " + (index + 1)))))
-          : null
-      );
+      if (provider.files.portfolio.length) {
+        card.append(
+          el("div", {}, el("p", { class: "small muted", text: "Réalisations, montrées aux clients seulement après votre accord" }),
+            el("div", { class: "docs" }, provider.files.portfolio.map((ref, index) => fileView(ref, "Réalisation " + (index + 1)))))
+        );
+      }
       const boxes = CHECKS.map(([name, text]) => {
         const box = el("input", { type: "checkbox", id: "chk-" + provider.account_id + "-" + name });
         return { name, box, row: el("label", { class: "check", for: box.id }, box, el("span", { text })) };
       });
       const verify = el("button", { class: "primary", text: "Vérifier et activer", disabled: true });
-      const hint = el("span", { class: "small muted", text: "Cochez les 3 contrôles pour activer." });
+      const identityOk = provider.identity.verified;
+      const hint = el("span", {
+        class: "small muted",
+        text: identityOk ? "Cochez le contrôle pour activer." : "Activation possible une fois l'identité vérifiée.",
+      });
       const sync = () => {
-        const all = boxes.every((item) => item.box.checked);
+        const all = identityOk && boxes.every((item) => item.box.checked);
         verify.disabled = !all;
         hint.hidden = all;
       };

@@ -60,12 +60,9 @@ class ProviderRegistration(StatesGroup):
     full_name = State()
     services = State()
     communes = State()
-    # Vérification obligatoire à l'inscription (V5_MIGRATION_PLAN.md) : le
-    # prestataire ne devient pas "available" en sortant de ces trois états, il passe
-    # par "pending_verification" jusqu'à validation admin — voir
-    # terminer_inscription_prestataire / recevoir_portfolio.
-    id_document = State()
-    selfie = State()
+    # Vérification obligatoire : le prestataire inscrit passe par
+    # "pending_verification" jusqu'à son identité acceptée (dans l'app) et
+    # l'activation par l'équipe — voir terminer_inscription_prestataire.
     portfolio = State()
     # Dernier écran : la case des CGU et des conditions des prestataires
     # (aussi pour un client qui devient prestataire).
@@ -627,46 +624,37 @@ async def choisir_commune_prestataire(callback: CallbackQuery, state: FSMContext
 
 @router.callback_query(ProviderRegistration.communes, F.data == "provider_communes_done")
 async def terminer_inscription_prestataire(callback: CallbackQuery, state: FSMContext):
-    """Ne crée plus le prestataire ici — le profil est constitué mais incomplet tant
-    que la pièce d'identité et le selfie n'ont pas été soumis (vérification
-    obligatoire, V5_MIGRATION_PLAN.md). La création réelle se fait dans
-    `finaliser_inscription_prestataire`, une fois tous les documents reçus.
-    """
+    """Communes choisies : photos de réalisations (facultatives), puis la case
+    des conditions. Le bot ne prend ni pièce d'identité ni selfie : l'identité
+    se vérifie dans l'app seulement (pièce + vidéo du visage, décision de Ben
+    du 25/12/2026), et l'équipe n'active le prestataire qu'après."""
     data = await state.get_data()
     if not data.get("provider_communes"):
         await callback.answer(get_message("choose_one_commune", data.get("language", "fr")), show_alert=True)
         return
 
     lang = data.get("language", "fr")
-    await state.set_state(ProviderRegistration.id_document)
+    await state.update_data(provider_portfolio_file_ids=[])
+    await state.set_state(ProviderRegistration.portfolio)
     await callback.message.edit_text(
-        get_message("provider_id_document_prompt", lang),
+        get_message("provider_portfolio_prompt", lang),
         parse_mode="HTML",
+        reply_markup=clavier_portfolio_prestataire(lang),
     )
     await callback.answer()
 
 
-@router.message(ProviderRegistration.id_document)
-async def recevoir_document_identite(message: Message, state: FSMContext):
+# Inscription commencée avant que le bot cesse de prendre la pièce et le selfie
+# (états gardés dans Redis) : on reprend à l'étape des réalisations, sans rien perdre.
+ANCIENNES_ETAPES_IDENTITE = ("ProviderRegistration:id_document", "ProviderRegistration:selfie")
+
+
+@router.message(StateFilter(*ANCIENNES_ETAPES_IDENTITE))
+async def ancienne_etape_identite(message: Message, state: FSMContext):
     lang = await get_state_language(state)
-    if not message.photo:
-        await message.answer(get_message("provider_id_document_invalid", lang))
-        return
-
-    await state.update_data(provider_id_document_file_id=message.photo[-1].file_id)
-    await state.set_state(ProviderRegistration.selfie)
-    await message.answer(get_message("provider_selfie_prompt", lang), parse_mode="HTML")
-
-
-@router.message(ProviderRegistration.selfie)
-async def recevoir_selfie(message: Message, state: FSMContext):
-    lang = await get_state_language(state)
-    if not message.photo:
-        await message.answer(get_message("provider_selfie_invalid", lang))
-        return
-
-    await state.update_data(provider_selfie_file_id=message.photo[-1].file_id, provider_portfolio_file_ids=[])
+    await state.update_data(provider_portfolio_file_ids=[])
     await state.set_state(ProviderRegistration.portfolio)
+    await message.answer(get_message("provider_identity_moved_to_app", lang), parse_mode="HTML")
     await message.answer(
         get_message("provider_portfolio_prompt", lang),
         parse_mode="HTML",
@@ -696,7 +684,7 @@ async def recevoir_portfolio(message: Message, state: FSMContext):
 
 @router.callback_query(ProviderRegistration.portfolio, F.data == "provider_portfolio_done")
 async def finaliser_inscription_prestataire(callback: CallbackQuery, state: FSMContext):
-    """Documents reçus : dernier écran, la case des conditions (CGU et
+    """Photos reçues (ou aucune) : dernier écran, la case des conditions (CGU et
     conditions des prestataires ; seulement ce qui manque pour un client qui
     devient prestataire)."""
     data = await state.get_data()
@@ -713,9 +701,10 @@ async def finaliser_inscription_prestataire(callback: CallbackQuery, state: FSMC
 
 
 async def _terminer_inscription_prestataire(callback: CallbackQuery, state: FSMContext, terms: dict | None) -> None:
-    """Inscription complète (pièce d'identité, selfie, réalisations, case
-    cochée) envoyée au backend, qui met le prestataire en attente de
-    vérification : invisible des clients tant que l'équipe ne l'a pas validé."""
+    """Inscription complète (réalisations, case cochée) envoyée au backend,
+    qui met le prestataire en attente de vérification : invisible des clients
+    tant que son identité n'est pas acceptée (dans l'app) et que l'équipe ne
+    l'a pas activé."""
     data = await state.get_data()
     lang = data.get("language", "fr")
     portfolio_file_ids = data.get("provider_portfolio_file_ids", [])
@@ -729,8 +718,6 @@ async def _terminer_inscription_prestataire(callback: CallbackQuery, state: FSMC
                 "specialties": specialites.selections(data.get("pspec_choices") or {}),
                 "communes": data["provider_communes"],
                 "language": lang,
-                "id_document_file_id": data["provider_id_document_file_id"],
-                "selfie_file_id": data["provider_selfie_file_id"],
                 "portfolio_file_ids": portfolio_file_ids,
                 # Numéro reçu par « Partager mon numéro » (enregistrer_tel_prestataire).
                 "phone_verified": True,
@@ -774,6 +761,9 @@ async def _terminer_inscription_prestataire(callback: CallbackQuery, state: FSMC
         reply_markup=clavier_prestataire(lang),
     )
     await callback.answer(get_message("toast_registration_complete", lang))
+    if provider["status"] == "pending_verification" and not provider.get("identity_verified"):
+        # Seule étape qui reste de son côté : la vérification d'identité, dans l'app.
+        await callback.message.answer(get_message("provider_identity_in_app", lang), parse_mode="HTML")
     # Le dossier part aux admins par le backend, écrit avec l'inscription
     # (backend/app/evenements.py : provider_submitted).
 

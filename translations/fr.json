@@ -220,10 +220,6 @@
   "provider_specialties_published_notice": "🔧 <b>Nouveau : les spécialités de {service}</b>\n\nChoisissez vos spécialités dans « 🔧 Mes spécialités ». Tant que vous n'avez rien choisi, vous ne recevez plus les demandes de ce service.",
   "provider_phone_saved": "✅ Numéro enregistré.\n\nTapez votre nom complet ou le nom de votre activité.",
   "provider_registered": "✅ <b>Profil prestataire créé.</b>\n\nStatut : <b>{status}</b>\nBadge : <b>{badge}</b>\n\nVotre profil est enregistré. La validation admin et le matching suivront.\n\n🧾 <b>Vos devis</b> : vous les détaillez ligne par ligne (main d'œuvre, matériel…). Le matériel est à votre charge : vous êtes payé à la fin de la mission, avec le reste du devis. La commission NexisHub s'applique au total du devis, matériel compris.",
-  "provider_id_document_prompt": "🪪 <b>Vérification d'identité</b>\n\nEnvoyez une photo de votre pièce d'identité (carte d'identité ou passeport) pour finaliser votre inscription.",
-  "provider_id_document_invalid": "Envoyez une photo de votre pièce d'identité.",
-  "provider_selfie_prompt": "🤳 Envoyez maintenant un selfie (photo de votre visage), pour vérifier que c'est bien vous sur la pièce d'identité.",
-  "provider_selfie_invalid": "Envoyez une photo de votre visage.",
   "provider_portfolio_prompt": "📸 Envoyez des photos de vos réalisations si vous en avez (optionnel), ou appuyez directement sur Terminé.",
   "provider_portfolio_invalid": "Envoyez une photo, ou appuyez sur Terminé.",
   "provider_portfolio_added": "✅ Photo ajoutée ({count}). Envoyez-en d'autres ou appuyez sur Terminé.",
@@ -291,8 +287,6 @@
   "admin_new_provider_summary": "🆕 <b>Nouveau prestataire en attente de validation</b>\n\nNom : <b>{nom}</b>\nTéléphone : <b>{telephone}</b>\nServices : {services}\nCommunes : {communes}",
   "admin_webhook_down": "⚠️ <b>Nexis Hub injoignable depuis Internet</b>\n\nL'adresse {url} ne mène plus au bot ({raison}). Les messages envoyés au bot et la Mini App n'arrivent plus au serveur.\n\nSi le bot tourne sur le PC : ouvrez PowerShell en administrateur et tapez <code>Restart-Service cloudflared</code>.",
   "admin_webhook_recovered": "✅ <b>Nexis Hub de nouveau joignable</b>\n\nL'adresse {url} répond à nouveau. Coupure d'environ {minutes} min.",
-  "admin_new_provider_id_caption": "Pièce d'identité",
-  "admin_new_provider_selfie_caption": "Selfie",
   "admin_new_provider_portfolio_caption": "Portfolio",
   "admin_new_provider_approve_prompt": "Approuver ce prestataire ?",
   "unexpected_message": "Je n'attendais pas ce message. Utilisez les boutons du dernier message, ou envoyez /start pour revenir au menu.",
@@ -1064,5 +1058,9 @@
   "app_notification_identity_rejected_title": "Vérification non acceptée",
   "app_notification_identity_rejected_body": "Voyez pourquoi et envoyez un nouveau dossier.",
   "app_notification_identity_revoked_title": "Vérification retirée",
-  "app_notification_identity_revoked_body": "Contactez l'équipe NexisHub pour en savoir plus."
+  "app_notification_identity_revoked_body": "Contactez l'équipe NexisHub pour en savoir plus.",
+  "provider_identity_in_app": "🪪 <b>Dernière étape : votre identité</b>\n\nOuvrez l'app NexisHub et faites la vérification d'identité : une photo de votre pièce et une courte vidéo de votre visage. Elle se fait seulement dans l'app, jamais ici.\n\nL'équipe NexisHub active votre profil une fois votre identité vérifiée.",
+  "provider_identity_moved_to_app": "🪪 La vérification d'identité se fait maintenant dans l'app NexisHub, plus dans ce bot. Vous la ferez après votre inscription. Continuons.",
+  "admin_new_provider_identity_missing": "🪪 Identité pas encore vérifiée : la personne doit la faire dans l'app. Le prestataire ne peut pas être activé avant.",
+  "admin_provider_identity_ready": "✅ <b>Prestataire prêt à activer</b>\n\nL'identité de <b>{nom}</b> est vérifiée. Ouvrez la console, rubrique « Prestataires à vérifier », pour activer son profil."
 }

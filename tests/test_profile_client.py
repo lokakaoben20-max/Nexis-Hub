@@ -39,8 +39,6 @@ def test_a_provider_registers_waits_for_validation_then_sets_availability(live_b
         "services": ["service_plomberie"],
         "communes": ["Gombe", "Lemba"],
         "language": "fr",
-        "id_document_file_id": "piece",
-        "selfie_file_id": "selfie",
         "portfolio_file_ids": ["photo-1"],
         "phone_verified": True,
     }
@@ -55,6 +53,7 @@ def test_a_provider_registers_waits_for_validation_then_sets_availability(live_b
     assert refused.value.code == "provider_not_verified"
 
     live_backend.grant_admin(999)
+    live_backend.identity_accepted(77)
     asyncio.run(backend_client.admin_decide_provider(999, me["account_id"], "verify"))
     offline = asyncio.run(backend_client.set_my_availability(77, "offline"))
     assert offline["provider"]["status"] == "offline"

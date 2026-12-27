@@ -466,6 +466,8 @@ def test_profile_language_is_none_for_an_unknown_person(client):
 
 
 def test_profile_never_sends_the_identity_document_file_ids(client, live_backend):
+    # Anciens identifiants Telegram d'une pièce et d'un selfie, d'avant la
+    # vérification d'identité dans l'app : ils ne quittent jamais le serveur.
     live_backend.provider(
         CLIENT_ID, "Alice", id_document_file_id="photo-piece-secrete", selfie_file_id="photo-selfie-secrete", portfolio_file_ids='["p1"]'
     )
@@ -476,15 +478,15 @@ def test_profile_never_sends_the_identity_document_file_ids(client, live_backend
     for field in mini_app_module.PRIVATE_PROVIDER_FIELDS:
         assert field not in provider
     assert "secrete" not in response.text
-    assert provider["has_documents"] is True
+    assert provider["identity_verified"] is True
 
 
-def test_profile_says_when_the_documents_are_still_missing(client, live_backend):
+def test_profile_says_when_the_identity_is_still_to_verify_in_the_app(client, live_backend):
     live_backend.provider(CLIENT_ID, "Alice", verified=False)
 
     provider = client.get(f"/api/profile/{CLIENT_ID}", headers=_auth()).json()["provider"]
 
-    assert provider["has_documents"] is False
+    assert provider["identity_verified"] is False
     assert provider["is_verified"] is False
 
 

@@ -49,9 +49,21 @@ Routes de l'app (requêtes signées par la clé du téléphone) :
 (corps brut), `POST /api/app/v1/me/identity-submissions` (clé d'idempotence
 obligatoire). Console : page « Identités », visible des seuls vérificateurs.
 
-Reste à faire : `profils.verify_provider` exigera une identité approuvée, le
-bot Telegram renverra vers l'app, et l'hébergement devra créer le coffre
-d'identité, son secret et une rétention bornée des sauvegardes.
+**Prestataire (2026-12-27)** : `profils.verify_provider` refuse
+`identity_not_verified` tant que la personne n'a pas d'identité acceptée, quel
+que soit le canal (console, bot admin, API admin) ; rétablir un prestataire
+suspendu l'exige aussi (une identité retirée ne se contourne pas). Activer dans
+la console ne demande plus que le contrôle du profil de métier. Le bot Telegram
+ne prend plus ni pièce ni selfie : après les réalisations, il envoie la
+personne vers l'app. L'équipe est prévenue quand l'identité d'un prestataire en
+attente est acceptée. La reprise de l'ancienne base remet « à vérifier » un
+prestataire vérifié sur selfie Telegram seulement, et la migration a9c8e7d6b5f4
+fait de même dans une base existante (un profil suspendu reste suspendu).
+
+Reste à faire : photo de profil vérifiée, montrée au client à l'arrivée
+(décision de Ben du 27/12 ; d'ici là l'ancien selfie Telegram reste affiché),
+et l'hébergement devra créer le coffre d'identité, son secret et une rétention
+bornée des sauvegardes.
 
 ## 1. Ce que l'app envoie
 
