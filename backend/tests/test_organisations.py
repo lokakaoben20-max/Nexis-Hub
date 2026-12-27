@@ -118,16 +118,17 @@ def test_the_organization_wallet_is_its_own_account_and_starts_empty(db):
 def test_a_person_never_verified_cannot_create_an_organization(db):
     person = unverified_person(db)
 
-    refused_creation(db, "representative_not_verified", person)
+    refused_creation(db, "creator_not_verified", person)
 
     assert db.scalar(select(func.count()).select_from(Organization)) == 0
     assert db.scalar(select(func.count()).select_from(NexisAccount).where(NexisAccount.kind == "organization")) == 0
 
 
-def test_a_client_whose_identity_was_accepted_creates_an_organization(db, monkeypatch):
+def test_a_client_whose_identity_was_accepted_creates_an_organization(db):
+    """Une identité acceptée suffit, sans profil de prestataire."""
     person = unverified_person(db)
-    accepted = {person}
-    monkeypatch.setattr(organisations.identite, "personne_verifiee", lambda _db, account_id: account_id in accepted)
+    profils_de_test.identite_acceptee(db, person)
+    db.commit()
 
     organization = create(db, person)
 
@@ -150,7 +151,7 @@ def test_a_provider_whose_identity_was_withdrawn_is_not_a_verified_person(db):
     db.commit()
     assert db.get(ProviderProfile, person).is_suspended
 
-    refused_creation(db, "representative_not_verified", person)
+    refused_creation(db, "creator_not_verified", person)
 
 
 def test_an_organization_cannot_create_an_organization(db):

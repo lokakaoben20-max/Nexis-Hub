@@ -54,6 +54,7 @@ from backend.app import (
     maintenance,
     mobile_money,
     models,
+    organisations,
     photos_profil,
     profils,
     push,
@@ -1899,6 +1900,437 @@ def admin_confirmation_refuse(
         principal = _admin(request, db, b"", headers, money=False)
         console.refuse(db, principal, confirmation_id)
         return {"status": "refused"}
+
+
+# --- Comptes entreprises : création et équipe (backend/app/organisations.py) -----
+# L'entreprise choisie est dans le chemin, que la signature couvre : une
+# demande signée pour une entreprise ne peut pas être rejouée pour une autre.
+# Les écritures sont signées par la clé du téléphone ; les lectures passent
+# par la session. Les règles (rôles, droits, vérification) sont toutes dans
+# organisations.py ; chaque action y relit le lien de membre sous verrou.
+# Les bots ne voient rien de cette partie.
+
+ORGANIZATION_BODY_LIMIT = 4096
+
+
+class OrganizationPayload(BaseModel):
+    legal_name: str = Field(max_length=organisations.MAX_NAME_LENGTH)
+    legal_form: str = Field(max_length=20)
+    activity: str = Field(max_length=20)
+    rccm: str = Field(max_length=organisations.MAX_LEGAL_NUMBER_LENGTH)
+    idnat: str = Field(max_length=organisations.MAX_LEGAL_NUMBER_LENGTH)
+    nif: str = Field(max_length=organisations.MAX_LEGAL_NUMBER_LENGTH)
+    commune: str = Field(max_length=80)
+    email: str | None = Field(default=None, max_length=organisations.MAX_EMAIL_LENGTH)
+    # Numéro de connexion d'une autre personne, invitée comme représentant.
+    representative_phone: str | None = Field(default=None, max_length=32)
+
+
+class MemberInvitationPayload(BaseModel):
+    phone: str = Field(max_length=32)
+    role: str = Field(max_length=20)
+    rights: list[str] | None = Field(default=None, max_length=len(organisations.RIGHTS))
+
+
+class MemberChangePayload(BaseModel):
+    role: str = Field(max_length=20)
+    rights: list[str] | None = Field(default=None, max_length=len(organisations.RIGHTS))
+
+
+def _organization_refusal(db, error: organisations.OrganizationRefused) -> HTTPException:
+    db.rollback()
+    return HTTPException(status_code=error.http_status, detail={"code": error.code})
+
+
+def _organization_id(organization_id: int) -> int:
+    if not 1 <= organization_id <= MAX_ID:
+        raise HTTPException(status_code=404, detail={"code": "organization_not_found"})
+    return organization_id
+
+
+def _organization_signed(db, request: Request, body: bytes, headers: dict) -> app_sessions.AppPrincipal:
+    return app_sessions.verify_signed_request(
+        db,
+        access_token=_bearer(headers["authorization"]),
+        method=request.method,
+        path=request.url.path,
+        body=body,
+        timestamp=headers["timestamp"],
+        nonce=headers["nonce"],
+        signature=headers["signature"],
+    )
+
+
+def _organization_payload(model, body: bytes):
+    try:
+        return model.model_validate_json(body or b"{}")
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail={"code": "invalid_request"}) from error
+
+
+def _idempotency_key(value: str | None) -> str:
+    try:
+        return idempotency.check_key(value, required=True)
+    except idempotency.IdempotencyError as error:
+        raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+
+
+def _money_text(balances: dict) -> dict[str, str]:
+    return {currency: str(amount) for currency, amount in balances.items()}
+
+
+def _organization_view(db, organization: models.Organization, member: models.OrganizationMember) -> dict[str, Any]:
+    rights = organisations.effective_rights(member)
+    view = {
+        "id": organization.account_id,
+        "legal_name": organization.legal_name,
+        "legal_form": organization.legal_form,
+        "activity": organization.activity,
+        "rccm": organization.rccm,
+        "idnat": organization.idnat,
+        "nif": organization.nif,
+        "commune": organization.commune,
+        "email": organization.email,
+        "status": organization.status,
+        "name_locked": organization.name_locked_at is not None,
+        "created_at": _iso(organization.created_at),
+        "my_member_id": member.id,
+        "my_role": member.role,
+        "my_rights": sorted(rights),
+    }
+    if organisations.SEE_BALANCE in rights:
+        view["balances"] = _money_text(organisations.balances(db, organization.account_id))
+    return view
+
+
+def _member_view(db, member: models.OrganizationMember, viewer_account_id: int) -> dict[str, Any]:
+    person = db.get(NexisAccount, member.person_account_id)
+    invited = member.status == "invited"
+    return {
+        "id": member.id,
+        "name": equipe.person_name(db, member.person_account_id),
+        "phone": _mask(person.phone_e164 if person is not None else None),
+        "role": member.role,
+        "status": member.status,
+        # Droits choisis pour une invitation, droits réels pour un membre actif.
+        "rights": sorted(
+            organisations.ROLE_DEFAULT_RIGHTS[member.role] if member.rights is None and invited
+            else (member.rights if invited else organisations.effective_rights(member))
+        ),
+        "custom_rights": member.rights is not None,
+        "invited_at": _iso(member.invited_at),
+        "invitation_expires_at": _iso(member.invited_at + organisations.INVITATION_TTL) if invited else None,
+        "identity_verified": organisations.person_verified(db, member.person_account_id),
+        "is_me": member.person_account_id == viewer_account_id,
+    }
+
+
+def _invitation_view(db, member: models.OrganizationMember) -> dict[str, Any]:
+    organization = db.get(models.Organization, member.organization_account_id)
+    return {
+        "member_id": member.id,
+        "organization": {
+            "id": organization.account_id,
+            "legal_name": organization.legal_name,
+            "status": organization.status,
+        },
+        "role": member.role,
+        "invited_by": equipe.person_name(db, member.invited_by_account_id),
+        "invited_at": _iso(member.invited_at),
+        "expires_at": _iso(member.invited_at + organisations.INVITATION_TTL),
+        # L'app propose d'abord de faire vérifier son identité.
+        "identity_required": member.role in organisations.VERIFIED_ROLES
+        and not organisations.person_verified(db, member.person_account_id),
+    }
+
+
+@router.get("/me/organizations")
+def my_organizations(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """Entreprises où la personne est membre, et invitations qui attendent
+    sa réponse."""
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        links = organisations.memberships(db, principal.account_id)
+        organizations, invitations = [], []
+        for link in links:
+            if link.status == "invited":
+                invitations.append(_invitation_view(db, link))
+                continue
+            organization = db.get(models.Organization, link.organization_account_id)
+            if organization.status in organisations.ACTIVE_ORGANIZATION_STATUSES:
+                organizations.append(_organization_view(db, organization, link))
+        return {"organizations": organizations, "invitations": invitations}
+
+
+@router.post("/organizations")
+async def create_organization(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+) -> dict[str, Any]:
+    """Demande d'espace entreprise (étapes 1 à 4 de l'app). Clé
+    d'idempotence obligatoire : un double appui ne crée jamais deux
+    entreprises. L'entreprise naît en brouillon ; le dossier (documents) et
+    l'envoi à l'équipe viennent ensuite."""
+    body = await _small_body(request, ORGANIZATION_BODY_LIMIT)
+    payload = _organization_payload(OrganizationPayload, body)
+    key = _idempotency_key(idempotency_key)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def create() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = _organization_signed(db, request, body, headers)
+            _require_identity_terms(db, principal.account_id)
+            request_fingerprint = idempotency.fingerprint(
+                route=f"{request.method} {request.scope['route'].path}",
+                channel=ledger.APP,
+                actor_id=principal.identity_id,
+                path_params={},
+                body=payload.model_dump(mode="json"),
+            )
+
+            def action() -> dict:
+                organization = organisations.create_organization(
+                    db, creator_account_id=principal.account_id, **payload.model_dump()
+                )
+                member = organisations.active_member(db, organization.account_id, principal.account_id)
+                return {"organization": _organization_view(db, organization, member)}
+
+            try:
+                outcome = idempotency.run(
+                    db, channel=ledger.APP, key=key, request_fingerprint=request_fingerprint, action=action
+                )
+            except idempotency.IdempotencyError as error:
+                db.rollback()
+                raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+            except organisations.OrganizationRefused as error:
+                raise _organization_refusal(db, error) from error
+            return outcome.body
+
+    return await run_in_threadpool(create)
+
+
+@router.get("/organizations/{organization_id}")
+def get_organization(organization_id: int, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """L'entreprise vue par un de ses membres actifs : ses droits disent ce
+    qu'il voit (le solde avec `see_balance`)."""
+    organization_id = _organization_id(organization_id)
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        try:
+            member = organisations.readable_member(db, organization_id, principal.account_id)
+        except organisations.OrganizationRefused as error:
+            raise _organization_refusal(db, error) from error
+        organization = db.get(models.Organization, organization_id)
+        return {"organization": _organization_view(db, organization, member)}
+
+
+@router.get("/organizations/{organization_id}/members")
+def organization_members(organization_id: int, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """L'équipe, pour un membre qui a le droit de la voir."""
+    organization_id = _organization_id(organization_id)
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        try:
+            member = organisations.readable_member(db, organization_id, principal.account_id)
+            if organisations.SEE_TEAM not in organisations.effective_rights(member):
+                raise organisations.OrganizationRefused("organization_forbidden", 403)
+        except organisations.OrganizationRefused as error:
+            raise _organization_refusal(db, error) from error
+        return {
+            "members": [
+                _member_view(db, row, principal.account_id) for row in organisations.team(db, organization_id)
+            ],
+            "max_pending_invitations": organisations.MAX_PENDING_INVITATIONS,
+        }
+
+
+@router.post("/organizations/{organization_id}/members")
+async def invite_organization_member(
+    organization_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+) -> dict[str, Any]:
+    """Inviter une personne par son numéro de connexion. Clé d'idempotence
+    obligatoire : un nouvel essai après une coupure ne crée jamais deux
+    invitations (même réponse rejouée)."""
+    organization_id = _organization_id(organization_id)
+    body = await _small_body(request, ORGANIZATION_BODY_LIMIT)
+    payload = _organization_payload(MemberInvitationPayload, body)
+    key = _idempotency_key(idempotency_key)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def invite() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = _organization_signed(db, request, body, headers)
+            request_fingerprint = idempotency.fingerprint(
+                route=f"{request.method} {request.scope['route'].path}",
+                channel=ledger.APP,
+                actor_id=principal.identity_id,
+                path_params={"organization_id": organization_id},
+                body=payload.model_dump(mode="json"),
+            )
+
+            def action() -> dict:
+                invitation = organisations.invite_member(
+                    db,
+                    organization_id,
+                    actor_account_id=principal.account_id,
+                    phone=payload.phone,
+                    role=payload.role,
+                    rights=payload.rights,
+                )
+                return {"member": _member_view(db, invitation, principal.account_id)}
+
+            try:
+                outcome = idempotency.run(
+                    db, channel=ledger.APP, key=key, request_fingerprint=request_fingerprint, action=action
+                )
+            except idempotency.IdempotencyError as error:
+                db.rollback()
+                raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+            except organisations.OrganizationRefused as error:
+                raise _organization_refusal(db, error) from error
+            return outcome.body
+
+    return await run_in_threadpool(invite)
+
+
+@router.put("/organizations/{organization_id}/members/{member_id}")
+async def change_organization_member(
+    organization_id: int,
+    member_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Rôle et droits d'un membre ou d'une invitation, remplacés en entier
+    (`rights` absent : ceux du rôle). Rejouer la même demande ne change rien."""
+    organization_id = _organization_id(organization_id)
+    body = await _small_body(request, ORGANIZATION_BODY_LIMIT)
+    payload = _organization_payload(MemberChangePayload, body)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def change() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = _organization_signed(db, request, body, headers)
+            try:
+                member = organisations.change_member(
+                    db, organization_id, member_id, actor_account_id=principal.account_id,
+                    role=payload.role, rights=payload.rights,
+                )
+                view = _member_view(db, member, principal.account_id)
+                db.commit()
+            except organisations.OrganizationRefused as error:
+                raise _organization_refusal(db, error) from error
+            return {"member": view}
+
+    return await run_in_threadpool(change)
+
+
+def _empty_body_action(request: Request, headers: dict, act) -> dict[str, Any]:
+    """Action signée sans corps (empreinte du corps vide) : une ligne
+    d'organisations.py, validée seule, ou rien en cas de refus."""
+    with SessionLocal() as db:
+        principal = _organization_signed(db, request, b"", headers)
+        try:
+            result = act(db, principal)
+            db.commit()
+        except organisations.OrganizationRefused as error:
+            raise _organization_refusal(db, error) from error
+        return result
+
+
+@router.delete("/organizations/{organization_id}/members/{member_id}")
+def remove_organization_member(
+    organization_id: int,
+    member_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Retirer un membre ou annuler une invitation (représentant seul)."""
+    organization_id = _organization_id(organization_id)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def act(db, principal):
+        member = organisations.remove_member(db, organization_id, member_id, actor_account_id=principal.account_id)
+        return {"member": {"id": member.id, "status": member.status}}
+
+    return _empty_body_action(request, headers, act)
+
+
+def _respond(organization_id: int, member_id: int, request: Request, headers: dict, accept: bool) -> dict[str, Any]:
+    def act(db, principal):
+        if accept:
+            _require_identity_terms(db, principal.account_id)
+        member = organisations.respond_to_invitation(
+            db, _organization_id(organization_id), member_id, person_account_id=principal.account_id, accept=accept
+        )
+        return {"member": {"id": member.id, "status": member.status, "role": member.role}}
+
+    return _empty_body_action(request, headers, act)
+
+
+@router.post("/organizations/{organization_id}/invitations/{member_id}/accept")
+def accept_organization_invitation(
+    organization_id: int,
+    member_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Accepter une invitation. Représentant ou intervenant : identité
+    acceptée exigée (`identity_not_verified` sinon, l'invitation attend)."""
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    return _respond(organization_id, member_id, request, headers, True)
+
+
+@router.post("/organizations/{organization_id}/invitations/{member_id}/decline")
+def decline_organization_invitation(
+    organization_id: int,
+    member_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    return _respond(organization_id, member_id, request, headers, False)
+
+
+@router.post("/organizations/{organization_id}/leave")
+def leave_organization(
+    organization_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Quitter une entreprise (pas le représentant)."""
+    organization_id = _organization_id(organization_id)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def act(db, principal):
+        member = organisations.leave_organization(db, organization_id, person_account_id=principal.account_id)
+        return {"member": {"id": member.id, "status": member.status}}
+
+    return _empty_body_action(request, headers, act)
 
 
 app.include_router(open_router)
