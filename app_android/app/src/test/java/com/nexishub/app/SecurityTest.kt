@@ -11,6 +11,9 @@ import com.nexishub.app.data.Texts
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.async
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
@@ -91,7 +94,10 @@ class AppSecurityTest {
 class MoneyGateTest {
     private fun app(): AppModel {
         val texts = Texts(File("src/main/assets/textes.json").readText())
-        return AppModel(DemoRepository(), texts, AppSecurity(MemoryCodeVault(), NoBiometrics()), "fr")
+        return AppModel(DemoRepository(), texts, AppSecurity(MemoryCodeVault(), NoBiometrics()), "fr",
+            // Le travail lancé à la connexion (relire la photo) tourne sans fil principal.
+            requests = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        )
     }
 
     @Test

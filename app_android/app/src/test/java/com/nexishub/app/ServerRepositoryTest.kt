@@ -35,6 +35,9 @@ import java.security.spec.X509EncodedKeySpec
 import java.time.Instant
 import java.time.LocalDate
 import java.util.Base64
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -105,7 +108,10 @@ class ServerRepositoryTest {
         server.on("GET", "/api/app/v1/config", 200, """{"min_version": "1.0.0", "channels": [], "maintenance": true}""")
         server.on("GET", "/api/app/v1/me", 503, """{"detail": {"code": "maintenance"}}""")
         val texts = Texts(File("src/main/assets/textes.json").readText())
-        val app = AppModel(repo, texts, AppSecurity(MemoryCodeVault(), NoBiometrics()), "fr")
+        val app = AppModel(repo, texts, AppSecurity(MemoryCodeVault(), NoBiometrics()), "fr",
+            // Le travail lancé à la connexion (relire la photo) tourne sans fil principal.
+            requests = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        )
         app.signIn()
         app.checkService()
         assertTrue(app.maintenance)
