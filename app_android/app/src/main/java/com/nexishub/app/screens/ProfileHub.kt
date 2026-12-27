@@ -334,7 +334,12 @@ fun ProfileHero(me: Profile, onEdit: () -> Unit, onPhoto: () -> Unit, onLongPres
                     Modifier.size(72.dp).clip(CircleShape).background(app.currentSpace.fill),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(me.initials, style = title(24, color = Color.White))
+                    val photo = app.myPhoto
+                    if (photo == null) {
+                        Text(me.initials, style = title(24, color = Color.White))
+                    } else {
+                        Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
                 }
                 Box(
                     Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp).size(26.dp)

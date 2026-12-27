@@ -165,6 +165,47 @@ data class Profile(
     val isProvider: Boolean get() = providerStatus == ProviderStatus.VERIFIED
 }
 
+/** État de la photo de profil de la personne, donné par le serveur (le
+ * fichier se lit à part). Celle d'un prestataire est comparée à sa pièce
+ * d'identité par l'équipe avant d'être montrée à ses clients. */
+data class ProfilePhotoState(
+    /** La photo que la personne voit d'elle-même (la plus récente) ; nul sans photo. */
+    val status: Status? = null,
+    /** Dernière photo refusée, si elle est plus récente que celle-ci. */
+    val refusal: Refusal? = null,
+) {
+    enum class Status(val wire: String) {
+        /** Photo d'une personne qui n'est pas prestataire : montrée tout de suite. */
+        UNCHECKED("unchecked"),
+        /** Photo de prestataire en attente de l'équipe. */
+        PENDING("pending"),
+        /** Photo de prestataire acceptée par l'équipe. */
+        APPROVED("approved"),
+        ;
+
+        companion object {
+            fun of(wire: String?): Status? = entries.firstOrNull { it.wire == wire }
+        }
+    }
+
+    /** Raison d'un refus par l'équipe, telle que le serveur la nomme. */
+    enum class Refusal(val wire: String) {
+        FACE_MISMATCH("face_mismatch"),
+        NOT_A_FACE("not_a_face"),
+        UNCLEAR("unclear"),
+        OTHER("other"),
+        ;
+
+        companion object {
+            fun of(wire: String): Refusal = entries.firstOrNull { it.wire == wire } ?: OTHER
+        }
+    }
+
+    /** Un prestataire ne supprime pas sa photo : il la remplace (le serveur
+     * le refuse aussi). Seule une photo de prestataire passe par l'équipe. */
+    val canDelete: Boolean get() = status == Status.UNCHECKED
+}
+
 /** Un service du catalogue tel que le serveur le publie. L'app ne décide
  * ni de la liste, ni de qui est « nouveau », ni de l'ordre. */
 data class CatalogService(

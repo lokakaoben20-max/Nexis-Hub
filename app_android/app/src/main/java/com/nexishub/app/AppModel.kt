@@ -1,5 +1,6 @@
 package com.nexishub.app
 
+import android.graphics.BitmapFactory
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -7,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import com.nexishub.app.data.AppFeature
 import com.nexishub.app.data.AppSecurity
 import com.nexishub.app.data.CodeRules
@@ -18,6 +20,7 @@ import com.nexishub.app.data.Money
 import com.nexishub.app.data.NexisRefusal
 import com.nexishub.app.data.NexisRepository
 import com.nexishub.app.data.OutgoingRequest
+import com.nexishub.app.data.ProfilePhotoState
 import com.nexishub.app.data.ProfileSpace
 import com.nexishub.app.data.ProfileSpaceItem
 import com.nexishub.app.data.RequestResumption
@@ -33,6 +36,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** État partagé de l'app : langue, session, réglages d'affichage du
  * portefeuille, et accès aux données. */
@@ -64,8 +68,51 @@ class AppModel(
     /** Espace d'une entreprise ouvert (numéro de l'entreprise), ou aucun. */
     var orgSpaceId by mutableStateOf<Int?>(null)
 
-    // Comme sur iOS, les photos de démonstration restent en mémoire de session.
+    // Comme sur iOS, les photos d'entreprise restent en mémoire de session
+    // tant que les entreprises ne sont pas branchées au serveur.
     private val orgPhotos = mutableStateMapOf<Int, ImageBitmap>()
+
+    /** Photo de profil de la personne, lue sur le serveur (`loadMyPhoto`). */
+    var myPhoto by mutableStateOf<ImageBitmap?>(null)
+        private set
+
+    /** État de sa photo (en vérification, acceptée, refusée). */
+    var myPhotoState by mutableStateOf(ProfilePhotoState())
+        private set
+
+    /** Relit la photo de la personne sur le serveur. Sans réseau, l'écran
+     * garde ce qu'il montrait. */
+    suspend fun loadMyPhoto() {
+        val state = try {
+            repository.profilePhotoState()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            return
+        }
+        val image = if (state.status == null) null else try {
+            repository.profilePhoto()?.let { decodePhoto(it) }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            return
+        }
+        if (!signedIn) return
+        myPhotoState = state
+        myPhoto = image
+    }
+
+    /** Montre tout de suite la photo envoyée ou retirée, avec l'état rendu
+     * par le serveur. */
+    fun showMyPhoto(image: ImageBitmap?, state: ProfilePhotoState) {
+        if (!signedIn) return
+        myPhotoState = state
+        myPhoto = image
+    }
+
+    private suspend fun decodePhoto(jpeg: ByteArray): ImageBitmap? = withContext(Dispatchers.Default) {
+        BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.asImageBitmap()
+    }
 
     fun orgPhoto(id: Int): ImageBitmap? = orgPhotos[id]
 
@@ -244,6 +291,7 @@ class AppModel(
             if (security.hasCode) locked = true
             signedIn = true
             verifyDevice()
+            requests.launch { loadMyPhoto() }
         } else {
             security.erase()
         }
@@ -385,6 +433,7 @@ class AppModel(
     fun signIn() {
         signedIn = true
         verifyDevice()
+        requests.launch { loadMyPhoto() }
     }
 
     /** Vérification de ce téléphone par Google, en arrière-plan : elle ne
@@ -443,6 +492,8 @@ class AppModel(
         leftAt = null
         signedIn = false
         orgPhotos.clear()
+        myPhoto = null
+        myPhotoState = ProfilePhotoState()
         amountsHidden = false
         walletCurrency = Currency.CDF
         providerSpace = false

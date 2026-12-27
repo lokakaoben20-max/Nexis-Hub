@@ -48,6 +48,15 @@ protocol NexisRepository: DiagnosticRepository {
     func verifyDevice() async
 
     func profile() async throws -> Profile
+    /// État de la photo de profil de la personne.
+    func profilePhotoState() async throws -> ProfilePhotoState
+    /// Le fichier de sa photo (JPEG), ou `nil` sans photo.
+    func profilePhoto() async throws -> Data?
+    /// Nouvelle photo (JPEG). Elle remplace la précédente ; celle d'un
+    /// prestataire attend l'équipe.
+    func setProfilePhoto(_ jpeg: Data) async throws -> ProfilePhotoState
+    /// Retire la photo. Refusé pour un prestataire (`provider_photo_required`).
+    func removeProfilePhoto() async throws -> ProfilePhotoState
     func wallet() async throws -> Wallet
     func missions() async throws -> [Mission]
     func movements() async throws -> [Movement]
@@ -348,6 +357,26 @@ final class DemoRepository: NexisRepository {
 
     func profile() async throws -> Profile {
         registered[activePhone] ?? sampleProfile
+    }
+
+    // Démonstration : la photo reste dans l'app tant qu'elle tourne, comme
+    // une photo de personne qui n'est pas prestataire.
+    private var demoPhoto: Data?
+
+    func profilePhotoState() async throws -> ProfilePhotoState {
+        ProfilePhotoState(status: demoPhoto == nil ? nil : .unchecked)
+    }
+
+    func profilePhoto() async throws -> Data? { demoPhoto }
+
+    func setProfilePhoto(_ jpeg: Data) async throws -> ProfilePhotoState {
+        demoPhoto = jpeg
+        return try await profilePhotoState()
+    }
+
+    func removeProfilePhoto() async throws -> ProfilePhotoState {
+        demoPhoto = nil
+        return try await profilePhotoState()
     }
 
     private func store(_ profile: Profile) {

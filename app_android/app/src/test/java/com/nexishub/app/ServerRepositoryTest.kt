@@ -17,6 +17,7 @@ import com.nexishub.app.data.MemorySessionVault
 import com.nexishub.app.data.NexisRefusal
 import com.nexishub.app.data.NotificationPage
 import com.nexishub.app.data.PlaceKind
+import com.nexishub.app.data.ProfilePhotoState
 import com.nexishub.app.data.RequestLocation
 import com.nexishub.app.data.ServerConfig
 import com.nexishub.app.data.ServerDate
@@ -38,6 +39,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -571,6 +573,65 @@ class ServerRepositoryTest {
              "device_id": 7, "new_device": true}
         """
     }
+
+    @Test
+    fun profilePhotoIsSentAsSignedJpeg() = runBlocking {
+        server.prepared()
+        repo.prepare()
+        vault.save(session)
+        server.on("PUT", "/api/app/v1/me/profile-photo", 200, """
+            {"profile_photo": {"photo": {"status": "pending"}, "rejected": null}}
+        """)
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3)
+
+        val state = repo.setProfilePhoto(jpeg)
+
+        assertEquals(ProfilePhotoState.Status.PENDING, state.status)
+        assertNull(state.refusal)
+        assertFalse(state.canDelete)
+        assertTrue(jpeg.contentEquals(server.rawBody.getValue("/api/app/v1/me/profile-photo")))
+        assertEquals("image/jpeg", server.header("/api/app/v1/me/profile-photo", "Content-Type"))
+        assertEquals("Bearer acc", server.header("/api/app/v1/me/profile-photo", "Authorization"))
+        assertNotNull(server.header("/api/app/v1/me/profile-photo", "X-Request-Signature"))
+    }
+
+    @Test
+    fun profilePhotoStateTellsTheRefusalReason() = runBlocking {
+        server.prepared()
+        repo.prepare()
+        vault.save(session)
+        server.on("GET", "/api/app/v1/me", 200, """
+            {"account_id": 1, "profile_photo": {"photo": null,
+             "rejected": {"reason_code": "face_mismatch", "decided_at": "2026-12-27T08:00:00"}}}
+        """)
+
+        val state = repo.profilePhotoState()
+
+        assertNull(state.status)
+        assertEquals(ProfilePhotoState.Refusal.FACE_MISMATCH, state.refusal)
+    }
+
+    @Test
+    fun profilePhotoIsReadAsBytesAndMissingMeansNone() = runBlocking {
+        server.prepared()
+        repo.prepare()
+        vault.save(session)
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0x00, 0x7F)
+        server.onBytes("GET", "/api/app/v1/me/profile-photo", 200, jpeg)
+        assertTrue(jpeg.contentEquals(repo.profilePhoto()))
+
+        server.on("GET", "/api/app/v1/me/profile-photo", 404, """{"detail": {"code": "photo_not_found"}}""")
+        assertNull(repo.profilePhoto())
+    }
+
+    @Test
+    fun providerCannotRemoveTheirPhoto() = runBlocking {
+        server.prepared()
+        repo.prepare()
+        vault.save(session)
+        server.on("DELETE", "/api/app/v1/me/profile-photo", 409, """{"detail": {"code": "provider_photo_required"}}""")
+        assertEquals("provider_photo_required", refusal { repo.removeProfilePhoto() })
+    }
 }
 
 /** Faux serveur : une réponse par méthode et chemin, et la trace des demandes. */
@@ -587,6 +648,14 @@ class FakeServer : HttpTransport {
     fun on(method: String, path: String, status: Int, json: String) {
         responses["$method $path"] = HttpResponse(status, json)
     }
+
+    /** Réponse faite d'octets (une photo). */
+    fun onBytes(method: String, path: String, status: Int, bytes: ByteArray) {
+        responses["$method $path"] = HttpResponse(status, bytes)
+    }
+
+    /** Les octets envoyés, par chemin, tels quels. */
+    val rawBody = mutableMapOf<String, ByteArray>()
 
     fun body(path: String) = JSONObject(body.getValue(path))
 
@@ -623,7 +692,10 @@ class FakeServer : HttpTransport {
         calls += "$method $path"
         this.headers[path] = headers
         queries[path] = uri.rawQuery
-        if (body != null) this.body[path] = String(body)
+        if (body != null) {
+            this.body[path] = String(body)
+            rawBody[path] = body
+        }
         return responses["$method $path"] ?: HttpResponse(404, """{"detail": {"code": "not_found"}}""")
     }
 }

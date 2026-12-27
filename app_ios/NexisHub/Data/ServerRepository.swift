@@ -132,6 +132,31 @@ final class ServerRepository: NexisRepository {
                        termsVersion: nil)
     }
 
+    // MARK: Photo de profil
+
+    func profilePhotoState() async throws -> ProfilePhotoState {
+        let me: MeBody = try await api.get("/me", authorized: true)
+        return me.profilePhoto?.state ?? ProfilePhotoState()
+    }
+
+    func profilePhoto() async throws -> Data? {
+        do {
+            return try await api.file("/me/profile-photo")
+        } catch let refusal as NexisRefusal where refusal.code == "photo_not_found" {
+            return nil
+        }
+    }
+
+    func setProfilePhoto(_ jpeg: Data) async throws -> ProfilePhotoState {
+        let body: PhotoBody = try await api.signed("PUT", "/me/profile-photo", body: jpeg, contentType: "image/jpeg")
+        return body.profilePhoto?.state ?? ProfilePhotoState()
+    }
+
+    func removeProfilePhoto() async throws -> ProfilePhotoState {
+        let body: PhotoBody = try await api.signed("DELETE", "/me/profile-photo")
+        return body.profilePhoto?.state ?? ProfilePhotoState()
+    }
+
     func updateProfile(firstName: String, lastName: String, commune: String) async throws -> Profile {
         let _: MeBody = try await api.send("PUT", "/me/profile", body: ProfileRequest(
             firstName: firstName, lastName: lastName, commune: commune, terms: nil), authorized: true)
@@ -533,6 +558,36 @@ private struct MeBody: Decodable {
     let profile: ProfileBody?
     /// Admin NexisHub : le profil montre l'Espace équipe.
     let admin: Bool?
+    let profilePhoto: PhotoStateBody?
+
+    enum CodingKeys: String, CodingKey {
+        case profile, admin
+        case profilePhoto = "profile_photo"
+    }
+}
+
+/// `profile_photo` du serveur : la photo de la personne et le dernier refus.
+private struct PhotoStateBody: Decodable {
+    struct Photo: Decodable { let status: String }
+    struct Refusal: Decodable {
+        let reasonCode: String
+
+        enum CodingKeys: String, CodingKey { case reasonCode = "reason_code" }
+    }
+
+    let photo: Photo?
+    let rejected: Refusal?
+
+    var state: ProfilePhotoState {
+        ProfilePhotoState(status: photo.flatMap { ProfilePhotoState.Status(rawValue: $0.status) },
+                          refusal: rejected.map { ProfilePhotoState.Refusal(rawValue: $0.reasonCode) ?? .other })
+    }
+}
+
+private struct PhotoBody: Decodable {
+    let profilePhoto: PhotoStateBody?
+
+    enum CodingKeys: String, CodingKey { case profilePhoto = "profile_photo" }
 }
 
 private struct ConsoleLoginBody: Encodable {
