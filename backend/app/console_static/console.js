@@ -1421,12 +1421,12 @@
       identityLine(provider.identity)
     );
     if (provider.status === "pending_verification") {
-      card.append(
-        provider.files.portfolio.length
-          ? el("div", {}, el("p", { class: "small muted", text: "Réalisations, montrées aux clients seulement après votre accord" }),
-              el("div", { class: "docs" }, provider.files.portfolio.map((ref, index) => fileView(ref, "Réalisation " + (index + 1)))))
-          : null
-      );
+      if (provider.files.portfolio.length) {
+        card.append(
+          el("div", {}, el("p", { class: "small muted", text: "Réalisations, montrées aux clients seulement après votre accord" }),
+            el("div", { class: "docs" }, provider.files.portfolio.map((ref, index) => fileView(ref, "Réalisation " + (index + 1)))))
+        );
+      }
       const boxes = CHECKS.map(([name, text]) => {
         const box = el("input", { type: "checkbox", id: "chk-" + provider.account_id + "-" + name });
         return { name, box, row: el("label", { class: "check", for: box.id }, box, el("span", { text })) };
