@@ -115,35 +115,64 @@ def test_the_arrival_alone_starts_nothing_and_asks_the_client(backend_db_url, mo
     assert _to(sent, PROVIDER) == [], "le prestataire voit la réponse dans son canal"
 
 
-def test_the_question_shows_the_provider_photo_when_there_is_one(backend_db_url, monkeypatch, sent):
+def _accepted_photo(monkeypatch, tmp_path, database_module, telegram_id=PROVIDER):
+    """Photo de profil acceptée par un vérificateur, gardée chiffrée par
+    NexisHub (la seule photo montrée au client à l'arrivée)."""
+    from backend.app import fichiers, ledger
+    from backend.app.models import ProfilePhoto
+    from backend.tests.identite_fichiers_de_test import jpeg
+
+    monkeypatch.setenv("FILES_DIR", str(tmp_path / "fichiers"))
+    monkeypatch.setenv("FILES_ENCRYPTION_KEY", fichiers.new_key())
+    data = jpeg()
+    with database_module.SessionLocal() as db:
+        account_id = ledger.account_id_for(db, ledger.TELEGRAM, telegram_id)
+        photo = db.query(ProfilePhoto).filter_by(account_id=account_id, status="approved").one()
+        stored = fichiers.write_new(db, account_id, "profile_photo", "image/jpeg", data)
+        photo.file_id = stored.id
+        db.commit()
+    return data
+
+
+def test_the_question_shows_the_accepted_profile_photo(backend_db_url, monkeypatch, tmp_path, telegram, sent):
     test_client, database_module = _backend(monkeypatch, backend_db_url)
-    from backend.tests.profils_de_test import provider_of
 
     with test_client:
         mission_id = _paid_mission(test_client, database_module)
-        with database_module.SessionLocal() as db:
-            provider_of(db, PROVIDER).selfie_file_id = "selfie-file-id"
-            db.commit()
+        data = _accepted_photo(monkeypatch, tmp_path, database_module)
         sent.clear()
         _post(test_client, mission_id, "arrived", PROVIDER)
 
-    assert _to(sent, CLIENT)[0].startswith("[photo selfie-file-id] ")
+    [question] = _to(sent, CLIENT)
+    assert question.startswith("[photo nexis] ")
+    assert telegram.uploads == [data], "la photo acceptée, jamais l'ancien selfie Telegram"
 
 
-def test_the_question_still_leaves_when_telegram_refuses_the_photo(backend_db_url, monkeypatch, telegram, sent):
+def test_the_question_still_leaves_when_telegram_refuses_the_photo(backend_db_url, monkeypatch, tmp_path, telegram, sent):
     test_client, database_module = _backend(monkeypatch, backend_db_url)
-    from backend.tests.profils_de_test import provider_of
 
     telegram.refuse.add("sendPhoto")
     with test_client:
         mission_id = _paid_mission(test_client, database_module)
-        with database_module.SessionLocal() as db:
-            provider_of(db, PROVIDER).selfie_file_id = "expired"
-            db.commit()
+        _accepted_photo(monkeypatch, tmp_path, database_module)
         sent.clear()
         _post(test_client, mission_id, "arrived", PROVIDER)
 
-    assert len(_to(sent, CLIENT)) == 1
+    [question] = _to(sent, CLIENT)
+    assert not question.startswith("[photo"), "le texte part seul"
+
+
+def test_the_question_still_leaves_when_the_photo_file_is_gone(backend_db_url, monkeypatch, sent):
+    test_client, database_module = _backend(monkeypatch, backend_db_url)
+
+    with test_client:
+        # Fichier de la photo acceptée déjà effacé (profils_de_test.photo_acceptee).
+        mission_id = _paid_mission(test_client, database_module)
+        sent.clear()
+        _post(test_client, mission_id, "arrived", PROVIDER)
+
+    [question] = _to(sent, CLIENT)
+    assert not question.startswith("[photo")
 
 
 def test_the_question_is_asked_again_only_after_a_while_or_a_not_yet(backend_db_url, monkeypatch, sent):

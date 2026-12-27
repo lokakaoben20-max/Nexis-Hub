@@ -87,6 +87,8 @@ class Sent:
             return self.body["text"]["body"]
         if self.body.get("type") == "interactive":
             return self.body["interactive"]["body"]["text"]
+        if self.body.get("type") == "image":
+            return self.body["image"].get("caption", "")
         return ""
 
     @property
@@ -269,6 +271,9 @@ class FakeMeta:
             problem = _invalid(body)
             if body.get("type") == "document" and not problem and body["document"]["id"] not in fake.media:
                 problem = "document.id"
+            image = _image_of(body)
+            if image is not None and not problem and image.get("id") not in fake.media:
+                problem = "image.id"
             if problem:
                 return _meta_error(400, 131009, f"Parameter value is not valid: {problem}")
             if body.get("type") == "template":
@@ -302,7 +307,7 @@ class FakeMeta:
             parts = {part.get_param("name", header="content-disposition"): part for part in form.iter_parts()}
             file = parts.get("file")
             product = parts["messaging_product"].get_content().strip() if "messaging_product" in parts else None
-            if product != "whatsapp" or file is None or file.get_content_type() != "application/pdf":
+            if product != "whatsapp" or file is None or file.get_content_type() not in ("application/pdf", "image/jpeg"):
                 return _meta_error(400, 100, "Invalid parameter")
             media_id = str(9_000_000 + len(fake.media))
             fake.media[media_id] = file.get_payload(decode=True)
@@ -353,6 +358,16 @@ class FakeMeta:
         return None
 
 
+def _image_of(body: dict) -> dict | None:
+    """La photo d'un message : photo légendée ou en-tête des boutons."""
+    if body.get("type") == "image":
+        return body.get("image") or {}
+    header = (body.get("interactive") or {}).get("header") if body.get("type") == "interactive" else None
+    if isinstance(header, dict) and header.get("type") == "image":
+        return header.get("image") or {}
+    return None
+
+
 def _invalid(body: dict) -> str | None:
     """Les limites que Meta applique, vérifiées comme lui."""
     if body.get("messaging_product") != "whatsapp":
@@ -368,6 +383,9 @@ def _invalid(body: dict) -> str | None:
     if kind == "document":
         document = body.get("document") or {}
         return None if document.get("id") and document.get("filename") else "document"
+    if kind == "image":
+        image = body.get("image") or {}
+        return None if image.get("id") and len(image.get("caption") or "") <= meta.MAX_CAPTION else "image"
     if kind != "interactive":
         return "type"
     interactive = body.get("interactive") or {}

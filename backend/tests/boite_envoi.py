@@ -130,7 +130,9 @@ def recipients(db, **filters) -> list[int | None]:
 class TelegramRecorder:
     """Expéditeur Telegram de test : la vraie mise en forme
     (backend/app/notify.py), sans appel réseau. Garde (destinataire, texte,
-    boutons) ; une photo est notée « [photo <id>] <légende> ». `refuse` :
+    boutons) ; une photo est notée « [photo <id>] <légende> », une photo
+    gardée par NexisHub « [photo nexis] <légende> » (ses octets dans
+    `uploads`). `refuse` :
     méthodes de l'API que Telegram refuse (ex. {"sendPhoto"})."""
 
     def __init__(self, on_send=None):
@@ -158,9 +160,21 @@ class TelegramRecorder:
                 recorder.on_send(int(content["chat_id"]), text, markup)
                 return notifications.Outcome("sent", message_id=str(recorder.count))
 
+            def _call_upload(self, method, content, upload, markup):
+                from backend.app import notifications
+
+                if method in recorder.refuse:
+                    return notifications.Outcome("refused", error=f"telegram_400:{method}")
+                field, data = upload
+                recorder.uploads.append(data)
+                recorder.count += 1
+                recorder.on_send(int(content["chat_id"]), f"[{field} nexis] {content['caption']}", markup)
+                return notifications.Outcome("sent", message_id=str(recorder.count))
+
         self.transport = _Transport()
         self.sent: list = []
         self.refuse: set = set()
+        self.uploads: list = []
         self.count = 0
         self.on_send = on_send or (lambda chat_id, text, markup: self.sent.append((chat_id, text, markup)))
 

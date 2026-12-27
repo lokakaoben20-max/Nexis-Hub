@@ -477,6 +477,9 @@ def decide(
 
     evenements.identity_decided(db, submission)
     if action == "revoke":
+        from backend.app import photos_profil
+
+        photos_profil.identity_revoked(db, submission.account_id, now)
         provider = profils.provider_profile(db, submission.account_id)
         if provider is not None and not provider.is_suspended:
             profils.set_suspended(db, submission.account_id, True)

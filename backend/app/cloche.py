@@ -135,6 +135,8 @@ APP_TEXTS: dict[str, str | None] = {
     "identity_verified": "identity_verified",
     "identity_rejected": "identity_rejected",
     "identity_revoked": "identity_revoked",
+    "profile_photo_approved": "profile_photo_approved",
+    "profile_photo_rejected": "profile_photo_rejected",
     "client_need_accepted": "need_accepted",
     "client_need_rejected": "need_rejected",
     "service_request_accepted_provider": "service_proposal_accepted",

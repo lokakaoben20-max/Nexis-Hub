@@ -37,6 +37,7 @@ from backend.app import (
     notifications,
     notify_whatsapp,
     payment_gateway,
+    photos_profil,
     presence,
     profils,
     sante,
@@ -710,6 +711,8 @@ def _provider_to_dict(db, provider: ProviderProfile) -> dict:
         "is_verified": profils.is_verified(provider),
         # Identité (pièce + vidéo) acceptée dans l'app : exigée pour l'activer.
         "identity_verified": identite.personne_verifiee(db, provider.account_id),
+        # Photo de profil acceptée par un vérificateur : exigée aussi.
+        "photo_verified": photos_profil.photo_verifiee(db, provider.account_id),
         "is_suspended": provider.is_suspended,
         "consecutive_ignored": provider.consecutive_ignored,
         **_wallet_fields(db, provider.account_id),

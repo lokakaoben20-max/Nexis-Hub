@@ -346,6 +346,7 @@ def page_provider(provider: dict | None) -> dict | None:
     # si elle est acceptée. Les anciens identifiants Telegram des photos ne
     # quittent pas le serveur.
     page["identity_verified"] = bool(provider.get("identity_verified"))
+    page["photo_verified"] = bool(provider.get("photo_verified"))
     page["rating"] = provider.get("average_rating") or 0
     return page
 

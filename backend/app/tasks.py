@@ -338,12 +338,14 @@ def purge_login_failures() -> int:
 
 def purge_identity_files() -> int:
     """Efface pour de bon les pièces d'identité et vidéos arrivées au bout de
-    leur conservation (identite.CONSERVATION), sauf blocage légal."""
-    from backend.app import identite
+    leur conservation (identite.CONSERVATION), sauf blocage légal, puis le
+    fichier des photos de profil arrivées à leur fin (remplacées, retirées,
+    refusées : photos_profil.purge)."""
+    from backend.app import identite, photos_profil
 
     db = SessionLocal()
     try:
-        return identite.purge(db)
+        return identite.purge(db) + photos_profil.purge(db)
     finally:
         db.close()
 

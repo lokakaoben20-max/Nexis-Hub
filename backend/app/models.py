@@ -1251,13 +1251,21 @@ SERVICE_ADDITION_STATUSES = ("pending", "approved", "rejected", "cancelled")
 # Pièce d'identité et vidéo du visage (backend/app/identite.py) : chiffrées
 # avec leur propre clé, lues par les vérificateurs d'identité seulement.
 IDENTITY_FILE_PURPOSES = ("identity_recto", "identity_verso", "identity_video")
-STORED_FILE_PURPOSES = ("service_photo",) + IDENTITY_FILE_PURPOSES
+# Photo de profil d'une personne (backend/app/photos_profil.py) : coffre des
+# photos, montrée à d'autres personnes selon des règles écrites là.
+STORED_FILE_PURPOSES = ("service_photo",) + IDENTITY_FILE_PURPOSES + ("profile_photo",)
 STORED_FILE_TYPES = ("image/jpeg", "image/png", "image/webp", "video/mp4")
 # Vérification d'identité d'une personne (décisions de Ben du 25/12/2026).
 IDENTITY_DOCUMENT_TYPES = ("voter_card", "driving_licence", "passport")
 IDENTITY_SUBMISSION_STATUSES = ("submitted", "approved", "rejected", "superseded", "revoked")
 IDENTITY_REJECTION_REASONS = ("unreadable", "document_expired", "face_mismatch", "video_incomplete", "name_mismatch", "other")
 IDENTITY_HEAD_TURNS = ("left,right", "right,left")
+# Photo de profil : `unchecked` (personne sans profil prestataire, rien à
+# revoir), `pending` (prestataire : à comparer à la pièce), `approved`,
+# `rejected`. Fin d'une photo : remplacée, retirée, refusée, identité retirée.
+PROFILE_PHOTO_STATUSES = ("unchecked", "pending", "approved", "rejected")
+PROFILE_PHOTO_END_REASONS = ("replaced", "removed", "rejected", "identity_revoked")
+PROFILE_PHOTO_REJECTION_REASONS = ("face_mismatch", "not_a_face", "unclear", "other")
 IDENTITY_EVENT_ACTIONS = (
     "submitted", "superseded", "approved", "rejected", "revoked", "hold_set", "hold_cleared", "purged",
 )
@@ -1707,6 +1715,63 @@ class IdentitySubmission(Base):
     legal_hold_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     legal_hold_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     legal_hold_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+
+
+class ProfilePhoto(Base):
+    """Photo de profil d'une personne (backend/app/photos_profil.py, seul
+    endroit de ses règles). Une ligne par photo envoyée, jamais effacée ; le
+    fichier, lui, est effacé quand la photo prend fin.
+
+    Une photo « vivante » (`ended_at` vide) est au plus : une photo acceptée
+    (celle que voient les clients d'un prestataire) et une autre, pas encore
+    acceptée (`unchecked` ou `pending`, celle que la personne voit)."""
+
+    __tablename__ = "profile_photos"
+    __table_args__ = (
+        CheckConstraint(f"status IN {_sql_in(PROFILE_PHOTO_STATUSES)}", name="ck_profile_photos_status"),
+        CheckConstraint(
+            f"end_reason IS NULL OR end_reason IN {_sql_in(PROFILE_PHOTO_END_REASONS)}", name="ck_profile_photos_end_reason"
+        ),
+        CheckConstraint("(ended_at IS NULL) = (end_reason IS NULL)", name="ck_profile_photos_ended"),
+        CheckConstraint(
+            f"reason_code IS NULL OR reason_code IN {_sql_in(PROFILE_PHOTO_REJECTION_REASONS)}",
+            name="ck_profile_photos_reason_code",
+        ),
+        # Une décision porte son auteur et sa date ; un refus, son motif, et
+        # met fin à la photo.
+        CheckConstraint(
+            "(status IN ('approved', 'rejected')) = (decided_by_account_id IS NOT NULL)"
+            " AND (decided_by_account_id IS NULL) = (decided_at IS NULL)",
+            name="ck_profile_photos_decision",
+        ),
+        CheckConstraint(
+            "(status = 'rejected') = (reason_code IS NOT NULL)"
+            " AND (status <> 'rejected' OR end_reason = 'rejected')",
+            name="ck_profile_photos_rejected",
+        ),
+        Index(
+            "uq_profile_photos_one_approved", "account_id", unique=True,
+            postgresql_where=text("ended_at IS NULL AND status = 'approved'"),
+            sqlite_where=text("ended_at IS NULL AND status = 'approved'"),
+        ),
+        Index(
+            "uq_profile_photos_one_new", "account_id", unique=True,
+            postgresql_where=text("ended_at IS NULL AND status IN ('unchecked', 'pending')"),
+            sqlite_where=text("ended_at IS NULL AND status IN ('unchecked', 'pending')"),
+        ),
+        Index("ix_profile_photos_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    file_id: Mapped[str] = mapped_column(ForeignKey("stored_files.id"), unique=True)
+    status: Mapped[str] = mapped_column(String(12))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    decided_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reason_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    end_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
 
 class IdentitySubmissionEvent(Base):

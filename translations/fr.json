@@ -1059,8 +1059,16 @@
   "app_notification_identity_rejected_body": "Voyez pourquoi et envoyez un nouveau dossier.",
   "app_notification_identity_revoked_title": "Vérification retirée",
   "app_notification_identity_revoked_body": "Contactez l'équipe NexisHub pour en savoir plus.",
-  "provider_identity_in_app": "🪪 <b>Dernière étape : votre identité</b>\n\nOuvrez l'app NexisHub et faites la vérification d'identité : une photo de votre pièce et une courte vidéo de votre visage. Elle se fait seulement dans l'app, jamais ici.\n\nL'équipe NexisHub active votre profil une fois votre identité vérifiée.",
+  "provider_identity_in_app": "🪪 <b>Dernière étape : votre identité et votre photo</b>\n\nOuvrez l'app NexisHub et faites la vérification d'identité : une photo de votre pièce et une courte vidéo de votre visage. Ajoutez aussi votre photo de profil : vos clients la verront à votre arrivée. Cela se fait seulement dans l'app, jamais ici.\n\nL'équipe NexisHub active votre profil une fois votre identité et votre photo vérifiées.",
   "provider_identity_moved_to_app": "🪪 La vérification d'identité se fait maintenant dans l'app NexisHub, plus dans ce bot. Vous la ferez après votre inscription. Continuons.",
   "admin_new_provider_identity_missing": "🪪 Identité pas encore vérifiée : la personne doit la faire dans l'app. Le prestataire ne peut pas être activé avant.",
-  "admin_provider_identity_ready": "✅ <b>Prestataire prêt à activer</b>\n\nL'identité de <b>{nom}</b> est vérifiée. Ouvrez la console, rubrique « Prestataires à vérifier », pour activer son profil."
+  "admin_provider_identity_ready": "✅ <b>Prestataire prêt à activer</b>\n\nL'identité et la photo de profil de <b>{nom}</b> sont vérifiées. Ouvrez la console, rubrique « Prestataires à vérifier », pour activer son profil.",
+  "admin_profile_photo_pending": "🖼 <b>Photo de profil à comparer à la pièce</b>\n\nPhoto {reference}. Ouvrez la console de l'équipe, rubrique « Identités ».",
+  "profile_photo_approved": "✅ <b>Votre photo de profil est acceptée</b>\n\nC'est elle que vos clients verront quand vous arriverez chez eux.",
+  "profile_photo_rejected": "❌ <b>Votre photo de profil n'a pas été acceptée</b>\n\nOuvrez l'app NexisHub pour voir pourquoi et en choisir une autre.",
+  "app_notification_profile_photo_approved_title": "Photo de profil acceptée",
+  "app_notification_profile_photo_approved_body": "Vos clients la verront à votre arrivée.",
+  "app_notification_profile_photo_rejected_title": "Photo de profil refusée",
+  "app_notification_profile_photo_rejected_body": "Ouvrez votre profil pour en choisir une autre.",
+  "admin_new_provider_photo_missing": "🖼 Photo de profil pas encore vérifiée : la personne la choisit dans l'app. Le prestataire ne peut pas être activé avant."
 }

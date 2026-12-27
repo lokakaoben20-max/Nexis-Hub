@@ -103,6 +103,10 @@ Ceci concerne l'IA **dans Nexis** (assistants, tri, détection), pas les agents 
   `setGalleryImportAllowed(false)`). La règle de confidentialité ci-dessus reste entière :
   **aucune pièce ni aucun selfie n'est envoyé à un service d'IA extérieur** sans l'avis du
   juriste et l'accord de Ben.
+  La **photo de profil** n'est pas une pièce d'identité : elle peut être
+  choisie dans la galerie ou prise à la caméra (décision de Ben du
+  2026-12-27). Celle d'un prestataire est comparée à sa pièce par un
+  vérificateur de l'équipe, jamais par une IA (`backend/app/photos_profil.py`).
   Les **preuves de réalisations** (photos de travaux déjà faits, diplômes ou
   attestations) sont la seule partie de « Devenir prestataire » où la galerie est
   permise (décision de Ben, même jour) : elles sont **facultatives**, l'équipe peut en

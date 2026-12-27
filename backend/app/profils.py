@@ -50,6 +50,14 @@ from backend.app.models import (
     Specialty,
 )
 
+def _photos():
+    """Règle « photo de profil vérifiée » (backend/app/photos_profil.py),
+    importée à l'appel : `photos_profil` lit les profils."""
+    from backend.app import photos_profil
+
+    return photos_profil
+
+
 def _identite():
     """Règle « personne vérifiée » (backend/app/identite.py), importée à
     l'appel : `identite` lit les profils."""
@@ -543,6 +551,10 @@ def register_provider(
     db.flush()
     _replace_services(db, account_id, service_keys)
     _replace_communes(db, account_id, commune_names)
+    if created:
+        # Sa photo de profil passe en revue : les clients d'un prestataire ne
+        # voient qu'une photo comparée à sa pièce.
+        _photos().provider_registered(db, account_id)
     if submitted:
         # Nouvelle demande de vérification : le dossier part aux admins avec
         # l'inscription, une fois.
@@ -793,7 +805,9 @@ def verify_provider(db: Session, account_id: int) -> ProviderProfile:
     Déjà vérifié : rien ne change (même réponse). Refusé : il doit d'abord se
     réinscrire (nouvelle demande). Exige une identité acceptée par un
     vérificateur (pièce + vidéo dans l'app, décision de Ben du 25/12/2026) :
-    sans elle, refus `identity_not_verified`, quel que soit le canal."""
+    sans elle, refus `identity_not_verified`, quel que soit le canal. Exige
+    aussi la photo de profil acceptée, comparée à la pièce (décision de Ben
+    du 27/12/2026, celle que voient ses clients) : `photo_not_verified`."""
     provider = _locked_provider(db, account_id)
     if is_verified(provider):
         return provider
@@ -801,6 +815,8 @@ def verify_provider(db: Session, account_id: int) -> ProviderProfile:
         raise ProfileRefused("provider_not_pending")
     if not _identite().personne_verifiee(db, account_id):
         raise ProfileRefused("identity_not_verified")
+    if not _photos().photo_verifiee(db, account_id):
+        raise ProfileRefused("photo_not_verified")
     provider.verified_at = _now()
     provider.status = "available"
     if provider.badge == "pending":
@@ -829,10 +845,14 @@ def reject_provider(db: Session, account_id: int) -> ProviderProfile:
 def set_suspended(db: Session, account_id: int, suspended: bool) -> ProviderProfile:
     """Suspension ou rétablissement par l'admin. Idempotent. Rétablir exige
     une identité acceptée : une identité retirée suspend le prestataire
-    (identite.decide) et un simple rétablissement ne la contourne pas."""
+    (identite.decide) et un simple rétablissement ne la contourne pas. La
+    photo de profil acceptée aussi (elle prend fin avec l'identité)."""
     provider = _locked_provider(db, account_id)
-    if provider.is_suspended and not suspended and not _identite().personne_verifiee(db, account_id):
-        raise ProfileRefused("identity_not_verified")
+    if provider.is_suspended and not suspended:
+        if not _identite().personne_verifiee(db, account_id):
+            raise ProfileRefused("identity_not_verified")
+        if not _photos().photo_verifiee(db, account_id):
+            raise ProfileRefused("photo_not_verified")
     if provider.is_suspended != suspended:
         provider.is_suspended = suspended
         provider.suspended_at = _now() if suspended else None

@@ -130,15 +130,19 @@ def quote_facts(name: str = "Prestataire") -> dict:
     }
 
 
-def identite_acceptee(db, account_id: int):
+def identite_acceptee(db, account_id: int, *, photo: bool = True):
     """Identité de cette personne acceptée par l'équipe, comme après une revue
-    dans la console (pièce + vidéo envoyées depuis l'app). Les fichiers sont
-    déjà effacés : aucun test d'ici ne les lit (test_identite.py couvre
-    l'envoi, la lecture et l'effacement). Rien si elle est déjà vérifiée."""
+    dans la console (pièce + vidéo envoyées depuis l'app), et, sauf
+    `photo=False`, sa photo de profil acceptée aussi : les deux sont exigées
+    pour activer un prestataire. Les fichiers sont déjà effacés : aucun test
+    d'ici ne les lit (test_identite.py et test_photos_profil.py couvrent
+    l'envoi, la lecture et l'effacement). Rien si c'est déjà fait."""
     # Importés à l'appel : des tests rechargent les modèles du backend.
     from backend.app import identite
     from backend.app.models import Device, IdentitySubmission, StoredFile
 
+    if photo:
+        photo_acceptee(db, account_id)
     if identite.personne_verifiee(db, account_id):
         return None
     now = datetime.utcnow()
@@ -167,8 +171,32 @@ def identite_acceptee(db, account_id: int):
     return submission
 
 
+def photo_acceptee(db, account_id: int):
+    """Photo de profil de cette personne acceptée par un vérificateur (comparée
+    à sa pièce). Rien si elle en a déjà une acceptée."""
+    from backend.app import photos_profil
+    from backend.app.models import ProfilePhoto, StoredFile
+
+    if photos_profil.photo_verifiee(db, account_id):
+        return None
+    now = datetime.utcnow()
+    stored = StoredFile(
+        id=secrets.token_hex(16), owner_account_id=account_id, purpose="profile_photo", content_type="image/jpeg",
+        size_bytes=1, created_at=now, deleted_at=now,
+    )
+    db.add(stored)
+    db.flush()
+    photo = ProfilePhoto(
+        account_id=account_id, file_id=stored.id, status="approved", created_at=now,
+        decided_by_account_id=account_id, decided_at=now,
+    )
+    db.add(photo)
+    db.flush()
+    return photo
+
+
 def verify(db, account_id: int):
-    """Activation par l'équipe d'un prestataire dont l'identité est acceptée,
-    comme en vrai (l'identité d'abord, puis le profil)."""
+    """Activation par l'équipe d'un prestataire dont l'identité et la photo
+    sont acceptées, comme en vrai (l'identité d'abord, puis le profil)."""
     identite_acceptee(db, account_id)
     return profils.verify_provider(db, account_id)
