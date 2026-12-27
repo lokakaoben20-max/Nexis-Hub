@@ -939,6 +939,12 @@ def test_verify_provider_endpoint_sets_is_verified(tmp_path, monkeypatch, backen
         pending = _register_provider(test_client, 1, ["service_nettoyage"], ["Gombe"], verified=False)
         assert pending["is_verified"] is False
 
+        refused = test_client.post(f"/api/admin/providers/{pending['account_id']}/verify", headers=_as(TEST_ADMIN))
+        assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "identity_not_verified")
+        with database_module.SessionLocal() as db:
+            profils_de_test.identite_acceptee(db, pending["account_id"])
+            db.commit()
+
         response = test_client.post(f"/api/admin/providers/{pending['account_id']}/verify", headers=_as(TEST_ADMIN))
         assert response.status_code == 200
         assert response.json()["provider"]["is_verified"] is True

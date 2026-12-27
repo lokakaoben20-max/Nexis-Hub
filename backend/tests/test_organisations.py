@@ -13,8 +13,8 @@ from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-from backend.app import ledger, organisations, profils
-from backend.app.models import AdminRole, ChannelIdentity, Device
+from backend.app import ledger, organisations
+from backend.app.models import AdminRole, ChannelIdentity, Device, ProviderProfile
 from backend.tests import profils_de_test
 
 NexisAccount = organisations.NexisAccount
@@ -134,10 +134,21 @@ def test_a_client_whose_identity_was_accepted_creates_an_organization(db, monkey
     assert organization.created_by_account_id == person
 
 
-def test_a_suspended_provider_is_not_a_verified_person(db):
+def test_a_provider_whose_identity_was_withdrawn_is_not_a_verified_person(db):
+    from backend.app import identite
+
     person = verified_person(db)
-    profils.set_suspended(db, person, True)
+    profils_de_test.admin(db, 900)
     db.commit()
+    identite.grant_reviewer(db, 900, "revue des identités")
+    reviewer = ledger.account_id_for(db, ledger.TELEGRAM, 900)
+    submission = identite.latest_submission(db, person)
+    identite.decide(
+        db, submission_id=submission.id, reviewer_account_id=reviewer, action="revoke",
+        reason_code="other", reason_text="Pièce signalée volée.",
+    )
+    db.commit()
+    assert db.get(ProviderProfile, person).is_suspended
 
     refused_creation(db, "representative_not_verified", person)
 

@@ -57,7 +57,8 @@ la console ne demande plus que le contrôle du profil de métier. Le bot Telegra
 ne prend plus ni pièce ni selfie : après les réalisations, il envoie la
 personne vers l'app. L'équipe est prévenue quand l'identité d'un prestataire en
 attente est acceptée. La reprise de l'ancienne base remet « à vérifier » un
-prestataire vérifié sur selfie Telegram seulement.
+prestataire vérifié sur selfie Telegram seulement, et la migration a9c8e7d6b5f4
+fait de même dans une base existante (un profil suspendu reste suspendu).
 
 Reste à faire : photo de profil vérifiée, montrée au client à l'arrivée
 (décision de Ben du 27/12 ; d'ici là l'ancien selfie Telegram reste affiché),

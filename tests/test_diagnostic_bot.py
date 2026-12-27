@@ -145,6 +145,12 @@ def make_provider(api, telegram_id, choice=None, fee_usd=None):
     })
     assert saved.status_code == 200, saved.text
     account_id = api.get("/api/me/profile", headers=headers(telegram_id)).json()["account_id"]
+    from backend.app import database
+    from backend.tests import profils_de_test
+
+    with database.SessionLocal() as session:
+        profils_de_test.identite_acceptee(session, account_id)
+        session.commit()
     assert api.post(f"/api/admin/providers/{account_id}/verify", headers=headers(ADMIN)).status_code == 200
     assert api.patch("/api/me/provider-profile/status", json={"status": "available"}, headers=headers(telegram_id)).status_code == 200
     if choice is not None:

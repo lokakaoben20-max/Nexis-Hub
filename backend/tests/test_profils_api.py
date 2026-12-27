@@ -82,6 +82,9 @@ def account_of(api, telegram_id):
 def verified_provider(api, telegram_id=PROVIDER, **fields):
     assert register(api, telegram_id, **fields).status_code == 200
     account_id = account_of(api, telegram_id)
+    with importlib.import_module("backend.app.database").SessionLocal() as db:
+        profils_de_test.identite_acceptee(db, account_id)
+        db.commit()
     assert api.post(f"/api/admin/providers/{account_id}/verify", headers=tg(ADMIN)).status_code == 200
     assert api.patch("/api/me/provider-profile/status", json={"status": "available"}, headers=tg(telegram_id)).status_code == 200
     return account_id
@@ -332,6 +335,9 @@ def test_the_admin_lists_verifies_rejects_and_suspends(api):
     assert [provider["telegram_id"] for provider in pending] == [PROVIDER, 8]
     first, second = (provider["account_id"] for provider in pending)
 
+    with importlib.import_module("backend.app.database").SessionLocal() as db:
+        profils_de_test.identite_acceptee(db, first)
+        db.commit()
     verified = api.post(f"/api/admin/providers/{first}/verify", headers=tg(ADMIN)).json()["provider"]
     assert (verified["status"], verified["is_verified"]) == ("available", True)
     assert api.post(f"/api/admin/providers/{first}/verify", headers=tg(ADMIN)).json()["provider"]["status"] == "available", "idempotent"
