@@ -250,8 +250,9 @@ def test_new_provider_admin_notification_uses_admin_language(live_backend):
     assert summary.startswith("🆕 <b>New provider awaiting approval</b>")
     assert "Alice &lt;Plombier&gt;" in summary, "le nom reste échappé"
     assert "Plomberie" in summary or "Plumbing" in summary, "services nommés, pas leurs clés"
-    assert to_admin[1:3] == [
+    assert to_admin[1:4] == [
         get_message("admin_new_provider_identity_missing", "en"),
+        get_message("admin_new_provider_photo_missing", "en"),
         "[photo p1] " + get_message("admin_new_provider_portfolio_caption", "en"),
     ]
     assert to_admin[-1] == get_message("admin_new_provider_approve_prompt", "en")

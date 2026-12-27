@@ -177,6 +177,7 @@ def test_my_profile_shows_the_masked_proven_phone(client, env, alerts):
     assert response.status_code == 200
     assert response.json() == {
         "language": "fr", "phone_masked": "+243•••••01", "roles": [], "admin": False, "profile": None,
+        "profile_photo": None,
     }
 
 
