@@ -173,6 +173,34 @@ class ServerRepository(
         }
     }
 
+    // --- Photo de profil ---
+
+    override suspend fun profilePhotoState(): ProfilePhotoState =
+        photoState(api.get("/me", authorized = true).optJSONObject("profile_photo"))
+
+    override suspend fun profilePhoto(): ByteArray? = try {
+        api.file("/me/profile-photo")
+    } catch (refusal: NexisRefusal) {
+        if (refusal.code == "photo_not_found") null else throw refusal
+    }
+
+    override suspend fun setProfilePhoto(jpeg: ByteArray): ProfilePhotoState =
+        photoState(api.signedFile("PUT", "/me/profile-photo", jpeg, "image/jpeg").optJSONObject("profile_photo"))
+
+    override suspend fun removeProfilePhoto(): ProfilePhotoState =
+        photoState(api.signed("DELETE", "/me/profile-photo").optJSONObject("profile_photo"))
+
+    /** `profile_photo` du serveur : la photo de la personne et le dernier refus. */
+    private fun photoState(body: JSONObject?): ProfilePhotoState {
+        if (body == null) return ProfilePhotoState()
+        return parse {
+            ProfilePhotoState(
+                status = ProfilePhotoState.Status.of(body.optJSONObject("photo")?.getString("status")),
+                refusal = body.optJSONObject("rejected")?.let { ProfilePhotoState.Refusal.of(it.getString("reason_code")) },
+            )
+        }
+    }
+
     override suspend fun updateProfile(firstName: String, lastName: String, commune: String): Profile {
         api.send("PUT", "/me/profile", profileBody(firstName, lastName, commune, null), authorized = true)
         return profile()

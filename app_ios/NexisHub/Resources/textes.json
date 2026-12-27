@@ -2887,6 +2887,11 @@
   "fr": "Téléphone",
   "ln": "Telefone"
  },
+ "photoApproved": {
+  "en": "Photo accepted: your clients see it when you arrive.",
+  "fr": "Photo acceptée : vos clients la voient quand vous arrivez chez eux.",
+  "ln": "Foto endimami : basombi na yo bamonaka yango ntango okomi epai na bango."
+ },
  "photoChoose": {
   "en": "Choose from the library",
   "fr": "Choisir dans la photothèque",
@@ -2908,19 +2913,64 @@
   "ln": "Kobongola foto"
  },
  "photoHint": {
-  "en": "Your photo is seen by the people you work with. You can change or delete it at any time.",
-  "fr": "Votre photo est vue par vos clients et vos prestataires. Vous pouvez la changer ou la supprimer quand vous voulez.",
-  "ln": "Bato oyo bazali na yo bakomona foto na yo. Okoki kobongola yango to kolongola yango ntango nyonso."
+  "en": "Your photo is seen by the people you work with. You can change it at any time.",
+  "fr": "Votre photo est vue par les personnes avec qui vous travaillez. Vous pouvez la changer quand vous voulez.",
+  "ln": "Bato oyo bazali na yo bakomona foto na yo. Okoki kobongola yango ntango nyonso."
+ },
+ "photoPending": {
+  "en": "Being checked: the NexisHub team is comparing this photo with your ID. Your clients will see it once it is accepted.",
+  "fr": "En vérification : l'équipe NexisHub compare cette photo à votre pièce d'identité. Vos clients la verront une fois acceptée.",
+  "ln": "Ezali kotalelama : ekipi ya NexisHub ezali kokokanisa foto oyo na karte ya bomoto na yo. Basombi na yo bakomona yango soki endimami."
  },
  "photoProfileTitle": {
   "en": "Profile photo",
   "fr": "Photo de profil",
   "ln": "Foto ya profil"
  },
+ "photoProviderKeep": {
+  "en": "Your clients recognise you by it: you can replace it, not delete it.",
+  "fr": "Vos clients vous reconnaissent grâce à elle : vous pouvez la remplacer, pas la supprimer.",
+  "ln": "Basombi na yo bayebaka yo na nzela na yango : okoki kobongola yango, kasi kolongola te."
+ },
+ "photoRejectedFace": {
+  "en": "Photo refused: it is not the person on the ID. Choose a photo of yourself.",
+  "fr": "Photo refusée : ce n'est pas la personne de la pièce d'identité. Choisissez une photo de vous.",
+  "ln": "Foto eboyami : ezali moto ya karte ya bomoto te. Pona foto na yo moko."
+ },
+ "photoRejectedNoFace": {
+  "en": "Photo refused: your face cannot be seen. Choose a photo that shows your face.",
+  "fr": "Photo refusée : votre visage ne se voit pas. Choisissez une photo où l'on vous voit de face.",
+  "ln": "Foto eboyami : elongi na yo emonani te. Pona foto oyo bamoni yo liboso."
+ },
+ "photoRejectedOther": {
+  "en": "Photo refused by the NexisHub team. Choose another one.",
+  "fr": "Photo refusée par l'équipe NexisHub. Choisissez-en une autre.",
+  "ln": "Ekipi ya NexisHub eboyi foto. Pona mosusu."
+ },
+ "photoRejectedUnclear": {
+  "en": "Photo refused: it is blurry, dark or too small. Choose a clearer one.",
+  "fr": "Photo refusée : elle est floue, sombre ou trop petite. Choisissez-en une plus nette.",
+  "ln": "Foto eboyami : ezali polele te, molili to moke mingi. Pona oyo emonani malamu."
+ },
+ "photoSendFailed": {
+  "en": "The photo was not sent. Check your connection and try again.",
+  "fr": "La photo n'est pas partie. Vérifiez votre connexion et réessayez.",
+  "ln": "Foto ekendeki te. Tala connexion na yo mpe meka lisusu."
+ },
+ "photoSending": {
+  "en": "Sending the photo…",
+  "fr": "Envoi de la photo…",
+  "ln": "Foto ezali kokende…"
+ },
  "photoTake": {
   "en": "Take a photo",
   "fr": "Prendre une photo",
   "ln": "Kozwa foto"
+ },
+ "photoTooSmall": {
+  "en": "This photo is too small. Choose a bigger one.",
+  "fr": "Cette photo est trop petite. Choisissez-en une plus grande.",
+  "ln": "Foto oyo ezali moke mingi. Pona oyo eleki monene."
  },
  "photos": {
   "en": "Photos",

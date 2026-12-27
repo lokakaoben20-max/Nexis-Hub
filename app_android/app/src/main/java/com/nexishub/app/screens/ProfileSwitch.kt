@@ -344,7 +344,7 @@ fun ProfileSwitchCard(me: Profile) {
                 onTap = { if (canSwitch) app.switchingProfile = true },
             )
         }) {
-            com.nexishub.app.ui.InitialsAvatar(me.initials)
+            com.nexishub.app.ui.InitialsAvatar(me.initials, photo = app.myPhoto)
             Box(
                 Modifier.align(Alignment.BottomEnd).size(16.dp).background(tint, CircleShape)
                     .border(3.dp, p.surface, CircleShape),

@@ -2,9 +2,11 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-// Photo de profil (personne ou entreprise) et « À propos ». La photo reste
-// sur ce téléphone en attendant le serveur : l'envoi, l'affichage chez les
-// autres et la suppression côté serveur arrivent avec lui.
+// Photo de profil (personne ou entreprise) et « À propos ». La photo de la
+// personne est gardée par le serveur ; celle d'un prestataire est comparée à
+// sa pièce d'identité par l'équipe avant d'être montrée à ses clients. Celle
+// d'une entreprise reste sur ce téléphone tant que les entreprises ne sont
+// pas branchées au serveur.
 
 // MARK: - Appareil photo
 
@@ -45,16 +47,25 @@ struct CameraPicker: UIViewControllerRepresentable {
 }
 
 extension UIImage {
-    /// La photo réduite à 600 px au plus, compressée en JPEG.
+    /// Plus petit côté accepté par le serveur, en pixels.
+    static let profileMinSide: CGFloat = 200
+
+    /// La photo recadrée en carré au centre (elle s'affiche dans un rond),
+    /// réduite à 800 px au plus et compressée en JPEG. `nil` si elle est trop
+    /// petite pour le serveur.
     func profileJPEG() -> Data? {
-        let longest = max(size.width, size.height)
-        guard longest > 0 else { return nil }
-        let scale = min(1, 600 / longest)
-        let target = CGSize(width: size.width * scale, height: size.height * scale)
-        let resized = UIGraphicsImageRenderer(size: target).image { _ in
-            draw(in: CGRect(origin: .zero, size: target))
+        let side = min(size.width, size.height)
+        guard side >= Self.profileMinSide else { return nil }
+        let target = min(800, side)
+        let scale = target / side
+        let drawn = CGSize(width: size.width * scale, height: size.height * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let square = UIGraphicsImageRenderer(size: CGSize(width: target, height: target), format: format).image { _ in
+            draw(in: CGRect(x: (target - drawn.width) / 2, y: (target - drawn.height) / 2,
+                            width: drawn.width, height: drawn.height))
         }
-        return resized.jpegData(compressionQuality: 0.8)
+        return square.jpegData(compressionQuality: 0.85)
     }
 }
 
@@ -69,11 +80,14 @@ struct PhotoEditView: View {
     @State private var org: Organization?
     @State private var item: PhotosPickerItem?
     @State private var camera = false
-    @State private var failed = false
+    @State private var problem: String?
+    @State private var sending = false
 
     private var isOrg: Bool { key.hasPrefix("org-") }
     private var hasPhoto: Bool { app.photos[key] != nil }
     private var cameraAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
+    /// Un prestataire remplace sa photo, il ne la supprime pas.
+    private var canDelete: Bool { hasPhoto && (isOrg || app.myPhotoState.canDelete) }
 
     var body: some View {
         ScrollView {
@@ -82,13 +96,24 @@ struct PhotoEditView: View {
                     .padding(.top, 10)
                 Text(isOrg ? (org?.name ?? "") : "\(profile?.firstName ?? "") \(profile?.lastName ?? "")")
                     .font(.title(18)).foregroundStyle(Nexis.ink)
-                Text(app.t("photoHint"))
+                Text(app.t(isOrg || app.myPhotoState.canDelete || !hasPhoto ? "photoHint" : "photoProviderKeep"))
                     .font(.body(14.5)).foregroundStyle(Nexis.muted)
                     .multilineTextAlignment(.center).lineSpacing(3)
-                if failed {
-                    Text(app.t("orgFailed")).font(.body(14)).foregroundStyle(Nexis.danger)
+                if sending {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text(app.t("photoSending")).font(.body(14)).foregroundStyle(Nexis.muted)
+                    }
                 }
-                InfoNote(text: app.t("photoDemo"), kind: .violet)
+                if let problem {
+                    Text(app.t(problem)).font(.body(14)).foregroundStyle(Nexis.danger)
+                        .multilineTextAlignment(.center)
+                }
+                if isOrg {
+                    InfoNote(text: app.t("photoDemo"), kind: .violet)
+                } else if let note = statusNote {
+                    note
+                }
             }
             .flowScreen()
         }
@@ -97,18 +122,21 @@ struct PhotoEditView: View {
             if cameraAvailable {
                 Button { camera = true } label: { WideLabel(text: app.t("photoTake"), systemImage: "camera.fill") }
                     .nxProminentButton()
+                    .disabled(sending)
             }
             PhotosPicker(selection: $item, matching: .images) {
                 WideLabel(text: app.t("photoChoose"), systemImage: "photo.on.rectangle")
             }
             .nxSecondaryButton()
-            if hasPhoto {
+            .disabled(sending)
+            if canDelete {
                 Button(role: .destructive) {
-                    app.photos[key] = nil
+                    remove()
                 } label: {
                     WideLabel(text: app.t("photoDelete"), systemImage: "trash")
                 }
                 .nxSecondaryButton()
+                .disabled(sending)
             }
         }
         .fullScreenCover(isPresented: $camera) {
@@ -120,7 +148,7 @@ struct PhotoEditView: View {
                 if let data = try? await picked.loadTransferable(type: Data.self), let image = UIImage(data: data) {
                     store(image)
                 } else {
-                    failed = true
+                    problem = "photoSendFailed"
                 }
                 item = nil
             }
@@ -130,7 +158,28 @@ struct PhotoEditView: View {
                 org = try? await app.repository.organization(id: id)
             } else {
                 profile = try? await app.repository.profile()
+                await app.loadMyPhoto()
             }
+        }
+    }
+
+    /// Où en est la photo de la personne : en vérification, acceptée, ou
+    /// refusée (avec la raison donnée par l'équipe).
+    private var statusNote: InfoNote? {
+        let state = app.myPhotoState
+        if let refusal = state.refusal {
+            let text = switch refusal {
+            case .faceMismatch: "photoRejectedFace"
+            case .notAFace: "photoRejectedNoFace"
+            case .unclear: "photoRejectedUnclear"
+            case .other: "photoRejectedOther"
+            }
+            return InfoNote(text: app.t(text), kind: .danger, systemImage: "exclamationmark.circle.fill")
+        }
+        switch state.status {
+        case .pending: return InfoNote(text: app.t("photoPending"), kind: .violet, systemImage: "clock.fill")
+        case .approved: return InfoNote(text: app.t("photoApproved"), systemImage: "checkmark.seal.fill")
+        case .unchecked, nil: return nil
         }
     }
 
@@ -145,11 +194,50 @@ struct PhotoEditView: View {
 
     private func store(_ image: UIImage) {
         guard let data = image.profileJPEG() else {
-            failed = true
+            problem = "photoTooSmall"
             return
         }
-        failed = false
-        app.photos[key] = data
+        problem = nil
+        if isOrg {
+            app.photos[key] = data
+            return
+        }
+        sending = true
+        Task {
+            defer { sending = false }
+            do {
+                let state = try await app.repository.setProfilePhoto(data)
+                app.showMyPhoto(data, state: state)
+            } catch {
+                problem = refusalText(error)
+            }
+        }
+    }
+
+    private func remove() {
+        problem = nil
+        if isOrg {
+            app.photos[key] = nil
+            return
+        }
+        sending = true
+        Task {
+            defer { sending = false }
+            do {
+                let state = try await app.repository.removeProfilePhoto()
+                app.showMyPhoto(nil, state: state)
+            } catch {
+                problem = refusalText(error)
+            }
+        }
+    }
+
+    private func refusalText(_ error: Error) -> String {
+        switch (error as? NexisRefusal)?.code {
+        case "provider_photo_required": "photoProviderKeep"
+        case "image_size_invalid": "photoTooSmall"
+        default: "photoSendFailed"
+        }
     }
 }
 

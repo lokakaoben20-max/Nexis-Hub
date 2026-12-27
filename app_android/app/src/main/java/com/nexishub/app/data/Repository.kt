@@ -66,6 +66,19 @@ interface NexisRepository : DiagnosticRepository {
     suspend fun signOut()
 
     suspend fun profile(): Profile
+
+    /** État de la photo de profil de la personne. */
+    suspend fun profilePhotoState(): ProfilePhotoState
+
+    /** Le fichier de sa photo (JPEG), ou nul sans photo. */
+    suspend fun profilePhoto(): ByteArray?
+
+    /** Nouvelle photo (JPEG). Elle remplace la précédente ; celle d'un
+     * prestataire attend l'équipe. */
+    suspend fun setProfilePhoto(jpeg: ByteArray): ProfilePhotoState
+
+    /** Retire la photo. Refusé pour un prestataire (`provider_photo_required`). */
+    suspend fun removeProfilePhoto(): ProfilePhotoState
     suspend fun wallet(): Wallet
     suspend fun missions(): List<Mission>
     suspend fun movements(): List<Movement>
@@ -379,6 +392,25 @@ class DemoRepository(
     )
 
     override suspend fun profile(): Profile = registered[activePhone] ?: sampleProfile
+
+    // Démonstration : la photo reste dans l'app tant qu'elle tourne, comme
+    // une photo de personne qui n'est pas prestataire.
+    private var demoPhoto: ByteArray? = null
+
+    override suspend fun profilePhotoState(): ProfilePhotoState =
+        ProfilePhotoState(status = if (demoPhoto == null) null else ProfilePhotoState.Status.UNCHECKED)
+
+    override suspend fun profilePhoto(): ByteArray? = demoPhoto
+
+    override suspend fun setProfilePhoto(jpeg: ByteArray): ProfilePhotoState {
+        demoPhoto = jpeg
+        return profilePhotoState()
+    }
+
+    override suspend fun removeProfilePhoto(): ProfilePhotoState {
+        demoPhoto = null
+        return profilePhotoState()
+    }
 
     private fun store(profile: Profile) {
         if (isSample) sampleProfile = profile else registered[activePhone] = profile

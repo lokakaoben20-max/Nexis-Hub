@@ -189,6 +189,38 @@ struct Profile: Hashable {
     }
 }
 
+/// État de la photo de profil de la personne, donné par le serveur (le
+/// fichier se lit à part). Celle d'un prestataire est comparée à sa pièce
+/// d'identité par l'équipe avant d'être montrée à ses clients.
+struct ProfilePhotoState: Hashable {
+    enum Status: String {
+        /// Photo d'une personne qui n'est pas prestataire : montrée tout de suite.
+        case unchecked
+        /// Photo de prestataire en attente de l'équipe.
+        case pending
+        /// Photo de prestataire acceptée par l'équipe.
+        case approved
+    }
+
+    /// Raison d'un refus par l'équipe, telle que le serveur la nomme.
+    enum Refusal: String {
+        case faceMismatch = "face_mismatch"
+        case notAFace = "not_a_face"
+        case unclear
+        case other
+    }
+
+    /// La photo que la personne voit d'elle-même (la plus récente) ; `nil`
+    /// sans photo.
+    var status: Status?
+    /// Dernière photo refusée, si elle est plus récente que celle-ci.
+    var refusal: Refusal?
+
+    /// Un prestataire ne supprime pas sa photo : il la remplace (le serveur
+    /// le refuse aussi). Seule une photo de prestataire passe par l'équipe.
+    var canDelete: Bool { status == .unchecked }
+}
+
 /// Un service du catalogue tel que le serveur le publie. L'app ne décide
 /// ni de la liste, ni de qui est « nouveau », ni de l'ordre.
 struct CatalogService: Identifiable, Hashable {

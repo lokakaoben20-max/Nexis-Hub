@@ -210,6 +210,7 @@ sealed interface MissionRoute {
 
     // Écrans ouverts depuis le profil.
     data object ProfileInfo : MissionRoute
+    data object ProfilePhoto : MissionRoute
     data object Devices : MissionRoute
     data object NotificationSettings : MissionRoute
     data object Help : MissionRoute
@@ -256,6 +257,7 @@ sealed interface MissionRoute {
             DIAGNOSTIC_FINDINGS_CAPTURE -> listOf(Job(62), SendQuote(62))
             "diagnostic-setting" -> listOf(DiagnosticSetting)
             "info" -> listOf(ProfileInfo)
+            "photo" -> listOf(ProfilePhoto)
             "devices" -> listOf(Devices)
             "alerts" -> listOf(NotificationSettings)
             "help" -> listOf(Help)
@@ -437,6 +439,7 @@ private fun MissionScreen(route: MissionRoute) {
         is MissionRoute.DiagnosticPropose -> DiagnosticProposeScreen(route.missionId)
         MissionRoute.DiagnosticSetting -> DiagnosticSettingScreen()
         MissionRoute.ProfileInfo -> ProfileInfoScreen()
+        MissionRoute.ProfilePhoto -> ProfilePhotoScreen()
         MissionRoute.Devices -> DevicesScreen()
         MissionRoute.NotificationSettings -> NotificationSettingsScreen()
         MissionRoute.Help -> HelpScreen()

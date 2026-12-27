@@ -59,7 +59,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -473,13 +475,18 @@ fun ComingSoonContent(heading: String, onClose: () -> Unit) {
     }
 }
 
+/** Avatar rond : la photo de profil, ou les initiales sans photo. */
 @Composable
-fun InitialsAvatar(initials: String, size: Dp = 64.dp) {
+fun InitialsAvatar(initials: String, size: Dp = 64.dp, photo: ImageBitmap? = null) {
     Box(
         Modifier.size(size).clip(CircleShape).background(Nexis.brandGradient).clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
-        Text(initials, style = title((size.value * 0.34f).toInt(), color = Color.White))
+        if (photo == null) {
+            Text(initials, style = title((size.value * 0.34f).toInt(), color = Color.White))
+        } else {
+            Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
     }
 }
 

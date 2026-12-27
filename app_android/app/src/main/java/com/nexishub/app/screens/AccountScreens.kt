@@ -201,7 +201,7 @@ fun ProfileInfoScreen() {
         },
     ) {
         Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-            InitialsAvatar((first.take(1) + last.take(1)).uppercase(), 84.dp)
+            InitialsAvatar((first.take(1) + last.take(1)).uppercase(), 84.dp, app.myPhoto)
         }
         OutlinedTextField(
             value = firstName, onValueChange = { firstName = it; failed = false }, enabled = !busy, singleLine = true,

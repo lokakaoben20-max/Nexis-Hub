@@ -223,6 +223,17 @@ enum ServerDate {
 /// deviennent `NexisRefusal(code:)` ; un réseau absent devient `offline`.
 /// Un jeton d'accès expiré est renouvelé une seule fois, par la clé du
 /// téléphone ; si le renouvellement échoue, la session est fermée.
+/// Réponse lue telle quelle (un fichier), sans la décoder en JSON.
+struct RawBody: Decodable {
+    let data: Data
+
+    init(data: Data) { self.data = data }
+
+    init(from decoder: Decoder) throws {
+        throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "lue telle quelle"))
+    }
+}
+
 @MainActor
 final class ApiClient {
     let baseURL: URL
@@ -310,14 +321,23 @@ final class ApiClient {
     }
 
     /// Demande signée par la clé du téléphone (couper un téléphone, argent).
-    func signed<T: Decodable>(_ method: String, _ path: String, body: Data = Data()) async throws -> T {
+    /// `contentType` : celui du corps (une photo part en `image/jpeg`).
+    func signed<T: Decodable>(_ method: String, _ path: String, body: Data = Data(),
+                              contentType: String = "application/json") async throws -> T {
         let key = try deviceKey()
         return try await call(method, path, body: method == "GET" || method == "DELETE" ? nil : body,
-                       authorized: true, signingKey: key, signedBody: body)
+                       authorized: true, signingKey: key, signedBody: body, contentType: contentType)
+    }
+
+    /// Un fichier (une photo) lu avec la session : ses octets tels quels.
+    func file(_ path: String) async throws -> Data {
+        let raw: RawBody = try await call("GET", path, body: nil, authorized: true)
+        return raw.data
     }
 
     private func call<T: Decodable>(_ method: String, _ path: String, body: Data?, authorized: Bool,
                                     signingKey: DeviceSigner? = nil, signedBody: Data = Data(),
+                                    contentType: String = "application/json",
                                     idempotencyKey: String? = nil, retried: Bool = false) async throws -> T {
         var token: String?
         if authorized {
@@ -337,7 +357,7 @@ final class ApiClient {
         if let idempotencyKey { request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key") }
         if let body {
             request.httpBody = body
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
         if let signingKey, let token {
             let timestamp = String(Int(Date.now.timeIntervalSince1970))
@@ -361,6 +381,7 @@ final class ApiClient {
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if (200..<300).contains(status) {
+            if T.self == RawBody.self, let raw = RawBody(data: data) as? T { return raw }
             do {
                 return try JSONDecoder.nexis.decode(T.self, from: data)
             } catch {
@@ -373,7 +394,8 @@ final class ApiClient {
             // renouvellement, puis on abandonne.
             _ = try await refreshed(force: true)
             return try await call(method, path, body: body, authorized: authorized, signingKey: signingKey,
-                                  signedBody: signedBody, idempotencyKey: idempotencyKey, retried: true)
+                                  signedBody: signedBody, contentType: contentType,
+                                  idempotencyKey: idempotencyKey, retried: true)
         }
         if status == 401, authorized {
             sessionLost()

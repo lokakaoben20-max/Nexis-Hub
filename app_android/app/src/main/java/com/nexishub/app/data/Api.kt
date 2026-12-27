@@ -260,7 +260,12 @@ object ServerDate {
     }
 }
 
-class HttpResponse(val status: Int, val body: String)
+/** Réponse du serveur : ses octets (une photo), lus aussi comme texte (JSON). */
+class HttpResponse(val status: Int, val bytes: ByteArray) {
+    constructor(status: Int, body: String) : this(status, body.toByteArray(Charsets.UTF_8))
+
+    val body: String get() = String(bytes, Charsets.UTF_8)
+}
 
 /** L'envoi réseau, remplaçable dans les tests. Une panne de réseau lève
  * `IOException`. */
@@ -287,8 +292,8 @@ class UrlConnectionTransport : HttpTransport {
             }
             val status = connection.responseCode
             val stream = if (status >= 400) connection.errorStream else connection.inputStream
-            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-            HttpResponse(status, text)
+            val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
+            HttpResponse(status, bytes)
         } finally {
             connection.disconnect()
         }
@@ -341,10 +346,32 @@ class ApiClient(
         return call(method, path, if (method == "GET" || method == "DELETE") null else bytes, true, signedBody = bytes)
     }
 
+    /** Fichier envoyé tel quel (une photo JPEG), demande signée. */
+    suspend fun signedFile(method: String, path: String, bytes: ByteArray, contentType: String): JSONObject =
+        json(callRaw(method, path, bytes, true, signedBody = bytes, contentType = contentType))
+
+    /** Fichier lu avec la session (une photo) : ses octets tels quels. */
+    suspend fun file(path: String): ByteArray = callRaw("GET", path, null, true).bytes
+
     private suspend fun call(
         method: String, path: String, body: ByteArray?, authorized: Boolean,
-        signedBody: ByteArray? = null, idempotencyKey: String? = null, retried: Boolean = false,
+        signedBody: ByteArray? = null, idempotencyKey: String? = null,
     ): JSONObject {
+        return json(callRaw(method, path, body, authorized, signedBody, idempotencyKey))
+    }
+
+    private fun json(response: HttpResponse): JSONObject = try {
+        JSONObject(response.body)
+    } catch (error: JSONException) {
+        throw NexisRefusal("unreadable_response")
+    }
+
+    /** L'appel, sa réponse réussie telle quelle ; un refus lève `NexisRefusal`. */
+    private suspend fun callRaw(
+        method: String, path: String, body: ByteArray?, authorized: Boolean,
+        signedBody: ByteArray? = null, idempotencyKey: String? = null,
+        contentType: String = "application/json", retried: Boolean = false,
+    ): HttpResponse {
         var token: String? = null
         if (authorized) {
             val current = vault.load() ?: throw NexisRefusal("unauthorized")
@@ -359,7 +386,7 @@ class ApiClient(
             put("X-App-Version", appVersion)
             put("Accept", "application/json")
             if (token != null) put("Authorization", "Bearer $token")
-            if (body != null) put("Content-Type", "application/json")
+            if (body != null) put("Content-Type", contentType)
             if (idempotencyKey != null) put("Idempotency-Key", idempotencyKey)
             if (signedBody != null && token != null) {
                 val timestamp = clock().epochSecond.toString()
@@ -375,19 +402,13 @@ class ApiClient(
         } catch (error: IOException) {
             throw NexisRefusal("offline")
         }
-        if (response.status in 200..299) {
-            return try {
-                JSONObject(response.body)
-            } catch (error: JSONException) {
-                throw NexisRefusal("unreadable_response")
-            }
-        }
+        if (response.status in 200..299) return response
         val code = errorCode(response.body) ?: "http_${response.status}"
         if (authorized && response.status == 401 && !retried && code == "unauthorized") {
             // Jeton refusé avant son heure (coupé ailleurs ?) : un seul
             // renouvellement, puis on abandonne.
             refreshed(force = true)
-            return call(method, path, body, authorized, signedBody, idempotencyKey, retried = true)
+            return callRaw(method, path, body, authorized, signedBody, idempotencyKey, contentType, retried = true)
         }
         if (authorized && response.status == 401) sessionLost()
         if (response.status == 503 && code == "maintenance") onMaintenance?.invoke()

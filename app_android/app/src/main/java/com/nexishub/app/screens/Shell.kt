@@ -621,7 +621,7 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
                     },
                 ) {
                     BadgedBox(badge = { if (app.otherSpacesNews > 0) Badge(containerColor = Nexis.newBadge) }) {
-                        InitialsAvatar(me.initials, size = 34.dp)
+                        InitialsAvatar(me.initials, size = 34.dp, photo = app.myPhoto)
                     }
                 }
             }
@@ -1243,7 +1243,7 @@ private fun ProfileTab(onComingSoon: (String) -> Unit) {
                     ProfileHero(
                         me,
                         onEdit = { flow.push(MissionRoute.ProfileInfo) },
-                        onPhoto = { flow.push(MissionRoute.ProfileInfo) },
+                        onPhoto = { flow.push(MissionRoute.ProfilePhoto) },
                         // Démonstration : un appui long sur l'avatar remet le parcours à zéro.
                         onLongPress = {
                             (app.repository as? DemoRepository)?.resetDemo()

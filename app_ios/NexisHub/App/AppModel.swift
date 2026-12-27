@@ -22,9 +22,30 @@ final class AppModel {
     /// Espace entreprise ouvert (numéro de l'entreprise) ; `nil` = espace
     /// personnel. Jamais en même temps que l'espace prestataire.
     var orgSpaceId: Int?
-    /// Photos de profil (clé « me » ou « org-<numéro> »), gardées sur ce
-    /// téléphone en attendant le serveur.
+    /// Photos de profil affichées (clé « me » ou « org-<numéro> »). Celle de
+    /// la personne (« me ») vient du serveur (`loadMyPhoto`) ; celle d'une
+    /// entreprise reste sur ce téléphone tant que les entreprises ne sont pas
+    /// branchées au serveur.
     var photos: [String: Data] = [:]
+    /// État de la photo de la personne (en vérification, acceptée, refusée).
+    var myPhotoState = ProfilePhotoState()
+
+    /// Relit la photo de la personne sur le serveur. Sans réseau, l'écran
+    /// garde ce qu'il montrait.
+    func loadMyPhoto() async {
+        guard let state = try? await repository.profilePhotoState() else { return }
+        let data = state.status == nil ? nil : try? await repository.profilePhoto()
+        guard signedIn else { return }
+        myPhotoState = state
+        photos["me"] = data
+    }
+
+    /// Montre tout de suite la photo envoyée ou retirée, avec l'état rendu
+    /// par le serveur.
+    func showMyPhoto(_ data: Data?, state: ProfilePhotoState) {
+        myPhotoState = state
+        photos["me"] = data
+    }
 
     func photo(_ key: String?) -> UIImage? {
         guard let key, let data = photos[key] else { return nil }
@@ -189,6 +210,7 @@ final class AppModel {
             if security.hasCode { locked = true }
             signedIn = true
             verifyDevice()
+            Task { await loadMyPhoto() }
         } else {
             security.erase()
         }
@@ -300,6 +322,7 @@ final class AppModel {
     func signIn() {
         signedIn = true
         verifyDevice()
+        Task { await loadMyPhoto() }
     }
 
     /// Vérification de cet iPhone par Apple, en arrière-plan : elle ne
@@ -361,6 +384,7 @@ final class AppModel {
         providerSpace = false
         orgSpaceId = nil
         photos = [:]
+        myPhotoState = ProfilePhotoState()
         requestedTab = nil
         openFlowTabs = []
         outgoingTask?.cancel()
