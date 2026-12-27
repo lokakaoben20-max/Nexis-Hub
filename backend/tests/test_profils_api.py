@@ -204,7 +204,7 @@ def test_a_suspended_provider_cannot_become_available(api):
 
 
 def test_registration_refuses_services_and_communes_outside_the_catalogue(api):
-    assert code(register(api, services=["service_peinture"])) == "unknown_service"
+    assert code(register(api, services=["service_inexistant"])) == "unknown_service"
     assert code(register(api, communes=["Paris"])) == "unknown_commune"
     assert code(register(api, services=[])) == "services_required"
     assert api.get("/api/me/profile", headers=tg(PROVIDER)).json()["provider"] is None, "refus : rien d'écrit"

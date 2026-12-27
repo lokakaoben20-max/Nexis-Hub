@@ -66,7 +66,7 @@ def test_a_provider_registers_waits_for_validation_then_sets_availability(live_b
 def test_a_service_outside_the_catalogue_is_refused(live_backend):
     live_backend.provider(77)
     with pytest.raises(backend_client.MoneyRefused) as refused:
-        asyncio.run(backend_client.set_my_services(77, ["service_peinture"]))
+        asyncio.run(backend_client.set_my_services(77, ["service_inexistant"]))
     assert refused.value.code == "unknown_service"
 
 
