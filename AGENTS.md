@@ -295,6 +295,11 @@ doit désigner qu'une personne ou qu'une entreprise suit le même modèle. La
 vérification d'une personne se lit seulement par `organisations.person_verified`.
 Toute action pour une entreprise passe par `organisations.require_right` (relu
 sous le verrou de l'entreprise, dans la transaction de l'action).
+Dans l'app (`backend/app/public.py`, `/api/app/v1/organizations/{id}/...`),
+l'entreprise est toujours dans le chemin signé, jamais dans un en-tête ; les
+écritures sont des demandes signées, la création et l'invitation exigent une
+clé d'idempotence. Représentant et intervenant exigent une identité acceptée ;
+une invitation s'éteint après 14 jours. Les bots ne voient rien des entreprises.
 
 ### Conditions d'utilisation (règle de structure)
 

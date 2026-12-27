@@ -25,13 +25,13 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.app import identite
+from backend.app import app_auth, identite, ledger
 from backend.app.models import (
     ORGANIZATION_ACTIVITIES,
     ORGANIZATION_KIND,
@@ -43,7 +43,6 @@ from backend.app.models import (
     Organization,
     OrganizationEvent,
     OrganizationMember,
-    ProviderProfile,
 )
 
 # --- Droits -----------------------------------------------------------------
@@ -82,6 +81,18 @@ assert set(ROLE_DEFAULT_RIGHTS) == set(ORGANIZATION_ROLES)
 ACTIVE_ORGANIZATION_STATUSES = frozenset(
     {"draft", "pending_verification", "correction_requested", "verified", "suspended"}
 )
+
+# Une invitation sans réponse s'éteint au bout de 14 jours : la personne
+# invitée peut, entre-temps, faire vérifier son identité dans l'app.
+INVITATION_TTL = timedelta(days=14)
+# Invitations en attente au plus par entreprise : borne aussi la recherche de
+# comptes par numéro qu'une invitation permet.
+MAX_PENDING_INVITATIONS = 20
+# Rôles où la personne doit avoir une identité acceptée pour être active
+# (plan du 25/12) : le représentant agit au nom de l'entreprise, l'intervenant
+# se rend chez les clients.
+VERIFIED_ROLES = frozenset({REPRESENTATIVE, WORKER})
+MAX_REASON_LENGTH = 200
 
 MAX_NAME_LENGTH = 200
 MAX_LEGAL_NUMBER_LENGTH = 64
@@ -198,14 +209,11 @@ def person_verified(db: Session, account_id: int) -> bool:
     """La personne a-t-elle déjà été vérifiée par l'équipe (pièce et visage) ?
 
     Seul endroit où les comptes entreprises lisent la vérification d'une
-    personne. Une personne vérifiée ne l'est jamais une seconde fois
-    (décision de Ben du 27/11/2026) : c'est vrai d'une identité acceptée par
-    le serveur d'identité (`identite.personne_verifiee`), et d'un prestataire
-    déjà accepté par l'équipe sur sa pièce et son visage, non suspendu."""
-    if identite.personne_verifiee(db, account_id):
-        return True
-    profile = db.get(ProviderProfile, account_id)
-    return profile is not None and profile.verified_at is not None and not profile.is_suspended
+    personne, qui ne l'est jamais une seconde fois (décision de Ben du
+    27/11/2026) : une identité acceptée par le serveur d'identité. Un
+    prestataire accepté l'est forcément aussi (`profils.verify_provider`
+    l'exige depuis la PR 126) : son profil n'est pas relu ici."""
+    return identite.personne_verifiee(db, account_id)
 
 
 def _person(db: Session, account_id: int, *, lock: bool = False) -> NexisAccount:
@@ -285,11 +293,14 @@ def create_organization(
     nif: str,
     commune: str,
     email: str | None = None,
+    representative_phone: str | None = None,
     now: datetime | None = None,
 ) -> Organization:
-    """Crée une entreprise en brouillon, son compte et son représentant : la
-    personne qui la crée, déjà vérifiée. Tout ou rien, dans la transaction de
-    l'appelant (qui valide)."""
+    """Crée une entreprise en brouillon et son compte. La personne qui la
+    crée, déjà vérifiée, en est le représentant ; ou, avec
+    `representative_phone`, une autre personne de NexisHub est invitée comme
+    représentant et la personne qui crée devient responsable. Tout ou rien,
+    dans la transaction de l'appelant (qui valide)."""
     now = now or _now()
     if legal_form not in ORGANIZATION_LEGAL_FORMS:
         raise OrganizationRefused("invalid_legal_form", 422)
@@ -312,9 +323,14 @@ def create_organization(
     if db.get(Commune, commune) is None:
         raise OrganizationRefused("unknown_commune", 422)
 
-    _person(db, creator_account_id, lock=True)
+    creator = _person(db, creator_account_id, lock=True)
     if not person_verified(db, creator_account_id):
-        raise OrganizationRefused("representative_not_verified", 403)
+        raise OrganizationRefused("creator_not_verified", 403)
+    representative = None
+    if representative_phone is not None:
+        representative = person_by_phone(db, representative_phone)
+        if representative.id == creator.id:
+            representative = None
 
     taken = _taken_field(db, key, {field: number_key for field, (_, number_key) in numbers.items()})
     if taken is not None:
@@ -350,7 +366,7 @@ def create_organization(
                 OrganizationMember(
                     organization_account_id=account.id,
                     person_account_id=creator_account_id,
-                    role=REPRESENTATIVE,
+                    role=REPRESENTATIVE if representative is None else MANAGER,
                     status="active",
                     invited_by_account_id=None,
                     invited_at=now,
@@ -358,6 +374,21 @@ def create_organization(
                 )
             )
             record_event(db, account.id, "created", actor_account_id=creator_account_id, now=now)
+            if representative is not None:
+                invitation = OrganizationMember(
+                    organization_account_id=account.id,
+                    person_account_id=representative.id,
+                    role=REPRESENTATIVE,
+                    status="invited",
+                    invited_by_account_id=creator_account_id,
+                    invited_at=now,
+                )
+                db.add(invitation)
+                db.flush()
+                record_event(
+                    db, account.id, "member_invited", actor_account_id=creator_account_id, now=now,
+                    member_id=invitation.id, role=REPRESENTATIVE,
+                )
             db.flush()
     except IntegrityError:
         # Une autre demande a pris le même nom ou le même numéro au même
@@ -378,3 +409,331 @@ def _taken_field(db: Session, key: str, number_keys: dict[str, str]) -> str | No
         if db.scalar(select(Organization.account_id).where(columns[field] == number_key, alive).limit(1)) is not None:
             return f"{field}_taken"
     return None
+
+
+# --- Équipe (PR 2) -------------------------------------------------------------
+# Chaque action verrouille l'entreprise, puis relit le lien de membre et le
+# rôle de la personne qui agit, dans la transaction de l'action : un membre
+# retiré pendant une action la voit refusée. L'appelant valide.
+
+
+def person_by_phone(db: Session, phone: str) -> NexisAccount:
+    """La personne de NexisHub dont le numéro de connexion, vérifié, est
+    celui-ci."""
+    try:
+        normalized = app_auth.normalize_phone(phone)
+    except app_auth.AuthError:
+        raise OrganizationRefused("invalid_phone", 422) from None
+    account = db.scalar(
+        select(NexisAccount).where(
+            NexisAccount.phone_e164 == normalized,
+            NexisAccount.phone_verified_at.is_not(None),
+            NexisAccount.kind == PERSON_KIND,
+        )
+    )
+    if account is None:
+        raise OrganizationRefused("person_not_found", 404)
+    return account
+
+
+def invitation_expired(member: OrganizationMember, now: datetime) -> bool:
+    return member.status == "invited" and now >= member.invited_at + INVITATION_TTL
+
+
+def _member_for_update(db: Session, organization_account_id: int, member_id: int) -> OrganizationMember:
+    member = db.scalar(
+        select(OrganizationMember)
+        .where(OrganizationMember.id == member_id, OrganizationMember.organization_account_id == organization_account_id)
+        .with_for_update()
+    )
+    if member is None:
+        raise OrganizationRefused("member_not_found", 404)
+    return member
+
+
+def _end_invitation(db: Session, member: OrganizationMember, now: datetime, *, by: int | None, reason: str) -> None:
+    member.status = "revoked"
+    member.revoked_at = now
+    member.revoked_by_account_id = by
+    member.revoked_reason = reason
+
+
+def _live_link(db: Session, organization_account_id: int, person_account_id: int) -> OrganizationMember | None:
+    return db.scalar(
+        select(OrganizationMember)
+        .where(
+            OrganizationMember.organization_account_id == organization_account_id,
+            OrganizationMember.person_account_id == person_account_id,
+            OrganizationMember.status.in_(("invited", "active")),
+        )
+        .with_for_update()
+    )
+
+
+def _require_unsuspended(organization: Organization) -> None:
+    if organization.status == "suspended":
+        raise OrganizationRefused("organization_suspended")
+
+
+def _representative(db: Session, organization_account_id: int, status: str) -> OrganizationMember | None:
+    return db.scalar(
+        select(OrganizationMember).where(
+            OrganizationMember.organization_account_id == organization_account_id,
+            OrganizationMember.role == REPRESENTATIVE,
+            OrganizationMember.status == status,
+        )
+    )
+
+
+def invite_member(
+    db: Session,
+    organization_account_id: int,
+    *,
+    actor_account_id: int,
+    phone: str,
+    role: str,
+    rights=None,
+    now: datetime | None = None,
+) -> OrganizationMember:
+    """Invite une personne de NexisHub, par son numéro vérifié.
+
+    Le représentant invite un responsable, un comptable ou un intervenant,
+    avec des droits adaptés s'il le veut. Le représentant lui-même n'est
+    invité que pour une entreprise encore en brouillon et sans représentant
+    (le premier invité a refusé ou n'a pas répondu à temps), par la personne
+    qui l'a créée : changer de représentant passe par l'équipe NexisHub."""
+    now = now or _now()
+    if role not in ORGANIZATION_ROLES:
+        raise OrganizationRefused("invalid_role", 422)
+    if role == REPRESENTATIVE:
+        organization = organization_for_update(db, organization_account_id)
+        member = active_member(db, organization_account_id, actor_account_id)
+        if member is None or organization.created_by_account_id != actor_account_id:
+            raise OrganizationRefused("organization_forbidden", 403)
+        if organization.status != "draft" or _representative(db, organization_account_id, "active") is not None:
+            raise OrganizationRefused("representative_already_set")
+        pending = _representative(db, organization_account_id, "invited")
+        if pending is not None:
+            if not invitation_expired(pending, now):
+                raise OrganizationRefused("representative_already_invited")
+            _end_invitation(db, pending, now, by=None, reason="expired")
+            db.flush()
+        stored_rights = checked_rights(role, rights)
+    else:
+        require_right(db, organization_account_id, actor_account_id, MANAGE_MEMBERS)
+        organization = organization_for_update(db, organization_account_id)
+        stored_rights = checked_rights(role, rights)
+    _require_unsuspended(organization)
+    person = person_by_phone(db, phone)
+    if person.id == actor_account_id:
+        raise OrganizationRefused("cannot_invite_yourself", 422)
+    existing = _live_link(db, organization_account_id, person.id)
+    if existing is not None:
+        if existing.status == "active":
+            raise OrganizationRefused("already_member")
+        if not invitation_expired(existing, now):
+            raise OrganizationRefused("already_invited")
+        _end_invitation(db, existing, now, by=None, reason="expired")
+        db.flush()
+    pending_count = db.scalar(
+        select(func.count()).select_from(OrganizationMember).where(
+            OrganizationMember.organization_account_id == organization_account_id,
+            OrganizationMember.status == "invited",
+        )
+    )
+    if pending_count >= MAX_PENDING_INVITATIONS:
+        raise OrganizationRefused("too_many_invitations")
+    invitation = OrganizationMember(
+        organization_account_id=organization_account_id,
+        person_account_id=person.id,
+        role=role,
+        status="invited",
+        rights=stored_rights,
+        invited_by_account_id=actor_account_id,
+        invited_at=now,
+    )
+    db.add(invitation)
+    db.flush()
+    record_event(
+        db, organization_account_id, "member_invited", actor_account_id=actor_account_id, now=now,
+        member_id=invitation.id, role=role, rights=stored_rights,
+    )
+    organization.updated_at = now
+    db.flush()
+    return invitation
+
+
+def respond_to_invitation(
+    db: Session, organization_account_id: int, member_id: int, *, person_account_id: int, accept: bool,
+    now: datetime | None = None,
+) -> OrganizationMember:
+    """La personne invitée accepte ou refuse. Accepter comme représentant ou
+    intervenant demande une identité acceptée : sans elle, l'invitation
+    reste en attente le temps de la faire vérifier dans l'app."""
+    now = now or _now()
+    organization = organization_for_update(db, organization_account_id)
+    member = _member_for_update(db, organization_account_id, member_id)
+    if member.person_account_id != person_account_id:
+        # Ne dit pas à quelqu'un d'autre qu'une invitation existe.
+        raise OrganizationRefused("member_not_found", 404)
+    if member.status != "invited":
+        raise OrganizationRefused("invitation_not_pending")
+    if invitation_expired(member, now):
+        raise OrganizationRefused("invitation_expired")
+    if organization.status not in ACTIVE_ORGANIZATION_STATUSES:
+        raise OrganizationRefused("organization_closed")
+    if accept:
+        _require_unsuspended(organization)
+        if member.role in VERIFIED_ROLES and not person_verified(db, person_account_id):
+            raise OrganizationRefused("identity_not_verified", 403)
+        if member.role == REPRESENTATIVE and organization.status != "draft":
+            raise OrganizationRefused("representative_already_set")
+    member.status = "active" if accept else "declined"
+    member.responded_at = now
+    record_event(
+        db, organization_account_id, "invitation_accepted" if accept else "invitation_declined",
+        actor_account_id=person_account_id, now=now, member_id=member.id, role=member.role,
+    )
+    organization.updated_at = now
+    db.flush()
+    return member
+
+
+def remove_member(
+    db: Session, organization_account_id: int, member_id: int, *, actor_account_id: int, reason: str | None = None,
+    now: datetime | None = None,
+) -> OrganizationMember:
+    """Le représentant retire un membre ou annule une invitation. Le
+    représentant ne se retire pas : un changement de représentant passe par
+    l'équipe NexisHub. Possible même pour une entreprise suspendue : c'est
+    un geste de protection."""
+    now = now or _now()
+    require_right(db, organization_account_id, actor_account_id, MANAGE_MEMBERS)
+    member = _member_for_update(db, organization_account_id, member_id)
+    if member.role == REPRESENTATIVE and member.status == "active":
+        raise OrganizationRefused("representative_not_removable")
+    if member.status not in ("invited", "active"):
+        raise OrganizationRefused("member_not_live")
+    cleaned = _clean_reason(reason) or ("invitation_cancelled" if member.status == "invited" else "removed")
+    previous = member.status
+    _end_invitation(db, member, now, by=actor_account_id, reason=cleaned)
+    record_event(
+        db, organization_account_id, "member_removed", actor_account_id=actor_account_id, now=now,
+        member_id=member.id, role=member.role, previous_status=previous,
+    )
+    db.flush()
+    return member
+
+
+def leave_organization(
+    db: Session, organization_account_id: int, *, person_account_id: int, now: datetime | None = None
+) -> OrganizationMember:
+    """Une personne quitte une entreprise. Pas le représentant."""
+    now = now or _now()
+    organization_for_update(db, organization_account_id)
+    member = _live_link(db, organization_account_id, person_account_id)
+    if member is None or member.status != "active":
+        raise OrganizationRefused("organization_forbidden", 403)
+    if member.role == REPRESENTATIVE:
+        raise OrganizationRefused("representative_not_removable")
+    _end_invitation(db, member, now, by=person_account_id, reason="left")
+    record_event(
+        db, organization_account_id, "member_left", actor_account_id=person_account_id, now=now,
+        member_id=member.id, role=member.role,
+    )
+    db.flush()
+    return member
+
+
+def change_member(
+    db: Session, organization_account_id: int, member_id: int, *, actor_account_id: int, role: str, rights=None,
+    now: datetime | None = None,
+) -> OrganizationMember:
+    """Le représentant change le rôle et les droits d'un membre ou d'une
+    invitation (tout est remplacé : `rights` vide, ceux du rôle). Jamais le
+    rôle de représentant, ni vers lui."""
+    now = now or _now()
+    require_right(db, organization_account_id, actor_account_id, MANAGE_MEMBERS)
+    organization = organization_for_update(db, organization_account_id)
+    _require_unsuspended(organization)
+    member = _member_for_update(db, organization_account_id, member_id)
+    if member.status not in ("invited", "active"):
+        raise OrganizationRefused("member_not_live")
+    if member.role == REPRESENTATIVE or role == REPRESENTATIVE:
+        raise OrganizationRefused("representative_role_fixed")
+    if role not in INVITABLE_ROLES:
+        raise OrganizationRefused("invalid_role", 422)
+    stored_rights = checked_rights(role, rights)
+    if member.status == "active" and role in VERIFIED_ROLES and not person_verified(db, member.person_account_id):
+        raise OrganizationRefused("identity_not_verified", 403)
+    if member.role == role and member.rights == stored_rights:
+        return member
+    previous_role, previous_rights = member.role, member.rights
+    member.role = role
+    member.rights = stored_rights
+    record_event(
+        db, organization_account_id, "member_changed", actor_account_id=actor_account_id, now=now,
+        member_id=member.id, role=role, rights=stored_rights, previous_role=previous_role,
+        previous_rights=previous_rights,
+    )
+    organization.updated_at = now
+    db.flush()
+    return member
+
+
+def _clean_reason(reason) -> str | None:
+    if reason is None:
+        return None
+    if not isinstance(reason, str):
+        raise OrganizationRefused("invalid_reason", 422)
+    cleaned = " ".join(reason.split())
+    if len(cleaned) > MAX_REASON_LENGTH:
+        raise OrganizationRefused("invalid_reason", 422)
+    return cleaned or None
+
+
+# --- Lectures ------------------------------------------------------------------
+
+
+def memberships(db: Session, person_account_id: int, now: datetime | None = None) -> list[OrganizationMember]:
+    """Liens vivants d'une personne : entreprises où elle est active, et
+    invitations qui attendent sa réponse (pas les invitations éteintes)."""
+    now = now or _now()
+    rows = db.scalars(
+        select(OrganizationMember)
+        .where(
+            OrganizationMember.person_account_id == person_account_id,
+            OrganizationMember.status.in_(("invited", "active")),
+        )
+        .order_by(OrganizationMember.id)
+    ).all()
+    return [row for row in rows if not invitation_expired(row, now)]
+
+
+def readable_member(db: Session, organization_account_id: int, person_account_id: int) -> OrganizationMember:
+    """Membre actif d'une entreprise qu'il peut encore lire (ni refusée ni
+    fermée) ; sinon le même refus, qu'elle existe ou non."""
+    member = active_member(db, organization_account_id, person_account_id)
+    organization = db.get(Organization, organization_account_id)
+    if member is None or organization is None or organization.status not in ACTIVE_ORGANIZATION_STATUSES:
+        raise OrganizationRefused("organization_forbidden", 403)
+    return member
+
+
+def team(db: Session, organization_account_id: int, now: datetime | None = None) -> list[OrganizationMember]:
+    """Membres actifs et invitations encore valables."""
+    now = now or _now()
+    rows = db.scalars(
+        select(OrganizationMember)
+        .where(
+            OrganizationMember.organization_account_id == organization_account_id,
+            OrganizationMember.status.in_(("invited", "active")),
+        )
+        .order_by(OrganizationMember.id)
+    ).all()
+    return [row for row in rows if not invitation_expired(row, now)]
+
+
+def balances(db: Session, organization_account_id: int) -> dict:
+    """Solde du portefeuille de l'entreprise, par monnaie (grand livre)."""
+    return ledger.wallet_balances(db, organization_account_id)

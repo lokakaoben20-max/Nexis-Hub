@@ -226,3 +226,79 @@ def test_two_simultaneous_representatives_are_refused_by_the_database(sessions):
 
     assert results.count("active") == 1
     assert all(isinstance(result, IntegrityError) for result in results if result != "active")
+
+
+# --- Équipe : demandes simultanées (PR 2) ------------------------------------------
+
+
+def _phone(db, account_id, number):
+    account = db.get(organisations.NexisAccount, account_id)
+    account.phone_e164 = number
+    account.phone_verified_at = NOW
+    db.commit()
+    return account_id
+
+
+def _organization_with_rep(db, telegram_id=300):
+    rep = _phone(db, profils_de_test.provider(db, telegram_id, "Représentant").account_id, "+243810000300")
+    organization = organisations.create_organization(
+        db, creator_account_id=rep, legal_name="Kasa", legal_form="sarl", activity="provides",
+        rccm="R", idnat="I", nif="N", commune="Gombe", now=NOW,
+    )
+    db.commit()
+    return organization.account_id, rep
+
+
+def test_the_same_person_invited_three_times_at_once_has_one_invitation(sessions):
+    with sessions() as db:
+        org, rep = _organization_with_rep(db)
+        _phone(db, profils_de_test.provider(db, 301, "Ana").account_id, "+243810000301")
+
+    def invite(_index):
+        with sessions() as db:
+            organisations.invite_member(
+                db, org, actor_account_id=rep, phone="+243810000301", role="manager", now=NOW
+            )
+            db.commit()
+            return "invited"
+
+    results = _together(3, invite)
+
+    assert results.count("invited") == 1, results
+    assert {result.code for result in results if result != "invited"} == {"already_invited"}
+    with sessions() as db:
+        invited = select(func.count()).select_from(organisations.OrganizationMember).where(
+            organisations.OrganizationMember.status == "invited"
+        )
+        assert db.scalar(invited) == 1
+
+
+def test_a_removal_at_the_same_time_as_the_acceptance_always_ends_removed(sessions):
+    """Retrait de l'invitation et acceptation au même instant : quel que soit
+    l'ordre, la personne finit hors de l'entreprise, sans état à moitié écrit."""
+    with sessions() as db:
+        org, rep = _organization_with_rep(db)
+        ana = _phone(db, profils_de_test.provider(db, 301, "Ana").account_id, "+243810000301")
+        invitation = organisations.invite_member(
+            db, org, actor_account_id=rep, phone="+243810000301", role="manager", now=NOW
+        )
+        db.commit()
+        member_id = invitation.id
+
+    def act(index):
+        with sessions() as db:
+            if index == 0:
+                organisations.remove_member(db, org, member_id, actor_account_id=rep, now=NOW)
+            else:
+                organisations.respond_to_invitation(db, org, member_id, person_account_id=ana, accept=True, now=NOW)
+            db.commit()
+            return "done"
+
+    results = _together(2, act)
+
+    assert results[0] == "done", results
+    assert results[1] == "done" or results[1].code == "invitation_not_pending", results
+    with sessions() as db:
+        member = db.get(organisations.OrganizationMember, member_id)
+        assert member.status == "revoked"
+        assert organisations.active_member(db, org, ana) is None
