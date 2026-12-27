@@ -49,7 +49,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.app.models import IDENTITY_FILE_PURPOSES, STORED_FILE_PURPOSES, StoredFile
+from backend.app.models import IDENTITY_FILE_PURPOSES, ORGANIZATION_DOCUMENT_PURPOSE, STORED_FILE_PURPOSES, StoredFile
 
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 # Photos envoyées mais pas encore jointes à une demande : au plus autant par
@@ -250,6 +250,14 @@ def is_identity(stored: StoredFile) -> bool:
     """Pièce d'identité ou vidéo du visage : ne se lit que par les routes des
     vérificateurs (backend/app/identite.py), jamais par les routes générales."""
     return stored.purpose in IDENTITY_FILE_PURPOSES
+
+
+def journaled_only(stored: StoredFile) -> bool:
+    """Fichier qui ne s'ouvre que par la route de son dossier, avec une trace
+    de chaque ouverture : pièces d'identité et vidéos (vérificateurs,
+    backend/app/identite.py), documents d'entreprise (équipe,
+    backend/app/organisations.py). Jamais par les routes générales."""
+    return is_identity(stored) or stored.purpose == ORGANIZATION_DOCUMENT_PURPOSE
 
 
 def read(stored: StoredFile) -> bytes:

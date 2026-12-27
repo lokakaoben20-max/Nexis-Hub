@@ -304,6 +304,17 @@ l'entreprise est toujours dans le chemin signé, jamais dans un en-tête ; les
 écritures sont des demandes signées, la création et l'invitation exigent une
 clé d'idempotence. Représentant et intervenant exigent une identité acceptée ;
 une invitation s'éteint après 14 jours. Les bots ne voient rien des entreprises.
+Dossier (PR 3) : le représentant seul envoie les photos du RCCM, de l'IDNAT, du
+NIF (et son pouvoir s'il n'est pas le gérant inscrit), en JPEG nettoyé, dans le
+coffre général ; il coche les conditions des entreprises au nom de
+l'entreprise (`conditions.accept_for_organization`, rôle `organization`, la
+personne qui coche gardée dans `accepted_by_account_id` ; jamais par le rôle
+d'une personne). L'équipe décide dans la console (« Entreprises ») : vérifiée
+(nom définitif), correction demandée ou refusée (nom et numéros libérés), jamais
+par un membre de l'entreprise. Un document d'entreprise ne s'ouvre que par la
+route de son dossier, chaque ouverture inscrite avant la lecture
+(`fichiers.journaled_only`) ; un document jamais joint à un dossier est effacé
+après 24 heures (tâche `purge-identite`).
 
 ### Conditions d'utilisation (règle de structure)
 
