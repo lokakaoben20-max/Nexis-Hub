@@ -182,7 +182,7 @@ private fun WelcomeScreen(onStart: () -> Unit, onLogin: () -> Unit) {
             ) {
                 Image(
                     painterResource(R.drawable.logo_blanc), contentDescription = "Nexis Hub",
-                    modifier = Modifier.height(17.dp).semantics { heading() },
+                    modifier = Modifier.height(20.dp).semantics { heading() },
                 )
                 Spacer(Modifier.weight(1f))
                 LanguageMenu(onBrand = true)

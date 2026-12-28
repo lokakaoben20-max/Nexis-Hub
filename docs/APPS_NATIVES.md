@@ -49,10 +49,16 @@ Choix de Ben du 2026-11-25 (planche « Nexis Hub — connexion et accueil ») :
   viennent des `.arb` Flutter et écrivent encore « Nexis Hub » : à changer
   avec l'app Flutter et le bot, pour que tout reste d'accord. Les libellés
   lus par VoiceOver / TalkBack gardent « Nexis Hub » pour être prononcés
-  correctement. L'icône de l'app ne change pas. Le logo est vectorisé
-  depuis la police de l'app par `outils/logo_nexis.py` (demande `fonttools`
-  et `uharfbuzz`), qui écrit `docs/marque/` (SVG blanc et bleu),
-  `LogoBlanc.imageset` (iOS) et `drawable/logo_blanc.xml` (Android).
+  correctement. **Depuis le 28/12/2026, le logo est le N** (kit validé par
+  Ben, rangé tel quel dans `docs/marque/NexisHub-logo/`, seule source).
+  `outils/logo_nexis.py` ne dessine rien : il recopie ou traduit ce kit pour
+  l'icône iOS (`AppIcon-1024.png`), le logo écrit (`LogoBlanc.svg`,
+  `drawable/logo_blanc.xml`), l'icône adaptative et l'icône à thème
+  d'Android (`drawable/ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`),
+  la petite icône des notifications (`drawable/ic_notification.xml`), l'en-tête
+  du devis PDF (`backend/app/pdf/logo-nexishub.svg`) et l'icône de la console.
+  La CI échoue si l'un d'eux ne suit plus le kit (`--verifier`). Pour changer
+  le logo : remplacer le kit, relancer l'outil.
 - **Bienvenue « Constellation »** : huit carrés de services blancs, penchés,
   qui flottent lentement sur le bleu. À l'ouverture de l'app, chacun fait une
   fois le tour de ses objets (même rythme que « Quel service ? »). Les

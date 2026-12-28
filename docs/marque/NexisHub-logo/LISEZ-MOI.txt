@@ -1,0 +1,23 @@
+Logo NexisHub, le N validé (décembre 2026)
+
+1-logo-horizontal   le logo principal (site, factures, affiches)
+2-logo-vertical     pour les espaces carrés ou étroits
+3-symbole           le N seul, quand le nom est déjà écrit à côté
+4-icones-app        iPhone, Google Play et Android
+5-reseaux           photo de profil (WhatsApp, Facebook, LinkedIn)
+6-site-web          petite icône de l'onglet du navigateur
+
+Quel format choisir
+SVG   pour les designers et le site, net à toutes les tailles
+PDF   pour l'imprimeur
+PNG   pour Word, WhatsApp et les réseaux, fond transparent
+
+Couleurs
+Bleu Nexis   #0A63F0
+Halo         #0A8CFF
+Marine       #021937
+Sur bleu     #A9D3FF (la coche)
+Sur marine   #8FC6FF (le mot Hub)
+
+Police du nom : Unbounded ExtraBold, comme les titres de l'app (licence libre OFL).
+Dans les fichiers, le nom est déjà transformé en dessin, il n'y a rien à installer.

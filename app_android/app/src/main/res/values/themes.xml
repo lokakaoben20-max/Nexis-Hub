@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Lancement : bleu Nexis et monogramme blanc, comme l'icône. -->
+    <!-- Lancement : bleu NexisHub et le N de l'icône. -->
     <style name="Theme.NexisHub.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/nexis_brand</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <item name="postSplashScreenTheme">@style/Theme.NexisHub</item>
     </style>
 
