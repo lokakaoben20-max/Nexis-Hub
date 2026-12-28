@@ -722,16 +722,17 @@ struct SignupView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                SignupProgress(page: page).padding(.top, 4)
                 switch page {
                 case 0:
                     EntryHeading(title: heading, text: app.t("knowYouIntro"))
+                    SignupProgress(page: page).padding(.top, 16)
                     nameField(app.t("signupFirstName"), text: $draft.firstName, id: 0, content: .givenName)
                     nameField(app.t("signupLastName"), text: $draft.lastName, id: 1, content: .familyName)
                     pseudoField
                 case 1:
                     EntryHeading(title: heading, text: app.t("yourCommuneIntro"))
-                    EntryLabel(text: app.t("commune")).padding(.top, 24)
+                    SignupProgress(page: page).padding(.top, 16)
+                    EntryLabel(text: app.t("commune")).padding(.top, 8)
                     NavigationLink {
                         CommunePicker(selection: $draft.commune)
                     } label: {
@@ -753,7 +754,8 @@ struct SignupView: View {
                     .padding(.top, 6)
                 default:
                     EntryHeading(title: heading, text: app.t("needsIntro"))
-                    needsChips.padding(.top, 20)
+                    SignupProgress(page: page).padding(.top, 16)
+                    needsChips
                     termsCard.padding(.top, 22)
                     if failed {
                         Text(app.t("signupFailed")).font(.body(14)).foregroundStyle(Nexis.danger).padding(.top, 12)
