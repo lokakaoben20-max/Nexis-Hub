@@ -308,6 +308,16 @@
    "other": "Ekangami (matata) · mikolo {count} etikali"
   }
  },
+ "botCodeSub": {
+  "en": "The NexisHub bot writes to you in the chat",
+  "fr": "Le bot NexisHub vous écrit dans la conversation",
+  "ln": "Bot ya NexisHub ekokomela yo na lisolo"
+ },
+ "botNumberIntro": {
+  "en": "The NexisHub bot will message you on {channel} with your code.",
+  "fr": "Le bot NexisHub vous écrira sur {channel} avec votre code.",
+  "ln": "Bot ya NexisHub ekokomela yo na {channel} na code na yo."
+ },
  "btnArrived": {
   "en": "I've arrived",
   "fr": "Je suis arrivé",
@@ -1019,6 +1029,16 @@
   "fr": "Entrez le code",
   "ln": "Tya code"
  },
+ "entryContinue": {
+  "en": "Continue",
+  "fr": "Continuer",
+  "ln": "Kokoba"
+ },
+ "entrySkip": {
+  "en": "Skip",
+  "fr": "Passer",
+  "ln": "Koleka"
+ },
  "eveningHome": {
   "en": "Hello, {name}",
   "fr": "Bonsoir, {name}",
@@ -1324,6 +1344,16 @@
   "fr": "Missions en cours",
   "ln": "Ba mission oyo ezali kosalema"
  },
+ "knowYouIntro": {
+  "en": "A few words about you, so the app is truly yours.",
+  "fr": "Quelques mots sur vous, pour que l’app soit vraiment la vôtre.",
+  "ln": "Maloba moke na ntina na yo, mpo app ezala mpenza ya yo."
+ },
+ "knowYouTitle": {
+  "en": "Help us get to know you",
+  "fr": "Aidez-nous à vous connaître",
+  "ln": "Salisá biso toyeba yo"
+ },
  "language": {
   "en": "Language",
   "fr": "Langue",
@@ -1548,6 +1578,16 @@
   "fr": "Portefeuille",
   "ln": "Mbongo"
  },
+ "needsIntro": {
+  "en": "These services will come first on your home screen.",
+  "fr": "Ces services seront en avant sur votre accueil.",
+  "ln": "Misala oyo ekozala liboso na ebandeli na yo."
+ },
+ "needsTitle": {
+  "en": "What do you often need?",
+  "fr": "De quoi avez-vous souvent besoin ?",
+  "ln": "Ozalaka mingi na mposa ya nini ?"
+ },
  "neverAskCode": {
   "en": "We will never ask for this code by phone or message.",
   "fr": "Nous ne vous demanderons jamais ce code par téléphone ni par message.",
@@ -1743,6 +1783,11 @@
   "fr": "{phone} vérifié",
   "ln": "{phone} eyekwami"
  },
+ "numberVerifiedA11y": {
+  "en": "Number verified",
+  "fr": "Numéro vérifié",
+  "ln": "Nimero eyekwami"
+ },
  "offService": {
   "en": "Off duty",
   "fr": "Hors service",
@@ -1773,10 +1818,20 @@
   "fr": "Un instant…",
   "ln": "Zela moke…"
  },
+ "openChannel": {
+  "en": "Open {channel}",
+  "fr": "Ouvrir {channel}",
+  "ln": "Fungola {channel}"
+ },
  "optional": {
   "en": "optional",
   "fr": "facultatif",
   "ln": "ezali ntina te"
+ },
+ "optionalLabel": {
+  "en": "optional",
+  "fr": "facultatif",
+  "ln": "soki olingi"
  },
  "orgAccept": {
   "en": "I have read and accept",
@@ -3194,6 +3249,21 @@
   "fr": "{name} a répondu",
   "ln": "{name} azongisaki"
  },
+ "pseudoInfo": {
+  "en": "What the nickname is for",
+  "fr": "À quoi sert le pseudo",
+  "ln": "Nkombo ya kobenga esalelaka nini"
+ },
+ "pseudoLabel": {
+  "en": "Nickname",
+  "fr": "Pseudo",
+  "ln": "Nkombo ya kobenga"
+ },
+ "pseudoWhy": {
+  "en": "Your nickname is the name the app and providers use with you, in messages and on your reviews. Your real name is used for verification and receipts.",
+  "fr": "Le pseudo est le nom que l’app et les prestataires utilisent avec vous, dans les messages et sur vos avis. Votre vrai nom sert à la vérification et aux reçus.",
+  "ln": "Nkombo ya kobenga ezali nkombo oyo app mpe basali bakobenga yo na yango, na ba message mpe na makanisi na yo. Nkombo na yo ya solo esalelamaka mpo na kotalela mpe na ba reçu."
+ },
  "quickActions": {
   "en": "Quick actions",
   "fr": "Actions rapides",
@@ -3422,6 +3492,16 @@
   "en": "Get it by {channel} instead",
   "fr": "Recevoir plutôt par {channel}",
   "ln": "Kozwa na {channel} na esika"
+ },
+ "receiveMyCode": {
+  "en": "Get my code",
+  "fr": "Recevoir mon code",
+  "ln": "Kozwa code na ngai"
+ },
+ "receiveMyCodeIntro": {
+  "en": "A 6-digit code to check it’s you. Choose where to get it.",
+  "fr": "Un code à 6 chiffres pour vérifier que c’est bien vous. Choisissez où le recevoir.",
+  "ln": "Code ya bitángá 6 mpo na koyeba ete ezali yo. Pona esika okozwa yango."
  },
  "receiveRequests": {
   "en": "Receive requests",
@@ -4951,6 +5031,16 @@
   "en": "You reported it",
   "fr": "Vous avez signalé",
   "ln": "Oyebisaki"
+ },
+ "yourCommuneIntro": {
+  "en": "So we show you nearby professionals first.",
+  "fr": "Pour vous montrer d’abord les professionnels proches de vous.",
+  "ln": "Mpo na kolakisa yo liboso basali oyo bazali penepene na yo."
+ },
+ "yourCommuneTitle": {
+  "en": "Your commune",
+  "fr": "Votre commune",
+  "ln": "Commune na yo"
  },
  "yourNumber": {
   "en": "Your number",

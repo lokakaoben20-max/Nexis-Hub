@@ -437,7 +437,13 @@ fun ServicePills() {
     var catalog by remember { mutableStateOf(emptyList<CatalogService>()) }
     LaunchedEffect(Unit) { catalog = runCatching { app.repository.serviceCatalog() }.getOrDefault(emptyList()) }
     if (catalog.isEmpty()) return
-    val first = fanServices(catalog)
+    // Les services choisis à l'inscription passent en premier, en bleu plein
+    // (parcours d'entrée, choix de Ben du 2026-12-28).
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val mine = remember(catalog) {
+        com.nexishub.app.data.EntryChoices.services(context).mapNotNull { id -> catalog.firstOrNull { it.id == id } }
+    }
+    val first = mine + fanServices(catalog).filter { item -> mine.none { it.id == item.id } }
     val ordered = first + catalog.filter { item -> first.none { it.id == item.id } }
     androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
         Text(app.t("actionServices"), style = com.nexishub.app.ui.title(18, color = p.ink))
@@ -463,9 +469,10 @@ fun ServicePills() {
                 // Toutes les pastilles en bleu Nexis, comme Plomberie (choix de Ben du 2026-12-25).
                 val tint = Nexis.brand
                 val name = item.label(app.language)
+                val chosen = mine.any { it.id == item.id }
                 Box {
                     Row(
-                        Modifier.clip(CircleShape).background(tint.copy(alpha = if (dark) 0.3f else 0.12f))
+                        Modifier.clip(CircleShape).background(if (chosen) tint else tint.copy(alpha = if (dark) 0.3f else 0.12f))
                             .clickable(role = Role.Button) { app.pickService(RequestResumption.Service(item.id)) }
                             .semantics { contentDescription = if (item.isNew) app.t("fanNewService", "service" to name) else name }
                             .padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
@@ -473,7 +480,7 @@ fun ServicePills() {
                     ) {
                         ServiceTile(item, size = 30.dp, fill = Color.White)
                         Spacer(Modifier.width(8.dp))
-                        Text(name, style = body(14, FontWeight.SemiBold, if (dark) p.ink else tint), maxLines = 1)
+                        Text(name, style = body(14, FontWeight.SemiBold, if (chosen) Color.White else if (dark) p.ink else tint), maxLines = 1)
                     }
                     if (item.isNew) {
                         Box(

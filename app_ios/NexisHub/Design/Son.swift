@@ -10,6 +10,7 @@ final class NexisSound {
     static let shared = NexisSound()
 
     private var player: AVAudioPlayer?
+    private var validation: AVAudioPlayer?
 
     private init() {}
 
@@ -26,5 +27,22 @@ final class NexisSound {
         try? AVAudioSession.sharedInstance().setActive(true, options: [])
         player?.currentTime = 0
         player?.play()
+    }
+
+    /// Le numéro est vérifié : le son de validation du N (choix de Ben du
+    /// 2026-12-28), muet aussi en silencieux. Il ne dépend pas du réglage du
+    /// son de l'argent.
+    func validated() {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        if validation == nil {
+            guard let url = Bundle.main.url(forResource: "son_validation", withExtension: "wav") else { return }
+            validation = try? AVAudioPlayer(contentsOf: url)
+            validation?.volume = 0.8
+            validation?.prepareToPlay()
+        }
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        try? AVAudioSession.sharedInstance().setActive(true, options: [])
+        validation?.currentTime = 0
+        validation?.play()
     }
 }

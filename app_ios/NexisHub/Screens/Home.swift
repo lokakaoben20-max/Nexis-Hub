@@ -686,16 +686,17 @@ struct ServicePills: View {
                         ForEach(ordered) { item in
                             // Toutes les pastilles en bleu Nexis, comme Plomberie (choix de Ben du 2026-12-25).
                             let tint = Nexis.brand
+                            let chosen = mine.contains { $0.id == item.id }
                             Button { app.pickService(resuming: .service(item.id)) } label: {
                                 HStack(spacing: 8) {
                                     ServiceTile(item, size: 30, fill: .white)
                                     Text(item.name(app.language))
                                         .font(.body(14, .semibold, relativeTo: .subheadline))
-                                        .foregroundStyle(scheme == .dark ? Nexis.ink : tint)
+                                        .foregroundStyle(chosen ? Color.white : scheme == .dark ? Nexis.ink : tint)
                                         .lineLimit(1)
                                 }
                                 .padding(.leading, 4).padding(.trailing, 14).padding(.vertical, 4)
-                                .background(tint.opacity(scheme == .dark ? 0.3 : 0.12), in: Capsule())
+                                .background(chosen ? tint : tint.opacity(scheme == .dark ? 0.3 : 0.12), in: Capsule())
                                 .overlay(alignment: .topTrailing) {
                                     if item.isNew {
                                         Circle().fill(Nexis.danger).frame(width: 10, height: 10)
@@ -720,8 +721,15 @@ struct ServicePills: View {
         }
     }
 
+    /// Les services choisis à l'inscription passent en premier, en bleu plein
+    /// (parcours d'entrée, choix de Ben du 2026-12-28).
+    private var mine: [CatalogService] {
+        EntryChoices.services.compactMap { id in catalog.first { $0.id == id } }
+    }
+
     private var ordered: [CatalogService] {
-        let first = ServiceFanOrder.pick(catalog)
+        let chosen = mine
+        let first = chosen + ServiceFanOrder.pick(catalog).filter { item in !chosen.contains { $0.id == item.id } }
         return first + catalog.filter { item in !first.contains { $0.id == item.id } }
     }
 }

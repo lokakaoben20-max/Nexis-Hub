@@ -1,5 +1,17 @@
 package com.nexishub.app.screens
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalContext
+import com.nexishub.app.data.CatalogService
+import com.nexishub.app.data.EntryChoices
+import com.nexishub.app.ui.GhostN
+import com.nexishub.app.ui.NexisButton
+import com.nexishub.app.ui.NexisButtonKind
+import com.nexishub.app.ui.OpeningN
+import com.nexishub.app.ui.ServiceTile
+import com.nexishub.app.ui.ValidationN
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -137,24 +149,37 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 
-/** Étapes du parcours d'entrée. */
+/** Étapes du parcours d'entrée (maquette « NexisHub, parcours d'entrée »,
+ * choix de Ben du 2026-12-28) : la page « Recevoir mon code », le numéro, le
+ * code, le N validé, puis l'inscription en trois pages. Tout le monde
+ * s'inscrit comme client. */
 sealed interface EntryStep {
-    data class Phone(val login: Boolean) : EntryStep
+    data class Channel(val login: Boolean) : EntryStep
+    data class Phone(val login: Boolean, val channel: CodeChannel) : EntryStep
     data class Code(val phone: String, val channel: CodeChannel, val login: Boolean) : EntryStep
-    data class Signup(val phone: String) : EntryStep
+    data class Validated(val phone: String, val signedIn: Boolean) : EntryStep
+    data class Signup(val phone: String, val page: Int = 0) : EntryStep
 }
+
+/** L'ouverture ne joue qu'une fois par lancement de l'app. */
+private var openingPlayed = false
 
 @Composable
 fun EntryFlow(start: Capture?) {
+    val app = LocalApp.current
     val stack = remember {
         mutableStateListOf<EntryStep>().apply {
             when (start) {
-                Capture.PHONE -> add(EntryStep.Phone(login = false))
+                Capture.CHANNEL -> add(EntryStep.Channel(login = false))
+                Capture.PHONE -> add(EntryStep.Phone(login = false, channel = CodeChannel.WHATSAPP))
                 Capture.CODE -> {
-                    add(EntryStep.Phone(login = false))
+                    add(EntryStep.Phone(login = false, channel = CodeChannel.WHATSAPP))
                     add(EntryStep.Code("+243991112222", CodeChannel.WHATSAPP, login = false))
                 }
+                Capture.VALIDATED -> add(EntryStep.Validated("+243991112222", signedIn = false))
                 Capture.SIGNUP -> add(EntryStep.Signup("+243991112222"))
+                Capture.SIGNUP_COMMUNE -> add(EntryStep.Signup("+243991112222", page = 1))
+                Capture.SIGNUP_NEEDS -> add(EntryStep.Signup("+243991112222", page = 2))
                 else -> Unit
             }
         }
@@ -162,181 +187,78 @@ fun EntryFlow(start: Capture?) {
     BackHandler(enabled = stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
     val back: () -> Unit = { stack.removeAt(stack.lastIndex) }
     when (val step = stack.lastOrNull()) {
-        null -> WelcomeScreen(onStart = { stack.add(EntryStep.Phone(login = false)) }, onLogin = { stack.add(EntryStep.Phone(login = true)) })
-        is EntryStep.Phone -> PhoneScreen(step.login, back) { phone, channel -> stack.add(EntryStep.Code(phone, channel, step.login)) }
-        is EntryStep.Code -> CodeScreen(step, back, onSignup = { stack.add(EntryStep.Signup(step.phone)) }, onChangeNumber = back)
-        is EntryStep.Signup -> SignupScreen(step.phone, back)
+        null -> WelcomeScreen(onStart = { stack.add(EntryStep.Channel(login = false)) }, onLogin = { stack.add(EntryStep.Channel(login = true)) })
+        is EntryStep.Channel -> ChannelScreen(step.login, back) { channel -> stack.add(EntryStep.Phone(step.login, channel)) }
+        is EntryStep.Phone -> PhoneScreen(step.login, step.channel, back) { phone, channel -> stack.add(EntryStep.Code(phone, channel, step.login)) }
+        is EntryStep.Code -> CodeScreen(
+            step, back,
+            onValidated = { signedIn -> stack.add(EntryStep.Validated(step.phone, signedIn)) },
+            onSignup = { stack.add(EntryStep.Signup(step.phone)) },
+            onChangeNumber = back,
+        )
+        is EntryStep.Validated -> ValidationScreen {
+            if (app.capture == "validated") return@ValidationScreen
+            if (step.signedIn) {
+                app.signIn()
+            } else {
+                // Le N validé ne revient pas au retour : on remplace l'étape.
+                stack.removeAt(stack.lastIndex)
+                stack.add(EntryStep.Signup(step.phone))
+            }
+        }
+        is EntryStep.Signup -> SignupScreen(step.phone, step.page, back) { page ->
+            stack.add(EntryStep.Signup(step.phone, page))
+        }
+    }
+    if (!openingPlayed && start == null) {
+        val p = LocalPalette.current
+        var showing by remember { mutableStateOf(true) }
+        if (showing) {
+            OpeningN(p.bg, p.ink, if (p == com.nexishub.app.ui.NexisPalette.Dark) Nexis.halo else Nexis.brand) {
+                openingPlayed = true
+                showing = false
+            }
+        }
     }
 }
 
 // Bienvenue
 
+/** Le slogan reste en anglais dans toutes les langues (choix de Ben du 2026-12-28). */
+private const val SLOGAN = "Where trust meets service."
+
 @Composable
 private fun WelcomeScreen(onStart: () -> Unit, onLogin: () -> Unit) {
     val app = LocalApp.current
-    Box(Modifier.fillMaxSize().background(Nexis.heroGradient)) {
+    val p = LocalPalette.current
+    val dark = p == com.nexishub.app.ui.NexisPalette.Dark
+    Box(Modifier.fillMaxSize().background(p.bg)) {
+        // Le grand N en filigrane, qui déborde à droite (« le logo va en arrière-plan »).
+        GhostN(p.tileLine)
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(bottom = 12.dp)) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Image(
-                    painterResource(R.drawable.logo_blanc), contentDescription = "Nexis Hub",
-                    modifier = Modifier.height(20.dp).semantics { heading() },
+                    painterResource(if (dark) R.drawable.logo_couleur_sombre else R.drawable.logo_couleur_clair),
+                    contentDescription = "Nexis Hub",
+                    modifier = Modifier.height(22.dp).semantics { heading() },
                 )
                 Spacer(Modifier.weight(1f))
-                LanguageMenu(onBrand = true)
+                LanguageMenu()
             }
-            Galet(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp))
+            Spacer(Modifier.weight(1f))
             Column(Modifier.padding(horizontal = 24.dp)) {
-                androidx.compose.material3.Button(
-                    onClick = onStart,
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
-                    shape = CircleShape,
-                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Nexis.brand),
-                ) { Text(app.t("start"), style = body(16, FontWeight.SemiBold)) }
-                Spacer(Modifier.height(12.dp))
-                OutlinedButton(
-                    onClick = onLogin,
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
-                    shape = CircleShape,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
-                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color.White.copy(alpha = 0.14f), contentColor = Color.White,
-                    ),
-                ) { Text(app.t("haveAccount"), style = body(16, FontWeight.SemiBold)) }
+                Text(SLOGAN, style = title(32, FontWeight.SemiBold, p.ink).copy(lineHeight = 36.sp, letterSpacing = (-0.6).sp))
+                Text(app.t("welcomeIntro"), style = body(16, color = p.muted), modifier = Modifier.padding(top = 14.dp))
             }
-        }
-    }
-}
-
-/** Icônes de l'ouverture : variantes transparentes ouverture_2d_* produites par
- * outils/pictogrammes_ouverture.py. Même liste, même ordre que l'app iOS. */
-internal val OUVERTURE_ICONES = listOf(
-    R.drawable.ouverture_2d_plomberie,
-    R.drawable.ouverture_2d_electricite,
-    R.drawable.ouverture_2d_nettoyage,
-    R.drawable.ouverture_2d_coiffure,
-    R.drawable.ouverture_2d_climatisation,
-    R.drawable.ouverture_2d_peinture,
-    R.drawable.ouverture_2d_informatique,
-    R.drawable.ouverture_2d_jardinage,
-    R.drawable.ouverture_2d_demenagement,
-)
-
-/** Formes du galet, comme un border-radius CSS : rayons horizontaux des coins
- * (haut gauche, haut droit, bas droit, bas gauche) en part de la largeur, puis
- * rayons verticaux en part de la hauteur. Mêmes valeurs que l'app iOS. */
-private val GALET_FORMES = listOf(
-    floatArrayOf(0.42f, 0.58f, 0.63f, 0.37f, 0.41f, 0.44f, 0.56f, 0.59f),
-    floatArrayOf(0.58f, 0.42f, 0.38f, 0.62f, 0.52f, 0.61f, 0.39f, 0.48f),
-    floatArrayOf(0.36f, 0.64f, 0.55f, 0.45f, 0.62f, 0.38f, 0.62f, 0.38f),
-    floatArrayOf(0.63f, 0.37f, 0.48f, 0.52f, 0.39f, 0.55f, 0.45f, 0.61f),
-    floatArrayOf(0.47f, 0.53f, 0.66f, 0.34f, 0.55f, 0.42f, 0.58f, 0.45f),
-    floatArrayOf(0.55f, 0.45f, 0.34f, 0.66f, 0.44f, 0.63f, 0.37f, 0.56f),
-)
-private val GALET_ANGLES = listOf(-4f, 5f, -2f, 6f, -6f, 3f)
-private const val GALET_PAS_MS = 2_600L
-/** Mesures de la maquette, pour une scène de 390 × 330 dp. */
-private const val SCENE_LARGEUR = 390f
-private const val SCENE_HAUTEUR = 330f
-private val DEFORMATION = CubicBezierEasing(0.45f, 0f, 0.2f, 1f)
-
-/** Galet : rectangle aux quatre coins elliptiques, comme un border-radius CSS
- * à huit valeurs. Chaque coin est un quart d'ellipse en courbe de Bézier. */
-private class GaletShape(private val r: FloatArray) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val w = size.width
-        val h = size.height
-        val kappa = 0.5523f
-        val path = Path()
-        // Quart d'ellipse de (x0, y0) à (x1, y1) autour du coin (cx, cy).
-        fun coin(x0: Float, y0: Float, cx: Float, cy: Float, x1: Float, y1: Float) {
-            path.cubicTo(
-                x0 + (cx - x0) * kappa, y0 + (cy - y0) * kappa,
-                x1 + (cx - x1) * kappa, y1 + (cy - y1) * kappa,
-                x1, y1,
-            )
-        }
-        path.moveTo(r[0] * w, 0f)
-        path.lineTo(w - r[1] * w, 0f)
-        coin(w - r[1] * w, 0f, w, 0f, w, r[5] * h)
-        path.lineTo(w, h - r[6] * h)
-        coin(w, h - r[6] * h, w, h, w - r[2] * w, h)
-        path.lineTo(r[3] * w, h)
-        coin(r[3] * w, h, 0f, h, 0f, h - r[7] * h)
-        path.lineTo(0f, r[4] * h)
-        coin(0f, r[4] * h, 0f, 0f, r[0] * w, 0f)
-        path.close()
-        return Outline.Generic(path)
-    }
-}
-
-/** Les huit rayons d'une forme, animés vers la forme visée. */
-@Composable
-private fun animerForme(cible: FloatArray, reduceMotion: Boolean): FloatArray {
-    val spec = if (reduceMotion) snap<Float>() else tween(1_400, easing = DEFORMATION)
-    val rayons = FloatArray(8)
-    for (i in 0 until 8) rayons[i] = animateFloatAsState(cible[i], spec, label = "galet $i").value
-    return rayons
-}
-
-/** Ouverture « Galet » (maquette A choisie par Ben le 2026-12-12) : une seule
- * grande icône de service, sans carré, posée sur un galet blanc. Toutes les
- * 2,6 secondes l'icône passe au service suivant et le galet se déforme, avec
- * une ombre de galet plus claire qui bouge en décalé. Avec « Supprimer les
- * animations », l'icône reste la plomberie et rien ne bouge. */
-@Composable
-private fun Galet(modifier: Modifier = Modifier) {
-    val reduceMotion = rememberReduceMotion()
-    var etape by remember { mutableIntStateOf(0) }
-    LaunchedEffect(reduceMotion) {
-        if (reduceMotion) {
-            etape = 0
-        } else {
-            while (true) {
-                delay(GALET_PAS_MS)
-                etape += 1
-            }
-        }
-    }
-    val forme = etape % GALET_FORMES.size
-    val decale = etape % 2 == 1
-    val spec = if (reduceMotion) snap<Float>() else tween<Float>(1_400, easing = DEFORMATION)
-    val devant = animerForme(GALET_FORMES[forme], reduceMotion)
-    val derriere = animerForme(GALET_FORMES[(forme + 3) % GALET_FORMES.size], reduceMotion)
-    val angle by animateFloatAsState(GALET_ANGLES[forme], spec, label = "angle")
-    val decalageX by animateFloatAsState(if (decale) 14f else -12f, spec, label = "décalage x")
-    val decalageY by animateFloatAsState(if (decale) 10f else -8f, spec, label = "décalage y")
-    BoxWithConstraints(modifier.clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-        val k = minOf(1f, maxWidth.value / SCENE_LARGEUR, maxHeight.value / SCENE_HAUTEUR)
-        Box(
-            Modifier
-                .size((300 * k).dp, (290 * k).dp)
-                .graphicsLayer {
-                    translationX = decalageX * k * density
-                    translationY = decalageY * k * density
-                    rotationZ = -angle * 2
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 26.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton(app.t("start"), onStart)
+                NexisButton(onLogin, kind = NexisButtonKind.SECONDARY) {
+                    Text(app.t("haveAccount"), style = body(16, FontWeight.Bold))
                 }
-                .background(Color.White.copy(alpha = 0.16f), GaletShape(derriere)),
-        )
-        val formeDevant = GaletShape(devant)
-        Box(
-            Modifier
-                .size((262 * k).dp, (252 * k).dp)
-                .graphicsLayer { rotationZ = angle }
-                .shadow((18 * k).dp, formeDevant, ambientColor = Nexis.navy, spotColor = Nexis.navy)
-                .background(Color.White, formeDevant),
-        )
-        AnimatedContent(
-            targetState = OUVERTURE_ICONES[etape % OUVERTURE_ICONES.size],
-            transitionSpec = {
-                (fadeIn(tween(700)) + scaleIn(tween(700), initialScale = 0.82f)) togetherWith
-                    (fadeOut(tween(700)) + scaleOut(tween(700), targetScale = 0.82f))
-            },
-            label = "icône",
-        ) { icone ->
-            Image(painterResource(icone), contentDescription = null, modifier = Modifier.size((250 * k).dp))
+            }
         }
     }
 }
@@ -411,13 +333,6 @@ fun FormScreen(
     }
 }
 
-/** Carte blanche aux coins de 20, comme dans les maquettes. */
-@Composable
-private fun EntryCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val p = LocalPalette.current
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.surface)) { content() }
-}
-
 @Composable
 private fun EntryLabel(text: String, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
@@ -431,22 +346,44 @@ private val CodeChannel.displayName: String
         CodeChannel.SMS -> "SMS"
     }
 
-// Numéro (A2)
+/** Couleur et sous-titre de chaque moyen de recevoir le code. */
+private fun channelLook(channel: CodeChannel): Pair<ImageVector, Color> = when (channel) {
+    CodeChannel.WHATSAPP -> Icons.AutoMirrored.Rounded.Chat to Color(0xFF1F8F55)
+    CodeChannel.TELEGRAM -> Icons.AutoMirrored.Rounded.Send to Color(0xFF1F7FC4)
+    CodeChannel.SMS -> Icons.Rounded.Sms to Color(0xFF5B6680)
+}
+
+/** Carte blanche au trait fin et au rebord dessous, qui passe en bleu doux
+ * quand elle est choisie (style de l'app, choix de Ben du 2026-12-25). */
+@Composable
+private fun ChoiceCard(selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val p = LocalPalette.current
+    val shape = RoundedCornerShape(16.dp)
+    val rim = if (selected) Color(0xFF0645B8) else p.edgeRim
+    Box(
+        modifier.fillMaxWidth()
+            .drawBehind {
+                drawRoundRect(rim, topLeft = androidx.compose.ui.geometry.Offset(0f, 2.dp.toPx()), size = size,
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()))
+            }
+            .clip(shape)
+            .background(if (selected) p.soft else p.surface, shape)
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) Nexis.brand else p.edge, shape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+    ) { content() }
+}
+
+// Recevoir mon code (page à part, choix de Ben du 2026-12-28)
 
 @Composable
-private fun PhoneScreen(login: Boolean, onBack: () -> Unit, onSent: (String, CodeChannel) -> Unit) {
+private fun ChannelScreen(login: Boolean, onBack: () -> Unit, onPick: (CodeChannel) -> Unit) {
     val app = LocalApp.current
     val p = LocalPalette.current
-    val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
     // Canaux proposés par le serveur (tous ceux de la démonstration).
     var channels by remember { mutableStateOf(app.repository.codeChannels) }
     var loading by remember { mutableStateOf(true) }
-    var phone by rememberSaveable { mutableStateOf("") }
-    var picked by remember { mutableStateOf<CodeChannel?>(null) }
-    val channel = picked?.takeIf { it in channels } ?: channels.firstOrNull()
-    var sending by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    var picked by rememberSaveable { mutableStateOf<CodeChannel?>(null) }
 
     /** Canaux, communes et CGU en vigueur, avant d'aller plus loin. */
     suspend fun loadChannels() {
@@ -459,35 +396,94 @@ private fun PhoneScreen(login: Boolean, onBack: () -> Unit, onSent: (String, Cod
             // Le bouton « Réessayer » s'affiche.
         }
         channels = app.repository.codeChannels
+        if (app.capture == "channel" && picked == null) picked = channels.firstOrNull()
         loading = false
     }
     LaunchedEffect(Unit) { loadChannels() }
+
+    FormScreen(
+        heading = app.t("receiveMyCode"),
+        onBack = onBack,
+        intro = app.t("receiveMyCodeIntro"),
+        bottom = {
+            PrimaryButton(app.t("entryContinue"), enabled = picked in channels, onClick = { picked?.let(onPick) })
+        },
+    ) {
+        Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (channels.isEmpty() && !loading) {
+                Text(app.t("noCodeChannel"), style = body(14, color = p.muted))
+                TextButton(onClick = { scope.launch { loadChannels() } }) {
+                    Text(app.t("retry"), style = body(14, FontWeight.SemiBold, p.accent))
+                }
+            }
+            channels.forEach { item ->
+                val (icon, color) = channelLook(item)
+                val selected = picked == item
+                ChoiceCard(selected, onClick = { picked = item }) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Box(Modifier.size(46.dp).background(color, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(item.displayName, style = body(16, FontWeight.SemiBold, p.ink))
+                            Text(
+                                if (item == CodeChannel.SMS) app.t("smsSub") else app.t("botCodeSub"),
+                                style = body(13, color = p.muted),
+                            )
+                        }
+                        Box(
+                            Modifier.size(22.dp).border(if (selected) 7.dp else 2.dp, if (selected) Nexis.brand else p.edge, CircleShape),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Numéro (A2)
+
+@Composable
+private fun PhoneScreen(login: Boolean, channel: CodeChannel, onBack: () -> Unit, onSent: (String, CodeChannel) -> Unit) {
+    val app = LocalApp.current
+    val p = LocalPalette.current
+    val uriHandler = LocalUriHandler.current
+    var phone by rememberSaveable { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val parsed = DrcPhone.parse(phone)
     val focus = remember { FocusRequester() }
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val bot = channel != CodeChannel.SMS
 
     FormScreen(
         heading = if (login) app.t("signInTitle") else app.t("yourNumber"),
         onBack = onBack,
-        intro = app.t("yourNumberIntro"),
+        // Aujourd'hui le serveur demande le numéro aussi pour WhatsApp et
+        // Telegram : le bot vérifie que c'est le même que celui du compte.
+        intro = if (bot) app.t("botNumberIntro", "channel" to channel.displayName) else app.t("yourNumberIntro"),
         bottom = {
             PrimaryButton(
-                app.t("receiveCode"),
-                enabled = parsed.isValid && channel != null,
+                if (bot) app.t("openChannel", "channel" to channel.displayName) else app.t("receiveCode"),
+                enabled = parsed.isValid,
                 loading = sending,
                 onClick = {
-                    val chosen = channel
-                    if (chosen != null && parsed.isValid && !sending) {
+                    if (parsed.isValid && !sending) {
                         val number = parsed.e164
                         sending = true
                         failed = false
                         // Le serveur envoie le code ; on n'avance qu'une fois l'envoi confirmé.
                         scope.launch {
                             try {
-                                val link = app.repository.sendCode(number, chosen)
-                                onSent(number, chosen)
+                                val link = app.repository.sendCode(number, channel)
+                                onSent(number, channel)
                                 // Le code arrive dans Telegram ou WhatsApp : on l'ouvre.
                                 link?.let { openChannel(uriHandler, it) }
                             } catch (e: CancellationException) {
@@ -504,12 +500,18 @@ private fun PhoneScreen(login: Boolean, onBack: () -> Unit, onSent: (String, Cod
         },
     ) {
         EntryLabel(app.t("phone"), Modifier.padding(top = 24.dp))
-        val shape = RoundedCornerShape(18.dp)
+        val shape = RoundedCornerShape(14.dp)
         Row(
             Modifier.padding(top = 8.dp).fillMaxWidth()
-                .then(if (focused) Modifier.border(4.dp, Nexis.brand.copy(alpha = 0.12f), RoundedCornerShape(22.dp)).padding(4.dp) else Modifier.padding(4.dp))
-                .height(60.dp).clip(shape).background(p.surface, shape)
-                .border(if (focused) 2.dp else 1.dp, if (focused) Nexis.brand else p.line, shape)
+                .drawBehind {
+                    drawRoundRect(
+                        if (focused) Color(0xFF0645B8) else p.edgeRim,
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, 2.dp.toPx()), size = size,
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx()),
+                    )
+                }
+                .height(58.dp).clip(shape).background(p.surface, shape)
+                .border(if (focused) 1.5.dp else 1.dp, if (focused) Nexis.brand else p.edge, shape)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -535,43 +537,6 @@ private fun PhoneScreen(login: Boolean, onBack: () -> Unit, onSent: (String, Cod
         if (!parsed.prefixKnown) {
             Text(app.t("numberNotCongolese"), style = body(13, color = Nexis.danger), modifier = Modifier.padding(top = 8.dp))
         }
-        EntryLabel(app.t("receiveCodeBy"), Modifier.padding(top = 26.dp))
-        EntryCard(Modifier.padding(top = 8.dp)) {
-            if (channels.isEmpty() && !loading) {
-                Text(app.t("noCodeChannel"), style = body(14, color = p.muted), modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
-                TextButton(onClick = { scope.launch { loadChannels() } }, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)) {
-                    Text(app.t("retry"), style = body(14, FontWeight.SemiBold, p.accent))
-                }
-            }
-            channels.forEachIndexed { index, item ->
-                val (icon, color, sub) = when (item) {
-                    CodeChannel.WHATSAPP -> Triple(Icons.AutoMirrored.Rounded.Chat, Color(0xFF25D366), app.t("whatsappSub"))
-                    CodeChannel.TELEGRAM -> Triple(Icons.AutoMirrored.Rounded.Send, Color(0xFF229ED9), app.t("telegramSub"))
-                    CodeChannel.SMS -> Triple(Icons.Rounded.Sms, Color(0xFF5B667A), app.t("smsSub"))
-                }
-                Row(
-                    Modifier.fillMaxWidth()
-                        .selectable(selected = channel == item, enabled = !sending, role = Role.RadioButton, onClick = { picked = item })
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Box(Modifier.size(38.dp).background(color, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-                        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(item.displayName, style = body(16, FontWeight.SemiBold, p.ink))
-                        Text(sub, style = body(13, color = p.muted))
-                    }
-                    if (channel == item) {
-                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Nexis.brand, modifier = Modifier.size(26.dp))
-                    } else {
-                        Box(Modifier.padding(2.dp).size(22.dp).border(2.dp, pick(0xFFC9D0DB, 0xFF3A4A66), CircleShape))
-                    }
-                }
-                if (index < channels.lastIndex) HorizontalDivider(Modifier.padding(start = 68.dp), color = p.line)
-            }
-        }
         if (failed) Text(app.t("actionFailed"), style = body(14, color = Nexis.danger), modifier = Modifier.padding(top = 12.dp))
     }
 }
@@ -582,7 +547,7 @@ private fun PhoneScreen(login: Boolean, onBack: () -> Unit, onSent: (String, Cod
 private const val RESEND_DELAY = 60
 
 @Composable
-private fun CodeScreen(step: EntryStep.Code, onBack: () -> Unit, onSignup: () -> Unit, onChangeNumber: () -> Unit) {
+private fun CodeScreen(step: EntryStep.Code, onBack: () -> Unit, onValidated: (Boolean) -> Unit, onSignup: () -> Unit, onChangeNumber: () -> Unit) {
     val app = LocalApp.current
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
@@ -627,10 +592,11 @@ private fun CodeScreen(step: EntryStep.Code, onBack: () -> Unit, onSignup: () ->
         refusal = null
         scope.launch {
             try {
+                // Le N et sa coche, avec le son, puis l'accueil ou l'inscription.
                 when {
-                    app.repository.verifyCode(step.phone, digits) -> app.signIn()
+                    app.repository.verifyCode(step.phone, digits) -> onValidated(true)
                     step.login -> noAccount = true
-                    else -> onSignup()
+                    else -> onValidated(false)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -768,22 +734,97 @@ fun InfoLine(icon: ImageVector, text: String) {
     }
 }
 
-// Inscription (A4)
+// Le N validé, après le code
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SignupScreen(phone: String, onBack: () -> Unit) {
+private fun ValidationScreen(onDone: () -> Unit) {
+    val app = LocalApp.current
+    val p = LocalPalette.current
+    val dark = p == com.nexishub.app.ui.NexisPalette.Dark
+    Box(Modifier.fillMaxSize().background(p.bg), contentAlignment = Alignment.Center) {
+        ValidationN(p.ink, if (dark) Nexis.halo else Nexis.brand, app.t("numberVerifiedA11y"), onDone = onDone)
+    }
+}
+
+// Inscription (trois pages : qui vous êtes, votre commune, vos besoins)
+
+/** Champ du parcours : étiquette au-dessus, case blanche au trait fin et au
+ * rebord dessous, bleue quand on écrit dedans. */
+@Composable
+private fun EntryField(
+    label: @Composable () -> Unit,
+    value: String,
+    placeholder: String,
+    onChange: (String) -> Unit,
+    description: String,
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.Words,
+) {
+    val p = LocalPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(14.dp)
+    Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        label()
+        Box(
+            Modifier.fillMaxWidth()
+                .drawBehind {
+                    drawRoundRect(
+                        if (focused) Color(0xFF0645B8) else p.edgeRim,
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, 2.dp.toPx()), size = size,
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx()),
+                    )
+                }
+                .height(52.dp).clip(shape).background(p.surface, shape)
+                .border(if (focused) 1.5.dp else 1.dp, if (focused) Nexis.brand else p.edge, shape)
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (value.isEmpty()) Text(placeholder, style = body(16, FontWeight.Medium, p.muted))
+            BasicTextField(
+                value = value, onValueChange = onChange, singleLine = true,
+                textStyle = body(16, FontWeight.Medium, p.ink), cursorBrush = SolidColor(Nexis.brand),
+                keyboardOptions = KeyboardOptions(capitalization = capitalization),
+                interactionSource = interaction,
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = description },
+            )
+        }
+    }
+}
+
+/** Les trois traits en haut des pages de l'inscription. */
+@Composable
+private fun SignupProgress(page: Int) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().padding(bottom = 18.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        repeat(3) { i ->
+            Box(
+                Modifier.weight(1f).height(4.dp).clip(CircleShape)
+                    .background(if (i <= page) Nexis.brand.copy(alpha = if (i == page) 0.55f else 1f) else p.grey),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
     val app = LocalApp.current
     val p = LocalPalette.current
     val repo = app.repository
+    val context = LocalContext.current
+    var page by rememberSaveable { mutableIntStateOf(startPage) }
     var firstName by rememberSaveable { mutableStateOf("") }
     var lastName by rememberSaveable { mutableStateOf("") }
+    var pseudo by rememberSaveable { mutableStateOf("") }
+    var pseudoWhy by rememberSaveable { mutableStateOf(false) }
     var commune by rememberSaveable { mutableStateOf<String?>(null) }
     var communeMenu by remember { mutableStateOf(false) }
+    val chosen = remember { mutableStateListOf<String>() }
     var accepted by rememberSaveable { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var communes by remember { mutableStateOf(repo.communes) }
+    var catalog by remember { mutableStateOf(emptyList<CatalogService>()) }
     val scope = rememberCoroutineScope()
     var readingTerms by remember { mutableStateOf(false) }
     // Les communes viennent du serveur : rechargées si le réseau a manqué.
@@ -792,82 +833,93 @@ private fun SignupScreen(phone: String, onBack: () -> Unit) {
             runCatching { repo.prepare() }.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             communes = repo.communes
         }
+        if (app.capture == "signup-needs" && commune == null) commune = communes.firstOrNull()
     }
-    val complete = firstName.isNotBlank() && lastName.isNotBlank() && commune != null && accepted
+    LaunchedEffect(page) {
+        if (page == 2 && catalog.isEmpty()) {
+            catalog = runCatching { repo.serviceCatalog() }.getOrElse { if (it is CancellationException) throw it else emptyList() }
+            if (app.capture == "signup-needs" && chosen.isEmpty()) catalog.take(2).forEach { chosen.add(it.id) }
+        }
+    }
+    BackHandler(enabled = page > 0) { page -= 1 }
     val termsDate = repo.signupTermsVersion.format(DateTimeFormatter.ofPattern("dd/MM/yyyy", app.locale))
+    val namesDone = firstName.isNotBlank() && lastName.isNotBlank()
 
-    @Composable
-    fun FieldRow(label: String, value: @Composable () -> Unit) {
-        Row(Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = body(14, color = p.muted), modifier = Modifier.width(84.dp).clearAndSetSemantics { })
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { value() }
+    fun create() {
+        val place = commune
+        if (!namesDone || place == null || !accepted || sending) return
+        sending = true
+        failed = false
+        scope.launch {
+            try {
+                repo.registerClient(phone, firstName.trim(), lastName.trim(), place, repo.signupTermsVersion)
+                // Le pseudo et les besoins restent sur ce téléphone tant que le
+                // serveur ne les garde pas.
+                EntryChoices.save(context, pseudo, chosen.toList())
+                app.signIn()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed = true
+            } finally {
+                sending = false
+            }
         }
     }
 
-    @Composable
-    fun NameField(label: String, value: String, onChange: (String) -> Unit) {
-        FieldRow(label) {
-            if (value.isEmpty()) Text(label, style = body(16, FontWeight.Medium, p.muted))
-            BasicTextField(
-                value = value, onValueChange = onChange, singleLine = true,
-                textStyle = body(16, FontWeight.Medium, p.ink), cursorBrush = SolidColor(Nexis.brand),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
-            )
-        }
-    }
-
-    FormScreen(
-        heading = app.t("signupTitle"),
-        onBack = onBack,
-        bottom = {
-            PrimaryButton(app.t("signupCreateProfile"), enabled = complete, loading = sending, onClick = {
-                val chosen = commune
-                if (complete && chosen != null && !sending) {
-                    sending = true
-                    failed = false
-                    scope.launch {
-                        try {
-                            repo.registerClient(phone, firstName, lastName, chosen, if (accepted) repo.signupTermsVersion else null)
-                            app.signIn()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            failed = true
-                        } finally {
-                            sending = false
+    when (page) {
+        0 -> FormScreen(
+            heading = app.t("knowYouTitle"),
+            onBack = onBack,
+            intro = app.t("knowYouIntro"),
+            bottom = { PrimaryButton(app.t("entryContinue"), enabled = namesDone, onClick = { page = 1 }) },
+        ) {
+            Box(Modifier.padding(top = 16.dp)) { SignupProgress(0) }
+            EntryField({ EntryLabel(app.t("signupFirstName")) }, firstName, app.t("signupFirstName"), { firstName = it }, app.t("signupFirstName"))
+            EntryField({ EntryLabel(app.t("signupLastName")) }, lastName, app.t("signupLastName"), { lastName = it }, app.t("signupLastName"))
+            EntryField(
+                label = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        EntryLabel(app.t("pseudoLabel"))
+                        Text(app.t("optionalLabel"), style = body(13, color = p.muted))
+                        // Le « i » qui montre à quoi sert le pseudo (choix de Ben du 2026-12-28).
+                        Box(
+                            Modifier.size(22.dp).clip(CircleShape)
+                                .background(if (pseudoWhy) Nexis.brand else Color.Transparent, CircleShape)
+                                .border(1.4.dp, if (pseudoWhy) Nexis.brand else p.muted, CircleShape)
+                                .toggleable(pseudoWhy, role = Role.Button) { pseudoWhy = it }
+                                .semantics { contentDescription = app.t("pseudoInfo") },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("i", style = body(12, FontWeight.Bold, if (pseudoWhy) Color.White else p.muted).copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic))
                         }
                     }
-                }
-            })
-        },
-    ) {
-        Row(
-            Modifier.padding(top = 12.dp).background(pick(0xFFE6F4EC, 0xFF12301F), CircleShape).padding(horizontal = 11.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Nexis.ok, modifier = Modifier.size(16.dp))
-            Text(
-                app.t("numberVerified", "phone" to "+243 " + DrcPhone.parse(phone).formatted),
-                style = body(13, FontWeight.SemiBold, Nexis.ok),
+                },
+                value = pseudo, placeholder = "Papa Ben", onChange = { pseudo = it }, description = app.t("pseudoLabel"),
+                capitalization = KeyboardCapitalization.Sentences,
             )
+            if (pseudoWhy) {
+                Text(
+                    app.t("pseudoWhy"), style = body(13, color = p.muted),
+                    modifier = Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                        .background(p.soft).padding(horizontal = 12.dp, vertical = 10.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
         }
-        EntryCard(Modifier.padding(top = 22.dp)) {
-            NameField(app.t("signupFirstName"), firstName) { firstName = it; failed = false }
-            HorizontalDivider(Modifier.padding(start = 16.dp), color = p.line)
-            NameField(app.t("signupLastName"), lastName) { lastName = it; failed = false }
-            HorizontalDivider(Modifier.padding(start = 16.dp), color = p.line)
-            Box {
-                Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.Button) { communeMenu = true }
-                        .semantics(mergeDescendants = true) { },
-                ) {
-                    FieldRow(app.t("commune")) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(commune ?: "—", style = body(16, FontWeight.Medium, if (commune == null) p.muted else p.ink), modifier = Modifier.weight(1f))
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = app.t("commune"), tint = p.muted)
-                        }
+        1 -> FormScreen(
+            heading = app.t("yourCommuneTitle"),
+            onBack = { page = 0 },
+            intro = app.t("yourCommuneIntro"),
+            bottom = { PrimaryButton(app.t("entryContinue"), enabled = commune != null, onClick = { page = 2 }) },
+        ) {
+            Box(Modifier.padding(top = 16.dp)) { SignupProgress(1) }
+            EntryLabel(app.t("commune"), Modifier.padding(top = 8.dp))
+            Box(Modifier.padding(top = 6.dp)) {
+                ChoiceCard(selected = false, onClick = { communeMenu = true }) {
+                    Row(Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(commune ?: "—", style = body(16, FontWeight.Medium, if (commune == null) p.muted else p.ink), modifier = Modifier.weight(1f))
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = app.t("commune"), tint = p.muted)
                     }
                 }
                 DropdownMenu(expanded = communeMenu, onDismissRequest = { communeMenu = false }) {
@@ -875,40 +927,75 @@ private fun SignupScreen(phone: String, onBack: () -> Unit) {
                         DropdownMenuItem(text = { Text(item, style = body(15)) }, onClick = {
                             commune = item
                             communeMenu = false
-                            failed = false
                         })
                     }
                 }
             }
         }
-        EntryCard(Modifier.padding(top = 16.dp)) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(38.dp).background(p.soft, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Description, contentDescription = null, tint = Nexis.brand, modifier = Modifier.size(21.dp))
-                }
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(app.t("legalTerms"), style = body(15, FontWeight.SemiBold, p.ink))
-                    Text(app.t("termsVersion", "date" to termsDate), style = body(13, color = p.muted))
-                }
-                TextButton(onClick = { readingTerms = true }) {
-                    Text(app.t("signupReadTerms"), style = body(14, FontWeight.SemiBold, p.accent))
+        else -> FormScreen(
+            heading = app.t("needsTitle"),
+            onBack = { page = 1 },
+            intro = app.t("needsIntro"),
+            bottom = { PrimaryButton(app.t("signupCreateProfile"), enabled = accepted && commune != null && namesDone, loading = sending, onClick = { create() }) },
+        ) {
+            Box(Modifier.padding(top = 16.dp)) { SignupProgress(2) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                catalog.forEach { item ->
+                    val on = item.id in chosen
+                    val shape = CircleShape
+                    Row(
+                        Modifier
+                            .drawBehind {
+                                drawRoundRect(
+                                    if (on) Color(0xFF0645B8) else p.edgeRim,
+                                    topLeft = androidx.compose.ui.geometry.Offset(0f, 2.dp.toPx()), size = size,
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2),
+                                )
+                            }
+                            .clip(shape)
+                            .background(if (on) Nexis.brand else p.surface, shape)
+                            .border(1.dp, if (on) Nexis.brand else p.edge, shape)
+                            .toggleable(on, role = Role.Checkbox) { if (it) chosen.add(item.id) else chosen.remove(item.id) }
+                            .padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ServiceTile(item, size = 28.dp, fill = Color.White)
+                        Spacer(Modifier.width(8.dp))
+                        Text(item.label(app.language), style = body(14, FontWeight.SemiBold, if (on) Color.White else p.ink), maxLines = 1)
+                    }
                 }
             }
-            HorizontalDivider(Modifier.padding(start = 16.dp), color = p.line)
-            Row(
-                Modifier.fillMaxWidth().height(54.dp).toggleable(accepted, role = Role.Switch) { accepted = it }
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(app.t("signupAcceptTerms"), style = body(15, color = p.ink), modifier = Modifier.weight(1f))
-                NexisSwitch(checked = accepted, onCheckedChange = null)
+            Box(Modifier.padding(top = 22.dp).fillMaxWidth().nexisCard(p)) {
+                Column {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(38.dp).background(p.soft, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Description, contentDescription = null, tint = Nexis.brand, modifier = Modifier.size(21.dp))
+                        }
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(app.t("legalTerms"), style = body(15, FontWeight.SemiBold, p.ink))
+                            Text(app.t("termsVersion", "date" to termsDate), style = body(13, color = p.muted))
+                        }
+                        TextButton(onClick = { readingTerms = true }) {
+                            Text(app.t("signupReadTerms"), style = body(14, FontWeight.SemiBold, p.accent))
+                        }
+                    }
+                    HorizontalDivider(Modifier.padding(start = 16.dp), color = p.line)
+                    Row(
+                        Modifier.fillMaxWidth().height(54.dp).toggleable(accepted, role = Role.Switch) { accepted = it }
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(app.t("signupAcceptTerms"), style = body(15, color = p.ink), modifier = Modifier.weight(1f))
+                        NexisSwitch(checked = accepted, onCheckedChange = null)
+                    }
+                }
             }
+            if (failed) Text(app.t("signupFailed"), style = body(14, color = Nexis.danger), modifier = Modifier.padding(top = 12.dp))
+            Text(app.t("signupDemoNotice"), style = body(13, color = p.muted), modifier = Modifier.padding(top = 16.dp))
         }
-        if (failed) Text(app.t("signupFailed"), style = body(14, color = Nexis.danger), modifier = Modifier.padding(top = 12.dp))
-        Text(app.t("signupDemoNotice"), style = body(13, color = p.muted), modifier = Modifier.padding(top = 16.dp))
     }
     if (readingTerms) {
         ModalBottomSheet(onDismissRequest = { readingTerms = false }, containerColor = p.surface) {

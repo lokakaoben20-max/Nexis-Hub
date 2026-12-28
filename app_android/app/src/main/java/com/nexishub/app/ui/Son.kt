@@ -22,6 +22,8 @@ object NexisSound {
     private var pool: SoundPool? = null
     private var soundId = 0
     private var loaded = false
+    private var validationId = 0
+    private var validationLoaded = false
 
     /** Le réglage du Profil (ouvert par défaut). */
     var enabled by mutableStateOf(true)
@@ -37,8 +39,11 @@ object NexisSound {
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         pool = SoundPool.Builder().setMaxStreams(1).setAudioAttributes(attributes).build().also { sp ->
-            sp.setOnLoadCompleteListener { _, _, status -> loaded = status == 0 }
+            sp.setOnLoadCompleteListener { _, id, status ->
+                if (id == validationId) validationLoaded = status == 0 else loaded = status == 0
+            }
             soundId = sp.load(appContext, R.raw.son_securise, 1)
+            validationId = sp.load(appContext, R.raw.son_validation, 1)
         }
     }
 
@@ -51,6 +56,16 @@ object NexisSound {
     /** L'argent est sécurisé ou versé : à n'appeler qu'après la confirmation du serveur. */
     fun moneySecured() {
         if (enabled) play()
+    }
+
+    /** Le numéro est vérifié : le son de validation du N (choix de Ben du
+     * 2026-12-28), muet aussi en silencieux ou en vibreur. Il ne dépend pas du
+     * réglage du son de l'argent. */
+    fun validated() {
+        val ctx = context ?: return
+        val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        if (validationLoaded) pool?.play(validationId, 0.8f, 0.8f, 1, 0, 1f)
     }
 
     private fun play() {

@@ -235,9 +235,13 @@ enum class Capture(
     val provider: Boolean = false,
 ) {
     WELCOME(false, entry = "welcome"),
+    CHANNEL(false, entry = "channel"),
     PHONE(false, entry = "phone"),
     CODE(false, entry = "code"),
+    VALIDATED(false, entry = "validated"),
     SIGNUP(false, entry = "signup"),
+    SIGNUP_COMMUNE(false, entry = "signup-commune"),
+    SIGNUP_NEEDS(false, entry = "signup-needs"),
     HOME(true, tab = 0),
     MISSIONS(true, tab = 1),
     WALLET(true, tab = 2),
