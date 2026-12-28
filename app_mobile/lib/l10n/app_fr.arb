@@ -2041,5 +2041,9 @@
   "yourCommuneIntro": "Pour vous montrer d’abord les professionnels proches de vous.",
   "needsTitle": "De quoi avez-vous souvent besoin ?",
   "needsIntro": "Ces services seront en avant sur votre accueil.",
-  "numberVerifiedA11y": "Numéro vérifié"
+  "numberVerifiedA11y": "Numéro vérifié",
+  "photoStepTitle": "Une photo de vous",
+  "photoStepIntro": "Un visage rassure le client comme le professionnel. Vous pouvez la mettre plus tard.",
+  "entryLater": "Plus tard",
+  "photoStepChange": "Changer de photo"
 }

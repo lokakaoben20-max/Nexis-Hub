@@ -240,6 +240,7 @@ enum class Capture(
     CODE(false, entry = "code"),
     VALIDATED(false, entry = "validated"),
     SIGNUP(false, entry = "signup"),
+    SIGNUP_PHOTO(false, entry = "signup-photo"),
     SIGNUP_COMMUNE(false, entry = "signup-commune"),
     SIGNUP_NEEDS(false, entry = "signup-needs"),
     HOME(true, tab = 0),

@@ -1134,5 +1134,9 @@
   "yourCommuneIntro": "So we show you nearby professionals first.",
   "needsTitle": "What do you often need?",
   "needsIntro": "These services will come first on your home screen.",
-  "numberVerifiedA11y": "Number verified"
+  "numberVerifiedA11y": "Number verified",
+  "photoStepTitle": "A photo of you",
+  "photoStepIntro": "A face reassures clients and professionals alike. You can add it later.",
+  "entryLater": "Later",
+  "photoStepChange": "Change photo"
 }

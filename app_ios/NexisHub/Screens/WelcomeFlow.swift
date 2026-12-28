@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import PhotosUI
 
 /// Étapes du parcours d'entrée (maquette « NexisHub, parcours d'entrée »,
 /// choix de Ben du 2026-12-28) : la page « Recevoir mon code », le numéro, le
@@ -87,13 +88,15 @@ struct WelcomeView: View {
                 case "code": path = [.phone(login: false, channel: .whatsapp), .code(phone: "+243991112222", channel: .whatsapp, login: false)]
                 case "validated": path = [.validated(phone: "+243991112222", signedIn: false)]
                 case "signup": path = [.signup(phone: "+243991112222", page: 0)]
+                case "signup-photo":
+                    draft.firstName = "Grâce"; draft.lastName = "Mbuyi"
+                    path = (0...1).map { .signup(phone: "+243991112222", page: $0) }
                 case "signup-commune":
                     draft.firstName = "Grâce"; draft.lastName = "Mbuyi"
-                    path = [.signup(phone: "+243991112222", page: 0), .signup(phone: "+243991112222", page: 1)]
+                    path = (0...2).map { .signup(phone: "+243991112222", page: $0) }
                 case "signup-needs":
                     draft.firstName = "Grâce"; draft.lastName = "Mbuyi"; draft.commune = "Lemba"
-                    path = [.signup(phone: "+243991112222", page: 0), .signup(phone: "+243991112222", page: 1),
-                            .signup(phone: "+243991112222", page: 2)]
+                    path = (0...3).map { .signup(phone: "+243991112222", page: $0) }
                 default: break
                 }
             }
@@ -674,15 +677,15 @@ struct ValidatedView: View {
     }
 }
 
-// MARK: - Inscription (trois pages : qui vous êtes, votre commune, vos besoins)
+// MARK: - Inscription (quatre pages : qui vous êtes, votre photo, votre commune, vos besoins)
 
-/// Les trois traits en haut des pages de l'inscription.
+/// Les quatre traits en haut des pages de l'inscription.
 private struct SignupProgress: View {
     let page: Int
 
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(0..<3, id: \.self) { i in
+            ForEach(0..<4, id: \.self) { i in
                 Capsule()
                     .fill(i <= page ? Nexis.brand.opacity(i == page ? 0.55 : 1) : Nexis.grey)
                     .frame(height: 4)
@@ -705,6 +708,11 @@ struct SignupView: View {
     @State private var pseudoWhy = false
     @State private var catalog: [CatalogService] = []
     @FocusState private var field: Int?
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var camera = false
+    @State private var photoProblem: String?
+
+    private var cameraAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
 
     private var namesDone: Bool {
         !draft.firstName.trimmingCharacters(in: .whitespaces).isEmpty &&
@@ -714,7 +722,8 @@ struct SignupView: View {
     private var heading: String {
         switch page {
         case 0: return app.t("knowYouTitle")
-        case 1: return app.t("yourCommuneTitle")
+        case 1: return app.t("photoStepTitle")
+        case 2: return app.t("yourCommuneTitle")
         default: return app.t("needsTitle")
         }
     }
@@ -730,6 +739,16 @@ struct SignupView: View {
                     nameField(app.t("signupLastName"), text: $draft.lastName, id: 1, content: .familyName)
                     pseudoField
                 case 1:
+                    EntryHeading(title: heading, text: app.t("photoStepIntro"))
+                    SignupProgress(page: page).padding(.top, 16)
+                    photoPreview
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 24)
+                    if let photoProblem {
+                        Text(app.t(photoProblem)).font(.body(14)).foregroundStyle(Nexis.danger)
+                            .frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(.top, 16)
+                    }
+                case 2:
                     EntryHeading(title: heading, text: app.t("yourCommuneIntro"))
                     SignupProgress(page: page).padding(.top, 16)
                     EntryLabel(text: app.t("commune")).padding(.top, 8)
@@ -779,7 +798,9 @@ struct SignupView: View {
                         .nxProminentButton()
                         .disabled(!namesDone)
                 case 1:
-                    Button(app.t("entryContinue")) { path.append(.signup(phone: phone, page: 2)) }
+                    photoActions
+                case 2:
+                    Button(app.t("entryContinue")) { path.append(.signup(phone: phone, page: 3)) }
                         .nxProminentButton()
                         .disabled(draft.commune == nil)
                 default:
@@ -792,13 +813,27 @@ struct SignupView: View {
             .padding(.bottom, 8)
         }
         .task {
-            if page == 2 && catalog.isEmpty {
+            if page == 3 && catalog.isEmpty {
                 catalog = (try? await app.repository.serviceCatalog()) ?? []
                 if app.capture == "signup-needs" && draft.services.isEmpty { draft.services = catalog.prefix(2).map(\.id) }
             }
-            if page == 1 && app.repository.communes.isEmpty { try? await app.repository.prepare() }
+            if page == 2 && app.repository.communes.isEmpty { try? await app.repository.prepare() }
         }
         .onChange(of: [draft.firstName, draft.lastName]) { failed = false }
+        .fullScreenCover(isPresented: $camera) {
+            CameraPicker { image in keepPhoto(image) }.ignoresSafeArea()
+        }
+        .onChange(of: pickerItem) { _, picked in
+            guard let picked else { return }
+            Task {
+                if let data = try? await picked.loadTransferable(type: Data.self), let image = UIImage(data: data) {
+                    keepPhoto(image)
+                } else {
+                    photoProblem = "photoSendFailed"
+                }
+                pickerItem = nil
+            }
+        }
         .sheet(isPresented: $readingTerms) {
             NavigationStack {
                 ScrollView {
@@ -876,6 +911,72 @@ struct SignupView: View {
             }
         }
         .padding(.top, 16)
+    }
+
+    /// Le rond de la photo : la photo choisie, ou les initiales.
+    private var photoPreview: some View {
+        ZStack {
+            Circle().fill(Nexis.soft)
+            if let image = draft.photoImage {
+                Image(uiImage: image).resizable().scaledToFill()
+                    .accessibilityLabel(app.t("photoProfileTitle"))
+            } else {
+                let initials = (draft.firstName.prefix(1) + draft.lastName.prefix(1)).uppercased()
+                Text(initials.isEmpty ? "?" : initials)
+                    .font(.title(56)).foregroundStyle(Nexis.brand)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(width: 180, height: 180)
+        .clipShape(Circle())
+        .padding(8)
+        .overlay(Circle().strokeBorder(draft.photoImage == nil ? Nexis.edge : Nexis.brand, lineWidth: 2))
+    }
+
+    /// Prendre ou choisir la photo, ou la laisser pour plus tard.
+    @ViewBuilder
+    private var photoActions: some View {
+        VStack(spacing: 10) {
+            if draft.photoImage == nil {
+                if cameraAvailable {
+                    Button { photoProblem = nil; camera = true } label: { WideLabel(text: app.t("photoTake"), systemImage: "camera.fill") }
+                        .nxProminentButton()
+                }
+                if cameraAvailable {
+                    PhotosPicker(selection: $pickerItem, matching: .images) {
+                        WideLabel(text: app.t("photoChoose"), systemImage: "photo.on.rectangle")
+                    }
+                    .nxSecondaryButton()
+                } else {
+                    PhotosPicker(selection: $pickerItem, matching: .images) {
+                        WideLabel(text: app.t("photoChoose"), systemImage: "photo.on.rectangle")
+                    }
+                    .nxProminentButton()
+                }
+                Button(app.t("entryLater")) { path.append(.signup(phone: phone, page: 2)) }
+                    .font(.body(15, .semibold))
+                    .foregroundStyle(Nexis.muted)
+                    .frame(minHeight: 44)
+            } else {
+                Button(app.t("entryContinue")) { path.append(.signup(phone: phone, page: 2)) }
+                    .nxProminentButton()
+                PhotosPicker(selection: $pickerItem, matching: .images) {
+                    WideLabel(text: app.t("photoStepChange"), systemImage: "photo.on.rectangle")
+                }
+                .nxSecondaryButton()
+            }
+        }
+    }
+
+    /// Garde la photo recadrée en carré ; elle part une fois le compte créé.
+    private func keepPhoto(_ image: UIImage) {
+        guard let jpeg = image.profileJPEG() else {
+            photoProblem = "photoTooSmall"
+            return
+        }
+        photoProblem = nil
+        draft.photo = jpeg
+        draft.photoImage = UIImage(data: jpeg) ?? image
     }
 
     /// Les services en pastilles : touchés, ils passent en bleu plein et
@@ -960,6 +1061,11 @@ struct SignupView: View {
                 // Le pseudo et les besoins restent sur ce téléphone tant que le
                 // serveur ne les garde pas.
                 EntryChoices.save(pseudo: draft.pseudo, services: draft.services)
+                // La photo part une fois le compte créé. Si elle ne part pas,
+                // elle reste à ajouter depuis le Profil.
+                if let photo = draft.photo, let state = try? await repo.setProfilePhoto(photo) {
+                    app.showMyPhoto(photo, state: state)
+                }
                 app.signIn()
             } catch {
                 failed = true

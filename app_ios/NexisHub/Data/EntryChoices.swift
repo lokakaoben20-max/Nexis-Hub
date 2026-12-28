@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 /// Ce que la personne a dit d'elle à l'inscription et que le serveur ne garde
 /// pas encore : son pseudo et les services dont elle a souvent besoin. Gardés
@@ -35,4 +36,7 @@ final class SignupDraft {
     var commune: String?
     var services: [String] = []
     var accepted = false
+    /// La photo choisie (JPEG carré) : elle part au serveur une fois le compte créé.
+    var photo: Data?
+    var photoImage: UIImage?
 }

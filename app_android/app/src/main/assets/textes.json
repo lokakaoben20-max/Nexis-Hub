@@ -1034,6 +1034,11 @@
   "fr": "Continuer",
   "ln": "Kokoba"
  },
+ "entryLater": {
+  "en": "Later",
+  "fr": "Plus tard",
+  "ln": "Na sima"
+ },
  "entrySkip": {
   "en": "Skip",
   "fr": "Passer",
@@ -3016,6 +3021,21 @@
   "en": "Sending the photo…",
   "fr": "Envoi de la photo…",
   "ln": "Foto ezali kokende…"
+ },
+ "photoStepChange": {
+  "en": "Change photo",
+  "fr": "Changer de photo",
+  "ln": "Kobongola foto"
+ },
+ "photoStepIntro": {
+  "en": "A face reassures clients and professionals alike. You can add it later.",
+  "fr": "Un visage rassure le client comme le professionnel. Vous pouvez la mettre plus tard.",
+  "ln": "Elongi ekitisaka motema ya mosombi lokola ya mosali. Okoki kotya yango na sima."
+ },
+ "photoStepTitle": {
+  "en": "A photo of you",
+  "fr": "Une photo de vous",
+  "ln": "Foto na yo"
  },
  "photoTake": {
   "en": "Take a photo",

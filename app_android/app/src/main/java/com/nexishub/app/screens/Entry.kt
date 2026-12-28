@@ -12,6 +12,11 @@ import com.nexishub.app.ui.NexisButtonKind
 import com.nexishub.app.ui.OpeningN
 import com.nexishub.app.ui.ServiceTile
 import com.nexishub.app.ui.ValidationN
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -178,8 +183,9 @@ fun EntryFlow(start: Capture?) {
                 }
                 Capture.VALIDATED -> add(EntryStep.Validated("+243991112222", signedIn = false))
                 Capture.SIGNUP -> add(EntryStep.Signup("+243991112222"))
-                Capture.SIGNUP_COMMUNE -> add(EntryStep.Signup("+243991112222", page = 1))
-                Capture.SIGNUP_NEEDS -> add(EntryStep.Signup("+243991112222", page = 2))
+                Capture.SIGNUP_PHOTO -> add(EntryStep.Signup("+243991112222", page = 1))
+                Capture.SIGNUP_COMMUNE -> add(EntryStep.Signup("+243991112222", page = 2))
+                Capture.SIGNUP_NEEDS -> add(EntryStep.Signup("+243991112222", page = 3))
                 else -> Unit
             }
         }
@@ -745,7 +751,7 @@ private fun ValidationScreen(onDone: () -> Unit) {
     }
 }
 
-// Inscription (trois pages : qui vous êtes, votre commune, vos besoins)
+// Inscription (quatre pages : qui vous êtes, votre photo, votre commune, vos besoins)
 
 /** Champ du parcours : étiquette au-dessus, case blanche au trait fin et au
  * rebord dessous, bleue quand on écrit dedans. */
@@ -790,12 +796,12 @@ private fun EntryField(
     }
 }
 
-/** Les trois traits en haut des pages de l'inscription. */
+/** Les quatre traits en haut des pages de l'inscription. */
 @Composable
 private fun SignupProgress(page: Int) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().padding(bottom = 18.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        repeat(3) { i ->
+        repeat(4) { i ->
             Box(
                 Modifier.weight(1f).height(4.dp).clip(CircleShape)
                     .background(if (i <= page) Nexis.brand.copy(alpha = if (i == page) 0.55f else 1f) else p.grey),
@@ -826,6 +832,35 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
     var catalog by remember { mutableStateOf(emptyList<CatalogService>()) }
     val scope = rememberCoroutineScope()
     var readingTerms by remember { mutableStateOf(false) }
+    // La photo choisie attend que le compte existe pour partir au serveur.
+    var photoJpeg by remember { mutableStateOf<ByteArray?>(null) }
+    var photoImage by remember { mutableStateOf<ImageBitmap?>(null) }
+    var photoProblem by remember { mutableStateOf<String?>(null) }
+    var photoBusy by remember { mutableStateOf(false) }
+    val sources = rememberPhotoSources(
+        onPicked = { uri, temporaryFile ->
+            photoBusy = true
+            photoProblem = null
+            scope.launch {
+                try {
+                    val image = readPickedPhoto(context, uri, maxSide = 1600)
+                    val jpeg = image?.let { profileJpeg(it) }
+                    when {
+                        image == null -> photoProblem = "photoSendFailed"
+                        jpeg == null -> photoProblem = "photoTooSmall"
+                        else -> {
+                            photoJpeg = jpeg
+                            photoImage = image.asImageBitmap()
+                        }
+                    }
+                } finally {
+                    temporaryFile?.delete()
+                    photoBusy = false
+                }
+            }
+        },
+        onError = { photoProblem = it },
+    )
     // Les communes viennent du serveur : rechargées si le réseau a manqué.
     LaunchedEffect(Unit) {
         if (communes.isEmpty()) {
@@ -835,7 +870,7 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
         if (app.capture == "signup-needs" && commune == null) commune = communes.firstOrNull()
     }
     LaunchedEffect(page) {
-        if (page == 2 && catalog.isEmpty()) {
+        if (page == 3 && catalog.isEmpty()) {
             catalog = runCatching { repo.serviceCatalog() }.getOrElse { if (it is CancellationException) throw it else emptyList() }
             if (app.capture == "signup-needs" && chosen.isEmpty()) catalog.take(2).forEach { chosen.add(it.id) }
         }
@@ -855,6 +890,18 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
                 // Le pseudo et les besoins restent sur ce téléphone tant que le
                 // serveur ne les garde pas.
                 EntryChoices.save(context, pseudo, chosen.toList())
+                // La photo part une fois le compte créé. Si elle ne part pas,
+                // elle reste à ajouter depuis le Profil.
+                photoJpeg?.let { jpeg ->
+                    try {
+                        val state = repo.setProfilePhoto(jpeg)
+                        app.showMyPhoto(photoImage, state)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // Le compte est créé : on continue sans la photo.
+                    }
+                }
                 app.signIn()
             } catch (e: CancellationException) {
                 throw e
@@ -907,12 +954,60 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
             }
         }
         1 -> FormScreen(
-            heading = app.t("yourCommuneTitle"),
+            heading = app.t("photoStepTitle"),
             onBack = { page = 0 },
-            intro = app.t("yourCommuneIntro"),
-            bottom = { PrimaryButton(app.t("entryContinue"), enabled = commune != null, onClick = { page = 2 }) },
+            intro = app.t("photoStepIntro"),
+            bottom = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (photoImage == null) {
+                        if (sources.hasCamera) {
+                            PrimaryButton(app.t("photoTake"), { photoProblem = null; sources.takePhoto() }, icon = Icons.Rounded.PhotoCamera, enabled = !photoBusy)
+                        }
+                        NexisButton({ photoProblem = null; sources.choosePhoto() }, enabled = !photoBusy, kind = if (sources.hasCamera) NexisButtonKind.SECONDARY else NexisButtonKind.PRIMARY) {
+                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(app.t("photoChoose"), style = body(16, FontWeight.Bold))
+                        }
+                        TextButton(onClick = { page = 2 }, modifier = Modifier.fillMaxWidth()) {
+                            Text(app.t("entryLater"), style = body(15, FontWeight.SemiBold, p.muted))
+                        }
+                    } else {
+                        PrimaryButton(app.t("entryContinue"), { page = 2 })
+                        NexisButton({ photoProblem = null; sources.choosePhoto() }, enabled = !photoBusy, kind = NexisButtonKind.SECONDARY) {
+                            Text(app.t("photoStepChange"), style = body(16, FontWeight.Bold))
+                        }
+                    }
+                }
+            },
         ) {
             Box(Modifier.padding(top = 16.dp)) { SignupProgress(1) }
+            Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
+                val ring = if (photoImage != null) Nexis.brand else p.edge
+                Box(
+                    Modifier.size(196.dp).border(2.dp, ring, CircleShape).padding(8.dp).clip(CircleShape).background(p.soft),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val shown = photoImage
+                    if (shown != null) {
+                        Image(shown, contentDescription = app.t("photoProfileTitle"), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    } else {
+                        val initials = (firstName.trim().take(1) + lastName.trim().take(1)).uppercase()
+                        Text(initials.ifEmpty { "?" }, style = title(56, color = Nexis.brand), modifier = Modifier.clearAndSetSemantics { })
+                    }
+                    if (photoBusy) CircularProgressIndicator(Modifier.size(36.dp), color = Nexis.brand, strokeWidth = 3.dp)
+                }
+            }
+            photoProblem?.let {
+                Text(app.t(it), style = body(14, color = Nexis.danger), modifier = Modifier.padding(top = 16.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            }
+        }
+        2 -> FormScreen(
+            heading = app.t("yourCommuneTitle"),
+            onBack = { page = 1 },
+            intro = app.t("yourCommuneIntro"),
+            bottom = { PrimaryButton(app.t("entryContinue"), enabled = commune != null, onClick = { page = 3 }) },
+        ) {
+            Box(Modifier.padding(top = 16.dp)) { SignupProgress(2) }
             EntryLabel(app.t("commune"), Modifier.padding(top = 8.dp))
             Box(Modifier.padding(top = 6.dp)) {
                 ChoiceCard(selected = false, onClick = { communeMenu = true }) {
@@ -933,11 +1028,11 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
         }
         else -> FormScreen(
             heading = app.t("needsTitle"),
-            onBack = { page = 1 },
+            onBack = { page = 2 },
             intro = app.t("needsIntro"),
             bottom = { PrimaryButton(app.t("signupCreateProfile"), enabled = accepted && commune != null && namesDone, loading = sending, onClick = { create() }) },
         ) {
-            Box(Modifier.padding(top = 16.dp)) { SignupProgress(2) }
+            Box(Modifier.padding(top = 16.dp)) { SignupProgress(3) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 catalog.forEach { item ->
                     val on = item.id in chosen

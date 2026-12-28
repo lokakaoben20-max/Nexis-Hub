@@ -1134,5 +1134,9 @@
   "yourCommuneIntro": "Mpo na kolakisa yo liboso basali oyo bazali penepene na yo.",
   "needsTitle": "Ozalaka mingi na mposa ya nini ?",
   "needsIntro": "Misala oyo ekozala liboso na ebandeli na yo.",
-  "numberVerifiedA11y": "Nimero eyekwami"
+  "numberVerifiedA11y": "Nimero eyekwami",
+  "photoStepTitle": "Foto na yo",
+  "photoStepIntro": "Elongi ekitisaka motema ya mosombi lokola ya mosali. Okoki kotya yango na sima.",
+  "entryLater": "Na sima",
+  "photoStepChange": "Kobongola foto"
 }
