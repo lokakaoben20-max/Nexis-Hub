@@ -206,9 +206,8 @@ fun EntryFlow(start: Capture?) {
                 stack.add(EntryStep.Signup(step.phone))
             }
         }
-        is EntryStep.Signup -> SignupScreen(step.phone, step.page, back) { page ->
-            stack.add(EntryStep.Signup(step.phone, page))
-        }
+        // Les trois pages de l'inscription se suivent dans le même écran.
+        is EntryStep.Signup -> SignupScreen(step.phone, step.page, back)
     }
     if (!openingPlayed && start == null) {
         val p = LocalPalette.current
