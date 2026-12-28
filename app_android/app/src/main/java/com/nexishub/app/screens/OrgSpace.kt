@@ -2,6 +2,8 @@
 
 package com.nexishub.app.screens
 
+import androidx.compose.foundation.layout.height
+import com.nexishub.app.R
 import androidx.compose.ui.graphics.SolidColor
 import com.nexishub.app.ui.rememberGeste
 import com.nexishub.app.ui.BulleIcone
@@ -1118,7 +1120,14 @@ fun AboutScreen() {
             Modifier.fillMaxWidth().nexisCard(p).padding(vertical = 22.dp, horizontal = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("NexisHub", style = title(30, color = p.ink))
+            // Le nouveau logo, le N validé (28 décembre 2026).
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(
+                    if (p == com.nexishub.app.ui.NexisPalette.Dark) R.drawable.logo_couleur_sombre else R.drawable.logo_couleur_clair,
+                ),
+                contentDescription = "NexisHub",
+                modifier = Modifier.height(34.dp).padding(bottom = 4.dp),
+            )
             Text(app.t("slogan"), style = body(15, FontWeight.Medium, p.muted), textAlign = TextAlign.Center)
             Pill(PillTone.INFO, app.t("aboutVersion", "version" to version))
         }
