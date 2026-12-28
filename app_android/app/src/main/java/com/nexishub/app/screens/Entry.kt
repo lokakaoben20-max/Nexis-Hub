@@ -818,8 +818,9 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
     val repo = app.repository
     val context = LocalContext.current
     var page by rememberSaveable { mutableIntStateOf(startPage) }
-    var firstName by rememberSaveable { mutableStateOf("") }
-    var lastName by rememberSaveable { mutableStateOf("") }
+    // Les captures ouvrent directement une page plus loin : un nom d'exemple, comme sur iPhone.
+    var firstName by rememberSaveable { mutableStateOf(if (startPage > 0) "Grâce" else "") }
+    var lastName by rememberSaveable { mutableStateOf(if (startPage > 0) "Mbuyi" else "") }
     var pseudo by rememberSaveable { mutableStateOf("") }
     var pseudoWhy by rememberSaveable { mutableStateOf(false) }
     var commune by rememberSaveable { mutableStateOf<String?>(null) }
