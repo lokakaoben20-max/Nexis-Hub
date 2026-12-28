@@ -19,12 +19,11 @@ struct WelcomeView: View {
                 Nexis.heroGradient.ignoresSafeArea()
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
-                        // Le nouveau logo, le N validé (28 décembre 2026).
                         Image("LogoBlanc")
                             .resizable()
                             .scaledToFit()
-                            .frame(height: 22)
-                            .accessibilityLabel("NexisHub")
+                            .frame(height: 20)
+                            .accessibilityLabel("Nexis Hub")
                             .accessibilityAddTraits(.isHeader)
                         Spacer()
                         LanguageMenu(onBrand: true)

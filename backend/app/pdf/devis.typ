@@ -30,7 +30,7 @@
 #grid(
   columns: (1fr, auto),
   align: (left + horizon, right + horizon),
-  image("logo-nexis-hub-bleu.svg", height: 5.2mm, alt: "NexisHub"),
+  image("logo-nexishub.svg", height: 6.2mm, alt: "NexisHub"),
   text(size: 9pt, fill: muted, data.version),
 )
 #v(9mm)
