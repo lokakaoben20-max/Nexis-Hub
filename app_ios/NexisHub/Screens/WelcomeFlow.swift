@@ -711,6 +711,12 @@ struct SignupView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var camera = false
     @State private var photoProblem: String?
+    // « Utiliser ma position » : la commune se cherche sur le téléphone, dans
+    // la carte OpenStreetMap rangée dans l'app ; la position ne part nulle part.
+    @State private var finder: OneShotLocation?
+    @State private var locating = false
+    @State private var foundCommune: String?
+    @State private var locationProblem: String?
 
     private var cameraAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
 
@@ -725,6 +731,46 @@ struct SignupView: View {
         case 1: return app.t("photoStepTitle")
         case 2: return app.t("yourCommuneTitle")
         default: return app.t("needsTitle")
+        }
+    }
+
+    private var locationButton: some View {
+        let shown = foundCommune.flatMap { $0 == draft.commune ? $0 : nil }
+        return Button { locate() } label: {
+            HStack(spacing: 8) {
+                if locating {
+                    ProgressView()
+                } else {
+                    Image(systemName: shown == nil ? "location.fill" : "checkmark.circle.fill").foregroundStyle(Nexis.accent)
+                }
+                Text(locating ? app.t("communeLocating") : shown.map { app.t("communeLocationFound", ["commune": $0]) } ?? app.t("communeUseLocation"))
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .nxSecondaryButton()
+        .disabled(locating)
+    }
+
+    private func locate() {
+        locating = true
+        locationProblem = nil
+        Task {
+            let finder = self.finder ?? OneShotLocation()
+            self.finder = finder
+            do {
+                // Une position approximative suffit pour une commune.
+                let found = try await finder.current(maxAccuracy: 3000)
+                if let name = CommuneMap.commune(latitude: found.coordinate.latitude, longitude: found.coordinate.longitude),
+                   app.repository.communes.contains(name) {
+                    draft.commune = name
+                    foundCommune = name
+                } else {
+                    locationProblem = "communeOutside"
+                }
+            } catch {
+                locationProblem = "communeLocationFailed"
+            }
+            locating = false
         }
     }
 
@@ -751,7 +797,17 @@ struct SignupView: View {
                 case 2:
                     EntryHeading(title: heading, text: app.t("yourCommuneIntro"))
                     SignupProgress(page: page).padding(.top, 16)
-                    EntryLabel(text: app.t("commune")).padding(.top, 8)
+                    locationButton.padding(.top, 8)
+                    if let locationProblem {
+                        Text(app.t(locationProblem)).font(.body(14)).foregroundStyle(Nexis.danger).padding(.top, 10)
+                    }
+                    HStack(spacing: 12) {
+                        Rectangle().fill(Nexis.edge).frame(height: 1)
+                        Text(app.t("orLabel")).font(.body(13, .medium)).foregroundStyle(Nexis.muted)
+                        Rectangle().fill(Nexis.edge).frame(height: 1)
+                    }
+                    .padding(.vertical, 14)
+                    EntryLabel(text: app.t("communeChoose"))
                     NavigationLink {
                         CommunePicker(selection: $draft.commune)
                     } label: {
@@ -771,6 +827,8 @@ struct SignupView: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 6)
+                    Text(app.t("communeLocationPrivate")).font(.body(13)).foregroundStyle(Nexis.muted).padding(.top, 12)
+                    Text(app.t("osmCredit")).font(.body(11)).foregroundStyle(Nexis.muted).padding(.top, 18)
                 default:
                     EntryHeading(title: heading, text: app.t("needsIntro"))
                     SignupProgress(page: page).padding(.top, 16)

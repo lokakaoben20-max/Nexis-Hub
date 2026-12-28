@@ -13,6 +13,11 @@ import com.nexishub.app.ui.OpeningN
 import com.nexishub.app.ui.ServiceTile
 import com.nexishub.app.ui.ValidationN
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.nexishub.app.data.CommuneMap
+import com.nexishub.app.data.OneShotLocation
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -825,6 +830,11 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
     var pseudoWhy by rememberSaveable { mutableStateOf(false) }
     var commune by rememberSaveable { mutableStateOf<String?>(null) }
     var communeMenu by remember { mutableStateOf(false) }
+    // « Utiliser ma position » : la commune se cherche sur le téléphone, dans
+    // la carte OpenStreetMap rangée dans l'app ; la position ne part nulle part.
+    var locating by remember { mutableStateOf(false) }
+    var foundCommune by rememberSaveable { mutableStateOf<String?>(null) }
+    var locationProblem by rememberSaveable { mutableStateOf<String?>(null) }
     val chosen = remember { mutableStateListOf<String>() }
     var accepted by rememberSaveable { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -1002,14 +1012,69 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
                 Text(app.t(it), style = body(14, color = Nexis.danger), modifier = Modifier.padding(top = 16.dp).semantics { liveRegion = LiveRegionMode.Polite })
             }
         }
-        2 -> FormScreen(
-            heading = app.t("yourCommuneTitle"),
-            onBack = { page = 1 },
-            intro = app.t("yourCommuneIntro"),
-            bottom = { PrimaryButton(app.t("entryContinue"), enabled = commune != null, onClick = { page = 3 }) },
-        ) {
+        2 -> {
+            fun locate() {
+                locating = true
+                locationProblem = null
+                scope.launch {
+                    // Une position approximative suffit pour une commune.
+                    val found = OneShotLocation.current(context, maxAccuracyMeters = 3000f)
+                    val name = found?.let { CommuneMap.communeAt(context, it.latitude, it.longitude) }
+                    when {
+                        found == null -> locationProblem = "communeLocationFailed"
+                        name == null || name !in communes -> locationProblem = "communeOutside"
+                        else -> { commune = name; foundCommune = name }
+                    }
+                    locating = false
+                }
+            }
+            val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+                if (granted.values.any { it }) locate() else locationProblem = "communeLocationFailed"
+            }
+            FormScreen(
+                heading = app.t("yourCommuneTitle"),
+                onBack = { page = 1 },
+                intro = app.t("yourCommuneIntro"),
+                bottom = { PrimaryButton(app.t("entryContinue"), enabled = commune != null, onClick = { page = 3 }) },
+            ) {
             Box(Modifier.padding(top = 16.dp)) { SignupProgress(2) }
-            EntryLabel(app.t("commune"), Modifier.padding(top = 8.dp))
+            val shownFound = foundCommune?.takeIf { it == commune }
+            NexisButton(
+                {
+                    if (OneShotLocation.allowedApproximate(context)) {
+                        locate()
+                    } else {
+                        askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+                    }
+                },
+                modifier = Modifier.padding(top = 8.dp),
+                enabled = !locating,
+                kind = NexisButtonKind.SECONDARY,
+            ) {
+                if (locating) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(if (shownFound != null) Icons.Rounded.CheckCircle else Icons.Rounded.MyLocation, contentDescription = null, tint = Nexis.brand, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    when {
+                        locating -> app.t("communeLocating")
+                        shownFound != null -> app.t("communeLocationFound", "commune" to shownFound)
+                        else -> app.t("communeUseLocation")
+                    },
+                    style = body(16, FontWeight.Bold),
+                )
+            }
+            locationProblem?.let {
+                Text(app.t(it), style = body(14, color = Nexis.danger), modifier = Modifier.padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                HorizontalDivider(Modifier.weight(1f), color = p.edge)
+                Text(app.t("orLabel"), style = body(13, FontWeight.Medium, p.muted), modifier = Modifier.padding(horizontal = 12.dp))
+                HorizontalDivider(Modifier.weight(1f), color = p.edge)
+            }
+            EntryLabel(app.t("communeChoose"))
             Box(Modifier.padding(top = 6.dp)) {
                 ChoiceCard(selected = false, onClick = { communeMenu = true }) {
                     Row(Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1026,6 +1091,9 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
                     }
                 }
             }
+            Text(app.t("communeLocationPrivate"), style = body(13, color = p.muted), modifier = Modifier.padding(top = 12.dp))
+            Text(app.t("osmCredit"), style = body(11, color = p.muted), modifier = Modifier.padding(top = 18.dp))
+        }
         }
         else -> FormScreen(
             heading = app.t("needsTitle"),

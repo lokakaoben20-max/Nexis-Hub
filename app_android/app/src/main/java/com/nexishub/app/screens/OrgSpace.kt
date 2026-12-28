@@ -1157,5 +1157,7 @@ fun AboutScreen() {
             HorizontalDivider(Modifier.padding(start = 16.dp), color = p.line)
             OrgRow(Icons.Rounded.PrivacyTip, app.t("legalPrivacy"), null) { flow.comingSoon = app.t("legalPrivacy") }
         }
+        // Licence ODbL de la carte des communes (« Utiliser ma position »).
+        Text(app.t("osmCredit"), style = body(13, color = p.muted))
     }
 }

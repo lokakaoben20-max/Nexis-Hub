@@ -468,6 +468,41 @@
   "fr": "Commune",
   "ln": "Commune"
  },
+ "communeChoose": {
+  "en": "Choose your commune",
+  "fr": "Choisir la commune",
+  "ln": "Pona komini"
+ },
+ "communeLocating": {
+  "en": "Finding your location…",
+  "fr": "Recherche de votre position…",
+  "ln": "Tozali koluka esika ozali…"
+ },
+ "communeLocationFailed": {
+  "en": "Location not found. Choose your commune below.",
+  "fr": "Position introuvable. Choisissez votre commune ci-dessous.",
+  "ln": "Esika ezwami te. Pona komini na yo awa na nse."
+ },
+ "communeLocationFound": {
+  "en": "Location found, {commune}",
+  "fr": "Position trouvée, {commune}",
+  "ln": "Esika ezwami, {commune}"
+ },
+ "communeLocationPrivate": {
+  "en": "Your location stays on your phone. You can change the suggested commune.",
+  "fr": "La position reste sur votre téléphone. Vous pouvez changer la commune proposée.",
+  "ln": "Esika ozali etikalaka na telefone na yo. Okoki kobongola komini oyo topesi."
+ },
+ "communeOutside": {
+  "en": "Your location isn't in any Kinshasa commune. Choose yours below.",
+  "fr": "Votre position n'est dans aucune commune de Kinshasa. Choisissez la vôtre ci-dessous.",
+  "ln": "Esika ozali ezali na komini moko te ya Kinshasa. Pona komini na yo awa na nse."
+ },
+ "communeUseLocation": {
+  "en": "Use my location",
+  "fr": "Utiliser ma position",
+  "ln": "Salela esika nazali"
+ },
  "compareQuotes": {
   "en": "Compare quotes",
   "fr": "Comparer les devis",
@@ -1838,6 +1873,11 @@
   "fr": "facultatif",
   "ln": "soki olingi"
  },
+ "orLabel": {
+  "en": "or",
+  "fr": "ou",
+  "ln": "to"
+ },
  "orgAccept": {
   "en": "I have read and accept",
   "fr": "J'ai lu et j'accepte",
@@ -2776,6 +2816,11 @@
   "en": "Payment for your missions is handled by the company.",
   "fr": "Le paiement de vos missions est géré par l'entreprise.",
   "ln": "Kofuta misala na yo esalemi na kompani."
+ },
+ "osmCredit": {
+  "en": "Commune map © OpenStreetMap contributors (ODbL licence)",
+  "fr": "Carte des communes © les contributeurs d'OpenStreetMap (licence ODbL)",
+  "ln": "Karte ya bakomini © basali ya OpenStreetMap (licence ODbL)"
  },
  "otherNeed": {
   "en": "Other",

@@ -286,6 +286,8 @@ struct AboutView: View {
                     }
                 }
                 .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                // Licence ODbL de la carte des communes (« Utiliser ma position »).
+                Text(app.t("osmCredit")).font(.body(13)).foregroundStyle(Nexis.muted)
             }
             .flowScreen()
         }

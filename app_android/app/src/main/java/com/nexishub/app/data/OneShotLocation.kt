@@ -16,7 +16,8 @@ import kotlin.coroutines.resume
 
 /**
  * Une seule position du téléphone, demandée quand la personne appuie sur
- * « Utiliser ma position actuelle ». Rien n'est suivi en continu, rien n'est
+ * « Utiliser ma position actuelle » (demande sur place) ou « Utiliser ma
+ * position » (commune à l'inscription, qui reste sur le téléphone). Rien n'est suivi en continu, rien n'est
  * gardé ici : la position part seulement avec la demande, et le serveur ne la
  * montre au prestataire qu'après le paiement.
  */
@@ -28,14 +29,20 @@ object OneShotLocation {
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
 
+    /** La position approximative suffit (la commune à l'inscription). */
+    fun allowedApproximate(context: Context): Boolean = allowed(context) ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
+
     /** Position actuelle, ou `null` (refus, localisation coupée, aucune
      * position assez précise). */
     @SuppressLint("MissingPermission")
-    suspend fun current(context: Context): Location? {
-        if (!allowed(context)) return null
+    suspend fun current(context: Context, maxAccuracyMeters: Float = MAX_ACCURACY_METERS): Location? {
+        val approximate = maxAccuracyMeters > MAX_ACCURACY_METERS
+        if (!(if (approximate) allowedApproximate(context) else allowed(context))) return null
         val manager = context.getSystemService(LocationManager::class.java) ?: return null
         val provider = when {
-            manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            allowed(context) && manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
             manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
             else -> return null
         }
@@ -69,6 +76,6 @@ object OneShotLocation {
                 manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
             }
         }
-        return found?.takeIf { it.hasAccuracy() && it.accuracy <= MAX_ACCURACY_METERS }
+        return found?.takeIf { it.hasAccuracy() && it.accuracy <= maxAccuracyMeters }
     }
 }
