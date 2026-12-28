@@ -22,7 +22,7 @@ struct WelcomeView: View {
                         Image("LogoBlanc")
                             .resizable()
                             .scaledToFit()
-                            .frame(height: 17)
+                            .frame(height: 20)
                             .accessibilityLabel("Nexis Hub")
                             .accessibilityAddTraits(.isHeader)
                         Spacer()

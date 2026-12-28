@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Petite icône des notifications : le E de l'icône de l'app (trois barres
-     biseautées, mêmes proportions qu'outils/logo_nexis.py : barres de 104,
-     espaces de 108, biseau de 62 sur 528), d'une seule couleur comme Android
-     le demande, centré avec une marge. -->
+<!-- Généré par outils/logo_nexis.py depuis docs/marque/NexisHub-logo/ : ne pas modifier à la main.
+     Petite icône des notifications : le N seul, blanc, avec 2 dp de marge. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="640"
-    android:viewportHeight="640">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M71,56H569L507,160H71Z M71,268H569L507,372H71Z M71,480H569L507,584H71Z" />
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:translateX="2" android:translateY="3.53833" android:scaleX="0.02115" android:scaleY="0.02115">
+        <group android:translateX="-70" android:translateY="-100" android:scaleX="1" android:scaleY="1">
+            <path android:fillColor="#FFFFFFFF"
+                android:pathData="M70.00 120.00A20.00 20.00 0 0 1 90.00 100.00L294.50 100.00A20.00 20.00 0 0 1 311.79 109.93L462.14 368.06A20.00 20.00 0 0 1 454.93 395.41L305.93 482.20A20.00 20.00 0 0 0 296.00 499.48L296.00 880.00A20.00 20.00 0 0 1 276.00 900.00L90.00 900.00A20.00 20.00 0 0 1 70.00 880.00Z" />
+            <path android:fillColor="#FFFFFFFF"
+                android:pathData="M483.12 443.80A20.00 20.00 0 0 1 510.46 451.01L610.13 622.12A20.00 20.00 0 0 0 646.64 617.58L791.28 114.47A20.00 20.00 0 0 1 810.50 100.00L995.44 100.00A20.00 20.00 0 0 1 1014.66 125.53L796.16 885.53A20.00 20.00 0 0 1 776.94 900.00L547.50 900.00A20.00 20.00 0 0 1 530.21 890.07L334.25 553.65A20.00 20.00 0 0 1 341.47 526.31Z" />
+        </group>
+    </group>
 </vector>
