@@ -1116,5 +1116,27 @@
         "type": "String"
       }
     }
-  }
+  },
+  "receiveMyCode": "Get my code",
+  "receiveMyCodeIntro": "A 6-digit code to check it’s you. Choose where to get it.",
+  "botCodeSub": "The NexisHub bot writes to you in the chat",
+  "entryContinue": "Continue",
+  "entrySkip": "Skip",
+  "openChannel": "Open {channel}",
+  "botNumberIntro": "The NexisHub bot will message you on {channel} with your code.",
+  "knowYouTitle": "Help us get to know you",
+  "knowYouIntro": "A few words about you, so the app is truly yours.",
+  "pseudoLabel": "Nickname",
+  "optionalLabel": "optional",
+  "pseudoInfo": "What the nickname is for",
+  "pseudoWhy": "Your nickname is the name the app and providers use with you, in messages and on your reviews. Your real name is used for verification and receipts.",
+  "yourCommuneTitle": "Your commune",
+  "yourCommuneIntro": "So we show you nearby professionals first.",
+  "needsTitle": "What do you often need?",
+  "needsIntro": "These services will come first on your home screen.",
+  "numberVerifiedA11y": "Number verified",
+  "photoStepTitle": "A photo of you",
+  "photoStepIntro": "A face reassures clients and professionals alike. You can add it later.",
+  "entryLater": "Later",
+  "photoStepChange": "Change photo"
 }

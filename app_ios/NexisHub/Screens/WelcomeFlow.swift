@@ -1,243 +1,128 @@
 import SwiftUI
+import UIKit
+import PhotosUI
 
-/// Étapes du parcours d'entrée.
+/// Étapes du parcours d'entrée (maquette « NexisHub, parcours d'entrée »,
+/// choix de Ben du 2026-12-28) : la page « Recevoir mon code », le numéro, le
+/// code, le N validé, puis l'inscription en trois pages. Tout le monde
+/// s'inscrit comme client.
 enum EntryStep: Hashable {
-    case phone(login: Bool)
+    case channel(login: Bool)
+    case phone(login: Bool, channel: CodeChannel)
     case code(phone: String, channel: CodeChannel, login: Bool)
-    case signup(phone: String)
+    case validated(phone: String, signedIn: Bool)
+    case signup(phone: String, page: Int)
 }
+
+/// Le slogan reste en anglais dans toutes les langues (choix de Ben du 2026-12-28).
+private let slogan = "Where trust meets service."
 
 // MARK: - Bienvenue
 
 struct WelcomeView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.colorScheme) private var scheme
     @State private var path: [EntryStep] = []
+    @State private var draft = SignupDraft()
+    /// L'ouverture ne joue qu'une fois par lancement de l'app.
+    @MainActor private static var openingPlayed = false
+    @State private var opening = false
 
     var body: some View {
         NavigationStack(path: $path) {
             ZStack {
-                Nexis.heroGradient.ignoresSafeArea()
+                Nexis.bg.ignoresSafeArea()
+                // Le grand N en filigrane, qui déborde à droite (« le logo va
+                // en arrière-plan »).
+                GhostN(color: Nexis.tileLine)
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
-                        Image("LogoBlanc")
+                        Image(scheme == .dark ? "LogoCouleurSombre" : "LogoCouleurClair")
                             .resizable()
                             .scaledToFit()
-                            .frame(height: 20)
+                            .frame(height: 22)
                             .accessibilityLabel("Nexis Hub")
                             .accessibilityAddTraits(.isHeader)
                         Spacer()
-                        LanguageMenu(onBrand: true)
+                        LanguageMenu(glass: true)
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
-                    Galet()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(.vertical, 12)
-                    VStack(spacing: 12) {
-                        Button(app.t("start")) { path.append(.phone(login: false)) }
-                            .buttonStyle(OnBlueButtonStyle(kind: .filled))
-
-                        Button(app.t("haveAccount")) { path.append(.phone(login: true)) }
-                            .buttonStyle(OnBlueButtonStyle(kind: .outlined))
+                    Spacer(minLength: 24)
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text(slogan)
+                            .font(.title(32, .semibold, relativeTo: .largeTitle))
+                            .foregroundStyle(Nexis.ink)
+                            .tracking(-0.6)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(app.t("welcomeIntro"))
+                            .font(.body(16)).foregroundStyle(Nexis.muted)
                     }
                     .padding(.horizontal, 24)
+                    VStack(spacing: 10) {
+                        Button(app.t("start")) { path.append(.channel(login: false)) }
+                            .nxProminentButton()
+                        Button(app.t("haveAccount")) { path.append(.channel(login: true)) }
+                            .nxSecondaryButton()
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 26)
                     .padding(.bottom, 12)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
             .toolbar(.hidden, for: .navigationBar)
+            .overlay {
+                if opening {
+                    OpeningN {
+                        Self.openingPlayed = true
+                        opening = false
+                    }
+                }
+            }
             .onAppear {
+                if app.capture == nil && !Self.openingPlayed { opening = true }
                 switch app.capture {
-                case "phone": path = [.phone(login: false)]
-                case "code": path = [.phone(login: false), .code(phone: "+243991112222", channel: .whatsapp, login: false)]
-                case "signup": path = [.phone(login: false), .signup(phone: "+243991112222")]
+                case "channel": path = [.channel(login: false)]
+                case "phone": path = [.channel(login: false), .phone(login: false, channel: .whatsapp)]
+                case "code": path = [.phone(login: false, channel: .whatsapp), .code(phone: "+243991112222", channel: .whatsapp, login: false)]
+                case "validated": path = [.validated(phone: "+243991112222", signedIn: false)]
+                case "signup": path = [.signup(phone: "+243991112222", page: 0)]
+                case "signup-photo":
+                    draft.firstName = "Grâce"; draft.lastName = "Mbuyi"
+                    path = (0...1).map { .signup(phone: "+243991112222", page: $0) }
+                case "signup-commune":
+                    draft.firstName = "Grâce"; draft.lastName = "Mbuyi"
+                    path = (0...2).map { .signup(phone: "+243991112222", page: $0) }
+                case "signup-needs":
+                    draft.firstName = "Grâce"; draft.lastName = "Mbuyi"; draft.commune = "Lemba"
+                    path = (0...3).map { .signup(phone: "+243991112222", page: $0) }
                 default: break
                 }
             }
             .navigationDestination(for: EntryStep.self) { step in
                 switch step {
-                case .phone(let login):
-                    PhoneView(login: login, path: $path)
+                case .channel(let login):
+                    ChannelView(login: login, path: $path)
+                case .phone(let login, let channel):
+                    PhoneView(login: login, channel: channel, path: $path)
                 case .code(let phone, let channel, let login):
                     CodeView(phone: phone, channel: channel, login: login, path: $path)
-                case .signup(let phone):
-                    SignupView(phone: phone)
+                case .validated(let phone, let signedIn):
+                    ValidatedView(phone: phone, signedIn: signedIn, path: $path)
+                case .signup(let phone, let page):
+                    SignupView(phone: phone, page: page, draft: draft, path: $path)
                 }
             }
         }
     }
 }
 
-/// Boutons posés sur le bleu de la bienvenue. Des couleurs pleines plutôt que
-/// du verre : sur ce bleu vif, le verre prenait une teinte cyan et rendait le
-/// texte blanc de « J'ai déjà un compte » difficile à lire.
-private struct OnBlueButtonStyle: ButtonStyle {
-    enum Kind { case filled, outlined }
-    let kind: Kind
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.body(17, .semibold, relativeTo: .headline))
-            .foregroundStyle(kind == .filled ? Nexis.brand : Color.white)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .background(Capsule().fill(kind == .filled ? Color.white : Color.white.opacity(0.12)))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(kind == .filled ? 0 : 0.6), lineWidth: 1))
-            .shadow(color: Nexis.navy.opacity(kind == .filled ? 0.18 : 0), radius: 12, y: 6)
-            .contentShape(Capsule())
-            .opacity(configuration.isPressed ? 0.8 : 1)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
-    }
-}
-
-/// Icônes de l'ouverture : variantes transparentes ouverture_2d_* produites par
-/// outils/pictogrammes_ouverture.py. Même liste, même ordre que l'app Android.
-enum Ouverture {
-    static let services = [
-        "plomberie", "electricite", "nettoyage", "coiffure", "climatisation",
-        "peinture", "informatique", "jardinage", "demenagement",
-    ]
-    static let icones = services.map { "ouverture_2d_" + $0 }
-}
-
-/// Ouverture « Galet » (maquette A choisie par Ben le 2026-12-12) : une seule
-/// grande icône de service, sans carré, posée sur un galet blanc. Toutes les
-/// 2,6 secondes l'icône passe au service suivant et le galet se déforme, avec
-/// une ombre de galet plus claire qui bouge en décalé. Avec « Réduire les
-/// animations », l'icône reste la plomberie et rien ne bouge.
-///
-private struct Galet: View {
-    /// Formes du galet, comme un border-radius CSS : rayons horizontaux des
-    /// coins (haut gauche, haut droit, bas droit, bas gauche) en part de la
-    /// largeur, puis rayons verticaux en part de la hauteur.
-    static let formes: [GaletForme] = [
-        GaletForme(0.42, 0.58, 0.63, 0.37, 0.41, 0.44, 0.56, 0.59),
-        GaletForme(0.58, 0.42, 0.38, 0.62, 0.52, 0.61, 0.39, 0.48),
-        GaletForme(0.36, 0.64, 0.55, 0.45, 0.62, 0.38, 0.62, 0.38),
-        GaletForme(0.63, 0.37, 0.48, 0.52, 0.39, 0.55, 0.45, 0.61),
-        GaletForme(0.47, 0.53, 0.66, 0.34, 0.55, 0.42, 0.58, 0.45),
-        GaletForme(0.55, 0.45, 0.34, 0.66, 0.44, 0.63, 0.37, 0.56),
-    ]
-    static let angles: [Double] = [-4, 5, -2, 6, -6, 3]
-    static let pas: Duration = .milliseconds(2600)
-    /// Mesures de la maquette, pour une scène de 390 × 330 points.
-    private static let scene = CGSize(width: 390, height: 330)
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var etape = 0
-
-    var body: some View {
-        let forme = etape % Self.formes.count
-        let angle = Self.angles[forme]
-        let decale = etape % 2 == 1
-        let icone = Ouverture.icones[etape % Ouverture.icones.count]
-        let deformation = Animation.timingCurve(0.45, 0, 0.2, 1, duration: 1.4)
-        GeometryReader { geo in
-            let k = min(1, geo.size.width / Self.scene.width, geo.size.height / Self.scene.height)
-            ZStack {
-                GaletShape(forme: Self.formes[(forme + 3) % Self.formes.count])
-                    .fill(Color.white.opacity(0.16))
-                    .frame(width: 300 * k, height: 290 * k)
-                    .rotationEffect(.degrees(-angle * 2))
-                    .offset(x: (decale ? 14 : -12) * k, y: (decale ? 10 : -8) * k)
-                    .animation(reduceMotion ? nil : deformation, value: etape)
-                GaletShape(forme: Self.formes[forme])
-                    .fill(Color.white)
-                    .frame(width: 262 * k, height: 252 * k)
-                    .rotationEffect(.degrees(angle))
-                    .shadow(color: Nexis.navy.opacity(0.3), radius: 18 * k, y: 16 * k)
-                    .animation(reduceMotion ? nil : deformation, value: etape)
-                ZStack {
-                    Image(icone)
-                        .resizable()
-                        .renderingMode(.original)
-                        .scaledToFit()
-                        .frame(width: 250 * k, height: 250 * k)
-                        .id(icone)
-                        .transition(.blurReplace)
-                }
-                .animation(reduceMotion ? nil : .smooth(duration: 0.7), value: icone)
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-        }
-        .accessibilityHidden(true)
-        .task(id: reduceMotion) {
-            guard !reduceMotion else {
-                etape = 0
-                return
-            }
-            while true {
-                do { try await Task.sleep(for: Self.pas) } catch { return }
-                etape += 1
-            }
-        }
-    }
-}
-
-/// Rayons des coins d'un galet (voir Galet.formes), animables d'une forme à l'autre.
-private struct GaletForme: VectorArithmetic {
-    var rayons: SIMD8<Double>
-
-    init(_ hautGauche: Double, _ hautDroit: Double, _ basDroit: Double, _ basGauche: Double,
-         _ hautGaucheV: Double, _ hautDroitV: Double, _ basDroitV: Double, _ basGaucheV: Double) {
-        rayons = [hautGauche, hautDroit, basDroit, basGauche, hautGaucheV, hautDroitV, basDroitV, basGaucheV]
-    }
-
-    private init(rayons: SIMD8<Double>) { self.rayons = rayons }
-
-    static var zero: GaletForme { GaletForme(rayons: .zero) }
-    static func + (a: GaletForme, b: GaletForme) -> GaletForme { GaletForme(rayons: a.rayons + b.rayons) }
-    static func - (a: GaletForme, b: GaletForme) -> GaletForme { GaletForme(rayons: a.rayons - b.rayons) }
-    mutating func scale(by facteur: Double) { rayons *= facteur }
-    var magnitudeSquared: Double { (rayons * rayons).sum() }
-}
-
-/// Galet : rectangle aux quatre coins elliptiques, comme un border-radius
-/// CSS à huit valeurs. Chaque coin est un quart d'ellipse en courbe de Bézier.
-private struct GaletShape: Shape {
-    var forme: GaletForme
-
-    var animatableData: GaletForme {
-        get { forme }
-        set { forme = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        let r = forme.rayons
-        let w = rect.width, h = rect.height
-        let x = rect.minX, y = rect.minY
-        // Quart d'ellipse de p0 à p1 autour du coin c.
-        let kappa = 0.5523
-        func coin(_ path: inout Path, _ p0: CGPoint, _ c: CGPoint, _ p1: CGPoint) {
-            path.addCurve(
-                to: p1,
-                control1: CGPoint(x: p0.x + (c.x - p0.x) * kappa, y: p0.y + (c.y - p0.y) * kappa),
-                control2: CGPoint(x: p1.x + (c.x - p1.x) * kappa, y: p1.y + (c.y - p1.y) * kappa))
-        }
-        let hautGauche0 = CGPoint(x: x, y: y + r[4] * h), hautGauche1 = CGPoint(x: x + r[0] * w, y: y)
-        let hautDroit0 = CGPoint(x: x + w - r[1] * w, y: y), hautDroit1 = CGPoint(x: x + w, y: y + r[5] * h)
-        let basDroit0 = CGPoint(x: x + w, y: y + h - r[6] * h), basDroit1 = CGPoint(x: x + w - r[2] * w, y: y + h)
-        let basGauche0 = CGPoint(x: x + r[3] * w, y: y + h), basGauche1 = CGPoint(x: x, y: y + h - r[7] * h)
-        var path = Path()
-        path.move(to: hautGauche1)
-        path.addLine(to: hautDroit0)
-        coin(&path, hautDroit0, CGPoint(x: x + w, y: y), hautDroit1)
-        path.addLine(to: basDroit0)
-        coin(&path, basDroit0, CGPoint(x: x + w, y: y + h), basDroit1)
-        path.addLine(to: basGauche0)
-        coin(&path, basGauche0, CGPoint(x: x, y: y + h), basGauche1)
-        path.addLine(to: hautGauche0)
-        coin(&path, hautGauche0, CGPoint(x: x, y: y), hautGauche1)
-        path.closeSubpath()
-        return path
-    }
-}
-
-/// Pastille de langue : FR, LN ou EN, et un menu des trois langues.
 struct LanguageMenu: View {
     @Environment(AppModel.self) private var app
     var onBrand = false
+    /// En verre, posée sur la bienvenue claire (l'iPhone garde ses façons).
+    var glass = false
 
     var body: some View {
         Menu {
@@ -248,12 +133,16 @@ struct LanguageMenu: View {
                 Text("English").tag("en")
             }
         } label: {
-            Label(app.language.uppercased(), systemImage: "globe")
+            let pill = Label(app.language.uppercased(), systemImage: "globe")
                 .font(.body(14, .semibold, relativeTo: .subheadline))
                 .foregroundStyle(onBrand ? Color.white : Nexis.ink)
-                .padding(.horizontal, onBrand ? 12 : 0)
+                .padding(.horizontal, onBrand || glass ? 12 : 0)
                 .frame(minHeight: 36)
-                .nxOnBrandPill()
+            if glass {
+                pill.nxGlass(interactive: true)
+            } else {
+                pill.nxOnBrandPill()
+            }
         }
         .accessibilityLabel(app.t("language"))
     }
@@ -294,21 +183,106 @@ private extension View {
     }
 }
 
-/// Carte blanche aux coins de 20, comme dans les maquettes.
-private struct EntryCard<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        VStack(spacing: 0) { content }
-            .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-}
-
 private struct EntryLabel: View {
     let text: String
 
     var body: some View {
         Text(text).font(.body(13, .semibold, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+    }
+}
+
+/// Carte blanche au trait fin et au rebord dessous, qui passe en bleu doux
+/// quand elle est choisie (style de l'app, choix de Ben du 2026-12-25).
+private struct ChoiceCardStyle: ViewModifier {
+    var selected: Bool
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return content
+            .background {
+                ZStack {
+                    shape.fill(selected ? Color(hex: 0x0645B8) : Nexis.edgeRim).offset(y: 2)
+                    shape.fill(selected ? Nexis.soft : Nexis.surface)
+                }
+            }
+            .overlay(shape.strokeBorder(selected ? Nexis.brand : Nexis.edge, lineWidth: selected ? 1.5 : 1))
+    }
+}
+
+private extension View {
+    func choiceCard(selected: Bool = false) -> some View { modifier(ChoiceCardStyle(selected: selected)) }
+}
+
+// MARK: - Recevoir mon code (page à part, choix de Ben du 2026-12-28)
+
+struct ChannelView: View {
+    @Environment(AppModel.self) private var app
+    let login: Bool
+    @Binding var path: [EntryStep]
+    /// Canaux proposés par le serveur (tous ceux de la démonstration).
+    @State private var channels: [CodeChannel] = []
+    @State private var loading = true
+    @State private var picked: CodeChannel?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                EntryHeading(title: app.t("receiveMyCode"), text: app.t("receiveMyCodeIntro"))
+                VStack(spacing: 10) {
+                    ForEach(channels, id: \.self) { item in
+                        Button { picked = item } label: {
+                            HStack(spacing: 14) {
+                                ChannelIcon(channel: item)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.displayName).font(.body(16, .semibold)).foregroundStyle(Nexis.ink)
+                                    Text(item == .sms ? app.t("smsSub") : app.t("botCodeSub"))
+                                        .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+                                        .multilineTextAlignment(.leading)
+                                }
+                                Spacer(minLength: 8)
+                                Circle()
+                                    .strokeBorder(picked == item ? Nexis.brand : Nexis.edge, lineWidth: picked == item ? 7 : 2)
+                                    .frame(width: 22, height: 22)
+                            }
+                            .padding(16)
+                            .contentShape(Rectangle())
+                            .choiceCard(selected: picked == item)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(picked == item ? .isSelected : [])
+                    }
+                }
+                .padding(.top, 24)
+                if channels.isEmpty && !loading {
+                    Text(app.t("noCodeChannel")).font(.body(14)).foregroundStyle(Nexis.muted).padding(.top, 8)
+                    Button(app.t("retry")) { Task { await loadChannels() } }
+                        .font(.body(14, .semibold)).tint(Nexis.accent).padding(.top, 6)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .entryChrome(app.t("receiveMyCode"))
+        .safeAreaInset(edge: .bottom) {
+            Button(app.t("entryContinue")) {
+                if let picked { path.append(.phone(login: login, channel: picked)) }
+            }
+            .nxProminentButton()
+            .disabled(picked.map { !channels.contains($0) } ?? true)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
+        }
+        .task { await loadChannels() }
+    }
+
+    /// Canaux, communes et CGU en vigueur, avant d'aller plus loin.
+    private func loadChannels() async {
+        loading = true
+        try? await app.repository.prepare()
+        channels = app.repository.codeChannels
+        if app.capture == "channel", picked == nil { picked = channels.first }
+        loading = false
     }
 }
 
@@ -318,20 +292,22 @@ struct PhoneView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
     let login: Bool
+    let channel: CodeChannel
     @Binding var path: [EntryStep]
     @State private var phone = DrcPhone(digits: "")
-    @State private var channel: CodeChannel?
     @State private var sending = false
     @State private var failed = false
-    /// Canaux proposés par le serveur (tous ceux de la démonstration).
-    @State private var channels: [CodeChannel] = []
-    @State private var loading = true
     @FocusState private var focused: Bool
+
+    private var bot: Bool { channel != .sms }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                EntryHeading(title: login ? app.t("signInTitle") : app.t("yourNumber"), text: app.t("yourNumberIntro"))
+                // Aujourd'hui le serveur demande le numéro aussi pour WhatsApp et
+                // Telegram : le bot vérifie que c'est le même que celui du compte.
+                EntryHeading(title: login ? app.t("signInTitle") : app.t("yourNumber"),
+                             text: bot ? app.t("botNumberIntro", ["channel": channel.displayName]) : app.t("yourNumberIntro"))
                 EntryLabel(text: app.t("phone")).padding(.top, 24)
                 HStack(spacing: 12) {
                     Text("🇨🇩").font(.system(size: 22)).accessibilityHidden(true)
@@ -347,12 +323,8 @@ struct PhoneView: View {
                         .accessibilityLabel(app.t("phone"))
                 }
                 .padding(.horizontal, 16)
-                .frame(height: 60)
-                .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(focused ? Nexis.brand : Nexis.line, lineWidth: focused ? 2 : 1))
-                .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(Nexis.brand.opacity(focused ? 0.12 : 0)).padding(-4))
+                .frame(height: 58)
+                .choiceCard(selected: focused)
                 .contentShape(Rectangle())
                 .onTapGesture { focused = true }
                 .padding(.top, 8)
@@ -360,42 +332,6 @@ struct PhoneView: View {
                 if !phone.prefixKnown {
                     Text(app.t("numberNotCongolese"))
                         .font(.body(13)).foregroundStyle(Nexis.danger).padding(.top, 8)
-                }
-                EntryLabel(text: app.t("receiveCodeBy")).padding(.top, 26)
-                EntryCard {
-                    ForEach(Array(channels.enumerated()), id: \.element) { index, item in
-                        Button { channel = item } label: {
-                            HStack(spacing: 14) {
-                                ChannelIcon(channel: item)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(channelName(item))
-                                        .font(.body(16, .semibold)).foregroundStyle(Nexis.ink)
-                                    Text(channelSub(item))
-                                        .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
-                                }
-                                Spacer(minLength: 8)
-                                if selectedChannel == item {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 24)).foregroundStyle(Nexis.brand)
-                                } else {
-                                    Circle().strokeBorder(Color(light: 0xC9D0DB, dark: 0x3A4A66), lineWidth: 2)
-                                        .frame(width: 22, height: 22).padding(1)
-                                }
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 12)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selectedChannel == item ? .isSelected : [])
-                        if index < channels.count - 1 { Divider().padding(.leading, 66) }
-                    }
-                }
-                .padding(.top, 8)
-                if channels.isEmpty && !loading {
-                    Text(app.t("noCodeChannel")).font(.body(14)).foregroundStyle(Nexis.muted).padding(.top, 8)
-                    Button(app.t("retry")) { Task { await loadChannels() } }
-                        .font(.body(14, .semibold)).tint(Nexis.accent).padding(.top, 6)
                 }
                 if failed {
                     Text(app.t("actionFailed")).font(.body(14)).foregroundStyle(Nexis.danger).padding(.top, 12)
@@ -410,54 +346,33 @@ struct PhoneView: View {
         .entryChrome(login ? app.t("signInTitle") : app.t("yourNumber"))
         .safeAreaInset(edge: .bottom) {
             Button(action: sendCode) {
-                BusyLabel(text: app.t("receiveCode"), busy: sending)
+                BusyLabel(text: bot ? app.t("openChannel", ["channel": channel.displayName]) : app.t("receiveCode"), busy: sending)
             }
             .nxProminentButton()
-            .disabled(!phone.isValid || selectedChannel == nil || sending)
+            .disabled(!phone.isValid || sending)
             .padding(.horizontal, 20)
             .padding(.bottom, 8)
         }
         .onAppear { focused = true }
-        .task { await loadChannels() }
     }
-
-    /// Canaux, communes et CGU en vigueur, avant d'aller plus loin.
-    private func loadChannels() async {
-        loading = true
-        try? await app.repository.prepare()
-        channels = app.repository.codeChannels
-        loading = false
-    }
-
-    private var selectedChannel: CodeChannel? { channel ?? channels.first }
 
     /// Le serveur envoie le code ; on n'avance qu'une fois l'envoi confirmé.
     private func sendCode() {
-        guard let selectedChannel, phone.isValid, !sending else { return }
+        guard phone.isValid, !sending else { return }
         let number = phone.e164
         sending = true
         failed = false
         focused = false
         Task {
             do {
-                let link = try await app.repository.sendCode(phone: number, channel: selectedChannel)
-                path.append(.code(phone: number, channel: selectedChannel, login: login))
+                let link = try await app.repository.sendCode(phone: number, channel: channel)
+                path.append(.code(phone: number, channel: channel, login: login))
                 // Le code arrive dans Telegram ou WhatsApp : on l'ouvre.
                 if let link { openURL(link) }
             } catch {
                 failed = true
             }
             sending = false
-        }
-    }
-
-    private func channelName(_ channel: CodeChannel) -> String { channel.displayName }
-
-    private func channelSub(_ channel: CodeChannel) -> String {
-        switch channel {
-        case .whatsapp: return app.t("whatsappSub")
-        case .telegram: return app.t("telegramSub")
-        case .sms: return app.t("smsSub")
         }
     }
 }
@@ -478,16 +393,16 @@ private struct ChannelIcon: View {
     var body: some View {
         let (symbol, color): (String, Color) = {
             switch channel {
-            case .whatsapp: return ("message.fill", Color(hex: 0x25D366))
-            case .telegram: return ("paperplane.fill", Color(hex: 0x229ED9))
-            case .sms: return ("text.bubble.fill", Nexis.muted)
+            case .whatsapp: return ("message.fill", Color(hex: 0x1F8F55))
+            case .telegram: return ("paperplane.fill", Color(hex: 0x1F7FC4))
+            case .sms: return ("text.bubble.fill", Color(hex: 0x5B6680))
             }
         }()
         return Image(systemName: symbol)
-            .font(.system(size: 17, weight: .semibold))
+            .font(.system(size: 20, weight: .semibold))
             .foregroundStyle(.white)
-            .frame(width: 36, height: 36)
-            .background(color, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .frame(width: 46, height: 46)
+            .background(color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -600,7 +515,7 @@ struct CodeView: View {
         }
         .onAppear { focused = true }
         .alert(app.t("noAccountTitle"), isPresented: $noAccount) {
-            Button(app.t("signupCreateProfile")) { path.append(.signup(phone: phone)) }
+            Button(app.t("signupCreateProfile")) { path.append(.signup(phone: phone, page: 0)) }
             Button(app.t("changeLoginNumber"), role: .cancel) {
                 path.removeLast(path.count - 1)
             }
@@ -679,12 +594,13 @@ struct CodeView: View {
         refusal = nil
         Task {
             do {
+                // Le N et sa coche, avec le son, puis l'accueil ou l'inscription.
                 if try await app.repository.verifyCode(phone: phone, code: digits) {
-                    app.signIn()
+                    path.append(.validated(phone: phone, signedIn: true))
                 } else if login {
                     noAccount = true
                 } else {
-                    path.append(.signup(phone: phone))
+                    path.append(.validated(phone: phone, signedIn: false))
                 }
             } catch let error as NexisRefusal {
                 code = ""
@@ -732,112 +648,191 @@ private struct CodeBoxes: View {
     }
 }
 
-// MARK: - Inscription (A4)
+// MARK: - Le N validé, après le code
+
+struct ValidatedView: View {
+    @Environment(AppModel.self) private var app
+    let phone: String
+    let signedIn: Bool
+    @Binding var path: [EntryStep]
+
+    var body: some View {
+        ZStack {
+            Nexis.bg.ignoresSafeArea()
+            ValidationN(label: app.t("numberVerifiedA11y")) {
+                guard app.capture != "validated" else { return }
+                if signedIn {
+                    app.signIn()
+                } else {
+                    // Le N validé ne revient pas au retour : on remplace l'étape.
+                    var next = path
+                    if !next.isEmpty { next.removeLast() }
+                    next.append(.signup(phone: phone, page: 0))
+                    path = next
+                }
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationBarBackButtonHidden(true)
+    }
+}
+
+// MARK: - Inscription (quatre pages : qui vous êtes, votre photo, votre commune, vos besoins)
+
+/// Les quatre traits en haut des pages de l'inscription.
+private struct SignupProgress: View {
+    let page: Int
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<4, id: \.self) { i in
+                Capsule()
+                    .fill(i <= page ? Nexis.brand.opacity(i == page ? 0.55 : 1) : Nexis.grey)
+                    .frame(height: 4)
+            }
+        }
+        .padding(.bottom, 18)
+        .accessibilityHidden(true)
+    }
+}
 
 struct SignupView: View {
     @Environment(AppModel.self) private var app
     let phone: String
-    @State private var firstName = ""
-    @State private var lastName = ""
-    @State private var commune: String?
-    @State private var accepted = false
+    let page: Int
+    @Bindable var draft: SignupDraft
+    @Binding var path: [EntryStep]
     @State private var failed = false
     @State private var sending = false
     @State private var readingTerms = false
+    @State private var pseudoWhy = false
+    @State private var catalog: [CatalogService] = []
+    @FocusState private var field: Int?
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var camera = false
+    @State private var photoProblem: String?
 
-    private var complete: Bool {
-        !firstName.trimmingCharacters(in: .whitespaces).isEmpty &&
-        !lastName.trimmingCharacters(in: .whitespaces).isEmpty &&
-        commune != nil && accepted
+    private var cameraAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
+
+    private var namesDone: Bool {
+        !draft.firstName.trimmingCharacters(in: .whitespaces).isEmpty &&
+        !draft.lastName.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private var heading: String {
+        switch page {
+        case 0: return app.t("knowYouTitle")
+        case 1: return app.t("photoStepTitle")
+        case 2: return app.t("yourCommuneTitle")
+        default: return app.t("needsTitle")
+        }
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                EntryHeading(title: app.t("signupTitle"))
-                Label(app.t("numberVerified", ["phone": "+243 \(DrcPhone.parse(phone).formatted)"]),
-                      systemImage: "checkmark.circle.fill")
-                    .font(.body(13, .semibold, relativeTo: .footnote))
-                    .foregroundStyle(Nexis.ok)
-                    .padding(.horizontal, 11).padding(.vertical, 6)
-                    .background(Color(light: 0xE6F4EC, dark: 0x12301F), in: Capsule())
-                    .padding(.top, 12)
-                EntryCard {
-                    fieldRow(app.t("signupFirstName")) {
-                        TextField(app.t("signupFirstName"), text: $firstName)
-                            .textContentType(.givenName)
-                            .textInputAutocapitalization(.words)
+                switch page {
+                case 0:
+                    EntryHeading(title: heading, text: app.t("knowYouIntro"))
+                    SignupProgress(page: page).padding(.top, 16)
+                    nameField(app.t("signupFirstName"), text: $draft.firstName, id: 0, content: .givenName)
+                    nameField(app.t("signupLastName"), text: $draft.lastName, id: 1, content: .familyName)
+                    pseudoField
+                case 1:
+                    EntryHeading(title: heading, text: app.t("photoStepIntro"))
+                    SignupProgress(page: page).padding(.top, 16)
+                    photoPreview
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 24)
+                    if let photoProblem {
+                        Text(app.t(photoProblem)).font(.body(14)).foregroundStyle(Nexis.danger)
+                            .frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(.top, 16)
                     }
-                    Divider().padding(.leading, 16)
-                    fieldRow(app.t("signupLastName")) {
-                        TextField(app.t("signupLastName"), text: $lastName)
-                            .textContentType(.familyName)
-                            .textInputAutocapitalization(.words)
-                    }
-                    Divider().padding(.leading, 16)
+                case 2:
+                    EntryHeading(title: heading, text: app.t("yourCommuneIntro"))
+                    SignupProgress(page: page).padding(.top, 16)
+                    EntryLabel(text: app.t("commune")).padding(.top, 8)
                     NavigationLink {
-                        CommunePicker(selection: $commune)
+                        CommunePicker(selection: $draft.commune)
                     } label: {
-                        fieldRow(app.t("commune")) {
-                            Text(commune ?? "—")
-                                .foregroundStyle(commune == nil ? Nexis.muted : Nexis.ink)
+                        HStack {
+                            Text(draft.commune ?? "—")
+                                .font(.body(16, .medium))
+                                .foregroundStyle(draft.commune == nil ? Nexis.muted : Nexis.ink)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(Nexis.muted)
                         }
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.top, 22)
-                EntryCard {
-                    HStack(spacing: 12) {
-                        Image(systemName: "doc.text")
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(Nexis.brand)
-                            .frame(width: 38, height: 38)
-                            .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(app.t("legalTerms")).font(.body(15, .semibold)).foregroundStyle(Nexis.ink)
-                            Text(app.t("termsVersion", ["date": termsDate]))
-                                .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
-                        }
-                        Spacer(minLength: 8)
-                        Button(app.t("signupReadTerms")) { readingTerms = true }
-                            .font(.body(14, .semibold))
-                            .tint(Nexis.accent)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
-                    Divider().padding(.leading, 16)
-                    Toggle(app.t("signupAcceptTerms"), isOn: $accepted)
-                        .font(.body(15))
-                        .tint(Nexis.brand)
                         .padding(.horizontal, 16)
                         .frame(minHeight: 54)
+                        .contentShape(Rectangle())
+                        .choiceCard()
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 6)
+                default:
+                    EntryHeading(title: heading, text: app.t("needsIntro"))
+                    SignupProgress(page: page).padding(.top, 16)
+                    needsChips
+                    termsCard.padding(.top, 22)
+                    if failed {
+                        Text(app.t("signupFailed")).font(.body(14)).foregroundStyle(Nexis.danger).padding(.top, 12)
+                    }
+                    Text(app.t("signupDemoNotice"))
+                        .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+                        .padding(.top, 16)
                 }
-                .padding(.top, 16)
-                if failed {
-                    Text(app.t("signupFailed")).font(.body(14)).foregroundStyle(Nexis.danger).padding(.top, 12)
-                }
-                Text(app.t("signupDemoNotice"))
-                    .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
-                    .padding(.top, 16)
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
-        .entryChrome(app.t("signupTitle"))
-        .onChange(of: [firstName, lastName]) { failed = false }
+        .entryChrome(heading)
         .safeAreaInset(edge: .bottom) {
-            Button(action: submit) { BusyLabel(text: app.t("signupCreateProfile"), busy: sending) }
-                .nxProminentButton()
-                .disabled(!complete || sending)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
+            Group {
+                switch page {
+                case 0:
+                    Button(app.t("entryContinue")) { path.append(.signup(phone: phone, page: 1)) }
+                        .nxProminentButton()
+                        .disabled(!namesDone)
+                case 1:
+                    photoActions
+                case 2:
+                    Button(app.t("entryContinue")) { path.append(.signup(phone: phone, page: 3)) }
+                        .nxProminentButton()
+                        .disabled(draft.commune == nil)
+                default:
+                    Button(action: submit) { BusyLabel(text: app.t("signupCreateProfile"), busy: sending) }
+                        .nxProminentButton()
+                        .disabled(!draft.accepted || draft.commune == nil || !namesDone || sending)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
+        }
+        .task {
+            if page == 3 && catalog.isEmpty {
+                catalog = (try? await app.repository.serviceCatalog()) ?? []
+                if app.capture == "signup-needs" && draft.services.isEmpty { draft.services = catalog.prefix(2).map(\.id) }
+            }
+            if page == 2 && app.repository.communes.isEmpty { try? await app.repository.prepare() }
+        }
+        .onChange(of: [draft.firstName, draft.lastName]) { failed = false }
+        .fullScreenCover(isPresented: $camera) {
+            CameraPicker { image in keepPhoto(image) }.ignoresSafeArea()
+        }
+        .onChange(of: pickerItem) { _, picked in
+            guard let picked else { return }
+            Task {
+                if let data = try? await picked.loadTransferable(type: Data.self), let image = UIImage(data: data) {
+                    keepPhoto(image)
+                } else {
+                    photoProblem = "photoSendFailed"
+                }
+                pickerItem = nil
+            }
         }
         .sheet(isPresented: $readingTerms) {
             NavigationStack {
@@ -860,20 +855,190 @@ struct SignupView: View {
         }
     }
 
-    /// Ligne « Prénom · Grâce » : le libellé à gauche, la valeur à côté.
-    private func fieldRow(_ label: String, @ViewBuilder value: () -> some View) -> some View {
-        HStack(spacing: 12) {
-            Text(label)
-                .font(.body(14)).foregroundStyle(Nexis.muted)
-                .frame(width: 84, alignment: .leading)
-                .accessibilityHidden(true)
-            HStack { value() }
+    /// Champ du parcours : étiquette au-dessus, case blanche au trait fin et
+    /// au rebord dessous, bleue quand on écrit dedans.
+    private func nameField(_ label: String, text: Binding<String>, id: Int, content: UITextContentType) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            EntryLabel(text: label)
+            TextField(label, text: text)
                 .font(.body(16, .medium))
                 .foregroundStyle(Nexis.ink)
+                .textContentType(content)
+                .textInputAutocapitalization(.words)
+                .focused($field, equals: id)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 52)
+                .choiceCard(selected: field == id)
         }
-        .padding(.horizontal, 16)
-        .frame(minHeight: 54)
-        .contentShape(Rectangle())
+        .padding(.top, 16)
+    }
+
+    /// Le pseudo, facultatif, avec le « i » qui montre à quoi il sert (choix
+    /// de Ben du 2026-12-28).
+    private var pseudoField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                EntryLabel(text: app.t("pseudoLabel"))
+                Text(app.t("optionalLabel")).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+                Button { withAnimation(.snappy(duration: 0.2)) { pseudoWhy.toggle() } } label: {
+                    Image(systemName: pseudoWhy ? "info.circle.fill" : "info.circle")
+                        .font(.system(size: 17))
+                        .foregroundStyle(pseudoWhy ? Nexis.brand : Nexis.muted)
+                        .frame(width: 30, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(app.t("pseudoInfo"))
+                .accessibilityAddTraits(pseudoWhy ? .isSelected : [])
+            }
+            TextField("Papa Ben", text: $draft.pseudo)
+                .font(.body(16, .medium))
+                .foregroundStyle(Nexis.ink)
+                .textContentType(.nickname)
+                .focused($field, equals: 2)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 52)
+                .choiceCard(selected: field == 2)
+                .accessibilityLabel(app.t("pseudoLabel"))
+            if pseudoWhy {
+                Text(app.t("pseudoWhy"))
+                    .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .padding(.top, 4)
+                    .transition(.opacity)
+            }
+        }
+        .padding(.top, 16)
+    }
+
+    /// Le rond de la photo : la photo choisie, ou les initiales.
+    private var photoPreview: some View {
+        ZStack {
+            Circle().fill(Nexis.soft)
+            if let image = draft.photoImage {
+                Image(uiImage: image).resizable().scaledToFill()
+                    .accessibilityLabel(app.t("photoProfileTitle"))
+            } else {
+                let initials = (draft.firstName.prefix(1) + draft.lastName.prefix(1)).uppercased()
+                Text(initials.isEmpty ? "?" : initials)
+                    .font(.title(56)).foregroundStyle(Nexis.brand)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(width: 180, height: 180)
+        .clipShape(Circle())
+        .padding(8)
+        .overlay(Circle().strokeBorder(draft.photoImage == nil ? Nexis.edge : Nexis.brand, lineWidth: 2))
+    }
+
+    /// Prendre ou choisir la photo, ou la laisser pour plus tard.
+    @ViewBuilder
+    private var photoActions: some View {
+        VStack(spacing: 10) {
+            if draft.photoImage == nil {
+                if cameraAvailable {
+                    Button { photoProblem = nil; camera = true } label: { WideLabel(text: app.t("photoTake"), systemImage: "camera.fill") }
+                        .nxProminentButton()
+                }
+                if cameraAvailable {
+                    PhotosPicker(selection: $pickerItem, matching: .images) {
+                        WideLabel(text: app.t("photoChoose"), systemImage: "photo.on.rectangle")
+                    }
+                    .nxSecondaryButton()
+                } else {
+                    PhotosPicker(selection: $pickerItem, matching: .images) {
+                        WideLabel(text: app.t("photoChoose"), systemImage: "photo.on.rectangle")
+                    }
+                    .nxProminentButton()
+                }
+                Button(app.t("entryLater")) { path.append(.signup(phone: phone, page: 2)) }
+                    .font(.body(15, .semibold))
+                    .foregroundStyle(Nexis.muted)
+                    .frame(minHeight: 44)
+            } else {
+                Button(app.t("entryContinue")) { path.append(.signup(phone: phone, page: 2)) }
+                    .nxProminentButton()
+                PhotosPicker(selection: $pickerItem, matching: .images) {
+                    WideLabel(text: app.t("photoStepChange"), systemImage: "photo.on.rectangle")
+                }
+                .nxSecondaryButton()
+            }
+        }
+    }
+
+    /// Garde la photo recadrée en carré ; elle part une fois le compte créé.
+    private func keepPhoto(_ image: UIImage) {
+        guard let jpeg = image.profileJPEG() else {
+            photoProblem = "photoTooSmall"
+            return
+        }
+        photoProblem = nil
+        draft.photo = jpeg
+        draft.photoImage = UIImage(data: jpeg) ?? image
+    }
+
+    /// Les services en pastilles : touchés, ils passent en bleu plein et
+    /// seront en avant sur l'accueil.
+    private var needsChips: some View {
+        WrapLayout(spacing: 8) {
+            ForEach(catalog) { item in
+                let on = draft.services.contains(item.id)
+                Button {
+                    if on { draft.services.removeAll { $0 == item.id } } else { draft.services.append(item.id) }
+                } label: {
+                    HStack(spacing: 8) {
+                        ServiceTile(item, size: 28, fill: .white)
+                        Text(item.name(app.language))
+                            .font(.body(14, .semibold, relativeTo: .subheadline))
+                            .foregroundStyle(on ? Color.white : Nexis.ink)
+                            .lineLimit(1)
+                    }
+                    .padding(.leading, 4).padding(.trailing, 14).padding(.vertical, 4)
+                    .background {
+                        ZStack {
+                            Capsule().fill(on ? Color(hex: 0x0645B8) : Nexis.edgeRim).offset(y: 2)
+                            Capsule().fill(on ? Nexis.brand : Nexis.surface)
+                        }
+                    }
+                    .overlay(Capsule().strokeBorder(on ? Nexis.brand : Nexis.edge, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+    }
+
+    private var termsCard: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: "doc.text")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(Nexis.brand)
+                    .frame(width: 38, height: 38)
+                    .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(app.t("legalTerms")).font(.body(15, .semibold)).foregroundStyle(Nexis.ink)
+                    Text(app.t("termsVersion", ["date": termsDate]))
+                        .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+                }
+                Spacer(minLength: 8)
+                Button(app.t("signupReadTerms")) { readingTerms = true }
+                    .font(.body(14, .semibold))
+                    .tint(Nexis.accent)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            Divider().padding(.leading, 16)
+            Toggle(app.t("signupAcceptTerms"), isOn: $draft.accepted)
+                .font(.body(15))
+                .tint(Nexis.brand)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 54)
+        }
+        .nxCard(padding: 0)
     }
 
     private var termsDate: String {
@@ -882,15 +1047,25 @@ struct SignupView: View {
     }
 
     private func submit() {
-        guard complete, let commune, !sending else { return }
+        guard namesDone, let commune = draft.commune, draft.accepted, !sending else { return }
         let repo = app.repository
         sending = true
         failed = false
         Task {
             do {
                 try await repo.registerClient(
-                    phone: phone, firstName: firstName, lastName: lastName, commune: commune,
-                    acceptedTermsVersion: accepted ? repo.signupTermsVersion : nil)
+                    phone: phone,
+                    firstName: draft.firstName.trimmingCharacters(in: .whitespaces),
+                    lastName: draft.lastName.trimmingCharacters(in: .whitespaces),
+                    commune: commune, acceptedTermsVersion: repo.signupTermsVersion)
+                // Le pseudo et les besoins restent sur ce téléphone tant que le
+                // serveur ne les garde pas.
+                EntryChoices.save(pseudo: draft.pseudo, services: draft.services)
+                // La photo part une fois le compte créé. Si elle ne part pas,
+                // elle reste à ajouter depuis le Profil.
+                if let photo = draft.photo, let state = try? await repo.setProfilePhoto(photo) {
+                    app.showMyPhoto(photo, state: state)
+                }
                 app.signIn()
             } catch {
                 failed = true

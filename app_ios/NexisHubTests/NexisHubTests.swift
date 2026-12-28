@@ -153,12 +153,19 @@ final class PictogrammesTests: XCTestCase {
         }
     }
 
-    func testOpeningIconsAreInTheAppBundle() {
+    /// Bienvenue et N validé : les logos en couleur, le son de validation et
+    /// les tracés du N, lus aux mesures du kit (1331 × 1125).
+    func testWelcomeLogoSoundAndNAreInTheAppBundle() {
         let bundle = Bundle(for: NexisHub.AppModel.self)
-        XCTAssertEqual(Ouverture.icones.count, 9)
-        for name in Ouverture.icones {
+        for name in ["LogoCouleurClair", "LogoCouleurSombre"] {
             XCTAssertNotNil(UIImage(named: name, in: bundle, with: nil), "\(name) absent du catalogue")
         }
+        XCTAssertNotNil(bundle.url(forResource: "son_validation", withExtension: "wav"), "son de validation absent")
+        let box = LogoN.stem.boundingRect.union(LogoN.check.boundingRect)
+        XCTAssertEqual(box.minX, 0, accuracy: 1)
+        XCTAssertEqual(box.minY, 0, accuracy: 1)
+        XCTAssertEqual(box.width, LogoN.width, accuracy: 2)
+        XCTAssertEqual(box.height, LogoN.height, accuracy: 2)
     }
 
     func testLoaderAndLogoAreInTheAppBundle() {

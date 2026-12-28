@@ -1116,5 +1116,27 @@
         "type": "String"
       }
     }
-  }
+  },
+  "receiveMyCode": "Kozwa code na ngai",
+  "receiveMyCodeIntro": "Code ya bitángá 6 mpo na koyeba ete ezali yo. Pona esika okozwa yango.",
+  "botCodeSub": "Bot ya NexisHub ekokomela yo na lisolo",
+  "entryContinue": "Kokoba",
+  "entrySkip": "Koleka",
+  "openChannel": "Fungola {channel}",
+  "botNumberIntro": "Bot ya NexisHub ekokomela yo na {channel} na code na yo.",
+  "knowYouTitle": "Salisá biso toyeba yo",
+  "knowYouIntro": "Maloba moke na ntina na yo, mpo app ezala mpenza ya yo.",
+  "pseudoLabel": "Nkombo ya kobenga",
+  "optionalLabel": "soki olingi",
+  "pseudoInfo": "Nkombo ya kobenga esalelaka nini",
+  "pseudoWhy": "Nkombo ya kobenga ezali nkombo oyo app mpe basali bakobenga yo na yango, na ba message mpe na makanisi na yo. Nkombo na yo ya solo esalelamaka mpo na kotalela mpe na ba reçu.",
+  "yourCommuneTitle": "Commune na yo",
+  "yourCommuneIntro": "Mpo na kolakisa yo liboso basali oyo bazali penepene na yo.",
+  "needsTitle": "Ozalaka mingi na mposa ya nini ?",
+  "needsIntro": "Misala oyo ekozala liboso na ebandeli na yo.",
+  "numberVerifiedA11y": "Nimero eyekwami",
+  "photoStepTitle": "Foto na yo",
+  "photoStepIntro": "Elongi ekitisaka motema ya mosombi lokola ya mosali. Okoki kotya yango na sima.",
+  "entryLater": "Na sima",
+  "photoStepChange": "Kobongola foto"
 }
