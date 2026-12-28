@@ -115,6 +115,8 @@
   "phone": "Téléphone",
   "commune": "Commune",
   "language": "Langue",
+  "moneySound": "Son de l'argent sécurisé",
+  "moneySoundSub": "Deux notes quand votre argent est sécurisé ou versé",
   "myDevices": "Mes appareils",
   "help": "Aide",
   "becomeProvider": "Devenir prestataire",
@@ -175,6 +177,15 @@
   "pendingWaiting": "En attente de confirmation",
   "pendingWithin": "Vous avez 5 minutes",
   "pendingSecured": "Argent sécurisé par NexisHub",
+  "paySecuredTitle": "Paiement sécurisé",
+  "paySecuredText": "{amount} sont gardés par NexisHub jusqu'à la fin de la mission.",
+  "@paySecuredText": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "pendingNotify": "Nous prévenons {name} tout de suite",
   "nothingReceived": "Je n'ai rien reçu",
   "paymentTitle": "Paiement",
@@ -541,6 +552,7 @@
       }
     }
   },
+  "codeChecking": "Vérification du code…",
   "finishedNote": "{name} a 48 h pour confirmer ou signaler un problème. Sans réponse, l'argent vous est versé au bout de 48 h.",
   "@finishedNote": {
     "placeholders": {
@@ -549,6 +561,21 @@
       }
     }
   },
+  "holdHint": "Gardez le doigt sur le bouton pour confirmer.",
+  "finishConfirmTitle": "Le travail est-il terminé ?",
+  "finishConfirmYes": "Oui, le travail est terminé",
+  "finishedWaitBadge": "48 h",
+  "finishedWaitTitle": "{name} a 48 h pour confirmer",
+  "@finishedWaitTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "finishedWaitText": "Sans signalement de sa part, l'argent vous est versé à la fin du délai.",
+  "jobReleasedTitle": "Mission confirmée",
+  "jobReleasedText": "Le montant de la mission est versé sur votre portefeuille.",
   "smsSub": "Un message texte sur ce numéro",
   "codeSentBySms": "Envoyé par SMS au {phone}.",
   "@codeSentBySms": {
@@ -786,6 +813,9 @@
   "noNotifications": "Aucune notification pour l'instant. Vous serez prévenu ici des devis, des missions et de votre argent.",
   "notificationsLoadFailed": "Impossible de charger les notifications. Vérifiez votre connexion.",
   "offlineTitle": "Pas de connexion",
+  "maintenanceTitle": "Maintenance en cours",
+  "maintenanceText": "NexisHub est en maintenance. Votre argent et vos demandes sont en sécurité, et vos délais seront prolongés. Réessayez un peu plus tard.",
+  "maintenanceBanner": "NexisHub est en maintenance. Votre argent est en sécurité ; réessayez un peu plus tard.",
   "notificationUnread": "Non lue",
   "notifWhatTitle": "Ce que NexisHub vous envoie",
   "notifQuotes": "Devis reçus et réponses",
@@ -1376,7 +1406,17 @@
   "photoTake": "Prendre une photo",
   "photoChoose": "Choisir dans la photothèque",
   "photoDelete": "Supprimer la photo",
-  "photoHint": "Votre photo est vue par vos clients et vos prestataires. Vous pouvez la changer ou la supprimer quand vous voulez.",
+  "photoHint": "Votre photo est vue par les personnes avec qui vous travaillez. Vous pouvez la changer quand vous voulez.",
+  "photoPending": "En vérification : l'équipe NexisHub compare cette photo à votre pièce d'identité. Vos clients la verront une fois acceptée.",
+  "photoApproved": "Photo acceptée : vos clients la voient quand vous arrivez chez eux.",
+  "photoRejectedFace": "Photo refusée : ce n'est pas la personne de la pièce d'identité. Choisissez une photo de vous.",
+  "photoRejectedNoFace": "Photo refusée : votre visage ne se voit pas. Choisissez une photo où l'on vous voit de face.",
+  "photoRejectedUnclear": "Photo refusée : elle est floue, sombre ou trop petite. Choisissez-en une plus nette.",
+  "photoRejectedOther": "Photo refusée par l'équipe NexisHub. Choisissez-en une autre.",
+  "photoProviderKeep": "Vos clients vous reconnaissent grâce à elle : vous pouvez la remplacer, pas la supprimer.",
+  "photoTooSmall": "Cette photo est trop petite. Choisissez-en une plus grande.",
+  "photoSendFailed": "La photo n'est pas partie. Vérifiez votre connexion et réessayez.",
+  "photoSending": "Envoi de la photo…",
   "photoDemo": "Démonstration : la photo reste sur ce téléphone en attendant le serveur.",
   "photoEdit": "Modifier la photo",
   "aboutRow": "À propos",
@@ -1656,6 +1696,253 @@
   "teamRowAsked": "Demandé",
   "teamRowReceived": "Reçu",
   "teamRowMission": "Mission",
+  "teamRateTitle": "Passer le taux à {rate} ?",
+  "@teamRateTitle": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "teamRowRateNew": "Nouveau taux",
+  "teamRowRateCurrent": "Taux en vigueur",
+  "teamRateNone": "Aucun",
+  "teamRowHeld": "Diagnostic bloqué",
+  "quoteLinesIntro": "Détaillez votre prix ligne par ligne : main d'œuvre, matériel, déplacement… Un devis simple peut n'avoir qu'une ligne.",
+  "quoteCurrency": "Devise du devis",
+  "quoteLineTitle": "Ligne {number}",
+  "@quoteLineTitle": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "quoteLineDescription": "Description",
+  "quoteLineDescriptionHint": "Ex. : Main d'œuvre",
+  "quoteLineQuantity": "Quantité",
+  "quoteLineUnitPrice": "Prix unitaire",
+  "quoteLineRemove": "Retirer la ligne {number}",
+  "@quoteLineRemove": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "quoteAddLine": "Ajouter une ligne",
+  "quoteLinesMax": "Un devis a 30 lignes au plus.",
+  "quoteCheck": "Vérifier le devis",
+  "quoteCheckTitle": "Vérifiez votre devis",
+  "quoteTotalClient": "Total payé par le client",
+  "quoteCommission": "Commission NexisHub",
+  "quoteNet": "Vous recevrez",
+  "quoteValidity": "Valable 72 heures après l'envoi.",
+  "quoteMaterialWarning": "Le matériel est à votre charge. Vous serez payé à la fin de la mission, avec le reste du devis. La commission NexisHub s'applique au total, matériel compris : vous recevrez {net}.",
+  "@quoteMaterialWarning": {
+    "placeholders": {
+      "net": {
+        "type": "String"
+      }
+    }
+  },
+  "quoteEdit": "Modifier le devis",
+  "quoteCheckFailed": "Le devis n'a pas pu être vérifié. Relisez chaque ligne, puis réessayez.",
+  "quoteRevise": "Corriger le devis",
+  "quoteReviseNote": "La nouvelle version remplacera l'ancienne, que le client ne pourra plus accepter.",
+  "quoteSendRevision": "Envoyer la correction",
+  "quoteRevisedToast": "Devis corrigé envoyé au client.",
+  "quoteReference": "Devis {reference}",
+  "@quoteReference": {
+    "placeholders": {
+      "reference": {
+        "type": "String"
+      }
+    }
+  },
+  "quoteReferenceVersion": "Devis {reference} · version {version}",
+  "@quoteReferenceVersion": {
+    "placeholders": {
+      "reference": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "quoteValidUntil": "Valable jusqu'à : {when}",
+  "@quoteValidUntil": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "quoteMoreLines": "{count, plural, =1{+ 1 autre ligne} other{+ {count} autres lignes}}",
+  "@quoteMoreLines": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "quoteSeeDetail": "Voir le détail du devis",
+  "quoteDetailTitle": "Détail du devis",
+  "quoteTotal": "Total",
+  "diagTitle": "Diagnostic",
+  "diagFree": "Offert",
+  "diagStatusBooked": "Diagnostic prévu",
+  "diagStatusOngoing": "Diagnostic en cours, devis attendu",
+  "diagOffersReady": "{count, plural, =1{1 proposition de diagnostic} other{{count} propositions de diagnostic}}",
+  "@diagOffersReady": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "diagOffersTitle": "Choisir un diagnostic",
+  "diagOffersIntro": "Ce travail demande d'abord un diagnostic. Le prestataire que vous choisissez voit le problème, puis vous envoie son constat et son devis.",
+  "diagOffersNone": "Pas encore de proposition",
+  "diagOffersNoneText": "Les prestataires qui répondent s'affichent ici, avec leur prix ou « offert ».",
+  "diagOffersNote": "Le prix du diagnostic s'ajoute au devis. NexisHub le garde jusqu'au diagnostic. Sans diagnostic dans les 24 heures, vous êtes remboursé.",
+  "diagValidUntil": "Valable jusqu'à : {when}",
+  "@diagValidUntil": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "diagChooseTitle": "Choisir {name} ?",
+  "@diagChooseTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "diagChooseText": "Le diagnostic est offert : vous n'avez rien à payer. Le prestataire est prévenu et a 24 heures pour le faire.",
+  "diagPayNote": "NexisHub garde l'argent jusqu'au diagnostic, puis le verse à {name}. Sans diagnostic dans les 24 heures, vous êtes remboursé.",
+  "@diagPayNote": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "diagPaidText": "{amount} sont gardés par NexisHub jusqu'au diagnostic.",
+  "@diagPaidText": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "diagClosed": "Cette proposition n'est plus ouverte. Voici l'état de votre demande.",
+  "diagStepChosen": "Prestataire choisi",
+  "diagStepChosenSub": "Il a 24 heures pour faire le diagnostic",
+  "diagStepReport": "Constat et devis reçus",
+  "diagFindings": "Constat du prestataire",
+  "diagSeeQuote": "Voir le devis",
+  "diagPaidOut": "Versé au prestataire",
+  "diagCancel": "Annuler le diagnostic",
+  "diagCancelTitle": "Annuler le diagnostic ?",
+  "diagCancelText": "Le prestataire est prévenu et votre demande est close.",
+  "diagCancelPaidText": "{amount} reviennent sur votre portefeuille. Le prestataire est prévenu et votre demande est close.",
+  "@diagCancelPaidText": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "diagStop": "Ne pas poursuivre",
+  "diagStopTitle": "Ne pas poursuivre ?",
+  "diagStopText": "Ses devis en attente sont refusés, le prestataire est prévenu et votre demande est close.",
+  "diagStopPaidText": "Le diagnostic a été fait : son prix reste acquis au prestataire. Ses devis en attente sont refusés et votre demande est close.",
+  "diagConfirm": "Oui, confirmer",
+  "diagKeep": "Non, revenir",
+  "diagCancelled": "Diagnostic annulé",
+  "diagStopped": "Demande close",
+  "diagChanged": "Le diagnostic a avancé entre-temps : rien n'a été annulé.",
+  "diagSetting": "Mon diagnostic",
+  "diagSettingNone": "À choisir : offert ou payant",
+  "diagSettingIntro": "Certains travaux demandent un diagnostic avant le devis. Choisissez ce que le client paie pour le vôtre.",
+  "diagSettingFree": "Offert",
+  "diagSettingFreeSub": "Le client ne paie rien pour le diagnostic",
+  "diagSettingPaid": "Payant",
+  "diagSettingPaidSub": "{min} minimum, sans commission NexisHub",
+  "@diagSettingPaidSub": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      }
+    }
+  },
+  "diagSettingFee": "Prix du diagnostic",
+  "diagSettingFeeError": "Tapez un prix d'au moins {min}.",
+  "@diagSettingFeeError": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      }
+    }
+  },
+  "diagSettingNote": "Le client paie avant le diagnostic et ce prix s'ajoute à votre devis. Vous le recevez dès votre arrivée confirmée, ou à l'envoi du constat pour un travail à distance.",
+  "diagSettingRate": "En francs, NexisHub applique son taux du jour.",
+  "diagSettingKept": "Une proposition déjà envoyée garde son prix.",
+  "diagSettingSave": "Enregistrer",
+  "diagSettingSaved": "Réglage enregistré",
+  "diagPropose": "Proposer mon diagnostic",
+  "diagProposed": "Diagnostic proposé",
+  "diagProposeRequired": "Ce travail demande un diagnostic avant tout devis.",
+  "diagProposeOptional": "Vous pouvez proposer un diagnostic, ou envoyer un devis tout de suite.",
+  "diagProposeNote": "Le client compare les propositions, puis choisit. La vôtre est valable 72 heures.",
+  "diagProposeNeedsSetting": "Choisissez d'abord si votre diagnostic est offert ou payant.",
+  "diagProposeSent": "Proposition envoyée",
+  "diagYours": "Votre diagnostic",
+  "diagChangeSetting": "Changer",
+  "diagJobChosen": "Le client vous a choisi",
+  "diagJobToDo": "Diagnostic à faire",
+  "diagJobReport": "Constat et devis à envoyer",
+  "diagJobSent": "Constat et devis envoyés",
+  "diagJobWrite": "Écrire le constat et le devis",
+  "diagJobPaidOut": "Diagnostic payé : {amount} sur votre portefeuille",
+  "@diagJobPaidOut": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "diagWrite": "Votre constat",
+  "diagWriteHint": "Ce que vous avez vu, la cause et le travail à faire",
+  "diagWriteNote": "Le client le lit avec votre devis. Entre 10 et 2 000 caractères.",
+  "heldShort": "{amount} bloqués",
+  "@heldShort": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "fanNewService": "{service}, nouveau",
+  "@fanNewService": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "yourServices": "Vos services",
+  "searchResults": "Résultats",
+  "serviceJustAdded": "Nouveau sur NexisHub",
+  "familyHome": "Maison",
+  "familyDigital": "Numérique",
+  "familyBeauty": "Beauté",
+  "familyOther": "Autres services",
   "profileSwitchTitle": "Changer de profil",
   "profilePassing": "Passage à votre profil {kind}",
   "@profilePassing": {

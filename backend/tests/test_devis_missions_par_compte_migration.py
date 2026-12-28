@@ -177,10 +177,11 @@ def test_downgrade_refuses_a_quote_from_a_provider_without_telegram(engine):
         connection.execute(
             text(
                 "INSERT INTO bot_quotes (mission_id, provider_account_id, amount, currency, delay_hours, message, status,"
-                " created_at, quote_number, version, valid_until)"
-                " VALUES (:mission_id, :business, 50, 'USD', 2, '', 'pending', now(), 1, 1, now() + interval '72 hours')"
+                " created_at, quote_number, version, valid_until, document_facts)"
+                " VALUES (:mission_id, :business, 50, 'USD', 2, '', 'pending', now(), 1, 1, now() + interval '72 hours',"
+                " CAST(:facts AS JSON))"
             ),
-            {"mission_id": mission_id, "business": business},
+            {"mission_id": mission_id, "business": business, "facts": '{"terms": []}'},
         )
 
     with pytest.raises(RuntimeError, match="retour arrière impossible"):

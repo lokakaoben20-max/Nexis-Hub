@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CameraAlt
@@ -89,6 +90,7 @@ import com.nexishub.app.data.MissionStatus
 import com.nexishub.app.data.Profile
 import com.nexishub.app.data.ProviderStatus
 import com.nexishub.app.data.Wallet
+import com.nexishub.app.ui.NexisSound
 import com.nexishub.app.ui.LocalPalette
 import com.nexishub.app.ui.Nexis
 import com.nexishub.app.ui.NexisPalette
@@ -332,7 +334,12 @@ fun ProfileHero(me: Profile, onEdit: () -> Unit, onPhoto: () -> Unit, onLongPres
                     Modifier.size(72.dp).clip(CircleShape).background(app.currentSpace.fill),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(me.initials, style = title(24, color = Color.White))
+                    val photo = app.myPhoto
+                    if (photo == null) {
+                        Text(me.initials, style = title(24, color = Color.White))
+                    } else {
+                        Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
                 }
                 Box(
                     Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp).size(26.dp)
@@ -522,6 +529,19 @@ fun ProfileSettingsSheet(isProvider: Boolean, devicesCount: Int, onOpen: (Missio
                                 .padding(start = 54.dp, top = 10.dp, bottom = 10.dp),
                         )
                     }
+                }
+                HorizontalDivider(Modifier.padding(start = 54.dp), color = p.line)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    NexisRowIcon(Icons.AutoMirrored.Outlined.VolumeUp)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(app.t("moneySound"), style = body(15, FontWeight.Medium, p.ink))
+                        Text(app.t("moneySoundSub"), style = body(13, color = p.muted))
+                    }
+                    NexisSwitch(
+                        checked = NexisSound.enabled,
+                        onCheckedChange = { NexisSound.choose(it) },
+                        modifier = Modifier.semantics { contentDescription = app.t("moneySound") },
+                    )
                 }
             }
             if (app.has(AppFeature.NOTIFICATIONS)) {

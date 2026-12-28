@@ -37,19 +37,27 @@ extension View {
         self.buttonStyle(NexisButtonStyle(kind: .secondary))
     }
 
-    /// Carte de contenu : surface pleine, coins de 20 et trait fin, sans ombre.
+    /// Carte de contenu : surface pleine, coins de 16, contour fin mais
+    /// visible et rebord de 2 points dessous (maquette « Nouvel aspect
+    /// NexisHub », choix de Ben du 2026-12-25).
     func nxCard(padding: CGFloat = 16) -> some View {
-        self.padding(padding)
-            .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Nexis.line, lineWidth: 1))
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return self.padding(padding)
+            .background {
+                ZStack {
+                    shape.fill(Nexis.edgeRim).offset(y: 2)
+                    shape.fill(Nexis.surface)
+                }
+            }
+            .overlay(shape.strokeBorder(Nexis.edge, lineWidth: 1))
     }
 }
 
 // MARK: - Boutons Nexis
 
-/// Bouton de Nexis, le même sur iPhone et Android : plat, aux coins doux,
-/// comme la maquette « Nexis sur Winix » choisie par Ben le 2026-12-25.
+/// Bouton de Nexis, le même sur iPhone et Android : aux coins doux, avec un
+/// rebord plus foncé dessous ; à l'appui, il descend sur son rebord (maquette
+/// « Nouvel aspect NexisHub », choix de Ben du 2026-12-25).
 struct NexisButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary, danger }
 
@@ -73,7 +81,7 @@ private struct NexisButtonBody: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        let (fill, _, text, border) = colors
+        let (fill, rim, text, border) = colors
         let down = configuration.isPressed && isEnabled && !busy
         return configuration.label
             .environment(\.nexisBarMorph, true)
@@ -83,6 +91,7 @@ private struct NexisButtonBody: View {
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 50)
             .opacity(busy ? 0 : 1)
+            .offset(y: down ? 3 : 0)
             .background {
                 GeometryReader { geo in
                     let radius: CGFloat = busy ? 6 : 14
@@ -91,14 +100,19 @@ private struct NexisButtonBody: View {
                         face.fill(busy ? barTint.opacity(0.22) : fill)
                         if busy { NexisBarSweep(tint: barTint) }
                     }
-                    .overlay(face.strokeBorder(border, lineWidth: 0))
+                    .overlay(face.strokeBorder(border, lineWidth: busy ? 0 : 1))
                     .clipShape(face)
                     .frame(height: busy ? 12 : geo.size.height)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .offset(y: down ? 3 : 0)
+                    .background {
+                        if !busy {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(rim).offset(y: 4)
+                        }
+                    }
                 }
             }
-            .opacity(down ? 0.82 : 1)
-            .scaleEffect(down ? 0.98 : 1)
+            .padding(.bottom, 4)
             .animation(.easeOut(duration: 0.08), value: down)
             .contentShape(shape)
             .onPreferenceChange(NexisBusyKey.self) { value in
@@ -126,7 +140,8 @@ private struct NexisButtonBody: View {
             if org { return (Color(hex: 0x0E3A78), Color(hex: 0x021937), .white, .clear) }
             return (Nexis.brand, Color(hex: 0x0645B8), .white, .clear)
         case .secondary:
-            return (Nexis.grey, Nexis.grey, Nexis.ink, .clear)
+            // Bouton blanc : contour fin, comme les cartes.
+            return (Nexis.surface, Nexis.edgeRim, Nexis.ink, Nexis.edge)
         case .danger:
             return (Color(hex: 0xE5484D), Color(hex: 0xB3262B), .white, .clear)
         }
@@ -188,7 +203,9 @@ struct WideLabel: View {
 
 // MARK: - Services
 
-/// Pastille bicolore. Un changement de `tour` déclenche le défilement
+/// Pastille ronde du service : le pictogramme bicolore, sans carré, dans un
+/// rond (bleu doux par défaut, blanc sur les pastilles de l'accueil ; choix
+/// de Ben du 2026-12-26). Un changement de `tour` déclenche le défilement
 /// des pictogrammes du service et le retour à l'icône principale.
 struct ServiceTile: View {
     /// Icône principale d'abord, puis les objets du tour.
@@ -198,8 +215,24 @@ struct ServiceTile: View {
     var tour: Int = 0
     /// Attente avant le premier changement (décalage d'un carré à l'autre).
     var delay: Double = 0
+    /// Couleur du rond ; `nil` = bleu doux.
+    var fill: Color? = nil
+
+    /// Part du rond occupée par le pictogramme.
+    static let pictoInRound: CGFloat = 0.62
+
+    /// Rond des pictogrammes en mode sombre : le bleu clair de l'ancien carré,
+    /// qui garde au pictogramme bleu tout son contraste.
+    static let roundDark = Color(hex: 0xD9EAFE)
+
+    /// Version sans carré d'un pictogramme du catalogue (rond_*, écrite par
+    /// outils/pictogrammes_ronds.py).
+    static func rond(_ nom: String) -> String {
+        nom.hasPrefix("service_2d_") || nom.hasPrefix("specialite_2d_") ? "rond_" + nom : nom
+    }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     @State private var index = 0
 
     /// Durée d'affichage de chaque objet pendant le tour.
@@ -216,11 +249,11 @@ struct ServiceTile: View {
             ? icons[index]
             : (icons.first ?? Pictogrammes.fallback[0])
 
-        let tile = Image(currentIcon)
+        let tile = Image(Self.rond(currentIcon))
             .resizable()
             .renderingMode(.original)
             .scaledToFit()
-            .frame(width: size, height: size)
+            .frame(width: size * Self.pictoInRound, height: size * Self.pictoInRound)
             .id(currentIcon)
 
         ZStack {
@@ -231,6 +264,8 @@ struct ServiceTile: View {
             }
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.84), value: currentIcon)
+        .frame(width: size, height: size)
+        .background(fill ?? (scheme == .dark ? Self.roundDark : Nexis.brand.opacity(0.12)), in: Circle())
         .accessibilityHidden(true)
         .task(id: AnimationRequest(tour: tour, icons: icons, reduceMotion: reduceMotion)) {
             guard tour > 0, icons.count > 1, !reduceMotion else { return }
@@ -249,9 +284,9 @@ struct ServiceTile: View {
 }
 
 extension ServiceTile {
-    init(_ item: CatalogService, size: CGFloat = 46, tour: Int = 0, delay: Double = 0) {
+    init(_ item: CatalogService, size: CGFloat = 46, tour: Int = 0, delay: Double = 0, fill: Color? = nil) {
         self.init(icons: Pictogrammes.icons(forCatalogId: item.id, service: item.service),
-                  size: size, tour: tour, delay: delay)
+                  size: size, tour: tour, delay: delay, fill: fill)
     }
 
     init(_ mission: Mission, size: CGFloat = 46) {
@@ -330,7 +365,7 @@ extension MissionStatus {
     var tint: Color {
         switch self {
         case .pending, .quoted: return Nexis.wait
-        case .confirmed, .inProgress: return Nexis.accent
+        case .confirmed, .inProgress, .diagnosticBooked, .diagnosing: return Nexis.accent
         case .awaitingConfirmation: return Nexis.wait
         case .completed: return Nexis.ok
         case .cancelled: return Nexis.muted
@@ -342,7 +377,11 @@ extension MissionStatus {
 extension AppModel {
     func statusLabel(_ mission: Mission) -> String {
         switch mission.status {
-        case .pending: return t("statusPending")
+        case .pending:
+            guard let offers = mission.diagnosticOffers else { return t("statusPending") }
+            return offers == 0 ? t("diagOffersNone") : plural("diagOffersReady", count: offers)
+        case .diagnosticBooked: return t("diagStatusBooked")
+        case .diagnosing: return t("diagStatusOngoing")
         case .quoted: return t("statusQuoted", ["count": String(mission.quotesCount)])
         case .confirmed: return t("statusConfirmed")
         case .inProgress: return t("statusInProgress", ["name": mission.providerName ?? ""])

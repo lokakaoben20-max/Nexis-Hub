@@ -28,10 +28,10 @@ from fastapi import APIRouter, Cookie, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ValidationError
 
-from backend.app import console, crud, equipe, fichiers, interrupteurs, ledger, profils
+from backend.app import console, crud, equipe, fichiers, identite, interrupteurs, ledger, photos_profil, profils
 from backend.app.app_auth import AuthError
 from backend.app import database
-from backend.app.models import Device, NexisAccount, StoredFile
+from backend.app.models import IDENTITY_SUBMISSION_STATUSES, Device, IdentitySubmission, NexisAccount, ProfilePhoto, StoredFile
 
 PREFIX = "/api/console/v1"
 COOKIE = "__Host-nexis_console"
@@ -200,6 +200,7 @@ def me(nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> dict[s
             "language": account.language if account is not None else "fr",
             "phone_label": _device_label(db, session.device_id),
             "expires_at": equipe.iso(session.expires_at),
+            "identity_reviewer": identite.is_reviewer(db, session.account_id),
         }
 
 
@@ -233,6 +234,23 @@ def mismatches(limit: int = 50, nexis_console: str | None = Cookie(default=None,
     with database.SessionLocal() as db:
         _session(db, nexis_console)
         return {"intents": [equipe.mismatch_view(db, intent) for intent in equipe.mismatches(db, limit)]}
+
+
+@router.get("/held-diagnostics")
+def held_diagnostics(limit: int = 50, nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, Any]:
+    """Diagnostics payants dont l'argent est bloqué après « Ce n'est pas
+    lui » : l'équipe rembourse le client ou paie le prestataire."""
+    with database.SessionLocal() as db:
+        _session(db, nexis_console)
+        return {"diagnostics": [equipe.held_diagnostic_view(db, mission) for mission in equipe.held_diagnostics(db, limit)]}
+
+
+@router.get("/rate")
+def rate(nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, Any]:
+    """Taux du dollar en francs en vigueur (prix des diagnostics en francs)."""
+    with database.SessionLocal() as db:
+        _session(db, nexis_console)
+        return {"rate": equipe.rate_view(db)}
 
 
 @router.get("/switches")
@@ -391,7 +409,9 @@ def read_file(file_id: str, nexis_console: str | None = Cookie(default=None, ali
     with database.SessionLocal() as db:
         _session(db, nexis_console)
         stored = db.get(StoredFile, file_id) if len(file_id) == 32 else None
-        if stored is None:
+        # Une pièce d'identité ou une vidéo ne s'ouvre que par sa route de
+        # dossier, pour un vérificateur, avec une trace de lecture.
+        if stored is None or fichiers.is_identity(stored):
             raise HTTPException(status_code=404, detail={"code": "file_not_found"})
         try:
             data = fichiers.read(stored)
@@ -405,6 +425,261 @@ def read_file(file_id: str, nexis_console: str | None = Cookie(default=None, ali
             media_type=media_type,
             headers={**SECURITY_HEADERS, "Content-Security-Policy": "default-src 'none'; sandbox"},
         )
+
+
+# --- Identités (backend/app/identite.py) ----------------------------------------------------
+# Réservé aux vérificateurs d'identité (rôle dédié, décision de Ben du
+# 25/12/2026). Décider ne fait bouger aucun argent : pas de confirmation au
+# téléphone. Chaque ouverture d'un fichier est inscrite avant qu'il ne parte.
+
+IDENTITY_LIST_STATUSES = IDENTITY_SUBMISSION_STATUSES + ("all",)
+
+
+def _reviewer_session(db, token: str | None):
+    session = _session(db, token)
+    if not identite.is_reviewer(db, session.account_id):
+        raise HTTPException(status_code=403, detail={"code": "identity_reviewer_required"})
+    return session
+
+
+def _identity_view(db, submission: IdentitySubmission, *, detail: bool = False) -> dict[str, Any]:
+    files = {}
+    for usage in identite.USAGES:
+        stored = identite.file_of(db, submission, usage)
+        files[usage] = None if stored is None else {"deleted": stored.deleted_at is not None}
+    view = {
+        "id": submission.id,
+        "reference": f"ID-{submission.id:05d}",
+        "status": submission.status,
+        "document_type": submission.document_type,
+        "person_name": identite.profile_name(db, submission.account_id),
+        "is_provider": profils.provider_profile(db, submission.account_id) is not None,
+        "head_turns": submission.head_turns.split(","),
+        "video_seconds": round(submission.video_duration_ms / 1000, 1),
+        "platform": submission.platform,
+        "app_version": submission.app_version,
+        "attestation_source": submission.attestation_source,
+        "submitted_at": equipe.iso(submission.created_at),
+        "decided_at": equipe.iso(submission.decided_at),
+        "decided_by": equipe.person_name(db, submission.decided_by_account_id),
+        "reason_code": submission.reason_code,
+        "reason_text": submission.reason_text,
+        "legal_hold": None
+        if submission.legal_hold_reason is None
+        else {
+            "reason": submission.legal_hold_reason,
+            "at": equipe.iso(submission.legal_hold_at),
+            "by": equipe.person_name(db, submission.legal_hold_by_account_id),
+        },
+        "files": files,
+        # Photo de profil de la personne, à comparer à cette pièce.
+        "photo": equipe.photo_summary(db, submission.account_id),
+    }
+    if detail:
+        view["events"] = [
+            {
+                "action": event.action,
+                "by": equipe.person_name(db, event.actor_account_id),
+                "detail": event.detail,
+                "at": equipe.iso(event.created_at),
+            }
+            for event in identite.events(db, submission.id)
+        ]
+        view["reads"] = [
+            {"usage": next((usage for usage in identite.USAGES if getattr(submission, identite.USAGES[usage]) == read.file_id), None),
+             "by": equipe.person_name(db, read.reader_account_id), "at": equipe.iso(read.read_at)}
+            for read in identite.reads(db, submission.id)
+        ]
+    return view
+
+
+@router.get("/identity-submissions")
+def identity_submissions(
+    status: str = "submitted", limit: int = 50, nexis_console: str | None = Cookie(default=None, alias=COOKIE)
+) -> dict[str, Any]:
+    if status not in IDENTITY_LIST_STATUSES:
+        raise HTTPException(status_code=400, detail={"code": "invalid_status"})
+    with database.SessionLocal() as db:
+        _reviewer_session(db, nexis_console)
+        items = identite.submissions(db, None if status == "all" else status, limit)
+        return {"submissions": [_identity_view(db, item) for item in items]}
+
+
+@router.get("/identity-submissions/{submission_id}")
+def identity_submission(submission_id: int, nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, Any]:
+    with database.SessionLocal() as db:
+        _reviewer_session(db, nexis_console)
+        submission = db.get(IdentitySubmission, submission_id)
+        if submission is None:
+            raise HTTPException(status_code=404, detail={"code": "identity_submission_not_found"})
+        return {"submission": _identity_view(db, submission, detail=True)}
+
+
+@router.get("/identity-submissions/{submission_id}/files/{usage}")
+def identity_file(
+    submission_id: int, usage: str, nexis_console: str | None = Cookie(default=None, alias=COOKIE)
+) -> Response:
+    with database.SessionLocal() as db:
+        session = _reviewer_session(db, nexis_console)
+        try:
+            stored, data = identite.read_file(
+                db, submission_id=submission_id, usage=usage, reader_account_id=session.account_id, channel="console"
+            )
+        except identite.IdentityRefused as error:
+            raise _refusal(error) from error
+        except fichiers.StorageNotConfigured as error:
+            raise HTTPException(status_code=503, detail={"code": "file_storage_unavailable"}) from error
+        logger.info("Console : admin %s ouvre le fichier %s du dossier d'identité %s", session.account_id, usage, submission_id)
+        media_type = stored.content_type if stored.content_type in FILE_TYPES else "application/octet-stream"
+        return Response(
+            content=data,
+            media_type=media_type,
+            headers={**SECURITY_HEADERS, "Content-Security-Policy": "default-src 'none'; sandbox"},
+        )
+
+
+class IdentityDecisionPayload(BaseModel):
+    action: str = Field(max_length=16)
+    checks: dict[str, bool] = Field(default_factory=dict)
+    reason_code: str | None = Field(default=None, max_length=30)
+    reason_text: str | None = Field(default=None, max_length=identite.MAX_REASON_TEXT)
+
+
+@router.post("/identity-submissions/{submission_id}/decision")
+async def identity_decision(
+    submission_id: int, request: Request, nexis_console: str | None = Cookie(default=None, alias=COOKIE)
+) -> dict[str, Any]:
+    _check_write(request)
+    payload = _payload(IdentityDecisionPayload, await request.body())
+    with database.SessionLocal() as db:
+        session = _reviewer_session(db, nexis_console)
+        try:
+            submission = identite.decide(
+                db,
+                submission_id=submission_id,
+                reviewer_account_id=session.account_id,
+                action=payload.action,
+                checks=payload.checks,
+                reason_code=payload.reason_code,
+                reason_text=payload.reason_text,
+            )
+        except identite.IdentityRefused as error:
+            db.rollback()
+            raise _refusal(error) from error
+        logger.info("Console : admin %s, dossier d'identité %s, %s", session.account_id, submission_id, payload.action)
+        return {"submission": _identity_view(db, submission, detail=True)}
+
+
+class LegalHoldPayload(BaseModel):
+    hold: bool
+    reason: str = Field(min_length=1, max_length=identite.MAX_REASON)
+
+
+@router.post("/identity-submissions/{submission_id}/legal-hold")
+async def identity_legal_hold(
+    submission_id: int, request: Request, nexis_console: str | None = Cookie(default=None, alias=COOKIE)
+) -> dict[str, Any]:
+    _check_write(request)
+    payload = _payload(LegalHoldPayload, await request.body())
+    with database.SessionLocal() as db:
+        session = _reviewer_session(db, nexis_console)
+        try:
+            submission = identite.set_legal_hold(
+                db, submission_id=submission_id, reviewer_account_id=session.account_id, hold=payload.hold, reason=payload.reason
+            )
+        except identite.IdentityRefused as error:
+            db.rollback()
+            raise _refusal(error) from error
+        logger.info("Console : admin %s, dossier d'identité %s, blocage légal %s", session.account_id, submission_id, payload.hold)
+        return {"submission": _identity_view(db, submission, detail=True)}
+
+
+# --- Photos de profil (backend/app/photos_profil.py) ---------------------------------------
+# Réservé aux vérificateurs d'identité : la photo d'un prestataire se compare
+# à la pièce de son dossier d'identité accepté.
+
+
+def _photo_view(db, photo: ProfilePhoto) -> dict[str, Any]:
+    submission = identite.latest_submission(db, photo.account_id)
+    return {
+        "id": photo.id,
+        "reference": f"PH-{photo.id:05d}",
+        "status": photo.status,
+        "ended": photo.ended_at is not None,
+        "person_name": identite.profile_name(db, photo.account_id),
+        "is_provider": profils.provider_profile(db, photo.account_id) is not None,
+        "identity_verified": identite.personne_verifiee(db, photo.account_id),
+        "identity_submission_id": None if submission is None else submission.id,
+        "identity_reference": None if submission is None else f"ID-{submission.id:05d}",
+        "sent_at": equipe.iso(photo.created_at),
+        "decided_at": equipe.iso(photo.decided_at),
+        "decided_by": equipe.person_name(db, photo.decided_by_account_id),
+        "reason_code": photo.reason_code,
+    }
+
+
+@router.get("/profile-photos")
+def profile_photos(limit: int = 50, nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, Any]:
+    """Photos de prestataires en attente, la plus ancienne d'abord."""
+    with database.SessionLocal() as db:
+        _reviewer_session(db, nexis_console)
+        return {"photos": [_photo_view(db, photo) for photo in photos_profil.pending(db, limit)]}
+
+
+@router.get("/profile-photos/{photo_id}")
+def profile_photo(photo_id: int, nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, Any]:
+    with database.SessionLocal() as db:
+        _reviewer_session(db, nexis_console)
+        photo = db.get(ProfilePhoto, photo_id)
+        if photo is None:
+            raise HTTPException(status_code=404, detail={"code": "photo_not_found"})
+        return {"photo": _photo_view(db, photo)}
+
+
+@router.get("/profile-photos/{photo_id}/file")
+def profile_photo_file(photo_id: int, nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> Response:
+    with database.SessionLocal() as db:
+        session = _reviewer_session(db, nexis_console)
+        photo = db.get(ProfilePhoto, photo_id)
+        if photo is None:
+            raise HTTPException(status_code=404, detail={"code": "photo_not_found"})
+        try:
+            data = photos_profil.content(db, photo)
+        except photos_profil.PhotoRefused as error:
+            raise _refusal(error) from error
+        except fichiers.StorageNotConfigured as error:
+            raise HTTPException(status_code=503, detail={"code": "file_storage_unavailable"}) from error
+        logger.info("Console : admin %s ouvre la photo de profil %s", session.account_id, photo_id)
+        return Response(
+            content=data,
+            media_type="image/jpeg",
+            headers={**SECURITY_HEADERS, "Content-Security-Policy": "default-src 'none'; sandbox"},
+        )
+
+
+class PhotoDecisionPayload(BaseModel):
+    action: str = Field(max_length=16)
+    reason_code: str | None = Field(default=None, max_length=30)
+
+
+@router.post("/profile-photos/{photo_id}/decision")
+async def profile_photo_decision(
+    photo_id: int, request: Request, nexis_console: str | None = Cookie(default=None, alias=COOKIE)
+) -> dict[str, Any]:
+    _check_write(request)
+    payload = _payload(PhotoDecisionPayload, await request.body())
+    with database.SessionLocal() as db:
+        session = _reviewer_session(db, nexis_console)
+        try:
+            photo = photos_profil.decide(
+                db, photo_id=photo_id, reviewer_account_id=session.account_id, action=payload.action, reason_code=payload.reason_code
+            )
+            db.commit()
+        except photos_profil.PhotoRefused as error:
+            db.rollback()
+            raise _refusal(error) from error
+        logger.info("Console : admin %s, photo de profil %s, %s", session.account_id, photo_id, payload.action)
+        return {"photo": _photo_view(db, photo)}
 
 
 # --- Actions --------------------------------------------------------------------------------

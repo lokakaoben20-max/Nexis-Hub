@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.RequestQuote
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -148,6 +149,7 @@ fun MissionEntry(mission: Mission, highlighted: Boolean = false) {
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             val (openKey, openIcon) = when (mission.status) {
                 MissionStatus.QUOTED -> "compareQuotes" to Icons.Rounded.RequestQuote
+                MissionStatus.DIAGNOSTIC_BOOKED, MissionStatus.DIAGNOSING -> "diagTitle" to Icons.Rounded.Search
                 MissionStatus.CONFIRMED, MissionStatus.IN_PROGRESS, MissionStatus.AWAITING_CONFIRMATION ->
                     "trackTitle" to Icons.Rounded.LocationOn
                 else -> "missionOpen" to Icons.AutoMirrored.Rounded.OpenInNew

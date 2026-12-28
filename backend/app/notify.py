@@ -22,6 +22,7 @@ asyncio du bot.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from datetime import timedelta
@@ -91,12 +92,14 @@ class TelegramTransport:
         rendered = notifications.render(db, notification)
         markup = reply_markup(rendered.buttons)
         media = rendered.media
-        if media is not None and media["channel"] != notifications.TELEGRAM:
+        if media is not None and media["channel"] not in (notifications.TELEGRAM, notifications.STORED):
             if not media.get("optional"):
                 return notifications.Outcome("refused", error="media_other_channel")
             media = None
         if media is None:
             return self._call("sendMessage", {"chat_id": chat_id, "text": rendered.text[:MAX_TEXT]}, markup)
+        if media["channel"] == notifications.STORED:
+            return self._send_stored_photo(db, chat_id, media, rendered.text, markup)
         if media["kind"] == "video_note":
             # Une note vidéo ne porte pas de texte : le numéro de mission part
             # dans la notification suivante.
@@ -109,6 +112,44 @@ class TelegramTransport:
             # Photo refusée (fichier plus valable) : le texte part quand même.
             return self._call("sendMessage", {"chat_id": chat_id, "text": rendered.text[:MAX_TEXT]}, markup)
         return outcome
+
+    def _send_stored_photo(self, db: Session, chat_id: str, media: dict, text: str, markup: dict | None) -> notifications.Outcome:
+        """Photo gardée par NexisHub (photo de profil acceptée), déposée chez
+        Telegram avec le message. Illisible, refusée ou texte trop long pour
+        une légende : le texte part seul si la photo est facultative."""
+        text_only = {"chat_id": chat_id, "text": text[:MAX_TEXT]}
+        if len(text) > MAX_CAPTION:
+            problem, data = "caption_too_long", None
+        else:
+            problem, data = "stored_media_unreadable", notifications.stored_photo(db, media["id"])
+        if data is None:
+            if media.get("optional"):
+                return self._call("sendMessage", text_only, markup)
+            return notifications.Outcome("refused", error=problem)
+        outcome = self._call_upload("sendPhoto", {"chat_id": chat_id, "caption": text}, ("photo", data), markup)
+        if outcome.kind == "refused" and media.get("optional"):
+            return self._call("sendMessage", text_only, markup)
+        return outcome
+
+    def _call_upload(self, method: str, content: dict, upload: tuple[str, bytes], markup: dict | None) -> notifications.Outcome:
+        """Appel de l'API avec un fichier joint (multipart) : une photo que
+        Telegram ne connaît pas encore."""
+        field, data = upload
+        payload = {**content, "parse_mode": "HTML"}
+        if markup:
+            payload["reply_markup"] = json.dumps(markup)
+        try:
+            response = httpx.post(
+                f"https://api.telegram.org/bot{BOT_TOKEN}/{method}",
+                data=payload,
+                files={field: ("photo.jpg", data, "image/jpeg")},
+                timeout=TIMEOUT,
+            )
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as error:
+            return notifications.Outcome("retry", error=f"connect:{type(error).__name__}")
+        except httpx.HTTPError as error:
+            return notifications.Outcome("uncertain", error=f"transport:{type(error).__name__}")
+        return _outcome(response)
 
     def _call(self, method: str, content: dict, markup: dict | None, *, parse: bool = True) -> notifications.Outcome:
         payload = dict(content)

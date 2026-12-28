@@ -30,7 +30,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.exc import IntegrityError
 
@@ -46,12 +46,16 @@ from backend.app import (
     crud,
     destinations,
     equipe,
+    fichiers,
     idempotency,
+    identite,
     interrupteurs,
     ledger,
     maintenance,
     mobile_money,
     models,
+    organisations,
+    photos_profil,
     profils,
     push,
     specialties,
@@ -412,6 +416,9 @@ def _me_view(db, account_id: int) -> dict[str, Any]:
         "profile": None
         if profile is None
         else {"first_name": profile.first_name, "last_name": profile.last_name, "commune": profile.commune},
+        # Photo de profil (backend/app/photos_profil.py) : son état, jamais le
+        # fichier, qui se lit par GET /me/profile-photo.
+        "profile_photo": photos_profil.owner_view(db, account_id),
     }
 
 
@@ -868,6 +875,292 @@ def remove_my_payout_destination(
         return {"status": "ok", "removed": destination_id}
 
     return _signed_destination_change(request, b"", headers, remove)
+
+
+# --- Vérification d'identité (backend/app/identite.py) ---------------------------
+# Dans l'app seulement, depuis un téléphone vérifié par Apple ou Google
+# (décisions de Ben du 25/12/2026). Chaque envoi est une demande signée par la
+# clé du téléphone : l'usage est dans le chemin, qui est signé.
+
+IDENTITY_UPLOAD_USAGES = {"recto": "identity_recto", "verso": "identity_verso", "video": "identity_video"}
+
+
+async def _bounded_body(request: Request, limit: int) -> bytes:
+    """Corps de la requête, sans jamais garder plus de `limit` octets."""
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > limit:
+        raise HTTPException(status_code=413, detail={"code": "file_too_large"})
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            raise HTTPException(status_code=413, detail={"code": "file_too_large"})
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _identity_refusal(error: identite.IdentityRefused) -> HTTPException:
+    return HTTPException(status_code=error.http_status, detail={"code": error.code})
+
+
+def _require_identity_terms(db, account_id: int) -> None:
+    """Les conditions en vigueur du profil de la personne (prestataire s'il
+    existe, sinon client) sont acceptées."""
+    role = conditions.PROVIDER if profils.provider_profile(db, account_id) is not None else conditions.CLIENT
+    try:
+        conditions.require(db, account_id, role)
+    except conditions.ConditionsError as error:
+        raise _terms_error(error) from error
+
+
+def _signed_identity_principal(db, request: Request, body: bytes, headers: dict) -> app_sessions.AppPrincipal:
+    principal = app_sessions.verify_signed_request(
+        db,
+        access_token=_bearer(headers["authorization"]),
+        method=request.method,
+        path=request.url.path,
+        body=body,
+        timestamp=headers["timestamp"],
+        nonce=headers["nonce"],
+        signature=headers["signature"],
+    )
+    try:
+        identite.require_attested_device(db, principal.device_id, datetime.utcnow())
+    except identite.IdentityRefused as error:
+        raise _identity_refusal(error) from error
+    _require_identity_terms(db, principal.account_id)
+    return principal
+
+
+@router.get("/me/identity")
+def my_identity(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """État de la vérification d'identité de la personne."""
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        return identite.status_for_person(db, principal.account_id)
+
+
+@router.post("/me/identity-files/{usage}")
+async def upload_identity_file(
+    usage: str,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Un fichier du dossier (`recto`, `verso` : JPEG ; `video` : MP4 sans
+    son), envoyé tel quel dans le corps. Renvoie son identifiant, à mettre
+    ensuite dans le dossier. Le fichier n'est encore rattaché à rien."""
+    purpose = IDENTITY_UPLOAD_USAGES.get(usage)
+    if purpose is None:
+        raise HTTPException(status_code=404, detail={"code": "invalid_usage"})
+    limit = identite.MAX_VIDEO_BYTES if usage == "video" else identite.MAX_IMAGE_BYTES
+    body = await _bounded_body(request, limit)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def store() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = _signed_identity_principal(db, request, body, headers)
+            try:
+                stored = identite.store_file(db, principal.account_id, purpose, body)
+                db.commit()
+            except identite.IdentityRefused as error:
+                db.rollback()
+                raise _identity_refusal(error) from error
+            except fichiers.StorageNotConfigured as error:
+                db.rollback()
+                logger.error("Coffre des pièces d'identité non configuré : %s", error)
+                raise HTTPException(status_code=503, detail={"code": "file_storage_unavailable"}) from error
+            return {"file": {"id": stored.id, "usage": usage, "size_bytes": stored.size_bytes}}
+
+    return await run_in_threadpool(store)
+
+
+class IdentitySubmissionPayload(BaseModel):
+    document_type: Literal["voter_card", "driving_licence", "passport"]
+    recto_file_id: str = Field(min_length=32, max_length=32)
+    verso_file_id: str | None = Field(default=None, min_length=32, max_length=32)
+    video_file_id: str = Field(min_length=32, max_length=32)
+    head_turns: list[Literal["left", "right"]] = Field(min_length=2, max_length=2)
+
+
+@router.post("/me/identity-submissions")
+async def submit_identity(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_app_version: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+) -> dict[str, Any]:
+    """Dépose le dossier avec les identifiants des fichiers envoyés. Clé
+    d'idempotence obligatoire : un double appui ou un nouvel essai après une
+    coupure ne crée jamais deux dossiers (même réponse rejouée). Un dossier
+    encore en attente est remplacé par celui-ci."""
+    body = await request.body()
+    try:
+        payload = IdentitySubmissionPayload.model_validate_json(body or b"{}")
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail={"code": "invalid_request"}) from error
+    try:
+        key = idempotency.check_key(idempotency_key, required=True)
+    except idempotency.IdempotencyError as error:
+        raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def deposit() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = _signed_identity_principal(db, request, body, headers)
+            request_fingerprint = idempotency.fingerprint(
+                route=f"{request.method} {request.scope['route'].path}",
+                channel=ledger.APP,
+                actor_id=principal.identity_id,
+                path_params={},
+                body=payload.model_dump(mode="json"),
+            )
+
+            def action() -> dict:
+                submission = identite.submit(
+                    db,
+                    account_id=principal.account_id,
+                    device_id=principal.device_id,
+                    app_version=x_app_version or "",
+                    document_type=payload.document_type,
+                    recto_file_id=payload.recto_file_id,
+                    verso_file_id=payload.verso_file_id,
+                    video_file_id=payload.video_file_id,
+                    head_turns=list(payload.head_turns),
+                )
+                return {"submission": {"id": submission.id, "status": submission.status}}
+
+            try:
+                outcome = idempotency.run(
+                    db, channel=ledger.APP, key=key, request_fingerprint=request_fingerprint, action=action
+                )
+            except idempotency.IdempotencyError as error:
+                db.rollback()
+                raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+            except identite.IdentityRefused as error:
+                db.rollback()
+                raise _identity_refusal(error) from error
+            return outcome.body
+
+    return await run_in_threadpool(deposit)
+
+
+# --- Photo de profil (backend/app/photos_profil.py) ----------------------------------
+
+
+def _photo_refusal(error: photos_profil.PhotoRefused) -> HTTPException:
+    return HTTPException(status_code=error.http_status, detail={"code": error.code})
+
+
+def _signed_principal(db, request: Request, body: bytes, headers: dict) -> app_sessions.AppPrincipal:
+    return app_sessions.verify_signed_request(
+        db,
+        access_token=_bearer(headers["authorization"]),
+        method=request.method,
+        path=request.url.path,
+        body=body,
+        timestamp=headers["timestamp"],
+        nonce=headers["nonce"],
+        signature=headers["signature"],
+    )
+
+
+def _photo_response(data: bytes) -> Response:
+    # Photo d'une personne : jamais gardée par un cache partagé.
+    return Response(content=data, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+
+
+@router.put("/me/profile-photo")
+async def upload_my_profile_photo(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Nouvelle photo de profil (JPEG dans le corps, demande signée : une
+    demande rejouée est refusée). Elle remplace la précédente ; pour un
+    prestataire, elle attend la revue d'un vérificateur."""
+    body = await _bounded_body(request, photos_profil.MAX_BYTES)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def store() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = _signed_principal(db, request, body, headers)
+            try:
+                photos_profil.upload(db, principal.account_id, body)
+                db.commit()
+            except photos_profil.PhotoRefused as error:
+                db.rollback()
+                raise _photo_refusal(error) from error
+            except fichiers.StorageNotConfigured as error:
+                db.rollback()
+                logger.error("Coffre des photos non configuré : %s", error)
+                raise HTTPException(status_code=503, detail={"code": "file_storage_unavailable"}) from error
+            return {"profile_photo": photos_profil.owner_view(db, principal.account_id)}
+
+    return await run_in_threadpool(store)
+
+
+@router.delete("/me/profile-photo")
+async def remove_my_profile_photo(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Retire la photo (demande signée). Un prestataire la remplace
+    seulement (`provider_photo_required`). Sans photo, rien ne change."""
+    body = await _bounded_body(request, 1024)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    with SessionLocal() as db:
+        principal = _signed_principal(db, request, body, headers)
+        try:
+            photos_profil.remove(db, principal.account_id)
+            db.commit()
+        except photos_profil.PhotoRefused as error:
+            db.rollback()
+            raise _photo_refusal(error) from error
+        return {"profile_photo": photos_profil.owner_view(db, principal.account_id)}
+
+
+@router.get("/me/profile-photo")
+def my_profile_photo(authorization: str | None = Header(default=None)) -> Response:
+    """La photo de la personne, telle qu'elle la voit (la plus récente)."""
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        photo = photos_profil.own(db, principal.account_id)
+        if photo is None:
+            raise HTTPException(status_code=404, detail={"code": "photo_not_found"})
+        try:
+            return _photo_response(photos_profil.content(db, photo))
+        except photos_profil.PhotoRefused as error:
+            raise _photo_refusal(error) from error
+
+
+@router.get("/missions/{mission_id}/provider-photo")
+def mission_provider_photo(mission_id: int, authorization: str | None = Header(default=None)) -> Response:
+    """Pour le client de la mission : la photo du prestataire acceptée par un
+    vérificateur (comparée à sa pièce), pour le reconnaître à l'arrivée. Pour
+    quelqu'un d'autre, la mission n'existe pas."""
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        mission = db.get(BotMission, mission_id)
+        if mission is None or mission.client_account_id != principal.account_id:
+            raise HTTPException(status_code=404, detail={"code": "mission_not_found"})
+        photo = photos_profil.verified(db, mission.provider_account_id)
+        if photo is None:
+            raise HTTPException(status_code=404, detail={"code": "photo_not_found"})
+        try:
+            return _photo_response(photos_profil.content(db, photo))
+        except photos_profil.PhotoRefused as error:
+            raise _photo_refusal(error) from error
 
 
 @router.get("/me/missions")
@@ -1607,6 +1900,437 @@ def admin_confirmation_refuse(
         principal = _admin(request, db, b"", headers, money=False)
         console.refuse(db, principal, confirmation_id)
         return {"status": "refused"}
+
+
+# --- Comptes entreprises : création et équipe (backend/app/organisations.py) -----
+# L'entreprise choisie est dans le chemin, que la signature couvre : une
+# demande signée pour une entreprise ne peut pas être rejouée pour une autre.
+# Les écritures sont signées par la clé du téléphone ; les lectures passent
+# par la session. Les règles (rôles, droits, vérification) sont toutes dans
+# organisations.py ; chaque action y relit le lien de membre sous verrou.
+# Les bots ne voient rien de cette partie.
+
+ORGANIZATION_BODY_LIMIT = 4096
+
+
+class OrganizationPayload(BaseModel):
+    legal_name: str = Field(max_length=organisations.MAX_NAME_LENGTH)
+    legal_form: str = Field(max_length=20)
+    activity: str = Field(max_length=20)
+    rccm: str = Field(max_length=organisations.MAX_LEGAL_NUMBER_LENGTH)
+    idnat: str = Field(max_length=organisations.MAX_LEGAL_NUMBER_LENGTH)
+    nif: str = Field(max_length=organisations.MAX_LEGAL_NUMBER_LENGTH)
+    commune: str = Field(max_length=80)
+    email: str | None = Field(default=None, max_length=organisations.MAX_EMAIL_LENGTH)
+    # Numéro de connexion d'une autre personne, invitée comme représentant.
+    representative_phone: str | None = Field(default=None, max_length=32)
+
+
+class MemberInvitationPayload(BaseModel):
+    phone: str = Field(max_length=32)
+    role: str = Field(max_length=20)
+    rights: list[str] | None = Field(default=None, max_length=len(organisations.RIGHTS))
+
+
+class MemberChangePayload(BaseModel):
+    role: str = Field(max_length=20)
+    rights: list[str] | None = Field(default=None, max_length=len(organisations.RIGHTS))
+
+
+def _organization_refusal(db, error: organisations.OrganizationRefused) -> HTTPException:
+    db.rollback()
+    return HTTPException(status_code=error.http_status, detail={"code": error.code})
+
+
+def _organization_id(organization_id: int) -> int:
+    if not 1 <= organization_id <= MAX_ID:
+        raise HTTPException(status_code=404, detail={"code": "organization_not_found"})
+    return organization_id
+
+
+def _organization_signed(db, request: Request, body: bytes, headers: dict) -> app_sessions.AppPrincipal:
+    return app_sessions.verify_signed_request(
+        db,
+        access_token=_bearer(headers["authorization"]),
+        method=request.method,
+        path=request.url.path,
+        body=body,
+        timestamp=headers["timestamp"],
+        nonce=headers["nonce"],
+        signature=headers["signature"],
+    )
+
+
+def _organization_payload(model, body: bytes):
+    try:
+        return model.model_validate_json(body or b"{}")
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail={"code": "invalid_request"}) from error
+
+
+def _idempotency_key(value: str | None) -> str:
+    try:
+        return idempotency.check_key(value, required=True)
+    except idempotency.IdempotencyError as error:
+        raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+
+
+def _money_text(balances: dict) -> dict[str, str]:
+    return {currency: str(amount) for currency, amount in balances.items()}
+
+
+def _organization_view(db, organization: models.Organization, member: models.OrganizationMember) -> dict[str, Any]:
+    rights = organisations.effective_rights(member)
+    view = {
+        "id": organization.account_id,
+        "legal_name": organization.legal_name,
+        "legal_form": organization.legal_form,
+        "activity": organization.activity,
+        "rccm": organization.rccm,
+        "idnat": organization.idnat,
+        "nif": organization.nif,
+        "commune": organization.commune,
+        "email": organization.email,
+        "status": organization.status,
+        "name_locked": organization.name_locked_at is not None,
+        "created_at": _iso(organization.created_at),
+        "my_member_id": member.id,
+        "my_role": member.role,
+        "my_rights": sorted(rights),
+    }
+    if organisations.SEE_BALANCE in rights:
+        view["balances"] = _money_text(organisations.balances(db, organization.account_id))
+    return view
+
+
+def _member_view(db, member: models.OrganizationMember, viewer_account_id: int) -> dict[str, Any]:
+    person = db.get(NexisAccount, member.person_account_id)
+    invited = member.status == "invited"
+    return {
+        "id": member.id,
+        "name": equipe.person_name(db, member.person_account_id),
+        "phone": _mask(person.phone_e164 if person is not None else None),
+        "role": member.role,
+        "status": member.status,
+        # Droits choisis pour une invitation, droits réels pour un membre actif.
+        "rights": sorted(
+            organisations.ROLE_DEFAULT_RIGHTS[member.role] if member.rights is None and invited
+            else (member.rights if invited else organisations.effective_rights(member))
+        ),
+        "custom_rights": member.rights is not None,
+        "invited_at": _iso(member.invited_at),
+        "invitation_expires_at": _iso(member.invited_at + organisations.INVITATION_TTL) if invited else None,
+        "identity_verified": organisations.person_verified(db, member.person_account_id),
+        "is_me": member.person_account_id == viewer_account_id,
+    }
+
+
+def _invitation_view(db, member: models.OrganizationMember) -> dict[str, Any]:
+    organization = db.get(models.Organization, member.organization_account_id)
+    return {
+        "member_id": member.id,
+        "organization": {
+            "id": organization.account_id,
+            "legal_name": organization.legal_name,
+            "status": organization.status,
+        },
+        "role": member.role,
+        "invited_by": equipe.person_name(db, member.invited_by_account_id),
+        "invited_at": _iso(member.invited_at),
+        "expires_at": _iso(member.invited_at + organisations.INVITATION_TTL),
+        # L'app propose d'abord de faire vérifier son identité.
+        "identity_required": member.role in organisations.VERIFIED_ROLES
+        and not organisations.person_verified(db, member.person_account_id),
+    }
+
+
+@router.get("/me/organizations")
+def my_organizations(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """Entreprises où la personne est membre, et invitations qui attendent
+    sa réponse."""
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        links = organisations.memberships(db, principal.account_id)
+        organizations, invitations = [], []
+        for link in links:
+            if link.status == "invited":
+                invitations.append(_invitation_view(db, link))
+                continue
+            organization = db.get(models.Organization, link.organization_account_id)
+            if organization.status in organisations.ACTIVE_ORGANIZATION_STATUSES:
+                organizations.append(_organization_view(db, organization, link))
+        return {"organizations": organizations, "invitations": invitations}
+
+
+@router.post("/organizations")
+async def create_organization(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+) -> dict[str, Any]:
+    """Demande d'espace entreprise (étapes 1 à 4 de l'app). Clé
+    d'idempotence obligatoire : un double appui ne crée jamais deux
+    entreprises. L'entreprise naît en brouillon ; le dossier (documents) et
+    l'envoi à l'équipe viennent ensuite."""
+    body = await _small_body(request, ORGANIZATION_BODY_LIMIT)
+    payload = _organization_payload(OrganizationPayload, body)
+    key = _idempotency_key(idempotency_key)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def create() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = _organization_signed(db, request, body, headers)
+            _require_identity_terms(db, principal.account_id)
+            request_fingerprint = idempotency.fingerprint(
+                route=f"{request.method} {request.scope['route'].path}",
+                channel=ledger.APP,
+                actor_id=principal.identity_id,
+                path_params={},
+                body=payload.model_dump(mode="json"),
+            )
+
+            def action() -> dict:
+                organization = organisations.create_organization(
+                    db, creator_account_id=principal.account_id, **payload.model_dump()
+                )
+                member = organisations.active_member(db, organization.account_id, principal.account_id)
+                return {"organization": _organization_view(db, organization, member)}
+
+            try:
+                outcome = idempotency.run(
+                    db, channel=ledger.APP, key=key, request_fingerprint=request_fingerprint, action=action
+                )
+            except idempotency.IdempotencyError as error:
+                db.rollback()
+                raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+            except organisations.OrganizationRefused as error:
+                raise _organization_refusal(db, error) from error
+            return outcome.body
+
+    return await run_in_threadpool(create)
+
+
+@router.get("/organizations/{organization_id}")
+def get_organization(organization_id: int, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """L'entreprise vue par un de ses membres actifs : ses droits disent ce
+    qu'il voit (le solde avec `see_balance`)."""
+    organization_id = _organization_id(organization_id)
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        try:
+            member = organisations.readable_member(db, organization_id, principal.account_id)
+        except organisations.OrganizationRefused as error:
+            raise _organization_refusal(db, error) from error
+        organization = db.get(models.Organization, organization_id)
+        return {"organization": _organization_view(db, organization, member)}
+
+
+@router.get("/organizations/{organization_id}/members")
+def organization_members(organization_id: int, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """L'équipe, pour un membre qui a le droit de la voir."""
+    organization_id = _organization_id(organization_id)
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        try:
+            member = organisations.readable_member(db, organization_id, principal.account_id)
+            if organisations.SEE_TEAM not in organisations.effective_rights(member):
+                raise organisations.OrganizationRefused("organization_forbidden", 403)
+        except organisations.OrganizationRefused as error:
+            raise _organization_refusal(db, error) from error
+        return {
+            "members": [
+                _member_view(db, row, principal.account_id) for row in organisations.team(db, organization_id)
+            ],
+            "max_pending_invitations": organisations.MAX_PENDING_INVITATIONS,
+        }
+
+
+@router.post("/organizations/{organization_id}/members")
+async def invite_organization_member(
+    organization_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+) -> dict[str, Any]:
+    """Inviter une personne par son numéro de connexion. Clé d'idempotence
+    obligatoire : un nouvel essai après une coupure ne crée jamais deux
+    invitations (même réponse rejouée)."""
+    organization_id = _organization_id(organization_id)
+    body = await _small_body(request, ORGANIZATION_BODY_LIMIT)
+    payload = _organization_payload(MemberInvitationPayload, body)
+    key = _idempotency_key(idempotency_key)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def invite() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = _organization_signed(db, request, body, headers)
+            request_fingerprint = idempotency.fingerprint(
+                route=f"{request.method} {request.scope['route'].path}",
+                channel=ledger.APP,
+                actor_id=principal.identity_id,
+                path_params={"organization_id": organization_id},
+                body=payload.model_dump(mode="json"),
+            )
+
+            def action() -> dict:
+                invitation = organisations.invite_member(
+                    db,
+                    organization_id,
+                    actor_account_id=principal.account_id,
+                    phone=payload.phone,
+                    role=payload.role,
+                    rights=payload.rights,
+                )
+                return {"member": _member_view(db, invitation, principal.account_id)}
+
+            try:
+                outcome = idempotency.run(
+                    db, channel=ledger.APP, key=key, request_fingerprint=request_fingerprint, action=action
+                )
+            except idempotency.IdempotencyError as error:
+                db.rollback()
+                raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+            except organisations.OrganizationRefused as error:
+                raise _organization_refusal(db, error) from error
+            return outcome.body
+
+    return await run_in_threadpool(invite)
+
+
+@router.put("/organizations/{organization_id}/members/{member_id}")
+async def change_organization_member(
+    organization_id: int,
+    member_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Rôle et droits d'un membre ou d'une invitation, remplacés en entier
+    (`rights` absent : ceux du rôle). Rejouer la même demande ne change rien."""
+    organization_id = _organization_id(organization_id)
+    body = await _small_body(request, ORGANIZATION_BODY_LIMIT)
+    payload = _organization_payload(MemberChangePayload, body)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def change() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = _organization_signed(db, request, body, headers)
+            try:
+                member = organisations.change_member(
+                    db, organization_id, member_id, actor_account_id=principal.account_id,
+                    role=payload.role, rights=payload.rights,
+                )
+                view = _member_view(db, member, principal.account_id)
+                db.commit()
+            except organisations.OrganizationRefused as error:
+                raise _organization_refusal(db, error) from error
+            return {"member": view}
+
+    return await run_in_threadpool(change)
+
+
+def _empty_body_action(request: Request, headers: dict, act) -> dict[str, Any]:
+    """Action signée sans corps (empreinte du corps vide) : une ligne
+    d'organisations.py, validée seule, ou rien en cas de refus."""
+    with SessionLocal() as db:
+        principal = _organization_signed(db, request, b"", headers)
+        try:
+            result = act(db, principal)
+            db.commit()
+        except organisations.OrganizationRefused as error:
+            raise _organization_refusal(db, error) from error
+        return result
+
+
+@router.delete("/organizations/{organization_id}/members/{member_id}")
+def remove_organization_member(
+    organization_id: int,
+    member_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Retirer un membre ou annuler une invitation (représentant seul)."""
+    organization_id = _organization_id(organization_id)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def act(db, principal):
+        member = organisations.remove_member(db, organization_id, member_id, actor_account_id=principal.account_id)
+        return {"member": {"id": member.id, "status": member.status}}
+
+    return _empty_body_action(request, headers, act)
+
+
+def _respond(organization_id: int, member_id: int, request: Request, headers: dict, accept: bool) -> dict[str, Any]:
+    def act(db, principal):
+        if accept:
+            _require_identity_terms(db, principal.account_id)
+        member = organisations.respond_to_invitation(
+            db, _organization_id(organization_id), member_id, person_account_id=principal.account_id, accept=accept
+        )
+        return {"member": {"id": member.id, "status": member.status, "role": member.role}}
+
+    return _empty_body_action(request, headers, act)
+
+
+@router.post("/organizations/{organization_id}/invitations/{member_id}/accept")
+def accept_organization_invitation(
+    organization_id: int,
+    member_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Accepter une invitation. Représentant ou intervenant : identité
+    acceptée exigée (`identity_not_verified` sinon, l'invitation attend)."""
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    return _respond(organization_id, member_id, request, headers, True)
+
+
+@router.post("/organizations/{organization_id}/invitations/{member_id}/decline")
+def decline_organization_invitation(
+    organization_id: int,
+    member_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+    return _respond(organization_id, member_id, request, headers, False)
+
+
+@router.post("/organizations/{organization_id}/leave")
+def leave_organization(
+    organization_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Quitter une entreprise (pas le représentant)."""
+    organization_id = _organization_id(organization_id)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def act(db, principal):
+        member = organisations.leave_organization(db, organization_id, person_account_id=principal.account_id)
+        return {"member": {"id": member.id, "status": member.status}}
+
+    return _empty_body_action(request, headers, act)
 
 
 app.include_router(open_router)

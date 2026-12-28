@@ -36,7 +36,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from backend.app import evenements, ledger, transactions
+from backend.app import diagnostic, evenements, ledger, transactions
 from backend.app.models import BotMission, MissionPresence
 
 logger = logging.getLogger(__name__)
@@ -100,16 +100,32 @@ def _presence(db: Session, mission_id: int, create: bool = False) -> MissionPres
 
 
 def _require_waiting_for_arrival(db: Session, mission: BotMission) -> None:
-    """Payée, ni en litige ni réglée, et pas encore démarrée."""
+    """Payée, ni en litige ni réglée, et pas encore démarrée ; ou diagnostic
+    sur place réservé et pas encore commencé (backend/app/diagnostic.py)."""
+    if diagnostic.waiting_on_site(db, mission) is not None:
+        return
     ledger.require_open_escrow(db, mission)
     if mission.status != "confirmed":
         raise ledger.MoneyError("invalid_state", mission=mission)
 
 
-def _confirm(db: Session, mission: BotMission, presence: MissionPresence, by: str) -> None:
+def _confirm(db: Session, mission: BotMission, presence: MissionPresence, by: str) -> bool:
+    """Présence confirmée : la mission payée démarre, ou le diagnostic sur
+    place commence. Rend True pour un diagnostic."""
     presence.confirmed_at = _utcnow()
     presence.confirmed_by = by
+    if diagnostic.waiting_on_site(db, mission) is not None:
+        diagnostic.mark_started_on_site(db, mission, presence.confirmed_at)
+        return True
     ledger.begin_work(db, mission)
+    return False
+
+
+def _tell_confirmed(db: Session, mission: BotMission, for_diagnostic: bool, *, tell_client: bool, tell_provider: bool) -> None:
+    if for_diagnostic:
+        evenements.diagnostic_started(db, mission, tell_client=tell_client, tell_provider=tell_provider)
+    else:
+        evenements.presence_confirmed(db, mission, tell_client=tell_client, tell_provider=tell_provider)
 
 
 def declare_arrival(db: Session, mission_id: int, provider_account_id: int) -> PresenceResult:
@@ -145,9 +161,9 @@ def confirm_by_client(db: Session, mission_id: int, client_account_id: int) -> P
         return PresenceResult(mission, presence)
     _require_waiting_for_arrival(db, mission)
     presence = presence or _presence(db, mission_id, create=True)
-    _confirm(db, mission, presence, "client")
+    for_diagnostic = _confirm(db, mission, presence, "client")
     # Le client voit la réponse dans son canal ; le prestataire est prévenu.
-    evenements.presence_confirmed(db, mission, tell_client=False, tell_provider=True)
+    _tell_confirmed(db, mission, for_diagnostic, tell_client=False, tell_provider=True)
     transactions.commit(db)
     return PresenceResult(mission, presence, changed=True, events=["confirmed"])
 
@@ -170,8 +186,8 @@ def confirm_by_code(db: Session, mission_id: int, provider_account_id: int, code
     if presence.code_locked_at is not None:
         raise PresenceCodeRefused("presence_code_locked", mission, 0)
     if hmac.compare_digest(code, expected):
-        _confirm(db, mission, presence, "presence_code")
-        evenements.presence_confirmed(db, mission, tell_client=True, tell_provider=False)
+        for_diagnostic = _confirm(db, mission, presence, "presence_code")
+        _tell_confirmed(db, mission, for_diagnostic, tell_client=True, tell_provider=False)
         db.commit()
         return PresenceResult(mission, presence, changed=True, events=["confirmed"])
     presence.failed_code_attempts += 1
@@ -214,6 +230,16 @@ def report_wrong_person(db: Session, mission_id: int, client_account_id: int) ->
     presence = _presence(db, mission_id)
     if presence is not None and presence.wrong_person_reported_at is not None:
         return PresenceResult(mission, presence)
+    if diagnostic.waiting_on_site(db, mission) is not None:
+        # Pendant un diagnostic : la réservation prend fin et la demande est
+        # close ; prestataire et équipe sont prévenus. Diagnostic payant :
+        # l'argent reste bloqué, l'équipe tranche (Ben, 24/12/2026).
+        presence = presence or _presence(db, mission_id, create=True)
+        presence.wrong_person_reported_at = _utcnow()
+        diagnostic.end_for_wrong_person(db, mission)
+        evenements.diagnostic_wrong_person(db, mission, held=diagnostic.is_held(db, mission_id))
+        transactions.commit(db)
+        return PresenceResult(mission, presence, changed=True, events=["wrong_person"])
     presence = presence or _presence(db, mission_id, create=True)
     presence.wrong_person_reported_at = _utcnow()
     # Prestataire et équipe prévenus dans la transaction du litige (écrits
@@ -239,7 +265,10 @@ def presence_state(db: Session, mission: BotMission, role: str) -> dict:
         "wrong_person_reported": presence is not None and presence.wrong_person_reported_at is not None,
     }
     if role == "client":
-        waiting = not confirmed and mission.status == "confirmed" and ledger.mission_operation(db, mission.mission_id, ledger.FUNDING) is not None
+        waiting = not confirmed and (
+            (mission.status == "confirmed" and ledger.mission_operation(db, mission.mission_id, ledger.FUNDING) is not None)
+            or diagnostic.waiting_on_site(db, mission) is not None
+        )
         state["code"] = presence_code(mission.mission_id) if waiting else None
     return state
 

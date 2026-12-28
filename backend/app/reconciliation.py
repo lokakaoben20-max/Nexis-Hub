@@ -21,7 +21,18 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from backend.app import interrupteurs, ledger, mobile_money
-from backend.app.ledger import ESCROW, FUNDING, PAYOUT_PENDING, SETTLEMENT, WALLET, ZERO, to_money
+from backend.app.ledger import (
+    DIAGNOSTIC_ESCROW,
+    DIAGNOSTIC_FUNDING,
+    DIAGNOSTIC_SETTLEMENT,
+    ESCROW,
+    FUNDING,
+    PAYOUT_PENDING,
+    SETTLEMENT,
+    WALLET,
+    ZERO,
+    to_money,
+)
 from backend.app.models import BotMission, LedgerEntry, MoneyOperation, PaymentIntent, Payout
 from backend.app.payment_gateway import collection_fee_rate
 
@@ -83,6 +94,7 @@ def reconcile(db: Session, now: datetime | None = None) -> Report:
     _check_double_entry(db, report)
     _check_no_negative_balance(db, report)
     _check_escrow(db, report)
+    _check_diagnostic_escrow(db, report)
     _check_payouts(db, report, now)
     _check_intents(db, report, now)
     _check_mobile_money_fundings(db, report)
@@ -108,7 +120,12 @@ def _check_double_entry(db: Session, report: Report) -> None:
 
 
 def _check_no_negative_balance(db: Session, report: Report) -> None:
-    for account_type, label in ((WALLET, "wallet du compte"), (ESCROW, "escrow de la mission"), (PAYOUT_PENDING, "retrait")):
+    for account_type, label in (
+        (WALLET, "wallet du compte"),
+        (ESCROW, "escrow de la mission"),
+        (DIAGNOSTIC_ESCROW, "séquestre du diagnostic de la mission"),
+        (PAYOUT_PENDING, "retrait"),
+    ):
         for (account_id, currency), total in _balances(db, account_type).items():
             if total < ZERO:
                 report.add("negative_balance", f"{label} {account_id} : {total} {currency}")
@@ -151,6 +168,27 @@ def _check_escrow(db: Session, report: Report) -> None:
             report.add("mission_status_mismatch", f"mission NXH-{mission.mission_id:04d} : marquée payée sans paiement au registre")
 
 
+def _check_diagnostic_escrow(db: Session, report: Report) -> None:
+    """Le séquestre du diagnostic d'une mission vaut le prix payé tant que le
+    diagnostic n'est pas réglé (versé ou remboursé), 0 ensuite."""
+    operations = defaultdict(dict)
+    for operation in db.query(MoneyOperation).filter(MoneyOperation.phase.in_((DIAGNOSTIC_FUNDING, DIAGNOSTIC_SETTLEMENT))):
+        operations[operation.mission_id][operation.phase] = operation
+    escrow = _balances(db, DIAGNOSTIC_ESCROW)
+    for mission_id in sorted({mission_id for mission_id, _ in escrow} | set(operations)):
+        funding = operations.get(mission_id, {}).get(DIAGNOSTIC_FUNDING)
+        settlement = operations.get(mission_id, {}).get(DIAGNOSTIC_SETTLEMENT)
+        held = {currency: total for (account_id, currency), total in escrow.items() if account_id == mission_id and total != ZERO}
+        if funding is None:
+            if held or settlement is not None:
+                report.add("diagnostic_escrow_without_funding", f"mission NXH-{mission_id:04d} : séquestre du diagnostic {held or 0} sans paiement")
+            continue
+        currency = funding.details.get("currency")
+        expected = ZERO if settlement is not None else to_money(funding.details["total"])
+        if held.get(currency, ZERO) != expected or set(held) - {currency}:
+            report.add("diagnostic_escrow_mismatch", f"mission NXH-{mission_id:04d} : séquestre du diagnostic {held or 0}, attendu {expected} {currency}")
+
+
 def _check_payouts(db: Session, report: Report, now: datetime) -> None:
     """L'argent d'un retrait est bloqué tant qu'il est ouvert, puis sort une
     seule fois : versé, ou rendu au wallet."""
@@ -190,9 +228,14 @@ def _check_intents(db: Session, report: Report, now: datetime) -> None:
         label = f"intention {intent.id} (mission NXH-{intent.mission_id:04d})"
         operations = by_reference.get(intent.gateway_reference, []) if intent.gateway_reference else []
         kinds = [operation.kind for operation in operations]
+        phase, mobile_kind, wallet_kind = (
+            (DIAGNOSTIC_FUNDING, "diag_fund_mobile_money", "diag_fund_wallet")
+            if intent.purpose == "diagnostic"
+            else (FUNDING, "fund_mobile_money", "fund_wallet")
+        )
         if intent.status == "succeeded":
-            funding = ledger.mission_operation(db, intent.mission_id, FUNDING)
-            if funding is None or funding.kind != "fund_mobile_money" or funding.reference != intent.gateway_reference:
+            funding = ledger.mission_operation(db, intent.mission_id, phase)
+            if funding is None or funding.kind != mobile_kind or funding.reference != intent.gateway_reference:
                 report.add("intent_not_in_ledger", f"{label} confirmée, mais le paiement de la mission au registre ne lui correspond pas")
         elif intent.status == "overpaid":
             if kinds.count("overpayment") != 1:
@@ -205,8 +248,8 @@ def _check_intents(db: Session, report: Report, now: datetime) -> None:
             if len(credits) != 1 or intent.received_amount is None or to_money(credited) != to_money(intent.received_amount):
                 report.add("intent_not_in_ledger", f"{label} réglée par l'admin, mais le crédit au wallet au registre ne correspond pas au montant reçu")
             if intent.status == "mismatch_paid":
-                funding = ledger.mission_operation(db, intent.mission_id, FUNDING)
-                if funding is None or funding.kind != "fund_wallet" or funding.reference != intent.gateway_reference:
+                funding = ledger.mission_operation(db, intent.mission_id, phase)
+                if funding is None or funding.kind != wallet_kind or funding.reference != intent.gateway_reference:
                     report.add("intent_not_in_ledger", f"{label} : l'admin a fait payer la mission, mais son paiement au registre ne lui correspond pas")
         elif intent.status == "mismatch":
             # Argent reçu par l'agrégateur, hors registre, jusqu'à la décision de l'admin.
@@ -236,7 +279,7 @@ def _check_mobile_money_fundings(db: Session, report: Report) -> None:
     confirmed = {
         reference for (reference,) in db.query(PaymentIntent.gateway_reference).filter(PaymentIntent.status == "succeeded")
     }
-    for operation in db.query(MoneyOperation).filter(MoneyOperation.kind == "fund_mobile_money"):
+    for operation in db.query(MoneyOperation).filter(MoneyOperation.kind.in_(("fund_mobile_money", "diag_fund_mobile_money"))):
         if operation.reference in confirmed or LEGACY_SIMULATED_REFERENCE.match(operation.reference or ""):
             continue
         report.add("funding_without_intent", f"paiement {operation.reference} de la mission NXH-{operation.mission_id:04d} sans intention confirmée")

@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 import hashlib
 import hmac
 import json
@@ -12,7 +13,7 @@ from urllib.parse import parse_qsl
 import httpx
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -39,6 +40,24 @@ async def _lifespan(_app: FastAPI):
 
 app = FastAPI(title="Nexis Hub Mini App", lifespan=_lifespan, **nexis_config.options_documentation())
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+
+
+MAINTENANCE = "NexisHub est en maintenance"
+
+
+@app.middleware("http")
+async def maintenance_gate(request: Request, call_next):
+    """NexisHub en maintenance (backend/app/maintenance.py) : aucune demande
+    de la page ne part au backend, elle reçoit le code `maintenance` et dit
+    « NexisHub est en maintenance » dans la langue de la personne. La page
+    elle-même et les contrôles de santé restent servis."""
+    if request.url.path.startswith("/api/") and await backend_client.under_maintenance():
+        return JSONResponse(
+            {"detail": {"code": "maintenance", "message": MAINTENANCE}},
+            status_code=503,
+            headers={"X-Nexis-Code": "maintenance"},
+        )
+    return await call_next(request)
 
 class ServicesUpdate(BaseModel):
     services: list[str]
@@ -75,6 +94,16 @@ class ServiceAdditionCreate(BaseModel):
 
 class StatusUpdate(BaseModel):
     status: str
+
+
+class DiagnosticUpdate(BaseModel):
+    """Diagnostic offert, ou payant à un prix en dollars écrit en texte
+    décimal (le backend le vérifie : 5 $ minimum, au centime)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    choice: Literal["offered", "paid"]
+    fee_usd: str | None = Field(default=None, max_length=16)
 
 
 class TermsDocument(BaseModel):
@@ -255,6 +284,11 @@ PROFILE_REFUSALS = {
     "provider_specialty_places_invalid": "Choisissez vos lieux d'intervention",
     "provider_specialty_invalid_selection": "La liste des specialites a change",
     "verified_company_required": "Reserve aux entreprises verifiees",
+    "diagnostic_choice_invalid": "Choix de diagnostic invalide",
+    "diagnostic_fee_below_minimum": "Le diagnostic payant coute au moins 5 $",
+    "diagnostic_fee_invalid": "Prix du diagnostic invalide",
+    "diagnostic_fee_not_allowed": "Un diagnostic offert n'a pas de prix",
+    "provider_profile_required": "Prestataire introuvable",
 }
 
 
@@ -289,6 +323,9 @@ async def _backend(call):
     try:
         return await call
     except MoneyRefused as error:
+        if error.code == "maintenance":
+            # Maintenance commencée entre la vérification et cette demande.
+            raise refused(503, "maintenance", MAINTENANCE)
         status = REFUSAL_STATUS.get(error.code, 400)
         code = error.code if error.code in PROFILE_REFUSALS else "refused"
         raise refused(status, code, PROFILE_REFUSALS.get(error.code, "Action refusee"))
@@ -305,9 +342,11 @@ def page_provider(provider: dict | None) -> dict | None:
     if provider is None:
         return None
     page = {key: value for key, value in provider.items() if key not in PRIVATE_PROVIDER_FIELDS}
-    # Seulement « documents envoyés ou non » : les identifiants Telegram des
-    # photos (pièce d'identité, selfie) ne quittent pas le serveur.
-    page["has_documents"] = bool(provider.get("id_document_file_id") and provider.get("selfie_file_id"))
+    # L'identité se vérifie dans l'app (pièce + vidéo) : la page dit seulement
+    # si elle est acceptée. Les anciens identifiants Telegram des photos ne
+    # quittent pas le serveur.
+    page["identity_verified"] = bool(provider.get("identity_verified"))
+    page["photo_verified"] = bool(provider.get("photo_verified"))
     page["rating"] = provider.get("average_rating") or 0
     return page
 
@@ -319,6 +358,7 @@ async def profile(telegram_id: int, telegram_user: dict = Depends(verify_telegra
     catalogue = await _backend(backend_client.fetch_catalogue())
     service_requests = await _backend(backend_client.my_service_requests(telegram_id)) if me["provider"] else []
     service_additions = await _backend(backend_client.my_service_additions(telegram_id)) if me["provider"] else []
+    diagnostic = await _backend(backend_client.my_diagnostic_choice(telegram_id)) if me["provider"] else None
     # Soldes lus dans le registre du backend : backend injoignable = None, la
     # page affiche « indisponible », jamais un chiffre par défaut.
     wallets = await backend_client.fetch_wallets(telegram_id)
@@ -341,6 +381,8 @@ async def profile(telegram_id: int, telegram_user: dict = Depends(verify_telegra
         "provider_missions": await my_missions(telegram_id, "provider"),
         "service_requests": service_requests,
         "service_additions": service_additions,
+        # Diagnostic offert ou payant (prix en dollars), et le minimum.
+        "diagnostic": diagnostic,
         "wallet": wallet if isinstance(wallet, dict) else None,
         "wallet_history": wallet_history,
         "available_services": {service["key"]: service["names"]["fr"] for service in catalogue["services"]},
@@ -612,6 +654,20 @@ async def save_provider_status(
         raise refused(400, "invalid_status", "Statut invalide")
     me = await _backend(backend_client.set_my_availability(telegram_id, payload.status))
     return {"status": "ok", "provider": page_provider(me["provider"])}
+
+
+@app.post("/api/provider/{telegram_id}/diagnostic")
+async def save_provider_diagnostic(
+    telegram_id: int,
+    payload: DiagnosticUpdate,
+    telegram_user: dict = Depends(verify_telegram_init_data),
+):
+    """Diagnostic offert ou payant : le backend vérifie le prix et journalise
+    le changement ; une proposition déjà envoyée garde son prix."""
+    require_same_telegram_user(telegram_id, telegram_user)
+    fee_usd = payload.fee_usd if payload.choice == "paid" else None
+    diagnostic = await _backend(backend_client.set_my_diagnostic_choice(telegram_id, payload.choice, fee_usd))
+    return {"status": "ok", "diagnostic": diagnostic}
 
 
 async def _mission_action(mission_id: int, action) -> dict:

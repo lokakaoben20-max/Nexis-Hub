@@ -408,6 +408,28 @@ def test_cutting_a_flow_needs_no_phone_but_reopening_does(client, browser, env, 
     assert switches["payouts"]["is_open"] is True
 
 
+def test_the_dollar_rate_changes_only_after_the_phone(client, browser, env, admin, qr):
+    database, _ = env
+    tokens, phone = admin
+    connect(client, browser, env, admin, qr)
+    assert browser.get(f"{CONSOLE}/rate").json()["rate"] == {"current": None, "min": "500", "max": "20000"}
+    assert browser.get(f"{CONSOLE}/held-diagnostics").json() == {"diagnostics": []}
+    assert browser.get(f"{CONSOLE}/summary").json()["waiting"]["held_diagnostics"] == 0
+
+    asked = ask(browser, "rate_set", "CDF", {"rate": "2850.00", "reason": "taux du marché du jour"})
+    [waiting] = pending(client, tokens, phone)
+    assert waiting["details"] == {
+        "rate": {"currency": "CDF", "new_rate": "2850.00", "current_rate": None, "reason": "taux du marché du jour"}
+    }
+    assert browser.get(f"{CONSOLE}/rate").json()["rate"]["current"] is None  # rien avant le téléphone
+    phone_post(client, tokens, phone, f"{API}/admin/confirmations/{waiting['id']}/confirm", {"number": asked["number"]})
+    current = browser.get(f"{CONSOLE}/rate").json()["rate"]["current"]
+    assert (current["rate"], current["reason"]) == ("2850.00", "taux du marché du jour")
+    with database.SessionLocal() as session:
+        row = session.query(models.ExchangeRate).one()
+        assert row.set_by_account_id is not None
+
+
 def test_impossible_decisions_are_refused_before_reaching_the_phone(client, browser, env, admin, qr):
     tokens, phone = admin
     connect(client, browser, env, admin, qr)
@@ -416,6 +438,10 @@ def test_impossible_decisions_are_refused_before_reaching_the_phone(client, brow
         ("payout_approve", "999999", {}, "payout_not_found"),
         ("dispute_decide", "1", {"decision": "tout_garder"}, "invalid_request"),
         ("switch_open", "payouts", {}, "invalid_request"),
+        ("rate_set", "CDF", {"rate": "28500", "reason": "faute de frappe"}, "rate_out_of_bounds"),
+        ("rate_set", "USD", {"rate": "2850", "reason": "autre devise"}, "invalid_request"),
+        ("diagnostic_held_decide", "1", {"decision": "refund"}, "diagnostic_not_held"),
+        ("diagnostic_held_decide", "1", {"decision": "garder"}, "invalid_request"),
         ("virement", "1", {}, "unknown_action"),
     ]:
         response = browser.post(f"{CONSOLE}/confirmations", json={"action": action, "target": target, "params": params}, headers=WRITE)
@@ -434,7 +460,7 @@ def test_a_session_cannot_be_read_without_its_cookie(env):
 JPEG = b"\xff\xd8\xff\xe0" + b"piece" * 40
 
 
-def pending_provider(database, telegram_id=7771, id_document=None):
+def pending_provider(database, telegram_id=7771, portfolio=None):
     from backend.app import ledger, profils
     from backend.tests import profils_de_test
 
@@ -443,14 +469,15 @@ def pending_provider(database, telegram_id=7771, id_document=None):
         account_id = ledger.account_id_for(session, ledger.TELEGRAM, telegram_id, create=True)
         profils.register_provider(
             session, account_id, full_name="Joël Mukendi", phone_number="+243997654321",
-            services=["service_plomberie"], communes=["Lemba"], id_document_file_id=id_document,
-            selfie_file_id="telegram-selfie",
+            services=["service_plomberie"], communes=["Lemba"], portfolio_file_ids=portfolio or ["telegram-photo"],
         )
         session.commit()
         return account_id
 
 
-def test_a_provider_is_activated_only_with_the_three_checks(client, browser, env, admin, qr):
+def test_a_provider_is_activated_only_once_his_identity_is_accepted(client, browser, env, admin, qr):
+    from backend.tests import profils_de_test
+
     database, _ = env
     account_id = pending_provider(database)
     connect(client, browser, env, admin, qr)
@@ -458,17 +485,26 @@ def test_a_provider_is_activated_only_with_the_three_checks(client, browser, env
     [shown] = browser.get(f"{CONSOLE}/providers").json()["providers"]
     assert shown["account_id"] == account_id and shown["full_name"] == "Joël Mukendi"
     assert "telegram_id" not in json.dumps(shown)
-    # Photo reçue par Telegram : elle reste dans le bot.
-    assert shown["files"]["selfie"] == {"telegram": True}
+    # Photo reçue par Telegram : elle reste dans le bot. Aucune pièce ici.
+    assert shown["files"] == {"portfolio": [{"telegram": True}]}
+    assert shown["identity"] == {
+        "verified": False, "status": None, "submission_id": None, "reference": None, "decided_at": None, "decided_by": None,
+    }
     assert browser.get(f"{CONSOLE}/team-summary").json()["waiting"]["providers"] == 1
 
     path = f"{CONSOLE}/providers/{account_id}/decision"
-    half = {"name_matches": True, "face_matches": True, "document_valid": False}
-    refused = browser.post(path, json={"action": "verify", "checks": half}, headers=WRITE)
-    assert refused.status_code == 422 and refused.json()["detail"]["code"] == "checks_required"
+    checks = {"profile_reviewed": True}
+    unchecked = browser.post(path, json={"action": "verify", "checks": {}}, headers=WRITE)
+    assert unchecked.status_code == 422 and unchecked.json()["detail"]["code"] == "checks_required"
     assert browser.post(path, json={"action": "verify"}, headers={}).status_code == 403
+    without_identity = browser.post(path, json={"action": "verify", "checks": checks}, headers=WRITE)
+    assert without_identity.status_code == 409 and without_identity.json()["detail"]["code"] == "identity_not_verified"
 
-    checks = dict(half, document_valid=True)
+    with database.SessionLocal() as session:
+        submission_id = profils_de_test.identite_acceptee(session, account_id).id
+        session.commit()
+    [shown] = browser.get(f"{CONSOLE}/providers").json()["providers"]
+    assert shown["identity"]["verified"] is True and shown["identity"]["reference"] == f"ID-{submission_id:05d}"
     done = browser.post(path, json={"action": "verify", "checks": checks}, headers=WRITE)
     assert done.status_code == 200, done.text
     assert done.json()["provider"]["verified"] is True
@@ -498,7 +534,9 @@ def test_team_reviews_answer_once(client, browser, env, admin, qr):
     connect(client, browser, env, admin, qr)
 
     waiting = browser.get(f"{CONSOLE}/team-summary").json()["waiting"]
-    assert waiting == {"providers": 0, "service_additions": 1, "client_requests": 1, "service_requests": 1}
+    assert waiting == {
+        "providers": 0, "service_additions": 1, "client_requests": 1, "service_requests": 1, "identities": 0, "profile_photos": 0,
+    }
     [listed] = browser.get(f"{CONSOLE}/client-requests").json()["client_requests"]
     assert listed["client_name"] == "Ana" and listed["reference"] == f"BES-{need_id:04d}"
 
@@ -545,12 +583,12 @@ def test_a_stored_document_is_read_only_by_the_console(client, browser, env, adm
         stored = fichiers.store_photo(session, owner, JPEG)
         session.commit()
         file_id = stored.id
-    pending_provider(database, telegram_id=7802, id_document=file_id)
+    pending_provider(database, telegram_id=7802, portfolio=[file_id])
 
     assert browser.get(f"{CONSOLE}/files/{file_id}").status_code == 401
     connect(client, browser, env, admin, qr)
     [shown] = browser.get(f"{CONSOLE}/providers").json()["providers"]
-    assert shown["files"]["id_document"] == {"id": file_id}
+    assert shown["files"]["portfolio"] == [{"id": file_id}]
     read = browser.get(f"{CONSOLE}/files/{file_id}")
     assert read.status_code == 200 and read.content == JPEG
     assert read.headers["content-type"] == "image/jpeg"

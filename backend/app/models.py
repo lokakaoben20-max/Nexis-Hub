@@ -206,6 +206,114 @@ class MissionPresence(Base):
     wrong_person_reported_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+# Offres de diagnostic (backend/app/diagnostic.py) : réponse d'un prestataire
+# prévenu à une demande qui demande un diagnostic. `fee` = 0 : offert.
+DIAGNOSTIC_OFFER_STATUSES = ("pending", "accepted", "rejected", "expired")
+# Fin d'une réservation de diagnostic avant qu'il soit fait.
+DIAGNOSTIC_END_REASONS = ("client_cancelled", "client_stopped", "lapsed", "wrong_person")
+
+
+class DiagnosticOffer(Base):
+    """Réponse d'un prestataire prévenu : « je viens (ou j'étudie à distance)
+    pour un diagnostic, offert ou à ce prix ». Le prix est celui de ses
+    réglages au moment de la réponse, copié ici : un changement de réglage
+    ensuite ne change pas une offre envoyée. Le client choisit une offre ;
+    les autres sont refusées dans la même transaction."""
+
+    __tablename__ = "diagnostic_offers"
+    __table_args__ = (
+        CheckConstraint(_in("status", DIAGNOSTIC_OFFER_STATUSES), name="ck_diagnostic_offers_status"),
+        CheckConstraint("fee >= 0", name="ck_diagnostic_offers_fee"),
+        CheckConstraint(
+            "(fee = 0 AND fee_usd IS NULL AND rate IS NULL)"
+            " OR (fee > 0 AND fee_usd >= 5.00 AND ((currency = 'USD' AND rate IS NULL AND fee = fee_usd)"
+            " OR (currency = 'CDF' AND rate > 0)))",
+            name="ck_diagnostic_offers_paid",
+        ),
+        CheckConstraint("currency IN ('USD', 'CDF')", name="ck_diagnostic_offers_currency"),
+        # Un prestataire répond une fois à une demande.
+        UniqueConstraint("mission_id", "provider_account_id", name="uq_diagnostic_offers_mission_provider"),
+        # Une seule offre choisie par demande.
+        Index(
+            "uq_diagnostic_offers_one_accepted",
+            "mission_id",
+            unique=True,
+            postgresql_where=text("status = 'accepted'"),
+            sqlite_where=text("status = 'accepted'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    mission_id: Mapped[int] = mapped_column(ForeignKey("bot_missions.mission_id"), index=True, nullable=False)
+    provider_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    fee: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    # Diagnostic payant : prix du prestataire en dollars, et, pour une demande
+    # en francs, le taux de l'équipe appliqué (`fee` = prix x taux, arrondi
+    # à 100 FC au-dessus). Vides pour un diagnostic offert.
+    fee_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    # Au-delà, le client ne peut plus la choisir.
+    valid_until: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class MissionDiagnostic(Base):
+    """Diagnostic réservé sur une mission : l'offre choisie par le client, et
+    où il en est. Une ligne par mission, écrite au choix de l'offre.
+
+    - sur place : fait quand la présence est confirmée (`started_at`) ;
+    - à distance : fait quand le prestataire envoie son diagnostic écrit
+      (`reported_at`) : constat (`findings`) et devis.
+    Sans diagnostic fait avant `deadline_at`, la réservation prend fin
+    (`lapsed`). Le client peut l'annuler sur place tant que le prestataire n'a
+    pas dit « je suis arrivé » (`client_cancelled`). « Ce n'est pas lui » y
+    met fin aussi (`wrong_person`)."""
+
+    __tablename__ = "mission_diagnostics"
+    __table_args__ = (
+        UniqueConstraint("offer_id", name="uq_mission_diagnostics_offer"),
+        CheckConstraint("fee >= 0", name="ck_mission_diagnostics_fee"),
+        CheckConstraint("mode IN ('sur_place', 'a_distance')", name="ck_mission_diagnostics_mode"),
+        CheckConstraint(
+            "(ended_at IS NULL AND end_reason IS NULL) OR (ended_at IS NOT NULL AND end_reason IS NOT NULL)",
+            name="ck_mission_diagnostics_end_complete",
+        ),
+        CheckConstraint(
+            f"end_reason IS NULL OR {_in('end_reason', DIAGNOSTIC_END_REASONS)}", name="ck_mission_diagnostics_end_reason"
+        ),
+        # Un diagnostic fait ne prend fin que si le client ne poursuit pas
+        # (`client_stopped`, seulement après lui) ; un diagnostic sur place n'a
+        # pas de rapport sans présence, un diagnostic à distance pas de présence.
+        CheckConstraint(
+            "(ended_at IS NULL OR end_reason = 'client_stopped' OR (started_at IS NULL AND reported_at IS NULL))"
+            " AND (end_reason IS NULL OR end_reason <> 'client_stopped' OR started_at IS NOT NULL OR reported_at IS NOT NULL)", name="ck_mission_diagnostics_end_before_done"
+        ),
+        CheckConstraint("mode = 'sur_place' OR started_at IS NULL", name="ck_mission_diagnostics_remote_no_presence"),
+        CheckConstraint(
+            "(reported_at IS NULL AND findings IS NULL) OR (reported_at IS NOT NULL AND findings IS NOT NULL)",
+            name="ck_mission_diagnostics_report_complete",
+        ),
+    )
+
+    mission_id: Mapped[int] = mapped_column(ForeignKey("bot_missions.mission_id"), primary_key=True, autoincrement=False)
+    offer_id: Mapped[int] = mapped_column(ForeignKey("diagnostic_offers.id"), nullable=False)
+    provider_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True, nullable=False)
+    fee: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    booked_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    # Échéance fixée au choix de l'offre (24 h) : sans diagnostic fait d'ici
+    # là, la réservation prend fin.
+    deadline_at: Mapped[datetime] = mapped_column(DateTime, index=True, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reported_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    findings: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    end_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+
 # Statuts d'un devis (backend/app/devis.py) : `replaced` = version corrigée
 # par une version plus récente, que le client ne peut plus accepter.
 QUOTE_STATUSES = ("pending", "accepted", "rejected", "expired", "replaced")
@@ -263,6 +371,10 @@ class BotQuote(Base):
     replaces_quote_id: Mapped[int | None] = mapped_column(ForeignKey("bot_quotes.id"), nullable=True)
     # Au-delà, le client ne peut plus accepter cette version.
     valid_until: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    # Figé à l'envoi (backend/app/devis_pdf.py : frozen_facts) : nom de qui
+    # émet le devis, service, commune, date de validité promise, et versions des conditions que le
+    # prestataire avait acceptées. Le PDF ne lit que cela, jamais le profil.
+    document_facts: Mapped[dict] = mapped_column(JSON, nullable=False)
 
 
 class BotQuoteLine(Base):
@@ -325,6 +437,29 @@ class BotReview(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+# Types de compte (comptes entreprises, conception du 27/11/2026).
+PERSON_KIND = "person"
+ORGANIZATION_KIND = "organization"
+ACCOUNT_KINDS = (PERSON_KIND, ORGANIZATION_KIND)
+
+
+def _person_only(table: str) -> tuple:
+    """Colonne `account_kind` figée à `person` et clé composée vers
+    accounts(id, kind) : la ligne ne peut désigner qu'une personne."""
+    return (
+        CheckConstraint("account_kind = 'person'", name=f"ck_{table}_person_only"),
+        ForeignKeyConstraint(
+            ["account_id", "account_kind"],
+            ["accounts.id", "accounts.kind"],
+            name=f"fk_{table}_person_account",
+        ),
+    )
+
+
+def _person_kind_column() -> Mapped[str]:
+    return mapped_column(String(12), default=PERSON_KIND, server_default=PERSON_KIND)
+
+
 class NexisAccount(Base):
     """Une personne pour Nexis Hub, indépendamment du canal (architecture du
     canal WhatsApp : table `accounts`). Elle peut être cliente, prestataire,
@@ -342,9 +477,24 @@ class NexisAccount(Base):
             postgresql_where=text("phone_verified_at IS NOT NULL"),
             sqlite_where=text("phone_verified_at IS NOT NULL"),
         ),
+        CheckConstraint(_in("kind", ACCOUNT_KINDS), name="ck_accounts_kind"),
+        # Une entreprise n'a jamais de numéro de connexion : ce sont ses
+        # membres, des personnes, qui se connectent et agissent pour elle.
+        CheckConstraint(
+            "kind = 'person' OR (phone_e164 IS NULL AND phone_verified_at IS NULL)",
+            name="ck_accounts_organization_without_phone",
+        ),
+        # Cible des clés composées (id, kind) : une table qui n'accepte que des
+        # personnes (connexion, appareils, admin) ou que des entreprises le
+        # garantit par la base elle-même, pas seulement par le code.
+        UniqueConstraint("id", "kind", name="uq_accounts_id_kind"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # `person` (toutes les lignes d'avant les comptes entreprises) ou
+    # `organization` : une entreprise, compte à part avec son propre
+    # portefeuille, qui ne se connecte jamais elle-même (backend/app/organisations.py).
+    kind: Mapped[str] = mapped_column(String(12), default=PERSON_KIND, server_default=PERSON_KIND)
     roles: Mapped[list[str]] = mapped_column(JSON, default=list)
     # Les numéros saisis avant la vérification multicanal restent sur les
     # profils legacy. Seul un numéro dont la preuve a été vérifiée remplit
@@ -375,10 +525,12 @@ class AdminRole(Base):
             postgresql_where=text("revoked_at IS NULL"),
             sqlite_where=text("revoked_at IS NULL"),
         ),
+        *_person_only("admin_roles"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    account_kind: Mapped[str] = _person_kind_column()
     granted_at: Mapped[datetime] = mapped_column(DateTime)
     granted_reason: Mapped[str] = mapped_column(Text)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -398,10 +550,12 @@ class ChannelIdentity(Base):
             postgresql_where=text("channel <> 'whatsapp' OR suspended_at IS NULL"),
             sqlite_where=text("channel <> 'whatsapp' OR suspended_at IS NULL"),
         ),
+        *_person_only("channel_identities"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    account_kind: Mapped[str] = _person_kind_column()
     channel: Mapped[str] = mapped_column(String(20))
     # Telegram : l'identifiant numérique. WhatsApp : le BSUID de Meta (code
     # pays de 2 lettres, un point, puis jusqu'à 128 caractères).
@@ -638,6 +792,10 @@ class PaymentIntent(Base):
 
     __tablename__ = "payment_intents"
     __table_args__ = (
+        CheckConstraint(
+            "(purpose = 'mission' AND offer_id IS NULL) OR (purpose = 'diagnostic' AND offer_id IS NOT NULL)",
+            name="ck_payment_intents_purpose",
+        ),
         Index(
             "uq_payment_intents_open_per_mission",
             "mission_id",
@@ -664,6 +822,13 @@ class PaymentIntent(Base):
     currency: Mapped[str] = mapped_column(String(3))
     # Tout ce que `ledger.fund_mission` doit recevoir quand l'argent arrive.
     funding_request: Mapped[dict] = mapped_column(JSON, default=dict)
+    # Ce que l'argent paie : le devis de la mission (`mission`), ou une offre
+    # de diagnostic payant (`diagnostic`, `offer_id`), choisie à l'arrivée de
+    # l'argent (backend/app/diagnostic.py).
+    purpose: Mapped[str] = mapped_column(String(20), default="mission", server_default="mission")
+    offer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("diagnostic_offers.id", name="fk_payment_intents_offer"), nullable=True, index=True
+    )
     status: Mapped[str] = mapped_column(String(20), default="created", index=True)
     failure_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Montant reçu par l'agrégateur quand il diffère de la demande (statut
@@ -786,6 +951,28 @@ SWITCHES = MONEY_SWITCHES + (SERVICE_SWITCH,)
 MONEY_SWITCH_SOURCES = ("bot", "cli", "app")
 
 
+class ExchangeRate(Base):
+    """Taux du dollar en francs congolais réglé par l'équipe (console, avec
+    confirmation sur le téléphone de l'admin). Journal : une ligne par
+    réglage, jamais modifiée ni effacée ; le taux en vigueur est la dernière.
+    Sert au prix en francs d'un diagnostic payant (Ben, 23/12/2026)."""
+
+    __tablename__ = "exchange_rates"
+    __table_args__ = (
+        CheckConstraint("currency = 'CDF'", name="ck_exchange_rates_currency"),
+        CheckConstraint("rate > 0", name="ck_exchange_rates_rate"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    rate: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    set_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    set_by_account_id: Mapped[int] = mapped_column(
+        ForeignKey("accounts.id", name="fk_exchange_rates_set_by_account"), nullable=False
+    )
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+
+
 class MoneySwitch(Base):
     """Interrupteur d'arrêt (`backend.app.interrupteurs`) : `collections`
     (encaissements), `payouts` (versements) ou `service` (mode maintenance).
@@ -875,10 +1062,12 @@ class Device(Base):
         ),
         CheckConstraint(_in("attestation_source", DEVICE_ATTESTATION_SOURCES), name="ck_devices_attestation_source"),
         UniqueConstraint("key_thumbprint", name="uq_devices_key_thumbprint"),
+        *_person_only("devices"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    account_kind: Mapped[str] = _person_kind_column()
     platform: Mapped[str] = mapped_column(String(10))
     # Clé publique P-256 (SubjectPublicKeyInfo, DER en base64) et son empreinte
     # SHA-256 en hexadécimal, par laquelle l'appareil est retrouvé.
@@ -1050,14 +1239,36 @@ class AuthEvent(Base):
 
 SERVICE_MODULES = ("A", "B")
 PROVIDER_STATUSES = ("pending_verification", "rejected", "available", "offline", "paused")
+# Diagnostic payant : prix minimum en dollars (décision de Ben du 11/12/2026).
+DIAGNOSTIC_MIN_FEE_USD = Decimal("5.00")
+DIAGNOSTIC_CHOICES = ("offered", "paid")
 # Statuts d'un prestataire vérifié, et d'eux seuls : un prestataire non
 # vérifié ne peut jamais être disponible, donc jamais recevoir une mission.
 PROVIDER_VERIFIED_STATUSES = ("available", "offline", "paused")
 PROVIDER_BADGES = ("pending", "verified", "premium", "expert", "partner")
 SERVICE_REQUEST_STATUSES = ("pending", "accepted", "rejected")
 SERVICE_ADDITION_STATUSES = ("pending", "approved", "rejected", "cancelled")
-STORED_FILE_PURPOSES = ("service_photo",)
-STORED_FILE_TYPES = ("image/jpeg", "image/png", "image/webp")
+# Pièce d'identité et vidéo du visage (backend/app/identite.py) : chiffrées
+# avec leur propre clé, lues par les vérificateurs d'identité seulement.
+IDENTITY_FILE_PURPOSES = ("identity_recto", "identity_verso", "identity_video")
+# Photo de profil d'une personne (backend/app/photos_profil.py) : coffre des
+# photos, montrée à d'autres personnes selon des règles écrites là.
+STORED_FILE_PURPOSES = ("service_photo",) + IDENTITY_FILE_PURPOSES + ("profile_photo",)
+STORED_FILE_TYPES = ("image/jpeg", "image/png", "image/webp", "video/mp4")
+# Vérification d'identité d'une personne (décisions de Ben du 25/12/2026).
+IDENTITY_DOCUMENT_TYPES = ("voter_card", "driving_licence", "passport")
+IDENTITY_SUBMISSION_STATUSES = ("submitted", "approved", "rejected", "superseded", "revoked")
+IDENTITY_REJECTION_REASONS = ("unreadable", "document_expired", "face_mismatch", "video_incomplete", "name_mismatch", "other")
+IDENTITY_HEAD_TURNS = ("left,right", "right,left")
+# Photo de profil : `unchecked` (personne sans profil prestataire, rien à
+# revoir), `pending` (prestataire : à comparer à la pièce), `approved`,
+# `rejected`. Fin d'une photo : remplacée, retirée, refusée, identité retirée.
+PROFILE_PHOTO_STATUSES = ("unchecked", "pending", "approved", "rejected")
+PROFILE_PHOTO_END_REASONS = ("replaced", "removed", "rejected", "identity_revoked")
+PROFILE_PHOTO_REJECTION_REASONS = ("face_mismatch", "not_a_face", "unclear", "other")
+IDENTITY_EVENT_ACTIONS = (
+    "submitted", "superseded", "approved", "rejected", "revoked", "hold_set", "hold_cleared", "purged",
+)
 
 
 def _sql_in(values) -> str:
@@ -1202,6 +1413,14 @@ class ProviderProfile(Base):
         ),
         CheckConstraint(f"badge IN {_sql_in(PROVIDER_BADGES)}", name="ck_provider_profiles_badge"),
         CheckConstraint("consecutive_ignored >= 0", name="ck_provider_profiles_ignored"),
+        # Diagnostic (décision de Ben du 11/12/2026) : pas encore choisi, offert,
+        # ou payant à un prix en dollars d'au moins DIAGNOSTIC_MIN_FEE_USD.
+        CheckConstraint(
+            "(diagnostic_choice IS NULL AND diagnostic_fee_usd IS NULL)"
+            " OR (diagnostic_choice = 'offered' AND diagnostic_fee_usd IS NULL)"
+            f" OR (diagnostic_choice = 'paid' AND diagnostic_fee_usd >= {DIAGNOSTIC_MIN_FEE_USD})",
+            name="ck_provider_profiles_diagnostic",
+        ),
         Index("ix_provider_profiles_status", "status"),
     )
 
@@ -1227,8 +1446,35 @@ class ProviderProfile(Base):
     id_document_file_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     selfie_file_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     portfolio_file_ids: Mapped[list] = mapped_column(JSON, default=list)
+    # Diagnostic : `offered` (offert) ou `paid` (payant, prix en dollars ;
+    # l'équivalent en francs est fixé par le serveur). Choisi une fois par le
+    # prestataire, pour toutes ses spécialités ; changé à tout moment, chaque
+    # changement est journalisé (`provider_diagnostic_changes`). Une offre de
+    # diagnostic déjà envoyée garde le prix du moment (`diagnostic_offers`).
+    diagnostic_choice: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    diagnostic_fee_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ProviderDiagnosticChange(Base):
+    """Journal des choix de diagnostic d'un prestataire : ce qu'il a choisi,
+    et quand. Jamais modifié."""
+
+    __tablename__ = "provider_diagnostic_changes"
+    __table_args__ = (
+        CheckConstraint(
+            "(choice = 'offered' AND fee_usd IS NULL)"
+            f" OR (choice = 'paid' AND fee_usd >= {DIAGNOSTIC_MIN_FEE_USD})",
+            name="ck_provider_diagnostic_changes_choice",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("provider_profiles.account_id"), index=True, nullable=False)
+    choice: Mapped[str] = mapped_column(String(16), nullable=False)
+    fee_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    changed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
 
 
 class ProviderService(Base):
@@ -1361,6 +1607,16 @@ class StoredFile(Base):
         CheckConstraint(f"purpose IN {_sql_in(STORED_FILE_PURPOSES)}", name="ck_stored_files_purpose"),
         CheckConstraint(f"content_type IN {_sql_in(STORED_FILE_TYPES)}", name="ck_stored_files_content_type"),
         CheckConstraint("size_bytes > 0", name="ck_stored_files_size"),
+        # Vidéo <=> durée lue par le serveur.
+        CheckConstraint(
+            "(content_type = 'video/mp4') = (duration_ms IS NOT NULL)", name="ck_stored_files_duration"
+        ),
+        # La vidéo du visage est le seul fichier vidéo, et toujours une vidéo.
+        CheckConstraint(
+            "(content_type = 'video/mp4') = (purpose = 'identity_video')", name="ck_stored_files_video_purpose"
+        ),
+        # Empreinte vidée à l'effacement réel d'un fichier d'identité.
+        CheckConstraint("sha256 IS NOT NULL OR deleted_at IS NOT NULL", name="ck_stored_files_sha256"),
         Index("ix_stored_files_owner_created", "owner_account_id", "created_at"),
     )
 
@@ -1369,12 +1625,212 @@ class StoredFile(Base):
     purpose: Mapped[str] = mapped_column(String(30))
     content_type: Mapped[str] = mapped_column(String(30))
     size_bytes: Mapped[int] = mapped_column(Integer)
-    sha256: Mapped[str] = mapped_column(String(64))
+    sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     service_addition_id: Mapped[int | None] = mapped_column(
         ForeignKey("provider_service_additions.id"), nullable=True, index=True
     )
+    # Vidéo : durée lue par le serveur dans le fichier (boîte `mvhd`), jamais
+    # celle annoncée par l'app.
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class IdentitySubmission(Base):
+    """Dossier d'identité d'une personne (n'importe quel compte, client
+    compris) : pièce et vidéo du visage, revus par un vérificateur de
+    l'équipe. Une personne est vérifiée quand elle a un dossier `approved`
+    (`identite.personne_verifiee`, seule source de cette règle).
+
+    Au plus un dossier en attente et un dossier accepté par compte (index
+    partiels). Un fichier n'appartient qu'à un dossier (uniques)."""
+
+    __tablename__ = "identity_submissions"
+    __table_args__ = (
+        CheckConstraint(f"document_type IN {_sql_in(IDENTITY_DOCUMENT_TYPES)}", name="ck_identity_submissions_document_type"),
+        CheckConstraint(f"status IN {_sql_in(IDENTITY_SUBMISSION_STATUSES)}", name="ck_identity_submissions_status"),
+        CheckConstraint(f"head_turns IN {_sql_in(IDENTITY_HEAD_TURNS)}", name="ck_identity_submissions_head_turns"),
+        CheckConstraint(
+            f"reason_code IS NULL OR reason_code IN {_sql_in(IDENTITY_REJECTION_REASONS)}",
+            name="ck_identity_submissions_reason_code",
+        ),
+        # Passeport : la seule page photo. Carte ou permis : recto et verso.
+        CheckConstraint(
+            "(document_type = 'passport') = (verso_file_id IS NULL)", name="ck_identity_submissions_verso"
+        ),
+        CheckConstraint("video_duration_ms > 0", name="ck_identity_submissions_video_duration"),
+        # Une décision de l'équipe porte son auteur et sa date ; un refus, son motif.
+        CheckConstraint(
+            "(status IN ('submitted', 'superseded') AND decided_by_account_id IS NULL AND decided_at IS NULL)"
+            " OR (status IN ('approved', 'rejected', 'revoked') AND decided_by_account_id IS NOT NULL AND decided_at IS NOT NULL)",
+            name="ck_identity_submissions_decision",
+        ),
+        CheckConstraint(
+            "(status IN ('rejected', 'revoked')) = (reason_code IS NOT NULL)", name="ck_identity_submissions_reason"
+        ),
+        CheckConstraint(
+            "(status = 'superseded') = (superseded_at IS NOT NULL)", name="ck_identity_submissions_superseded"
+        ),
+        CheckConstraint(
+            "(legal_hold_reason IS NULL) = (legal_hold_at IS NULL)"
+            " AND (legal_hold_reason IS NULL) = (legal_hold_by_account_id IS NULL)",
+            name="ck_identity_submissions_legal_hold",
+        ),
+        Index(
+            "uq_identity_submissions_one_pending", "account_id", unique=True,
+            postgresql_where=text("status = 'submitted'"), sqlite_where=text("status = 'submitted'"),
+        ),
+        Index(
+            "uq_identity_submissions_one_approved", "account_id", unique=True,
+            postgresql_where=text("status = 'approved'"), sqlite_where=text("status = 'approved'"),
+        ),
+        Index("ix_identity_submissions_status_created", "status", "created_at"),
+        Index("ix_identity_submissions_account_created", "account_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    document_type: Mapped[str] = mapped_column(String(20))
+    recto_file_id: Mapped[str] = mapped_column(ForeignKey("stored_files.id"), unique=True)
+    verso_file_id: Mapped[str | None] = mapped_column(ForeignKey("stored_files.id"), unique=True, nullable=True)
+    video_file_id: Mapped[str] = mapped_column(ForeignKey("stored_files.id"), unique=True)
+    # Ordre des mouvements de tête demandé par l'app (tiré au sort).
+    head_turns: Mapped[str] = mapped_column(String(12))
+    video_duration_ms: Mapped[int] = mapped_column(Integer)
+    # D'où vient l'envoi : un téléphone vérifié par Apple ou Google, toujours.
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"))
+    platform: Mapped[str] = mapped_column(String(10))
+    app_version: Mapped[str] = mapped_column(String(20))
+    attestation_source: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(12), default="submitted")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    superseded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decided_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reason_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Phrase montrée à la personne avec un refus ; note interne pour un retrait.
+    reason_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Suspension de l'effacement (fraude signalée, enquête), posée par un
+    # vérificateur avec une raison, inscrite au journal.
+    legal_hold_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    legal_hold_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    legal_hold_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+
+
+class ProfilePhoto(Base):
+    """Photo de profil d'une personne (backend/app/photos_profil.py, seul
+    endroit de ses règles). Une ligne par photo envoyée, jamais effacée ; le
+    fichier, lui, est effacé quand la photo prend fin.
+
+    Une photo « vivante » (`ended_at` vide) est au plus : une photo acceptée
+    (celle que voient les clients d'un prestataire) et une autre, pas encore
+    acceptée (`unchecked` ou `pending`, celle que la personne voit)."""
+
+    __tablename__ = "profile_photos"
+    __table_args__ = (
+        CheckConstraint(f"status IN {_sql_in(PROFILE_PHOTO_STATUSES)}", name="ck_profile_photos_status"),
+        CheckConstraint(
+            f"end_reason IS NULL OR end_reason IN {_sql_in(PROFILE_PHOTO_END_REASONS)}", name="ck_profile_photos_end_reason"
+        ),
+        CheckConstraint("(ended_at IS NULL) = (end_reason IS NULL)", name="ck_profile_photos_ended"),
+        CheckConstraint(
+            f"reason_code IS NULL OR reason_code IN {_sql_in(PROFILE_PHOTO_REJECTION_REASONS)}",
+            name="ck_profile_photos_reason_code",
+        ),
+        # Une décision porte son auteur et sa date ; un refus, son motif, et
+        # met fin à la photo.
+        CheckConstraint(
+            "(status IN ('approved', 'rejected')) = (decided_by_account_id IS NOT NULL)"
+            " AND (decided_by_account_id IS NULL) = (decided_at IS NULL)",
+            name="ck_profile_photos_decision",
+        ),
+        CheckConstraint(
+            "(status = 'rejected') = (reason_code IS NOT NULL)"
+            " AND (status <> 'rejected' OR end_reason = 'rejected')",
+            name="ck_profile_photos_rejected",
+        ),
+        Index(
+            "uq_profile_photos_one_approved", "account_id", unique=True,
+            postgresql_where=text("ended_at IS NULL AND status = 'approved'"),
+            sqlite_where=text("ended_at IS NULL AND status = 'approved'"),
+        ),
+        Index(
+            "uq_profile_photos_one_new", "account_id", unique=True,
+            postgresql_where=text("ended_at IS NULL AND status IN ('unchecked', 'pending')"),
+            sqlite_where=text("ended_at IS NULL AND status IN ('unchecked', 'pending')"),
+        ),
+        Index("ix_profile_photos_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    file_id: Mapped[str] = mapped_column(ForeignKey("stored_files.id"), unique=True)
+    status: Mapped[str] = mapped_column(String(12))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    decided_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reason_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    end_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+
+class IdentitySubmissionEvent(Base):
+    """Journal d'un dossier d'identité : envoi, décisions, blocage légal,
+    effacement. Jamais modifié ni effacé."""
+
+    __tablename__ = "identity_submission_events"
+    __table_args__ = (
+        CheckConstraint(f"action IN {_sql_in(IDENTITY_EVENT_ACTIONS)}", name="ck_identity_submission_events_action"),
+        Index("ix_identity_submission_events_submission", "submission_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("identity_submissions.id"))
+    action: Mapped[str] = mapped_column(String(20))
+    # Vide pour ce que fait le serveur seul (remplacement, effacement).
+    actor_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class IdentityFileRead(Base):
+    """Chaque ouverture d'une pièce ou d'une vidéo par l'équipe : qui, quand,
+    quel fichier. Écrite avant que le fichier ne parte ; jamais effacée."""
+
+    __tablename__ = "identity_file_reads"
+    __table_args__ = (
+        Index("ix_identity_file_reads_submission", "submission_id", "read_at"),
+        Index("ix_identity_file_reads_reader", "reader_account_id", "read_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("identity_submissions.id"))
+    file_id: Mapped[str] = mapped_column(ForeignKey("stored_files.id"))
+    reader_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    channel: Mapped[str] = mapped_column(String(12))
+    read_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class IdentityReviewer(Base):
+    """Admin autorisé à ouvrir les pièces et les vidéos, et à décider des
+    dossiers (décision de Ben du 25/12/2026 : rôle dédié). Donné et retiré par
+    `python -m backend.app.identite`, jamais par l'API. Ne vaut que pour un
+    admin actif. Une ligne n'est jamais effacée."""
+
+    __tablename__ = "identity_reviewers"
+    __table_args__ = (
+        Index(
+            "uq_identity_reviewers_active_account", "account_id", unique=True,
+            postgresql_where=text("revoked_at IS NULL"), sqlite_where=text("revoked_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    granted_at: Mapped[datetime] = mapped_column(DateTime)
+    granted_reason: Mapped[str] = mapped_column(Text)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class ClientServiceRequest(Base):
@@ -1648,7 +2104,15 @@ class DevicePushToken(Base):
 # empreintes des codes et des jetons sont gardées.
 # ---------------------------------------------------------------------------
 
-CONSOLE_ACTIONS = ("payout_approve", "payout_reject", "dispute_decide", "mismatch_resolve", "switch_open")
+CONSOLE_ACTIONS = (
+    "payout_approve",
+    "payout_reject",
+    "dispute_decide",
+    "mismatch_resolve",
+    "switch_open",
+    "rate_set",
+    "diagnostic_held_decide",
+)
 CONSOLE_CONFIRMATION_STATUSES = ("pending", "executing", "done", "failed", "refused", "expired", "cancelled")
 
 
@@ -1748,3 +2212,205 @@ class ConsoleConfirmation(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+# --- Comptes entreprises (conception du 27/11/2026, décisions de Ben du 27-28/11) ---
+
+ORGANIZATION_STATUSES = (
+    "draft",
+    "pending_verification",
+    "correction_requested",
+    "verified",
+    "rejected",
+    "suspended",
+    "closed",
+)
+# Statuts d'une entreprise vérifiée par l'équipe (badge, nom définitif).
+ORGANIZATION_VERIFIED_STATUSES = ("verified", "suspended")
+# Statuts qui libèrent le nom et les numéros légaux : une entreprise refusée
+# ou fermée ne les garde pas.
+ORGANIZATION_RELEASED_STATUSES = ("rejected", "closed")
+ORGANIZATION_LEGAL_FORMS = ("sarl", "sarlu", "sa", "establishment", "other")
+ORGANIZATION_ACTIVITIES = ("provides", "orders", "both")
+ORGANIZATION_ROLES = ("representative", "manager", "accountant", "worker")
+ORGANIZATION_MEMBER_STATUSES = ("invited", "active", "declined", "revoked")
+# Liens qui comptent : une personne n'a qu'un lien vivant par entreprise.
+ORGANIZATION_LIVE_MEMBER_STATUSES = ("invited", "active")
+
+
+def _not_released() -> str:
+    return f"status NOT IN {_sql_in(ORGANIZATION_RELEASED_STATUSES)}"
+
+
+class Organization(Base):
+    """Une entreprise : un compte `accounts` de type `organization`, avec son
+    propre portefeuille dans le grand livre, géré par des personnes
+    (`organization_members`) qui gardent leur compte personnel.
+
+    Le nom et les numéros légaux sont gardés sous une forme normalisée
+    (`*_key`, backend/app/organisations.py) qui sert à l'unicité : deux
+    entreprises encore en vie ne peuvent pas avoir le même nom, RCCM, IDNAT ou
+    NIF. Le nom devient définitif (`name_locked_at`) quand l'équipe valide le
+    RCCM. Une ligne n'est jamais effacée : une entreprise fermée garde son
+    historique."""
+
+    __tablename__ = "organizations"
+    __table_args__ = (
+        CheckConstraint("account_kind = 'organization'", name="ck_organizations_organization_only"),
+        ForeignKeyConstraint(
+            ["account_id", "account_kind"],
+            ["accounts.id", "accounts.kind"],
+            name="fk_organizations_organization_account",
+        ),
+        ForeignKeyConstraint(
+            ["created_by_account_id", "created_by_kind"],
+            ["accounts.id", "accounts.kind"],
+            name="fk_organizations_created_by_person",
+        ),
+        CheckConstraint("created_by_kind = 'person'", name="ck_organizations_created_by_person"),
+        CheckConstraint(_in("status", ORGANIZATION_STATUSES), name="ck_organizations_status"),
+        CheckConstraint(_in("legal_form", ORGANIZATION_LEGAL_FORMS), name="ck_organizations_legal_form"),
+        CheckConstraint(_in("activity", ORGANIZATION_ACTIVITIES), name="ck_organizations_activity"),
+        # Vérifiée <=> statut vérifié (ou suspendue après vérification) ; une
+        # entreprise vérifiée a toujours un nom définitif.
+        CheckConstraint(
+            f"(verified_at IS NOT NULL AND status IN {_sql_in(ORGANIZATION_VERIFIED_STATUSES)})"
+            f" OR (verified_at IS NULL AND status NOT IN {_sql_in(ORGANIZATION_VERIFIED_STATUSES)})",
+            name="ck_organizations_verified_status",
+        ),
+        CheckConstraint("verified_at IS NULL OR name_locked_at IS NOT NULL", name="ck_organizations_name_locked"),
+        CheckConstraint(
+            "(status = 'closed' AND closed_at IS NOT NULL) OR (status <> 'closed' AND closed_at IS NULL)",
+            name="ck_organizations_closed",
+        ),
+        CheckConstraint(
+            "length(trim(legal_name)) > 0 AND length(name_key) > 0 AND length(rccm_key) > 0"
+            " AND length(idnat_key) > 0 AND length(nif_key) > 0",
+            name="ck_organizations_not_blank",
+        ),
+        *(
+            Index(
+                f"uq_organizations_{key}",
+                key,
+                unique=True,
+                postgresql_where=text(_not_released()),
+                sqlite_where=text(_not_released()),
+            )
+            for key in ("name_key", "rccm_key", "idnat_key", "nif_key")
+        ),
+        Index("ix_organizations_status", "status"),
+    )
+
+    account_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    account_kind: Mapped[str] = mapped_column(
+        String(12), default=ORGANIZATION_KIND, server_default=ORGANIZATION_KIND
+    )
+    # Raison sociale telle que l'entreprise l'a écrite (« Kasa Services SARLU »).
+    legal_name: Mapped[str] = mapped_column(String(200))
+    name_key: Mapped[str] = mapped_column(String(200))
+    legal_form: Mapped[str] = mapped_column(String(20))
+    activity: Mapped[str] = mapped_column(String(10))
+    rccm: Mapped[str] = mapped_column(String(64))
+    rccm_key: Mapped[str] = mapped_column(String(64))
+    idnat: Mapped[str] = mapped_column(String(64))
+    idnat_key: Mapped[str] = mapped_column(String(64))
+    nif: Mapped[str] = mapped_column(String(64))
+    nif_key: Mapped[str] = mapped_column(String(64))
+    commune: Mapped[str] = mapped_column(ForeignKey("communes.name"))
+    email: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="draft")
+    created_by_account_id: Mapped[int] = mapped_column(Integer, index=True)
+    created_by_kind: Mapped[str] = _person_kind_column()
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+    name_locked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class OrganizationMember(Base):
+    """Lien entre une personne et une entreprise : son rôle, ses droits et où
+    en est l'invitation. Jamais effacé : un refus ou un retrait remplit sa
+    date, et une nouvelle invitation crée une nouvelle ligne.
+
+    `rights` : droits adaptés par le représentant pour cette personne (liste
+    de noms, backend/app/organisations.py) ; vide, ceux du rôle."""
+
+    __tablename__ = "organization_members"
+    __table_args__ = (
+        CheckConstraint("person_kind = 'person'", name="ck_organization_members_person_only"),
+        ForeignKeyConstraint(
+            ["person_account_id", "person_kind"],
+            ["accounts.id", "accounts.kind"],
+            name="fk_organization_members_person",
+        ),
+        CheckConstraint(_in("role", ORGANIZATION_ROLES), name="ck_organization_members_role"),
+        CheckConstraint(_in("status", ORGANIZATION_MEMBER_STATUSES), name="ck_organization_members_status"),
+        CheckConstraint(
+            "(status = 'invited' AND responded_at IS NULL AND revoked_at IS NULL)"
+            " OR (status IN ('active', 'declined') AND responded_at IS NOT NULL AND revoked_at IS NULL)"
+            " OR (status = 'revoked' AND revoked_at IS NOT NULL)",
+            name="ck_organization_members_dates",
+        ),
+        CheckConstraint(
+            "(revoked_at IS NULL AND revoked_by_account_id IS NULL AND revoked_reason IS NULL)"
+            " OR (revoked_at IS NOT NULL AND revoked_reason IS NOT NULL)",
+            name="ck_organization_members_revocation",
+        ),
+        # Un seul lien vivant (invité ou actif) par personne et entreprise.
+        Index(
+            "uq_organization_members_live",
+            "organization_account_id",
+            "person_account_id",
+            unique=True,
+            postgresql_where=text(f"status IN {_sql_in(ORGANIZATION_LIVE_MEMBER_STATUSES)}"),
+            sqlite_where=text(f"status IN {_sql_in(ORGANIZATION_LIVE_MEMBER_STATUSES)}"),
+        ),
+        # Un seul représentant actif, et une seule invitation de représentant
+        # en attente (changement de représentant), par entreprise.
+        Index(
+            "uq_organization_members_active_representative",
+            "organization_account_id",
+            unique=True,
+            postgresql_where=text("role = 'representative' AND status = 'active'"),
+            sqlite_where=text("role = 'representative' AND status = 'active'"),
+        ),
+        Index(
+            "uq_organization_members_invited_representative",
+            "organization_account_id",
+            unique=True,
+            postgresql_where=text("role = 'representative' AND status = 'invited'"),
+            sqlite_where=text("role = 'representative' AND status = 'invited'"),
+        ),
+        Index("ix_organization_members_person_status", "person_account_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_account_id: Mapped[int] = mapped_column(ForeignKey("organizations.account_id"))
+    person_account_id: Mapped[int] = mapped_column(Integer)
+    person_kind: Mapped[str] = _person_kind_column()
+    role: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(10), default="invited")
+    rights: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    invited_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    invited_at: Mapped[datetime] = mapped_column(DateTime)
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    revoked_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
+class OrganizationEvent(Base):
+    """Journal d'une entreprise : chaque changement (création, invitation,
+    rôle, droits, statut), qui l'a fait et quand. Écrit dans la transaction du
+    changement, jamais modifié ni effacé."""
+
+    __tablename__ = "organization_events"
+    __table_args__ = (Index("ix_organization_events_organization_id", "organization_account_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_account_id: Mapped[int] = mapped_column(ForeignKey("organizations.account_id"))
+    actor_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(40))
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime)

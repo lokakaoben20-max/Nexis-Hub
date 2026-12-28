@@ -388,6 +388,11 @@
   "fr": "Fermer",
   "ln": "Kokanga"
  },
+ "codeChecking": {
+  "en": "Checking the code…",
+  "fr": "Vérification du code…",
+  "ln": "Tozali kotala code…"
+ },
  "codeExpired": {
   "en": "This code is no longer valid. Request a new one.",
   "fr": "Ce code n'est plus valable. Demandez-en un nouveau.",
@@ -630,6 +635,350 @@
   "fr": "Ce téléphone",
   "ln": "Telefone oyo"
  },
+ "diagCancel": {
+  "en": "Cancel the diagnostic",
+  "fr": "Annuler le diagnostic",
+  "ln": "Koboya diagnostic"
+ },
+ "diagCancelPaidText": {
+  "en": "{amount} go back to your wallet. The provider is told and your request is closed.",
+  "fr": "{amount} reviennent sur votre portefeuille. Le prestataire est prévenu et votre demande est close.",
+  "ln": "{amount} ekozonga na portefeuille na yo. Mosali akoyebisama mpe bosengi na yo ekokangama."
+ },
+ "diagCancelText": {
+  "en": "The provider is told and your request is closed.",
+  "fr": "Le prestataire est prévenu et votre demande est close.",
+  "ln": "Mosali akoyebisama mpe bosengi na yo ekokangama."
+ },
+ "diagCancelTitle": {
+  "en": "Cancel the diagnostic?",
+  "fr": "Annuler le diagnostic ?",
+  "ln": "Koboya diagnostic ?"
+ },
+ "diagCancelled": {
+  "en": "Diagnostic cancelled",
+  "fr": "Diagnostic annulé",
+  "ln": "Diagnostic eboyami"
+ },
+ "diagChangeSetting": {
+  "en": "Change",
+  "fr": "Changer",
+  "ln": "Kobongola"
+ },
+ "diagChanged": {
+  "en": "The diagnostic moved on in the meantime: nothing was cancelled.",
+  "fr": "Le diagnostic a avancé entre-temps : rien n'a été annulé.",
+  "ln": "Diagnostic ekobaki kaka na ntango oyo : eloko moko te eboyami."
+ },
+ "diagChooseText": {
+  "en": "The diagnostic is free: you have nothing to pay. The provider is told and has 24 hours to do it.",
+  "fr": "Le diagnostic est offert : vous n'avez rien à payer. Le prestataire est prévenu et a 24 heures pour le faire.",
+  "ln": "Diagnostic ezali ofele : ofutaka eloko te. Mosali akoyebisama mpe azali na ngonga 24 mpo na kosala yango."
+ },
+ "diagChooseTitle": {
+  "en": "Choose {name}?",
+  "fr": "Choisir {name} ?",
+  "ln": "Kopona {name} ?"
+ },
+ "diagClosed": {
+  "en": "This proposal is no longer open. Here is the status of your request.",
+  "fr": "Cette proposition n'est plus ouverte. Voici l'état de votre demande.",
+  "ln": "Likanisi oyo ezali lisusu te. Tala ezalela ya bosengi na yo."
+ },
+ "diagConfirm": {
+  "en": "Yes, confirm",
+  "fr": "Oui, confirmer",
+  "ln": "Ɛɛ, nandimi"
+ },
+ "diagFindings": {
+  "en": "Provider's findings",
+  "fr": "Constat du prestataire",
+  "ln": "Makambo mosali amoni"
+ },
+ "diagFree": {
+  "en": "Free",
+  "fr": "Offert",
+  "ln": "Ofele"
+ },
+ "diagJobChosen": {
+  "en": "The client chose you",
+  "fr": "Le client vous a choisi",
+  "ln": "Mosombi aponi yo"
+ },
+ "diagJobPaidOut": {
+  "en": "Diagnostic paid: {amount} in your wallet",
+  "fr": "Diagnostic payé : {amount} sur votre portefeuille",
+  "ln": "Diagnostic efutami : {amount} na portefeuille na yo"
+ },
+ "diagJobReport": {
+  "en": "Findings and quote to send",
+  "fr": "Constat et devis à envoyer",
+  "ln": "Makambo omoni mpe devis ya kotinda"
+ },
+ "diagJobSent": {
+  "en": "Findings and quote sent",
+  "fr": "Constat et devis envoyés",
+  "ln": "Makambo omoni mpe devis etindami"
+ },
+ "diagJobToDo": {
+  "en": "Diagnostic to do",
+  "fr": "Diagnostic à faire",
+  "ln": "Diagnostic ya kosala"
+ },
+ "diagJobWrite": {
+  "en": "Write the findings and quote",
+  "fr": "Écrire le constat et le devis",
+  "ln": "Koma makambo omoni mpe devis"
+ },
+ "diagKeep": {
+  "en": "No, go back",
+  "fr": "Non, revenir",
+  "ln": "Te, kozonga"
+ },
+ "diagOffersIntro": {
+  "en": "This work needs a diagnostic first. The provider you choose looks at the problem, then sends you their findings and quote.",
+  "fr": "Ce travail demande d'abord un diagnostic. Le prestataire que vous choisissez voit le problème, puis vous envoie son constat et son devis.",
+  "ln": "Mosala oyo esengaka liboso diagnostic. Mosali oyo okopona akotala likambo, nsima akotindela yo makambo amoni mpe devis na ye."
+ },
+ "diagOffersNone": {
+  "en": "No proposal yet",
+  "fr": "Pas encore de proposition",
+  "ln": "Likanisi ezali naino te"
+ },
+ "diagOffersNoneText": {
+  "en": "The providers who answer show here, with their price or “free”.",
+  "fr": "Les prestataires qui répondent s'affichent ici, avec leur prix ou « offert ».",
+  "ln": "Basali oyo bakoyanola bakomonana awa, na ntalo na bango to « ofele »."
+ },
+ "diagOffersNote": {
+  "en": "The price of the diagnostic is added to the quote. NexisHub holds it until the diagnostic. Without a diagnostic within 24 hours, you are refunded.",
+  "fr": "Le prix du diagnostic s'ajoute au devis. NexisHub le garde jusqu'au diagnostic. Sans diagnostic dans les 24 heures, vous êtes remboursé.",
+  "ln": "Ntalo ya diagnostic ebakisami na devis. NexisHub ebatelaka yango kino diagnostic ekosalema. Soki esalemi te na kati ya ngonga 24, bakozongisela yo mbongo."
+ },
+ "diagOffersReady": {
+  "en": {
+   "=1": "1 diagnostic proposal",
+   "other": "{count} diagnostic proposals"
+  },
+  "fr": {
+   "=1": "1 proposition de diagnostic",
+   "other": "{count} propositions de diagnostic"
+  },
+  "ln": {
+   "=1": "Likanisi 1 ya diagnostic",
+   "other": "Makanisi {count} ya diagnostic"
+  }
+ },
+ "diagOffersTitle": {
+  "en": "Choose a diagnostic",
+  "fr": "Choisir un diagnostic",
+  "ln": "Kopona diagnostic"
+ },
+ "diagPaidOut": {
+  "en": "Paid to the provider",
+  "fr": "Versé au prestataire",
+  "ln": "Epesami na mosali"
+ },
+ "diagPaidText": {
+  "en": "{amount} are held by NexisHub until the diagnostic.",
+  "fr": "{amount} sont gardés par NexisHub jusqu'au diagnostic.",
+  "ln": "{amount} ebatelami na NexisHub tii diagnostic ekosalema."
+ },
+ "diagPayNote": {
+  "en": "NexisHub holds the money until the diagnostic, then pays it to {name}. Without a diagnostic within 24 hours, you are refunded.",
+  "fr": "NexisHub garde l'argent jusqu'au diagnostic, puis le verse à {name}. Sans diagnostic dans les 24 heures, vous êtes remboursé.",
+  "ln": "NexisHub ebatelaka mbongo kino diagnostic ekosalema, nsima epesaka yango na {name}. Soki esalemi te na kati ya ngonga 24, bakozongisela yo mbongo."
+ },
+ "diagPropose": {
+  "en": "Offer my diagnostic",
+  "fr": "Proposer mon diagnostic",
+  "ln": "Pesa diagnostic na ngai"
+ },
+ "diagProposeNeedsSetting": {
+  "en": "First choose whether your diagnostic is free or paid.",
+  "fr": "Choisissez d'abord si votre diagnostic est offert ou payant.",
+  "ln": "Pona liboso soki diagnostic na yo ezali ofele to ya kofuta."
+ },
+ "diagProposeNote": {
+  "en": "The client compares the proposals, then chooses. Yours is valid for 72 hours.",
+  "fr": "Le client compare les propositions, puis choisit. La vôtre est valable 72 heures.",
+  "ln": "Mosombi akokokanisa makanisi, nsima akopona. Oyo ya yo ezali na motuya mpo na ngonga 72."
+ },
+ "diagProposeOptional": {
+  "en": "You can offer a diagnostic, or send a quote right away.",
+  "fr": "Vous pouvez proposer un diagnostic, ou envoyer un devis tout de suite.",
+  "ln": "Okoki kopesa diagnostic, to kotinda devis mbala moko."
+ },
+ "diagProposeRequired": {
+  "en": "This work needs a diagnostic before any quote.",
+  "fr": "Ce travail demande un diagnostic avant tout devis.",
+  "ln": "Mosala oyo esengaka diagnostic liboso ya devis."
+ },
+ "diagProposeSent": {
+  "en": "Proposal sent",
+  "fr": "Proposition envoyée",
+  "ln": "Likanisi etindami"
+ },
+ "diagProposed": {
+  "en": "Diagnostic offered",
+  "fr": "Diagnostic proposé",
+  "ln": "Diagnostic epesami"
+ },
+ "diagSeeQuote": {
+  "en": "See the quote",
+  "fr": "Voir le devis",
+  "ln": "Tala devis"
+ },
+ "diagSetting": {
+  "en": "My diagnostic",
+  "fr": "Mon diagnostic",
+  "ln": "Diagnostic na ngai"
+ },
+ "diagSettingFee": {
+  "en": "Price of the diagnostic",
+  "fr": "Prix du diagnostic",
+  "ln": "Ntalo ya diagnostic"
+ },
+ "diagSettingFeeError": {
+  "en": "Enter a price of at least {min}.",
+  "fr": "Tapez un prix d'au moins {min}.",
+  "ln": "Koma ntalo oyo ekoki {min} to koleka."
+ },
+ "diagSettingFree": {
+  "en": "Free",
+  "fr": "Offert",
+  "ln": "Ofele"
+ },
+ "diagSettingFreeSub": {
+  "en": "The client pays nothing for the diagnostic",
+  "fr": "Le client ne paie rien pour le diagnostic",
+  "ln": "Mosombi afutaka eloko te mpo na diagnostic"
+ },
+ "diagSettingIntro": {
+  "en": "Some work needs a diagnostic before the quote. Choose what the client pays for yours.",
+  "fr": "Certains travaux demandent un diagnostic avant le devis. Choisissez ce que le client paie pour le vôtre.",
+  "ln": "Misala mosusu esengaka diagnostic liboso ya devis. Pona oyo mosombi akofuta mpo na diagnostic na yo."
+ },
+ "diagSettingKept": {
+  "en": "A proposal already sent keeps its price.",
+  "fr": "Une proposition déjà envoyée garde son prix.",
+  "ln": "Likanisi oyo osilaki kotinda ebatelaka ntalo na yango."
+ },
+ "diagSettingNone": {
+  "en": "To choose: free or paid",
+  "fr": "À choisir : offert ou payant",
+  "ln": "Kopona : ofele to ya kofuta"
+ },
+ "diagSettingNote": {
+  "en": "The client pays before the diagnostic and this price is added to your quote. You receive it once your arrival is confirmed, or when you send your findings for remote work.",
+  "fr": "Le client paie avant le diagnostic et ce prix s'ajoute à votre devis. Vous le recevez dès votre arrivée confirmée, ou à l'envoi du constat pour un travail à distance.",
+  "ln": "Mosombi afutaka liboso ya diagnostic mpe ntalo oyo ebakisami na devis na yo. Okozwa yango soki bokomi na yo endimami, to ntango okotinda makambo omoni mpo na mosala ya mosika."
+ },
+ "diagSettingPaid": {
+  "en": "Paid",
+  "fr": "Payant",
+  "ln": "Ya kofuta"
+ },
+ "diagSettingPaidSub": {
+  "en": "{min} minimum, no NexisHub commission",
+  "fr": "{min} minimum, sans commission NexisHub",
+  "ln": "{min} to koleka, kozanga commission ya NexisHub"
+ },
+ "diagSettingRate": {
+  "en": "In francs, NexisHub applies its rate of the day.",
+  "fr": "En francs, NexisHub applique son taux du jour.",
+  "ln": "Na francs, NexisHub esalelaka taux na yango ya mokolo."
+ },
+ "diagSettingSave": {
+  "en": "Save",
+  "fr": "Enregistrer",
+  "ln": "Kobomba"
+ },
+ "diagSettingSaved": {
+  "en": "Setting saved",
+  "fr": "Réglage enregistré",
+  "ln": "Ebombami"
+ },
+ "diagStatusBooked": {
+  "en": "Diagnostic booked",
+  "fr": "Diagnostic prévu",
+  "ln": "Diagnostic ekosalema"
+ },
+ "diagStatusOngoing": {
+  "en": "Diagnostic under way, quote to come",
+  "fr": "Diagnostic en cours, devis attendu",
+  "ln": "Diagnostic ebandi, devis ekoya"
+ },
+ "diagStepChosen": {
+  "en": "Provider chosen",
+  "fr": "Prestataire choisi",
+  "ln": "Mosali aponami"
+ },
+ "diagStepChosenSub": {
+  "en": "They have 24 hours to do the diagnostic",
+  "fr": "Il a 24 heures pour faire le diagnostic",
+  "ln": "Azali na ngonga 24 mpo na kosala diagnostic"
+ },
+ "diagStepReport": {
+  "en": "Findings and quote received",
+  "fr": "Constat et devis reçus",
+  "ln": "Makambo amoni mpe devis eyei"
+ },
+ "diagStop": {
+  "en": "Do not continue",
+  "fr": "Ne pas poursuivre",
+  "ln": "Kokoba te"
+ },
+ "diagStopPaidText": {
+  "en": "The diagnostic was done: its price stays with the provider. Their pending quotes are declined and your request is closed.",
+  "fr": "Le diagnostic a été fait : son prix reste acquis au prestataire. Ses devis en attente sont refusés et votre demande est close.",
+  "ln": "Diagnostic esalemi : ntalo na yango etikali ya mosali. Ba devis na ye oyo ezali kozela eboyami mpe bosengi na yo ekokangama."
+ },
+ "diagStopText": {
+  "en": "Their pending quotes are declined, the provider is told and your request is closed.",
+  "fr": "Ses devis en attente sont refusés, le prestataire est prévenu et votre demande est close.",
+  "ln": "Ba devis na ye oyo ezali kozela eboyami, mosali akoyebisama mpe bosengi na yo ekokangama."
+ },
+ "diagStopTitle": {
+  "en": "Do not continue?",
+  "fr": "Ne pas poursuivre ?",
+  "ln": "Kokoba te ?"
+ },
+ "diagStopped": {
+  "en": "Request closed",
+  "fr": "Demande close",
+  "ln": "Bosengi ekangami"
+ },
+ "diagTitle": {
+  "en": "Diagnostic",
+  "fr": "Diagnostic",
+  "ln": "Diagnostic"
+ },
+ "diagValidUntil": {
+  "en": "Valid until: {when}",
+  "fr": "Valable jusqu'à : {when}",
+  "ln": "Ezali na motuya tii : {when}"
+ },
+ "diagWrite": {
+  "en": "Your findings",
+  "fr": "Votre constat",
+  "ln": "Makambo omoni"
+ },
+ "diagWriteHint": {
+  "en": "What you saw, the cause and the work to do",
+  "fr": "Ce que vous avez vu, la cause et le travail à faire",
+  "ln": "Oyo omoni, ntina na yango mpe mosala ya kosala"
+ },
+ "diagWriteNote": {
+  "en": "The client reads it with your quote. Between 10 and 2,000 characters.",
+  "fr": "Le client le lit avec votre devis. Entre 10 et 2 000 caractères.",
+  "ln": "Mosombi akotanga yango elongo na devis na yo. Kobanda makomi 10 kino 2 000."
+ },
+ "diagYours": {
+  "en": "Your diagnostic",
+  "fr": "Votre diagnostic",
+  "ln": "Diagnostic na yo"
+ },
  "disputeOver": {
   "en": "Dispute closed",
   "fr": "Litige terminé",
@@ -674,6 +1023,26 @@
   "en": "Hello, {name}",
   "fr": "Bonsoir, {name}",
   "ln": "Mbote, {name}"
+ },
+ "familyBeauty": {
+  "en": "Beauty",
+  "fr": "Beauté",
+  "ln": "Kitoko"
+ },
+ "familyDigital": {
+  "en": "Digital",
+  "fr": "Numérique",
+  "ln": "Numérique"
+ },
+ "familyHome": {
+  "en": "Home",
+  "fr": "Maison",
+  "ln": "Ndako"
+ },
+ "familyOther": {
+  "en": "Other services",
+  "fr": "Autres services",
+  "ln": "Misala mosusu"
  },
  "fanNewService": {
   "en": "{service}, new",
@@ -730,10 +1099,35 @@
   "fr": "Et si nous trouvons un arrangement ?",
   "ln": "Soki tokokani?"
  },
+ "finishConfirmTitle": {
+  "en": "Is the work done?",
+  "fr": "Le travail est-il terminé ?",
+  "ln": "Mosala esili?"
+ },
+ "finishConfirmYes": {
+  "en": "Yes, the work is done",
+  "fr": "Oui, le travail est terminé",
+  "ln": "Ɛɛ, mosala esili"
+ },
  "finishedNote": {
   "en": "{name} has 48 h to confirm or report a problem. With no answer, the money is paid to you after 48 h.",
   "fr": "{name} a 48 h pour confirmer ou signaler un problème. Sans réponse, l'argent vous est versé au bout de 48 h.",
   "ln": "{name} azali na 48 h mpo na kondima to koyebisa mokakatano. Soki azongisi te, okozwa mbongo nsima ya 48 h."
+ },
+ "finishedWaitBadge": {
+  "en": "48 h",
+  "fr": "48 h",
+  "ln": "48 h"
+ },
+ "finishedWaitText": {
+  "en": "If no problem is reported, the money is paid to you when the time is up.",
+  "fr": "Sans signalement de sa part, l'argent vous est versé à la fin du délai.",
+  "ln": "Soki ayebisi mokakatano te, okozwa mbongo na nsuka ya ntango."
+ },
+ "finishedWaitTitle": {
+  "en": "{name} has 48 h to confirm",
+  "fr": "{name} a 48 h pour confirmer",
+  "ln": "{name} azali na 48 h mpo na kondima"
  },
  "firstRequestTitle": {
   "en": "What do you need help with?",
@@ -840,6 +1234,11 @@
   "fr": "Masquer les montants",
   "ln": "Kobomba mitango"
  },
+ "holdHint": {
+  "en": "Press and hold the button to confirm.",
+  "fr": "Gardez le doigt sur le bouton pour confirmer.",
+  "ln": "Tika mosapi na bouton mpo na kondima."
+ },
  "hoursAgo": {
   "en": "{count} h",
   "fr": "{count} h",
@@ -894,6 +1293,16 @@
   "en": "On the way",
   "fr": "En route",
   "ln": "Na nzela"
+ },
+ "jobReleasedText": {
+  "en": "The job amount is paid into your wallet.",
+  "fr": "Le montant de la mission est versé sur votre portefeuille.",
+  "ln": "Mbongo ya mosala ekɔti na portefeuille na yo."
+ },
+ "jobReleasedTitle": {
+  "en": "Job confirmed",
+  "fr": "Mission confirmée",
+  "ln": "Mosala endimami"
  },
  "jobTitle": {
   "en": "Mission",
@@ -1024,6 +1433,21 @@
    "other": "Code ezali malamu te. Komeka {count} etikali."
   }
  },
+ "maintenanceBanner": {
+  "en": "NexisHub is under maintenance. Your money is safe; please try again a little later.",
+  "fr": "NexisHub est en maintenance. Votre argent est en sécurité ; réessayez un peu plus tard.",
+  "ln": "NexisHub ezali na misala ya kobongisa. Mbongo na yo ezali na libateli ; meká lisusu nsima ya mwa ntango."
+ },
+ "maintenanceText": {
+  "en": "NexisHub is under maintenance. Your money and your requests are safe, and your deadlines will be extended. Please try again a little later.",
+  "fr": "NexisHub est en maintenance. Votre argent et vos demandes sont en sécurité, et vos délais seront prolongés. Réessayez un peu plus tard.",
+  "ln": "NexisHub ezali na misala ya kobongisa. Mbongo na yo mpe masengi na yo ezali na libateli, mpe bantango na yo ekobakisama. Meká lisusu nsima ya mwa ntango."
+ },
+ "maintenanceTitle": {
+  "en": "Maintenance in progress",
+  "fr": "Maintenance en cours",
+  "ln": "Misala ya kobongisa ezali kosalema"
+ },
  "messageLabel": {
   "en": "Message",
   "fr": "Écrire",
@@ -1053,6 +1477,16 @@
   "en": "Open",
   "fr": "Ouvrir",
   "ln": "Kofungola"
+ },
+ "moneySound": {
+  "en": "Money secured sound",
+  "fr": "Son de l'argent sécurisé",
+  "ln": "Mongongo ya mbongo ebatelami"
+ },
+ "moneySoundSub": {
+  "en": "Two notes when your money is secured or paid out",
+  "fr": "Deux notes quand votre argent est sécurisé ou versé",
+  "ln": "Mingongo mibale soki mbongo na yo ebatelami to etindami"
  },
  "movements": {
   "en": "Activity",
@@ -2388,6 +2822,16 @@
   "fr": "Sécurisé par NexisHub : {name} reçoit l'argent quand vous confirmez que c'est fait.",
   "ln": "Ebatelami na NexisHub : {name} akozwa mbongo soki ondimi ete mosala esili."
  },
+ "paySecuredText": {
+  "en": "{amount} is held by NexisHub until the job is done.",
+  "fr": "{amount} sont gardés par NexisHub jusqu'à la fin de la mission.",
+  "ln": "{amount} ebatelami na NexisHub tii mosala ekosila."
+ },
+ "paySecuredTitle": {
+  "en": "Payment secured",
+  "fr": "Paiement sécurisé",
+  "ln": "Kofuta ebatelami"
+ },
  "payTitle": {
   "en": "Pay",
   "fr": "Payer",
@@ -2443,6 +2887,11 @@
   "fr": "Téléphone",
   "ln": "Telefone"
  },
+ "photoApproved": {
+  "en": "Photo accepted: your clients see it when you arrive.",
+  "fr": "Photo acceptée : vos clients la voient quand vous arrivez chez eux.",
+  "ln": "Foto endimami : basombi na yo bamonaka yango ntango okomi epai na bango."
+ },
  "photoChoose": {
   "en": "Choose from the library",
   "fr": "Choisir dans la photothèque",
@@ -2464,19 +2913,64 @@
   "ln": "Kobongola foto"
  },
  "photoHint": {
-  "en": "Your photo is seen by the people you work with. You can change or delete it at any time.",
-  "fr": "Votre photo est vue par vos clients et vos prestataires. Vous pouvez la changer ou la supprimer quand vous voulez.",
-  "ln": "Bato oyo bazali na yo bakomona foto na yo. Okoki kobongola yango to kolongola yango ntango nyonso."
+  "en": "Your photo is seen by the people you work with. You can change it at any time.",
+  "fr": "Votre photo est vue par les personnes avec qui vous travaillez. Vous pouvez la changer quand vous voulez.",
+  "ln": "Bato oyo bazali na yo bakomona foto na yo. Okoki kobongola yango ntango nyonso."
+ },
+ "photoPending": {
+  "en": "Being checked: the NexisHub team is comparing this photo with your ID. Your clients will see it once it is accepted.",
+  "fr": "En vérification : l'équipe NexisHub compare cette photo à votre pièce d'identité. Vos clients la verront une fois acceptée.",
+  "ln": "Ezali kotalelama : ekipi ya NexisHub ezali kokokanisa foto oyo na karte ya bomoto na yo. Basombi na yo bakomona yango soki endimami."
  },
  "photoProfileTitle": {
   "en": "Profile photo",
   "fr": "Photo de profil",
   "ln": "Foto ya profil"
  },
+ "photoProviderKeep": {
+  "en": "Your clients recognise you by it: you can replace it, not delete it.",
+  "fr": "Vos clients vous reconnaissent grâce à elle : vous pouvez la remplacer, pas la supprimer.",
+  "ln": "Basombi na yo bayebaka yo na nzela na yango : okoki kobongola yango, kasi kolongola te."
+ },
+ "photoRejectedFace": {
+  "en": "Photo refused: it is not the person on the ID. Choose a photo of yourself.",
+  "fr": "Photo refusée : ce n'est pas la personne de la pièce d'identité. Choisissez une photo de vous.",
+  "ln": "Foto eboyami : ezali moto ya karte ya bomoto te. Pona foto na yo moko."
+ },
+ "photoRejectedNoFace": {
+  "en": "Photo refused: your face cannot be seen. Choose a photo that shows your face.",
+  "fr": "Photo refusée : votre visage ne se voit pas. Choisissez une photo où l'on vous voit de face.",
+  "ln": "Foto eboyami : elongi na yo emonani te. Pona foto oyo bamoni yo liboso."
+ },
+ "photoRejectedOther": {
+  "en": "Photo refused by the NexisHub team. Choose another one.",
+  "fr": "Photo refusée par l'équipe NexisHub. Choisissez-en une autre.",
+  "ln": "Ekipi ya NexisHub eboyi foto. Pona mosusu."
+ },
+ "photoRejectedUnclear": {
+  "en": "Photo refused: it is blurry, dark or too small. Choose a clearer one.",
+  "fr": "Photo refusée : elle est floue, sombre ou trop petite. Choisissez-en une plus nette.",
+  "ln": "Foto eboyami : ezali polele te, molili to moke mingi. Pona oyo emonani malamu."
+ },
+ "photoSendFailed": {
+  "en": "The photo was not sent. Check your connection and try again.",
+  "fr": "La photo n'est pas partie. Vérifiez votre connexion et réessayez.",
+  "ln": "Foto ekendeki te. Tala connexion na yo mpe meka lisusu."
+ },
+ "photoSending": {
+  "en": "Sending the photo…",
+  "fr": "Envoi de la photo…",
+  "ln": "Foto ezali kokende…"
+ },
  "photoTake": {
   "en": "Take a photo",
   "fr": "Prendre une photo",
   "ln": "Kozwa foto"
+ },
+ "photoTooSmall": {
+  "en": "This photo is too small. Choose a bigger one.",
+  "fr": "Cette photo est trop petite. Choisissez-en une plus grande.",
+  "ln": "Foto oyo ezali moke mingi. Pona oyo eleki monene."
  },
  "photos": {
   "en": "Photos",
@@ -2705,15 +3199,154 @@
   "fr": "Actions rapides",
   "ln": "Misala ya noki"
  },
+ "quoteAddLine": {
+  "en": "Add a line",
+  "fr": "Ajouter une ligne",
+  "ln": "Bakisa molongo"
+ },
  "quoteArrived": {
   "en": "New quote from {name}",
   "fr": "Nouveau devis de {name}",
   "ln": "Devis ya sika ya {name}"
  },
+ "quoteCheck": {
+  "en": "Check the quote",
+  "fr": "Vérifier le devis",
+  "ln": "Tala devis"
+ },
+ "quoteCheckFailed": {
+  "en": "The quote could not be checked. Review each line, then try again.",
+  "fr": "Le devis n'a pas pu être vérifié. Relisez chaque ligne, puis réessayez.",
+  "ln": "Tokokaki kotala devis te. Tala molongo moko na moko, sima meka lisusu."
+ },
+ "quoteCheckTitle": {
+  "en": "Check your quote",
+  "fr": "Vérifiez votre devis",
+  "ln": "Tala devis na yo"
+ },
+ "quoteCommission": {
+  "en": "NexisHub commission",
+  "fr": "Commission NexisHub",
+  "ln": "Commission NexisHub"
+ },
+ "quoteCurrency": {
+  "en": "Quote currency",
+  "fr": "Devise du devis",
+  "ln": "Lolenge ya mbongo ya devis"
+ },
+ "quoteDetailTitle": {
+  "en": "Quote details",
+  "fr": "Détail du devis",
+  "ln": "Makambo ya devis"
+ },
+ "quoteEdit": {
+  "en": "Edit the quote",
+  "fr": "Modifier le devis",
+  "ln": "Bongisa devis"
+ },
  "quoteFailed": {
   "en": "The quote wasn't sent. Try again in a moment.",
   "fr": "Le devis n'est pas parti. Réessayez dans un instant.",
   "ln": "Devis ekendeki te. Meka lisusu mwa moke."
+ },
+ "quoteLineDescription": {
+  "en": "Description",
+  "fr": "Description",
+  "ln": "Makomi"
+ },
+ "quoteLineDescriptionHint": {
+  "en": "E.g. Labour",
+  "fr": "Ex. : Main d'œuvre",
+  "ln": "Ndakisa : Mosala ya maboko"
+ },
+ "quoteLineQuantity": {
+  "en": "Quantity",
+  "fr": "Quantité",
+  "ln": "Motango"
+ },
+ "quoteLineRemove": {
+  "en": "Remove line {number}",
+  "fr": "Retirer la ligne {number}",
+  "ln": "Longola molongo {number}"
+ },
+ "quoteLineTitle": {
+  "en": "Line {number}",
+  "fr": "Ligne {number}",
+  "ln": "Molongo {number}"
+ },
+ "quoteLineUnitPrice": {
+  "en": "Unit price",
+  "fr": "Prix unitaire",
+  "ln": "Ntalo ya eloko moko"
+ },
+ "quoteLinesIntro": {
+  "en": "Break your price down line by line: labour, materials, travel… A simple quote can have just one line.",
+  "fr": "Détaillez votre prix ligne par ligne : main d'œuvre, matériel, déplacement… Un devis simple peut n'avoir qu'une ligne.",
+  "ln": "Koma ntalo na yo molongo na molongo : mosala ya maboko, matériel, nzela… Devis ya pete ekoki kozala na molongo moko kaka."
+ },
+ "quoteLinesMax": {
+  "en": "A quote has 30 lines at most.",
+  "fr": "Un devis a 30 lignes au plus.",
+  "ln": "Devis ekoki koleka milongo 30 te."
+ },
+ "quoteMaterialWarning": {
+  "en": "Materials are at your expense. You will be paid at the end of the job, with the rest of the quote. The NexisHub commission applies to the total, materials included: you will receive {net}.",
+  "fr": "Le matériel est à votre charge. Vous serez payé à la fin de la mission, avec le reste du devis. La commission NexisHub s'applique au total, matériel compris : vous recevrez {net}.",
+  "ln": "Matériel ezali na mokumba na yo. Okofutama na suka ya mission, elongo na devis mobimba. Commission NexisHub ezwami na mbongo nyonso, matériel mpe : okozwa {net}."
+ },
+ "quoteMoreLines": {
+  "en": {
+   "=1": "+ 1 more line",
+   "other": "+ {count} more lines"
+  },
+  "fr": {
+   "=1": "+ 1 autre ligne",
+   "other": "+ {count} autres lignes"
+  },
+  "ln": {
+   "=1": "+ molongo mosusu 1",
+   "other": "+ milongo mosusu {count}"
+  }
+ },
+ "quoteNet": {
+  "en": "You will receive",
+  "fr": "Vous recevrez",
+  "ln": "Okozwa"
+ },
+ "quoteReference": {
+  "en": "Quote {reference}",
+  "fr": "Devis {reference}",
+  "ln": "Devis {reference}"
+ },
+ "quoteReferenceVersion": {
+  "en": "Quote {reference} · version {version}",
+  "fr": "Devis {reference} · version {version}",
+  "ln": "Devis {reference} · version {version}"
+ },
+ "quoteRevise": {
+  "en": "Correct the quote",
+  "fr": "Corriger le devis",
+  "ln": "Bongisa devis oyo"
+ },
+ "quoteReviseNote": {
+  "en": "The new version will replace the old one, which the client will no longer be able to accept.",
+  "fr": "La nouvelle version remplacera l'ancienne, que le client ne pourra plus accepter.",
+  "ln": "Version ya sika ekozwa esika ya oyo ya kala, oyo mosombi akoki lisusu kondima te."
+ },
+ "quoteRevisedToast": {
+  "en": "Corrected quote sent to the client.",
+  "fr": "Devis corrigé envoyé au client.",
+  "ln": "Devis ebongisami etindami epai ya mosombi."
+ },
+ "quoteSeeDetail": {
+  "en": "See the quote details",
+  "fr": "Voir le détail du devis",
+  "ln": "Tala makambo ya devis"
+ },
+ "quoteSendRevision": {
+  "en": "Send the correction",
+  "fr": "Envoyer la correction",
+  "ln": "Tinda devis ebongisami"
  },
  "quoteSentPill": {
   "en": "Quote sent",
@@ -2724,6 +3357,26 @@
   "en": "Quote sent. You'll be told if the client picks it.",
   "fr": "Devis envoyé. Vous serez prévenu si le client le choisit.",
   "ln": "Devis etindami. Tokoyebisa yo soki mosombi aponi yango."
+ },
+ "quoteTotal": {
+  "en": "Total",
+  "fr": "Total",
+  "ln": "Nyonso"
+ },
+ "quoteTotalClient": {
+  "en": "Total paid by the client",
+  "fr": "Total payé par le client",
+  "ln": "Mbongo mosombi akofuta"
+ },
+ "quoteValidUntil": {
+  "en": "Valid until: {when}",
+  "fr": "Valable jusqu'à : {when}",
+  "ln": "Ezali na motuya tii : {when}"
+ },
+ "quoteValidity": {
+  "en": "Valid for 72 hours after sending.",
+  "fr": "Valable 72 heures après l'envoi.",
+  "ln": "Ezali na motuya ngonga 72 sima ya kotinda."
  },
  "quotesArrived": {
   "en": "{count} new quotes",
@@ -3215,6 +3868,11 @@
   "fr": "« {name} »",
   "ln": "« {name} »"
  },
+ "searchResults": {
+  "en": "Results",
+  "fr": "Résultats",
+  "ln": "Oyo emonani"
+ },
  "searchService": {
   "en": "Search for a service",
   "fr": "Rechercher un service",
@@ -3379,6 +4037,11 @@
   "en": "Change in settings",
   "fr": "Changer dans les réglages",
   "ln": "Kobongola na ba réglages"
+ },
+ "serviceJustAdded": {
+  "en": "New on NexisHub",
+  "fr": "Nouveau sur NexisHub",
+  "ln": "Ya sika na NexisHub"
  },
  "servicePauseHour": {
   "en": "One-hour break",
@@ -3915,6 +4578,16 @@
   "fr": "Choisissez d'abord le nombre.",
   "ln": "Pona liboso motango."
  },
+ "teamRateNone": {
+  "en": "None",
+  "fr": "Aucun",
+  "ln": "Ezali te"
+ },
+ "teamRateTitle": {
+  "en": "Change the rate to {rate}?",
+  "fr": "Passer le taux à {rate} ?",
+  "ln": "Kotya taux na {rate} ?"
+ },
  "teamRefuse": {
   "en": "Refuse, it's not me",
   "fr": "Refuser, ce n'est pas moi",
@@ -3940,6 +4613,11 @@
   "fr": "Depuis",
   "ln": "Uta"
  },
+ "teamRowHeld": {
+  "en": "Diagnostic on hold",
+  "fr": "Diagnostic bloqué",
+  "ln": "Diagnostic ekangami"
+ },
  "teamRowMission": {
   "en": "Mission",
   "fr": "Mission",
@@ -3954,6 +4632,16 @@
   "en": "Provider",
   "fr": "Prestataire",
   "ln": "Mosali"
+ },
+ "teamRowRateCurrent": {
+  "en": "Current rate",
+  "fr": "Taux en vigueur",
+  "ln": "Taux oyo ezali kosala"
+ },
+ "teamRowRateNew": {
+  "en": "New rate",
+  "fr": "Nouveau taux",
+  "ln": "Taux ya sika"
  },
  "teamRowReason": {
   "en": "Reason",
@@ -4278,6 +4966,11 @@
   "en": "Your price",
   "fr": "Votre prix",
   "ln": "Ntalo na yo"
+ },
+ "yourServices": {
+  "en": "Your services",
+  "fr": "Vos services",
+  "ln": "Misala na yo"
  },
  "yourSlot": {
   "en": "Your time slot",

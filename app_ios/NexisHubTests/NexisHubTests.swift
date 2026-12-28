@@ -230,16 +230,57 @@ final class FlowsTests: XCTestCase {
         XCTAssertEqual(dispute?.clientAmount, Money(30_000, .cdf))
     }
 
+    private func draft(_ lines: [QuoteDraftLine], slot: Date, currency: Currency = .cdf) -> QuoteDraft {
+        QuoteDraft(currency: currency, lines: lines, slot: slot)
+    }
+
     func testQuoteMustBePositiveAndSentOnce() async throws {
         let repo = DemoRepository()
         let slot = try await repo.providerRequest(missionId: 71).slotChoices[0]
-        let zero = await refusal { try await repo.sendQuote(missionId: 71, price: Money(0, .cdf), slot: slot) }
-        XCTAssertEqual(zero, "price_must_be_positive")
-        try await repo.sendQuote(missionId: 71, price: Money(25_000, .cdf), slot: slot)
-        let quoted = try await repo.providerRequest(missionId: 71).quoted
-        XCTAssertTrue(quoted)
-        let twice = await refusal { try await repo.sendQuote(missionId: 71, price: Money(25_000, .cdf), slot: slot) }
+        let zero = await refusal {
+            try await repo.sendQuote(missionId: 71, draft: self.draft(
+                [QuoteDraftLine(description: "Main d'œuvre", quantityHundredths: nil, unitPrice: Money(0, .cdf))], slot: slot))
+        }
+        XCTAssertEqual(zero, "quote_line_price")
+        let empty = await refusal { try await repo.sendQuote(missionId: 71, draft: self.draft([], slot: slot)) }
+        XCTAssertEqual(empty, "quote_lines_empty")
+        let good = draft([QuoteDraftLine(description: "Main d'œuvre", quantityHundredths: nil, unitPrice: Money(25_000, .cdf))], slot: slot)
+        try await repo.sendQuote(missionId: 71, draft: good)
+        let request = try await repo.providerRequest(missionId: 71)
+        XCTAssertTrue(request.quoted)
+        XCTAssertEqual(request.sentQuote?.version, 1)
+        let twice = await refusal { try await repo.sendQuote(missionId: 71, draft: good) }
         XCTAssertEqual(twice, "quote_already_sent")
+        try await repo.reviseQuote(missionId: 71, draft: good)
+        let revised = try await repo.providerRequest(missionId: 71).sentQuote?.version
+        XCTAssertEqual(revised, 2)
+    }
+
+    func testQuotePreviewAddsLinesAndCommissionLikeTheServer() async throws {
+        let repo = DemoRepository()
+        let slot = try await repo.providerRequest(missionId: 71).slotChoices[0]
+        let preview = try await repo.previewQuote(missionId: 71, draft: draft([
+            QuoteDraftLine(description: "Câble 2,5 mm", quantityHundredths: 250, unitPrice: Money(1_250, .usd)),
+            QuoteDraftLine(description: "Main d'œuvre", quantityHundredths: nil, unitPrice: Money(4_005, .usd)),
+        ], slot: slot, currency: .usd))
+        XCTAssertEqual(preview.lines.map(\.total), [Money(3_125, .usd), Money(4_005, .usd)])
+        XCTAssertEqual(preview.total, Money(7_130, .usd))
+        XCTAssertEqual(preview.commission, Money(713, .usd))
+        XCTAssertEqual(preview.net, Money(6_417, .usd))
+        let francs = await refusal {
+            _ = try await repo.previewQuote(missionId: 71, draft: self.draft([
+                QuoteDraftLine(description: "Sacs de ciment", quantityHundredths: 150, unitPrice: Money(3_333, .cdf)),
+            ], slot: slot))
+        }
+        XCTAssertEqual(francs, "quote_line_price")
+    }
+
+    func testReceivedQuotesShowTheServerLines() async throws {
+        let quotes = try await DemoRepository().quotes(missionId: 52)
+        let prisca = try XCTUnwrap(quotes.first { $0.id == 521 })
+        XCTAssertEqual(prisca.lines.count, 3)
+        XCTAssertEqual(prisca.price, Money(25_000, .cdf))
+        XCTAssertEqual(prisca.reference(missionId: 52), "NXH-0052-D1")
     }
 
     func testPresenceCodeLocksAfterFiveWrongTries() async throws {
@@ -267,7 +308,11 @@ final class FlowsTests: XCTestCase {
         let job = try await repo.finishJob(missionId: 61)
         XCTAssertNotNil(job.steps[.finished])
         let home = try await repo.providerHome()
-        XCTAssertEqual(home.secured, Money(0, .cdf))
+        // « J'ai terminé » ne verse rien : l'argent reste sécurisé jusqu'à la
+        // confirmation du client ou la fin des 48 h.
+        XCTAssertNil(job.releasedAt)
+        // Avec les 14 300 FC du diagnostic à faire (mission 62).
+        XCTAssertEqual(home.secured, Money(39_300, .cdf))
     }
 }
 

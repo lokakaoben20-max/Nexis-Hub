@@ -109,6 +109,16 @@ class LiveBackend:
         with self.database.SessionLocal() as session:
             return profils_de_test.provider(session, telegram_id, full_name, verified=verified, language=language, phone_number=phone, **fields).account_id
 
+    def identity_accepted(self, telegram_id: int) -> None:
+        """Identité acceptée par un vérificateur (pièce + vidéo envoyées
+        depuis l'app), comme après la revue dans la console."""
+        from backend.app import ledger
+        from backend.tests import profils_de_test
+
+        with self.database.SessionLocal() as session:
+            profils_de_test.identite_acceptee(session, ledger.account_id_for(session, ledger.TELEGRAM, telegram_id, create=True))
+            session.commit()
+
     def reject_provider(self, telegram_id: int) -> None:
         """Refus de l'équipe Nexis (documents insuffisants)."""
         from backend.app import ledger, profils
@@ -306,6 +316,8 @@ def live_backend(monkeypatch, backend_db_url):
 
     monkeypatch.setattr(httpx, "AsyncClient", _LiveAsyncClient)
     monkeypatch.setattr(backend_client, "BACKEND_AUTH_HEADERS", {"X-API-Key": TEST_BACKEND_API_KEY})
+    # État du service (maintenance) gardé quelques secondes : neuf pour chaque backend.
+    monkeypatch.setattr(backend_client, "_service_status", {"at": None, "maintenance": False})
     live = LiveBackend(database_module)
     tasks_module = importlib.import_module("backend.app.tasks")
     # Les tâches du planificateur ouvrent leur propre session : sur cette base.

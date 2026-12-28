@@ -144,10 +144,12 @@ def test_a_new_provider_chooses_several_specialties_and_receives_only_those(plum
     ]
 
     # Vérifié par l'équipe : il reçoit le débouchage en appartement, pas à distance.
-    from backend.app import ledger, profils
+    from backend.app import ledger
 
     with plumbing.database.SessionLocal() as db:
-        profils.verify_provider(db, ledger.account_id_for(db, ledger.TELEGRAM, PROVIDER))
+        from backend.tests import profils_de_test
+
+        profils_de_test.verify(db, ledger.account_id_for(db, ledger.TELEGRAM, PROVIDER))
         db.commit()
     plumbing.sent.clear()
     from tests.test_mission_flow_extraction import DummyBot, DummyCallback, _mission_request

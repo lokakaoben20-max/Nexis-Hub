@@ -243,6 +243,10 @@ private fun AppModel.decisionTitle(decision: TeamDecision): String = when (decis
             SwitchName.SERVICE -> "teamSwitchOpenService"
         }
     )
+    is TeamDecision.Rate -> t("teamRateTitle", "rate" to decision.new.formatted(language))
+    is TeamDecision.HeldDiagnostic ->
+        if (decision.refund) t("teamDisputeRefund", "name" to decision.client)
+        else t("teamDisputeRelease", "name" to decision.provider)
     TeamDecision.Unavailable -> t("teamUnavailable")
 }
 
@@ -273,6 +277,17 @@ private fun AppModel.decisionRows(decision: TeamDecision): List<Pair<String, Str
         decision.from.takeIf { it.isNotBlank() }?.let { t("teamRowFrom") to it },
     )
     is TeamDecision.SwitchOpen -> listOf(t("teamRowReason") to decision.reason)
+    is TeamDecision.Rate -> listOf(
+        t("teamRowRateNew") to decision.new.formatted(language),
+        t("teamRowRateCurrent") to (decision.current?.formatted(language) ?: t("teamRateNone")),
+        t("teamRowReason") to decision.reason,
+    )
+    is TeamDecision.HeldDiagnostic -> listOf(
+        t("teamRowMission") to missionLabel(decision.missionId),
+        t("teamRowClient") to decision.client,
+        t("teamRowProvider") to decision.provider,
+        t("teamRowHeld") to money(decision.amount),
+    )
     TeamDecision.Unavailable -> emptyList()
 }
 

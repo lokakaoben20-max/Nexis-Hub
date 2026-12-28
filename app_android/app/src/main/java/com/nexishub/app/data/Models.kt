@@ -24,7 +24,15 @@ enum class Service(private val fr: String, private val ln: String, private val e
 }
 
 /** États d'une mission vus par le client (mêmes valeurs que le serveur). */
-enum class MissionStatus { PENDING, QUOTED, CONFIRMED, IN_PROGRESS, AWAITING_CONFIRMATION, COMPLETED, CANCELLED, DISPUTED }
+enum class MissionStatus {
+    PENDING, QUOTED, CONFIRMED, IN_PROGRESS, AWAITING_CONFIRMATION, COMPLETED, CANCELLED, DISPUTED,
+
+    /** Diagnostic choisi, pas encore fait. */
+    DIAGNOSTIC_BOOKED,
+
+    /** Diagnostic commencé : constat et devis attendus. */
+    DIAGNOSING,
+}
 
 /** Les six états de l'argent de la charte. */
 enum class PaymentState { NONE, SECURED, RELEASED, REFUNDED, BLOCKED, AVAILABLE }
@@ -39,6 +47,8 @@ data class Mission(
     val amount: Money? = null,
     val providerName: String? = null,
     val quotesCount: Int = 0,
+    /** Propositions de diagnostic reçues ; `null` si ce travail n'en demande pas. */
+    val diagnosticOffers: Int? = null,
     val at: Instant? = null,
     val rated: Boolean = false,
     val detail: String? = null,
@@ -155,6 +165,47 @@ data class Profile(
     val isProvider: Boolean get() = providerStatus == ProviderStatus.VERIFIED
 }
 
+/** État de la photo de profil de la personne, donné par le serveur (le
+ * fichier se lit à part). Celle d'un prestataire est comparée à sa pièce
+ * d'identité par l'équipe avant d'être montrée à ses clients. */
+data class ProfilePhotoState(
+    /** La photo que la personne voit d'elle-même (la plus récente) ; nul sans photo. */
+    val status: Status? = null,
+    /** Dernière photo refusée, si elle est plus récente que celle-ci. */
+    val refusal: Refusal? = null,
+) {
+    enum class Status(val wire: String) {
+        /** Photo d'une personne qui n'est pas prestataire : montrée tout de suite. */
+        UNCHECKED("unchecked"),
+        /** Photo de prestataire en attente de l'équipe. */
+        PENDING("pending"),
+        /** Photo de prestataire acceptée par l'équipe. */
+        APPROVED("approved"),
+        ;
+
+        companion object {
+            fun of(wire: String?): Status? = entries.firstOrNull { it.wire == wire }
+        }
+    }
+
+    /** Raison d'un refus par l'équipe, telle que le serveur la nomme. */
+    enum class Refusal(val wire: String) {
+        FACE_MISMATCH("face_mismatch"),
+        NOT_A_FACE("not_a_face"),
+        UNCLEAR("unclear"),
+        OTHER("other"),
+        ;
+
+        companion object {
+            fun of(wire: String): Refusal = entries.firstOrNull { it.wire == wire } ?: OTHER
+        }
+    }
+
+    /** Un prestataire ne supprime pas sa photo : il la remplace (le serveur
+     * le refuse aussi). Seule une photo de prestataire passe par l'équipe. */
+    val canDelete: Boolean get() = status == Status.UNCHECKED
+}
+
 /** Un service du catalogue tel que le serveur le publie. L'app ne décide
  * ni de la liste, ni de qui est « nouveau », ni de l'ordre. */
 data class CatalogService(
@@ -174,6 +225,9 @@ data class CatalogService(
     /** Spécialités publiées par le serveur, dans son ordre. Vide : le service
      * se demande sans spécialité. */
     val specialties: List<CatalogSpecialty> = emptyList(),
+    /** Famille du service, telle que le serveur la publie (`Maison`,
+     * `Digital`, `Beauté`…) : la page « Tous les services » les range ainsi. */
+    val category: String? = null,
 ) {
     fun label(language: String): String =
         translations[language]?.takeIf { it.isNotBlank() } ?: service?.label(language) ?: baseName

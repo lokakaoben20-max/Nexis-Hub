@@ -54,6 +54,9 @@ class ServerRepository(
 
     // --- Avant la connexion ---
 
+    override suspend fun serviceInMaintenance(): Boolean =
+        api.get("/config").optBoolean("maintenance", false)
+
     override suspend fun prepare() {
         val config = api.get("/config")
         val channels = readStrings(config, "channels").mapNotNull { name ->
@@ -166,6 +169,34 @@ class ServerRepository(
                 phone = api.session?.phone ?: "",
                 commune = profile.optStringOrNull("commune") ?: "",
                 termsVersion = null,
+            )
+        }
+    }
+
+    // --- Photo de profil ---
+
+    override suspend fun profilePhotoState(): ProfilePhotoState =
+        photoState(api.get("/me", authorized = true).optJSONObject("profile_photo"))
+
+    override suspend fun profilePhoto(): ByteArray? = try {
+        api.file("/me/profile-photo")
+    } catch (refusal: NexisRefusal) {
+        if (refusal.code == "photo_not_found") null else throw refusal
+    }
+
+    override suspend fun setProfilePhoto(jpeg: ByteArray): ProfilePhotoState =
+        photoState(api.signedFile("PUT", "/me/profile-photo", jpeg, "image/jpeg").optJSONObject("profile_photo"))
+
+    override suspend fun removeProfilePhoto(): ProfilePhotoState =
+        photoState(api.signed("DELETE", "/me/profile-photo").optJSONObject("profile_photo"))
+
+    /** `profile_photo` du serveur : la photo de la personne et le dernier refus. */
+    private fun photoState(body: JSONObject?): ProfilePhotoState {
+        if (body == null) return ProfilePhotoState()
+        return parse {
+            ProfilePhotoState(
+                status = ProfilePhotoState.Status.of(body.optJSONObject("photo")?.getString("status")),
+                refusal = body.optJSONObject("rejected")?.let { ProfilePhotoState.Refusal.of(it.getString("reason_code")) },
             )
         }
     }
@@ -388,7 +419,9 @@ class ServerRepository(
     override suspend fun providerHome(): ProviderHome = notYet()
     override suspend fun setInService(value: Boolean): Unit = notYet()
     override suspend fun providerRequest(missionId: Int): ProviderRequest = notYet()
-    override suspend fun sendQuote(missionId: Int, price: Money, slot: Instant): Unit = notYet()
+    override suspend fun previewQuote(missionId: Int, draft: QuoteDraft): QuotePreview = notYet()
+    override suspend fun sendQuote(missionId: Int, draft: QuoteDraft): Unit = notYet()
+    override suspend fun reviseQuote(missionId: Int, draft: QuoteDraft): Unit = notYet()
     override suspend fun providerJob(missionId: Int): ProviderJob = notYet()
     override suspend fun setSharing(missionId: Int, value: Boolean): ProviderJob = notYet()
     override suspend fun leaveForJob(missionId: Int): ProviderJob = notYet()
@@ -433,6 +466,7 @@ class ServerRepository(
                 id = id, baseName = names["fr"] ?: id, color = service?.color ?: NEUTRAL,
                 translations = names, service = service, serverKey = key,
                 specialties = (0 until (specialties?.length() ?: 0)).mapNotNull { specialty(specialties!!.getJSONObject(it)) },
+                category = if (item.isNull("category")) null else item.optString("category").takeIf { it.isNotBlank() },
             )
         }
 
@@ -516,6 +550,28 @@ class ServerRepository(
                 "switch_open" -> SwitchName.fromServer(details.optStringOrNull("switch"))
                     ?.let { TeamDecision.SwitchOpen(name = it, reason = details.optStringOrNull("reason") ?: "") }
                     ?: TeamDecision.Unavailable
+                "rate_set" -> {
+                    val rate = details.getJSONObject("rate")
+                    val new = DollarRate.fromServer(rate.optStringOrNull("new_rate"))
+                    val written = rate.optStringOrNull("current_rate")
+                    val current = DollarRate.fromServer(written)
+                    // Un taux illisible ne se confirme pas à l'aveugle.
+                    if (new == null || (written != null && current == null)) TeamDecision.Unavailable
+                    else TeamDecision.Rate(new, current, rate.optStringOrNull("reason") ?: "")
+                }
+                "diagnostic_held_decide" -> {
+                    val held = details.getJSONObject("diagnostic")
+                    val decision = held.optStringOrNull("decision")
+                    val amount = serverMoney(held.optStringOrNull("amount"), held.optStringOrNull("currency"))
+                    if (amount == null || decision !in setOf("refund", "release")) TeamDecision.Unavailable
+                    else TeamDecision.HeldDiagnostic(
+                        refund = decision == "refund",
+                        missionId = held.getInt("mission_id"),
+                        client = held.optStringOrNull("client_name") ?: "",
+                        provider = held.optStringOrNull("provider_name") ?: "",
+                        amount = amount,
+                    )
+                }
                 else -> TeamDecision.Unavailable
             }
         }

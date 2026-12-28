@@ -227,6 +227,7 @@ def clavier_prestataire(lang: str = "fr"):
     builder.button(text=button_label("my_services", lang), callback_data="prest_services")
     builder.button(text=button_label("missing_service", lang), callback_data="prest_missing_service")
     builder.button(text=button_label("availability", lang), callback_data="prest_dispo")
+    builder.button(text=get_message("button_diagnostic_settings", lang), callback_data="prest_diagnostic")
     builder.button(text=button_label("support", lang), callback_data="prest_support")
     builder.adjust(1)
     return builder.as_markup()
@@ -442,9 +443,11 @@ def clavier_verification_devis(lang: str):
 
 
 def clavier_corriger_devis(quote_id: int, lang: str):
-    """« Corriger ce devis », puis le menu du prestataire."""
+    """« Corriger ce devis », son PDF, puis le menu du prestataire."""
     builder = InlineKeyboardBuilder()
     builder.button(text=get_message("quote_btn_revise", lang), callback_data=f"quote_revise_{quote_id}")
+    builder.button(text=get_message("button_quote_pdf", lang), callback_data=f"quote_pdf_{quote_id}")
+    builder.adjust(1)
     menu = clavier_prestataire(lang)
     return InlineKeyboardMarkup(inline_keyboard=builder.as_markup().inline_keyboard + menu.inline_keyboard)
 
@@ -507,10 +510,11 @@ def clavier_portfolio_prestataire(lang: str = "fr"):
 # ── Flow paiement / lifecycle / notation (Phase 3, flow 3) ─────────────────
 
 
-def clavier_paiement(quote_id: int):
+def clavier_paiement(quote_id: int, lang: str = "fr"):
     builder = InlineKeyboardBuilder()
     builder.button(text="📱 Payer via Mobile Money", callback_data=f"qpay_mobile_{quote_id}")
     builder.button(text="👛 Payer avec Wallet", callback_data=f"qpay_wallet_{quote_id}")
+    builder.button(text=get_message("button_quote_pdf", lang), callback_data=f"quote_pdf_{quote_id}")
     builder.button(text="⬅️ Plus tard", callback_data="profil_client")
     builder.adjust(1)
     return builder.as_markup()

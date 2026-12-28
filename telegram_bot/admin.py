@@ -924,6 +924,14 @@ PROVIDER_DECISIONS = {
 PROVIDER_REFUSALS = {
     "provider_not_found": "Prestataire introuvable.",
     "provider_not_pending": "Ce prestataire n'est plus en attente : décision impossible.",
+    "identity_not_verified": (
+        "Son identité n'est pas encore vérifiée. Il la fait dans l'app NexisHub (pièce + vidéo), "
+        "puis un vérificateur l'accepte dans la console, rubrique « Identités »."
+    ),
+    "photo_not_verified": (
+        "Sa photo de profil n'est pas encore acceptée. Il la choisit dans l'app NexisHub, "
+        "puis un vérificateur la compare à sa pièce dans la console, rubrique « Identités »."
+    ),
 }
 
 

@@ -22,9 +22,30 @@ final class AppModel {
     /// Espace entreprise ouvert (numéro de l'entreprise) ; `nil` = espace
     /// personnel. Jamais en même temps que l'espace prestataire.
     var orgSpaceId: Int?
-    /// Photos de profil (clé « me » ou « org-<numéro> »), gardées sur ce
-    /// téléphone en attendant le serveur.
+    /// Photos de profil affichées (clé « me » ou « org-<numéro> »). Celle de
+    /// la personne (« me ») vient du serveur (`loadMyPhoto`) ; celle d'une
+    /// entreprise reste sur ce téléphone tant que les entreprises ne sont pas
+    /// branchées au serveur.
     var photos: [String: Data] = [:]
+    /// État de la photo de la personne (en vérification, acceptée, refusée).
+    var myPhotoState = ProfilePhotoState()
+
+    /// Relit la photo de la personne sur le serveur. Sans réseau, l'écran
+    /// garde ce qu'il montrait.
+    func loadMyPhoto() async {
+        guard let state = try? await repository.profilePhotoState() else { return }
+        let data = state.status == nil ? nil : try? await repository.profilePhoto()
+        guard signedIn else { return }
+        myPhotoState = state
+        photos["me"] = data
+    }
+
+    /// Montre tout de suite la photo envoyée ou retirée, avec l'état rendu
+    /// par le serveur.
+    func showMyPhoto(_ data: Data?, state: ProfilePhotoState) {
+        myPhotoState = state
+        photos["me"] = data
+    }
 
     func photo(_ key: String?) -> UIImage? {
         guard let key, let data = photos[key] else { return nil }
@@ -48,6 +69,36 @@ final class AppModel {
     var finishingProtection = false
     private var leftAt: Date?
 
+    /// NexisHub en maintenance : l'écran « Maintenance en cours » couvre
+    /// l'app. Un écran d'argent ouvert reste à sa place avec un simple
+    /// bandeau, sans illustration. Jamais pour un admin : il doit pouvoir
+    /// confirmer la réouverture sur ce téléphone.
+    var maintenance = false
+    /// Écrans d'argent ouverts (portefeuille, devis, paiement, litige,
+    /// retrait) : voir `moneyScreen()`.
+    private(set) var moneyScreens = 0
+
+    var maintenanceCovers: Bool { maintenance && moneyScreens == 0 }
+
+    func moneyScreenAppeared() { moneyScreens += 1 }
+    func moneyScreenGone() { moneyScreens = max(0, moneyScreens - 1) }
+
+    private var checkingService = false
+
+    /// Relit l'état du service. Sans réponse (réseau absent), rien ne change.
+    /// Un refus « maintenance » arrivé pendant la lecture ne la relance pas.
+    func checkService() async {
+        guard !checkingService else { return }
+        checkingService = true
+        defer { checkingService = false }
+        guard let under = try? await repository.serviceInMaintenance() else { return }
+        if under, signedIn, await repository.isTeamMember() {
+            maintenance = false
+        } else {
+            maintenance = under
+        }
+    }
+
     /// Écran ouvert d'emblée pour les captures de la CI (versions de
     /// débogage seulement) : welcome, phone, signup, home, missions,
     /// wallet, profile, services, et les écrans de mission (tracking,
@@ -63,9 +114,11 @@ final class AppModel {
     var switchingProfile = false
     /// Ce qui a été touché pour l'ouvrir : la fenêtre sort de là (zoom d'iOS).
     var profileSwitchSource = ""
-    /// Augmente quand on fait défiler l'Accueil ou Missions : « Demander un
-    /// service » se replie alors en « + ».
+    /// Augmente quand on fait défiler l'Accueil ou Missions : l'éventail des
+    /// services se referme alors.
     var contentScrolls = 0
+    /// « Demander un service » rangé pendant qu'on descend dans la page.
+    var requestButtonTucked = false
     /// L'éventail des services autour du « × » (choix de Ben du 2026-12-25).
     var serviceFanOpen = false
     /// La carte « De quoi avez-vous besoin ? » est à l'écran : le bouton du bas se cache.
@@ -95,6 +148,18 @@ final class AppModel {
     /// à cette heure.
     private(set) var servicePausedUntil: Date?
     private let pauseDefaults: UserDefaults
+
+    /// Le son de l'argent sécurisé ou versé (réglage du Profil, ouvert
+    /// par défaut), gardé sur ce téléphone.
+    var moneySound: Bool {
+        didSet { pauseDefaults.set(moneySound, forKey: "moneySound") }
+    }
+
+    /// Joue le son de l'argent sécurisé ou versé, si le réglage le permet.
+    /// À n'appeler qu'après la confirmation du serveur.
+    func playMoneySound() {
+        if moneySound { NexisSound.shared.moneySecured() }
+    }
 
     func setServicePause(until date: Date?) {
         servicePausedUntil = date
@@ -128,6 +193,7 @@ final class AppModel {
         keptStore = KeptRequestStore(defaults: defaults)
         pauseDefaults = defaults
         servicePausedUntil = defaults.object(forKey: "servicePausedUntil") as? Date
+        moneySound = defaults.object(forKey: "moneySound") as? Bool ?? true
         keptRequest = keptStore.load()
         let device = Locale.preferredLanguages.first.map { String($0.prefix(2)) }
         self.language = language ?? (device.flatMap { Self.languages.contains($0) ? $0 : nil } ?? "fr")
@@ -144,6 +210,7 @@ final class AppModel {
             if security.hasCode { locked = true }
             signedIn = true
             verifyDevice()
+            Task { await loadMyPhoto() }
         } else {
             security.erase()
         }
@@ -255,6 +322,7 @@ final class AppModel {
     func signIn() {
         signedIn = true
         verifyDevice()
+        Task { await loadMyPhoto() }
     }
 
     /// Vérification de cet iPhone par Apple, en arrière-plan : elle ne
@@ -316,6 +384,7 @@ final class AppModel {
         providerSpace = false
         orgSpaceId = nil
         photos = [:]
+        myPhotoState = ProfilePhotoState()
         requestedTab = nil
         openFlowTabs = []
         outgoingTask?.cancel()

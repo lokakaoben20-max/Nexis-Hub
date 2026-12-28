@@ -185,8 +185,13 @@ def test_every_write_open_to_whatsapp_is_idempotent(backend):
     assert sorted(writes) == [
         ("PATCH", "/api/me/language"),
         ("PATCH", "/api/me/name"),
+        ("POST", "/api/bot/diagnostic-offers/{offer_id}/accept"),
+        ("POST", "/api/bot/diagnostic-offers/{offer_id}/pay"),
+        ("POST", "/api/bot/diagnostic-offers/{offer_id}/payment-intents"),
+        ("POST", "/api/bot/diagnostic-offers/{offer_id}/reject"),
         ("POST", "/api/bot/missions"),
         ("POST", "/api/bot/missions/{mission_id}/confirm"),
+        ("POST", "/api/bot/missions/{mission_id}/diagnostic/cancel"),
         ("POST", "/api/bot/missions/{mission_id}/dispute"),
         ("POST", "/api/bot/missions/{mission_id}/dispute/contest"),
         ("POST", "/api/bot/missions/{mission_id}/dispute/offers"),

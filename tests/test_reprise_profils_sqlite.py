@@ -115,13 +115,16 @@ def test_every_profile_is_taken_over_with_its_status(live_backend, ancienne):
     ancienne.provider(107, "Refusé", verified=False, status="rejected")
     ancienne.client(108, first_name="Double")
     ancienne.provider(108, "Double rôle", language="fr")
+    ancienne.provider(109, "Vérifié sur selfie Telegram seulement")
+    for telegram_id in (102, 103, 104, 105, 108):
+        live_backend.identity_accepted(telegram_id)
 
     rapport = _reprendre(live_backend, ancienne, appliquer=True)
 
     assert rapport.conflits == [] and rapport.applique
     laura = live_backend.profile(101)
     assert (laura["client"]["first_name"], laura["client"]["phone_number"], laura["language"]) == ("Laura", "+243810000101", "ln")
-    statuses = {tg: (_provider(live_backend, tg)["status"], _provider(live_backend, tg)["is_suspended"]) for tg in range(102, 108)}
+    statuses = {tg: (_provider(live_backend, tg)["status"], _provider(live_backend, tg)["is_suspended"]) for tg in range(102, 110)}
     assert statuses == {
         102: ("available", False),
         103: ("offline", False),
@@ -129,7 +132,12 @@ def test_every_profile_is_taken_over_with_its_status(live_backend, ancienne):
         105: ("available", True),
         106: ("pending_verification", False),
         107: ("rejected", False),
+        108: ("available", False),
+        # Vérifié dans l'ancienne base, sans identité acceptée dans l'app :
+        # repris « à vérifier », jamais disponible.
+        109: ("pending_verification", False),
     }
+    assert any("Telegram 109" in line and "identité à faire dans l'app" in line for line in rapport.a_faire)
     assert _provider(live_backend, 104)["consecutive_ignored"] == 3
     assert _provider(live_backend, 102)["id_document_file_id"] == "id-102"
     double = live_backend.profile(108)
@@ -140,6 +148,9 @@ def test_only_verified_available_providers_are_alerted_after_the_takeover(live_b
     ancienne.provider(102, "Disponible")
     ancienne.provider(105, "Suspendu", suspended=True)
     ancienne.provider(106, "Se dit disponible", verified=False)
+    ancienne.provider(109, "Sans identité dans l'app")
+    for telegram_id in (102, 105):
+        live_backend.identity_accepted(telegram_id)
     _reprendre(live_backend, ancienne, appliquer=True)
 
     mission_id = live_backend.new_mission(42, service="service_plomberie", commune="Gombe")
@@ -149,6 +160,7 @@ def test_only_verified_available_providers_are_alerted_after_the_takeover(live_b
 
 def test_the_registration_date_is_kept_for_the_ranking(live_backend, ancienne):
     ancienne.provider(102, "Ancien", created_at="2026-09-01 08:00:00")
+    live_backend.identity_accepted(102)
     _reprendre(live_backend, ancienne, appliquer=True)
     live_backend.provider(103, "Nouveau")
 
@@ -162,6 +174,7 @@ def test_a_second_run_finds_nothing_to_do(live_backend, ancienne):
     row = ancienne.provider(102, status="paused", ignored=3)
     ancienne.service_request(row, "Soudure")
     ancienne.service_request(row, "Vitrerie", status="rejected", note="Pas pour le moment")
+    ancienne.provider(109, "Sans identité dans l'app")
     _reprendre(live_backend, ancienne, appliquer=True)
 
     rapport = _reprendre(live_backend, ancienne, appliquer=True)
@@ -193,7 +206,9 @@ def test_a_conflict_stops_everything(live_backend, ancienne):
 
     rapport = _reprendre(live_backend, ancienne, appliquer=True)
 
-    assert rapport.conflits == ["Telegram 102 (Prestataire) : vérifié dans SQLite seulement (de l'autre côté : « rejected »)"]
+    assert rapport.conflits == [
+        "Telegram 102 (Prestataire) : refusé dans le backend, vérifié dans SQLite (identité à faire dans l'app)"
+    ]
     assert not rapport.applique
     assert "Rien n'a été écrit" in rapport.texte()
     assert live_backend.profile(101)["profile_type"] == "guest", "même les profils sans conflit attendent"

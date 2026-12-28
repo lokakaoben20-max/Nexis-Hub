@@ -59,7 +59,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -87,10 +89,32 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** Pastille bicolore. Un changement de tour déclenche le défilement
- * des pictogrammes du service et le retour à l'icône principale. */
+/** Pastille ronde du service : le pictogramme bicolore, sans carré, dans un
+ * rond (bleu doux par défaut, blanc sur les pastilles de l'accueil ; choix
+ * de Ben du 2026-12-26). Un changement de tour déclenche le défilement des
+ * pictogrammes du service et le retour à l'icône principale. */
 @Composable
-fun ServiceTile(icons: List<Int>, size: Dp = 46.dp, tour: Int = 0, delayMs: Long = 0) {
+fun ServiceTile(icons: List<Int>, size: Dp = 46.dp, tour: Int = 0, delayMs: Long = 0, fill: Color = Color.Unspecified) {
+    val p = LocalPalette.current
+    // En sombre, un rond clair garde au pictogramme bleu tout son contraste.
+    val round = if (fill != Color.Unspecified) fill
+        else if (p == NexisPalette.Dark) ROUND_DARK else Nexis.brand.copy(alpha = 0.12f)
+    Box(
+        Modifier.size(size).clip(CircleShape).background(round).clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        ServicePictogram(icons, size * PICTO_IN_ROUND, tour, delayMs)
+    }
+}
+
+/** Part du rond occupée par le pictogramme. */
+const val PICTO_IN_ROUND = 0.62f
+
+/** Rond des pictogrammes en mode sombre : le bleu clair de l'ancien carré. */
+val ROUND_DARK = Color(0xFFD9EAFE)
+
+@Composable
+private fun ServicePictogram(icons: List<Int>, size: Dp, tour: Int, delayMs: Long) {
     val reduceMotion = rememberReduceMotion()
     var index by remember(icons) { mutableIntStateOf(0) }
     LaunchedEffect(tour, icons, reduceMotion) {
@@ -129,8 +153,8 @@ fun ServiceTile(icons: List<Int>, size: Dp = 46.dp, tour: Int = 0, delayMs: Long
 const val TOUR_STEP_MS = 3_500L
 
 @Composable
-fun ServiceTile(item: CatalogService, size: Dp = 46.dp, tour: Int = 0, delayMs: Long = 0) =
-    ServiceTile(Pictogrammes.icons(item), size, tour, delayMs)
+fun ServiceTile(item: CatalogService, size: Dp = 46.dp, tour: Int = 0, delayMs: Long = 0, fill: Color = Color.Unspecified) =
+    ServiceTile(Pictogrammes.icons(item), size, tour, delayMs, fill)
 
 @Composable
 fun ServiceTile(mission: Mission, size: Dp = 46.dp) {
@@ -232,8 +256,9 @@ fun PrimaryButton(
 
 enum class NexisButtonKind { PRIMARY, SECONDARY, DANGER, LOADING }
 
-/** Bouton de Nexis, le même sur iPhone et Android : plat, aux coins doux,
- * comme la maquette « Nexis sur Winix » choisie par Ben le 2026-12-25. */
+/** Bouton de Nexis, le même sur iPhone et Android : aux coins doux, avec un
+ * rebord plus foncé dessous ; à l'appui, il descend sur son rebord (maquette
+ * « Nouvel aspect NexisHub », choix de Ben du 2026-12-25). */
 @Composable
 fun NexisButton(
     onClick: () -> Unit,
@@ -248,16 +273,18 @@ fun NexisButton(
     val pressed by source.collectIsPressedAsState()
     val down = pressed && enabled
     val ink = tint ?: p.ink
-    val (fill, _, text) = when {
+    val (fill, rim, text) = when {
         kind == NexisButtonKind.LOADING -> Triple(Nexis.brand, Color(0xFF0645B8), Color.White)
         !enabled -> Triple(pick(0xFFE6EBF2, 0xFF1E2B42), pick(0xFFCED6E1, 0xFF16223A), pick(0xFF98A2B3, 0xFF6B7A93))
         // Dans l'espace entreprise : le marine du portefeuille.
         kind == NexisButtonKind.PRIMARY && LocalOrgSpace.current -> Triple(Color(0xFF0E3A78), Nexis.navy, Color.White)
         kind == NexisButtonKind.PRIMARY -> Triple(Nexis.brand, Color(0xFF0645B8), Color.White)
         kind == NexisButtonKind.DANGER -> Triple(Color(0xFFE5484D), Color(0xFFB3262B), Color.White)
-        else -> Triple(p.grey, p.grey, ink)
+        else -> Triple(p.surface, p.edgeRim, ink)
     }
-    val pressAlpha by androidx.compose.animation.core.animateFloatAsState(if (down) 0.82f else 1f, tween(80), label = "appui")
+    // Bouton blanc : contour fin, comme les cartes.
+    val outlined = enabled && kind == NexisButtonKind.SECONDARY
+    val sink by animateDpAsState(if (down) 3.dp else 0.dp, tween(80), label = "appui")
     // Le bouton qui devient barre (choix de Ben du 2026-12-24, maquette
     // « Transitions NexisHub ») : pendant l'attente, il se resserre en barre
     // de progression, puis revient.
@@ -268,16 +295,20 @@ fun NexisButton(
     val radius by animateDpAsState(if (busy) 6.dp else 14.dp, morph, label = "barre-coins")
     val face = RoundedCornerShape(radius)
     val barTint = if (LocalOrgSpace.current) Color(0xFF0E3A78) else Nexis.brand
-    Box(modifier.fillMaxWidth().height(50.dp)) {
+    Box(modifier.fillMaxWidth().height(54.dp)) {
+        if (!busy) {
+            Box(Modifier.fillMaxWidth().height(50.dp).offset(y = 4.dp).clip(RoundedCornerShape(14.dp)).background(rim))
+        }
         Box(
             Modifier.fillMaxWidth().height(50.dp)
-                .graphicsLayer { alpha = pressAlpha; val k = if (down) 0.98f else 1f; scaleX = k; scaleY = k }
+                .graphicsLayer { translationY = sink.toPx() }
                 .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 Modifier.fillMaxWidth().height(faceHeight).clip(face)
-                    .background(if (busy) barTint.copy(alpha = 0.22f) else fill, face),
+                    .background(if (busy) barTint.copy(alpha = 0.22f) else fill, face)
+                    .then(if (outlined && !busy) Modifier.border(1.dp, p.edge, face) else Modifier),
             ) {
                 if (busy) NexisBarSweep(barTint, reduceMotion, Modifier.matchParentSize())
             }
@@ -315,19 +346,33 @@ private fun NexisBarSweep(tint: Color, reduceMotion: Boolean, modifier: Modifier
 /** Carte de contenu : surface pleine, coins de 16 et trait fin, sans ombre. */
 fun Modifier.nexisCard(palette: NexisPalette, radius: Dp = 16.dp): Modifier {
     val shape = RoundedCornerShape(radius)
-    return this.clip(shape).background(palette.surface, shape).border(1.dp, palette.line, shape)
+    // Le rebord de 2 dp sous la carte, puis la carte et son contour fin.
+    return this.drawBehind {
+        val r = radius.toPx()
+        drawRoundRect(
+            palette.edgeRim, topLeft = androidx.compose.ui.geometry.Offset(0f, 2.dp.toPx()), size = size,
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+        )
+    }.clip(shape).background(palette.surface, shape).border(1.dp, palette.edge, shape)
 }
 
 fun MissionStatus.tint(palette: NexisPalette): Color = when (this) {
     MissionStatus.PENDING, MissionStatus.QUOTED, MissionStatus.AWAITING_CONFIRMATION -> Nexis.wait
-    MissionStatus.CONFIRMED, MissionStatus.IN_PROGRESS -> palette.accent
+    MissionStatus.CONFIRMED, MissionStatus.IN_PROGRESS,
+    MissionStatus.DIAGNOSTIC_BOOKED, MissionStatus.DIAGNOSING -> palette.accent
     MissionStatus.COMPLETED -> Nexis.ok
     MissionStatus.CANCELLED -> palette.muted
     MissionStatus.DISPUTED -> Nexis.danger
 }
 
 fun AppModel.statusLabel(mission: Mission): String = when (mission.status) {
-    MissionStatus.PENDING -> t("statusPending")
+    MissionStatus.PENDING -> when (val offers = mission.diagnosticOffers) {
+        null -> t("statusPending")
+        0 -> t("diagOffersNone")
+        else -> plural("diagOffersReady", offers)
+    }
+    MissionStatus.DIAGNOSTIC_BOOKED -> t("diagStatusBooked")
+    MissionStatus.DIAGNOSING -> t("diagStatusOngoing")
     MissionStatus.QUOTED -> t("statusQuoted", "count" to mission.quotesCount.toString())
     MissionStatus.CONFIRMED -> t("statusConfirmed")
     MissionStatus.IN_PROGRESS -> t("statusInProgress", "name" to (mission.providerName ?: ""))
@@ -430,13 +475,18 @@ fun ComingSoonContent(heading: String, onClose: () -> Unit) {
     }
 }
 
+/** Avatar rond : la photo de profil, ou les initiales sans photo. */
 @Composable
-fun InitialsAvatar(initials: String, size: Dp = 64.dp) {
+fun InitialsAvatar(initials: String, size: Dp = 64.dp, photo: ImageBitmap? = null) {
     Box(
         Modifier.size(size).clip(CircleShape).background(Nexis.brandGradient).clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
-        Text(initials, style = title((size.value * 0.34f).toInt(), color = Color.White))
+        if (photo == null) {
+            Text(initials, style = title((size.value * 0.34f).toInt(), color = Color.White))
+        } else {
+            Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
     }
 }
 
@@ -461,4 +511,16 @@ fun SectionHeader(heading: String, onSeeAll: (() -> Unit)? = null) {
             }
         }
     }
+}
+
+/** Le trait sous la barre du haut : invisible tout en haut de la page, il
+ * apparaît en fondu dès que le contenu défile sous la barre (choix de Ben du
+ * 2026-12-25). `scrolled` vient d'un `pinnedScrollBehavior` posé sur l'écran. */
+@Composable
+fun ScrollEdgeLine(scrolled: Boolean) {
+    val p = LocalPalette.current
+    val shown by androidx.compose.animation.core.animateFloatAsState(if (scrolled) 1f else 0f, tween(180), label = "trait-barre")
+    androidx.compose.material3.HorizontalDivider(
+        Modifier.graphicsLayer { alpha = shown }, thickness = 1.dp, color = p.edge,
+    )
 }

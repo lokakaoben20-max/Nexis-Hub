@@ -66,6 +66,53 @@ final class TeamTests: XCTestCase {
         XCTAssertNotNil(FakeServer.header("X-Request-Signature", of: "/api/app/v1/admin/confirmations"))
     }
 
+    func testTheRateAndAHeldDiagnosticAreConfirmedOnThePhone() async throws {
+        FakeServer.on("GET", "/api/app/v1/admin/confirmations", status: 200, json: #"""
+            {"confirmations": [
+              {"id": "r1", "action": "rate_set", "choices": [12, 47, 83], "browser": null,
+               "created_at": "2026-12-12T09:59:50", "expires_at": "2026-12-12T10:01:50",
+               "details": {"rate": {"currency": "CDF", "new_rate": "2850.50", "current_rate": "2800.00", "reason": "Marché"}}},
+              {"id": "r2", "action": "rate_set", "choices": [12, 47, 83], "browser": null,
+               "created_at": "2026-12-12T09:59:50", "expires_at": "2026-12-12T10:01:50",
+               "details": {"rate": {"currency": "CDF", "new_rate": "2850.00", "current_rate": null, "reason": "Premier taux"}}},
+              {"id": "r3", "action": "rate_set", "choices": [12, 47, 83], "browser": null,
+               "created_at": "2026-12-12T09:59:50", "expires_at": "2026-12-12T10:01:50",
+               "details": {"rate": {"currency": "CDF", "new_rate": "beaucoup", "current_rate": null, "reason": "?"}}},
+              {"id": "d1", "action": "diagnostic_held_decide", "choices": [12, 47, 83], "browser": null,
+               "created_at": "2026-12-12T09:59:50", "expires_at": "2026-12-12T10:01:50",
+               "details": {"diagnostic": {"mission_id": 42, "service": "plomberie", "client_name": "Ana", "provider_name": "Paul",
+                                          "amount": "22800", "currency": "CDF", "decision": "refund"}}},
+              {"id": "d2", "action": "diagnostic_held_decide", "choices": [12, 47, 83], "browser": null,
+               "created_at": "2026-12-12T09:59:50", "expires_at": "2026-12-12T10:01:50",
+               "details": {"diagnostic": {"mission_id": 42, "service": "plomberie", "client_name": "Ana", "provider_name": "Paul",
+                                          "amount": "22800.00", "currency": "CDF", "decision": "release"}}},
+              {"id": "d3", "action": "diagnostic_held_decide", "choices": [12, 47, 83], "browser": null,
+               "created_at": "2026-12-12T09:59:50", "expires_at": "2026-12-12T10:01:50",
+               "details": {"diagnostic": {"mission_id": 42, "service": "plomberie", "client_name": "Ana", "provider_name": "Paul",
+                                          "amount": null, "currency": "CDF", "decision": "release"}}},
+              {"id": "d4", "action": "diagnostic_held_decide", "choices": [12, 47, 83], "browser": null,
+               "created_at": "2026-12-12T09:59:50", "expires_at": "2026-12-12T10:01:50",
+               "details": {"diagnostic": {"mission_id": 42, "service": "plomberie", "client_name": "Ana", "provider_name": "Paul",
+                                          "amount": "22800", "currency": "CDF", "decision": "split"}}}
+            ]}
+            """#)
+        let decisions = try await repo.teamConfirmations().map(\.decision)
+        let first = try XCTUnwrap(DollarRate(server: "2850.50"))
+        XCTAssertEqual(decisions, [
+            .rate(new: first, current: DollarRate(server: "2800.00"), reason: "Marché"),
+            .rate(new: try XCTUnwrap(DollarRate(server: "2850")), current: nil, reason: "Premier taux"),
+            .unavailable,
+            .heldDiagnostic(refund: true, missionId: 42, client: "Ana", provider: "Paul", amount: Money(22_800, .cdf)),
+            .heldDiagnostic(refund: false, missionId: 42, client: "Ana", provider: "Paul", amount: Money(22_800, .cdf)),
+            .unavailable,
+            .unavailable,
+        ])
+        XCTAssertEqual(first.formatted("fr"), "1 $ = 2\u{202F}850,50 FC")
+        XCTAssertEqual(DollarRate(server: "2850.00")?.formatted("en"), "1 $ = 2,850 FC")
+        XCTAssertNil(DollarRate(server: "0"))
+        XCTAssertNil(DollarRate(server: "2850.505"))
+    }
+
     func testConfirmingSendsTheChosenNumber() async throws {
         let path = "/api/app/v1/admin/confirmations/c1/confirm"
         FakeServer.on("POST", path, status: 200, json: #"{"status": "done", "result_code": null}"#)

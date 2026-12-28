@@ -58,6 +58,7 @@ struct MissionsView: View {
                 }
             }
             .onScrollPhaseChange { _, phase in if phase.isScrolling { app.contentScrolls &+= 1 } }
+            .modifier(TucksRequestButton())
             .scrollContentBackground(.hidden)
             .background(Nexis.bg)
             .greetingHeader(app.t("myMissions"))
@@ -128,6 +129,7 @@ struct WalletView: View {
             .scrollContentBackground(.hidden)
             .background(Nexis.bg)
             .greetingHeader(app.t("navWallet"))
+            .moneyScreen()
             .sheet(item: $comingSoon) { item in ComingSoonView(title: item.id) }
             .task(id: app.revision) {
                 wallet = (try? await app.repository.wallet()) ?? .empty
@@ -196,6 +198,7 @@ struct ProfileView: View {
     @State private var profile: Profile?
     @State private var devicesCount = 1
     @State private var worksAsked = false
+    @State private var diagnosticChoice: DiagnosticChoice?
     @State private var orgs: [Organization] = []
     @State private var invites: [OrgInvitation] = []
     @State private var team = false
@@ -240,6 +243,8 @@ struct ProfileView: View {
                         // Preuves de réalisations : vues seulement par l'équipe ; un point si elle en demande.
                         row("photo.stack", app.t("myWorks"), app.t(worksAsked ? "worksAskedShort" : "myWorksSub"), .portfolio)
                             .badge(worksAsked ? 1 : 0)
+                        // Diagnostic offert ou payant : au choix du prestataire.
+                        row("magnifyingglass", app.t("diagSetting"), app.diagnosticChoiceText(diagnosticChoice), .diagnosticSetting)
                     }
                 }
                 if profile != nil && app.has(.organizations) {
@@ -279,6 +284,7 @@ struct ProfileView: View {
                 team = await app.repository.isTeamMember()
                 if app.has(.provider) {
                     worksAsked = ((try? await app.repository.portfolioRequest()) ?? nil) != nil
+                    diagnosticChoice = (try? await app.repository.diagnosticChoice()) ?? nil
                 }
                 if app.has(.organizations) {
                     orgs = (try? await app.repository.organizations()) ?? []

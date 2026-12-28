@@ -30,6 +30,7 @@ from aiogram.types import CallbackQuery, KeyboardButton, Message, ReplyKeyboardM
 import lignes_devis
 from messages import get_message
 from telegram_bot import backend_client, catalogue
+from telegram_bot import diagnostic as diagnostic_flow
 from telegram_bot.backend_client import (
     BackendUnavailable,
     MoneyRefused,
@@ -105,6 +106,8 @@ MAX_CLIENT_NEED_LENGTH = 1000
 
 
 class QuoteCreation(StatesGroup):
+    # Constat du diagnostic, écrit avant le premier devis qui le suit.
+    findings = State()
     currency = State()
     line_description = State()
     line_price = State()
@@ -896,13 +899,18 @@ async def accepter_mission_prestataire(callback: CallbackQuery, state: FSMContex
     mission_id = int(callback.data.replace("provider_accept_", "", 1))
     provider_lang = await get_language(callback.from_user)
     try:
-        await backend_client.get_mission(mission_id, callback.from_user.id)
+        view = await backend_client.get_mission(mission_id, callback.from_user.id)
     except MoneyRefused:
         # Inconnue, ou ce prestataire n'en a pas été prévenu.
         await callback.answer(get_message("provider_mission_not_found", provider_lang), show_alert=True)
         return
     except BackendUnavailable as error:
         await callback.answer(money_failure_text(mission_id, error, provider_lang, "service_unavailable"), show_alert=True)
+        return
+    # Spécialité qui demande un diagnostic : obligatoire, ou au choix avec
+    # un devis direct (le serveur refuse de toute façon un devis direct
+    # quand le diagnostic est obligatoire).
+    if await diagnostic_flow.show_alert_choice(callback, state, provider_lang, mission_id, view):
         return
 
     await _start_quote(
@@ -911,6 +919,90 @@ async def accepter_mission_prestataire(callback: CallbackQuery, state: FSMContex
         {"quote_mission_id": mission_id},
     )
     await callback.answer(get_message("toast_mission_accepted", provider_lang))
+
+
+@router.callback_query(F.data.startswith("quote_direct_"))
+async def devis_direct(callback: CallbackQuery, state: FSMContext):
+    """Diagnostic au choix : le prestataire envoie tout de suite son devis."""
+    mission_id = int(callback.data.replace("quote_direct_", "", 1))
+    lang = await get_language(callback.from_user)
+    try:
+        await backend_client.get_mission(mission_id, callback.from_user.id)
+    except MoneyRefused:
+        await callback.answer(get_message("provider_mission_not_found", lang), show_alert=True)
+        return
+    except BackendUnavailable as error:
+        await callback.answer(money_failure_text(mission_id, error, lang, "service_unavailable"), show_alert=True)
+        return
+    await _start_quote(
+        callback, state, lang,
+        get_message("quote_start_prompt", lang, mission_id=mission_id),
+        {"quote_mission_id": mission_id},
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("diagnostic_report_"))
+async def diagnostic_constat(callback: CallbackQuery, state: FSMContext):
+    """Après le diagnostic : le constat d'abord (exigé avec le premier devis
+    qui le suit), puis le devis habituel. Constat déjà envoyé (devis
+    refusé, nouveau devis) : directement le devis."""
+    mission_id = int(callback.data.replace("diagnostic_report_", "", 1))
+    lang = await get_language(callback.from_user)
+    try:
+        view = await backend_client.get_mission(mission_id, callback.from_user.id)
+    except MoneyRefused:
+        await callback.answer(get_message("provider_mission_not_found", lang), show_alert=True)
+        return
+    except BackendUnavailable as error:
+        await callback.answer(money_failure_text(mission_id, error, lang, "service_unavailable"), show_alert=True)
+        return
+    booking = (view.get("diagnostic") or {}).get("booking")
+    # La réservation n'est montrée qu'au prestataire du diagnostic.
+    if view.get("viewer_role") != "provider" or not booking:
+        await callback.answer(get_message("money_error_diagnostic_not_booked", lang), show_alert=True)
+        return
+    if booking.get("ended_at"):
+        await callback.answer(get_message("money_error_mission_not_open", lang), show_alert=True)
+        return
+    if booking.get("reported_at"):
+        await _start_quote(
+            callback, state, lang,
+            get_message("diagnostic_quote_start", lang, mission_id=mission_id),
+            {"quote_mission_id": mission_id},
+        )
+        await callback.answer()
+        return
+    await state.clear()
+    await state.set_state(QuoteCreation.findings)
+    await state.update_data(quote_mission_id=mission_id, quote_lines=[])
+    await callback.message.answer(
+        get_message(
+            "diagnostic_findings_prompt", lang,
+            mission_id=mission_id, min=diagnostic_flow.MIN_FINDINGS, max=diagnostic_flow.MAX_FINDINGS,
+        ),
+        parse_mode="HTML",
+    )
+    await callback.answer()
+
+
+@router.message(QuoteCreation.findings)
+async def diagnostic_constat_recu(message: Message, state: FSMContext):
+    lang = await get_language(message.from_user)
+    findings = (message.text or "").strip()
+    if not diagnostic_flow.MIN_FINDINGS <= len(findings) <= diagnostic_flow.MAX_FINDINGS:
+        await message.answer(
+            get_message("diagnostic_findings_length", lang, min=diagnostic_flow.MIN_FINDINGS, max=diagnostic_flow.MAX_FINDINGS)
+        )
+        return
+    data = await state.get_data()
+    await state.update_data(quote_findings=findings)
+    await state.set_state(QuoteCreation.currency)
+    await message.answer(
+        get_message("diagnostic_quote_start", lang, mission_id=data["quote_mission_id"]),
+        parse_mode="HTML",
+        reply_markup=clavier_devises_devis(),
+    )
 
 
 @router.callback_query(F.data.startswith("quote_revise_"))
@@ -1109,8 +1201,13 @@ async def devis_message_recu(message: Message, state: FSMContext):
     currency = data["quote_currency"]
     amounts = preview["provider_amounts"]
     total, shown_currency = lignes_devis.amount_text(amounts["total"], currency)
+    findings = data.get("quote_findings")
+    findings_block = (
+        get_message("diagnostic_findings_block", lang, findings=html.escape(findings)) + "\n\n" if findings else ""
+    )
     await message.answer(
-        get_message(
+        findings_block
+        + get_message(
             "quote_review", lang,
             mission_id=data["quote_mission_id"],
             lines=lignes_devis.lines_text(preview["lines"], currency, lang),
@@ -1134,7 +1231,9 @@ async def devis_envoyer(callback: CallbackQuery, state: FSMContext):
     revise_id = data.get("quote_revise_id")
     try:
         if revise_id is None:
-            result = await backend_client.create_quote(data["quote_mission_id"], callback.from_user.id, *content)
+            result = await backend_client.create_quote(
+                data["quote_mission_id"], callback.from_user.id, *content, findings=data.get("quote_findings")
+            )
         else:
             result = await backend_client.revise_quote(revise_id, callback.from_user.id, *content)
     except BackendUnavailable as error:

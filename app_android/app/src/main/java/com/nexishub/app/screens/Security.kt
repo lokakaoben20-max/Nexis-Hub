@@ -293,7 +293,7 @@ fun LockScreen() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            InitialsAvatar(profile?.initials.orEmpty(), size = 64.dp)
+            InitialsAvatar(profile?.initials.orEmpty(), size = 64.dp, photo = app.myPhoto)
             Text(
                 profile?.let { app.t("hello", "name" to it.firstName) } ?: "NexisHub",
                 style = title(22, color = p.ink), textAlign = TextAlign.Center,

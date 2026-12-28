@@ -6,7 +6,7 @@ import Foundation
 /// fictives, aucun appel réseau, aucun argent). La connexion au serveur
 /// (/api/app/v1) la remplacera sans changer les écrans.
 @MainActor
-protocol NexisRepository: AnyObject {
+protocol NexisRepository: DiagnosticRepository {
     /// Ce que ce dépôt sait vraiment faire. Un écran dont la fonction n'y est
     /// pas est masqué : jamais de données fictives à côté de vraies données.
     var features: Set<AppFeature> { get }
@@ -21,6 +21,9 @@ protocol NexisRepository: AnyObject {
     /// Charge ce qui sert avant la connexion (canaux, communes, version des
     /// CGU). À rappeler si une liste est vide : le réseau a pu manquer.
     func prepare() async throws
+    /// NexisHub est-il en maintenance (interrupteur « service » de l'équipe) ?
+    /// Lu à l'ouverture, au retour dans l'app et par « Réessayer ».
+    func serviceInMaintenance() async throws -> Bool
     /// Vrai quand la personne va chercher son code dans Telegram ou WhatsApp
     /// (lien ouvert par l'app) plutôt que de le recevoir directement.
     var codeComesFromChannelLink: Bool { get }
@@ -45,6 +48,15 @@ protocol NexisRepository: AnyObject {
     func verifyDevice() async
 
     func profile() async throws -> Profile
+    /// État de la photo de profil de la personne.
+    func profilePhotoState() async throws -> ProfilePhotoState
+    /// Le fichier de sa photo (JPEG), ou `nil` sans photo.
+    func profilePhoto() async throws -> Data?
+    /// Nouvelle photo (JPEG). Elle remplace la précédente ; celle d'un
+    /// prestataire attend l'équipe.
+    func setProfilePhoto(_ jpeg: Data) async throws -> ProfilePhotoState
+    /// Retire la photo. Refusé pour un prestataire (`provider_photo_required`).
+    func removeProfilePhoto() async throws -> ProfilePhotoState
     func wallet() async throws -> Wallet
     func missions() async throws -> [Mission]
     func movements() async throws -> [Movement]
@@ -152,9 +164,18 @@ protocol NexisRepository: AnyObject {
     /// « En service » : reçoit ou non les nouvelles demandes.
     func setInService(_ value: Bool) async throws
     func providerRequest(missionId: Int) async throws -> ProviderRequest
-    /// Envoie un devis. Le serveur refuse un prix nul ou négatif, ou une
-    /// mission qui n'est plus ouverte.
-    func sendQuote(missionId: Int, price: Money, slot: Date) async throws
+    /// Calcule le devis sans rien envoyer (« Vérifier le devis ») : totaux des
+    /// lignes, total, commission NexisHub et net du prestataire. L'app
+    /// n'additionne jamais elle-même.
+    func previewQuote(missionId: Int, draft: QuoteDraft) async throws -> QuotePreview
+    /// Envoie un devis en lignes. Le serveur refuse une ligne invalide, un
+    /// devis sans ligne ou de plus de 30 lignes, ou une mission qui n'est
+    /// plus ouverte.
+    func sendQuote(missionId: Int, draft: QuoteDraft) async throws
+    /// Corrige le devis envoyé : une nouvelle version remplace l'ancienne, que
+    /// le client ne peut plus accepter. Refusé une fois le devis accepté ou
+    /// refusé, ou après 5 versions.
+    func reviseQuote(missionId: Int, draft: QuoteDraft) async throws
     func providerJob(missionId: Int) async throws -> ProviderJob
     func setSharing(missionId: Int, _ value: Bool) async throws -> ProviderJob
     /// « Je suis parti ».
@@ -259,7 +280,13 @@ final class DemoRepository: NexisRepository {
     private var requested: [String: [Mission]] = [:]
     private var nextRequestId = 1000
 
-    init(now: Date = .now) { self.now = now }
+    /// Horloge du diagnostic de démonstration (remplaçable dans les tests).
+    private let clock: () -> Date
+
+    init(now: Date = .now, clock: @escaping () -> Date = { .now }) {
+        self.now = now
+        self.clock = clock
+    }
 
     /// Démonstration : tout est montré, avec des données fictives.
     let features = Set(AppFeature.allCases)
@@ -267,6 +294,8 @@ final class DemoRepository: NexisRepository {
     let codeChannels: [CodeChannel] = [.whatsapp, .telegram, .sms]
 
     func prepare() async throws {}
+
+    func serviceInMaintenance() async throws -> Bool { demoMaintenance }
 
     let hasStoredSession = false
     let codeComesFromChannelLink = false
@@ -330,6 +359,26 @@ final class DemoRepository: NexisRepository {
         registered[activePhone] ?? sampleProfile
     }
 
+    // Démonstration : la photo reste dans l'app tant qu'elle tourne, comme
+    // une photo de personne qui n'est pas prestataire.
+    private var demoPhoto: Data?
+
+    func profilePhotoState() async throws -> ProfilePhotoState {
+        ProfilePhotoState(status: demoPhoto == nil ? nil : .unchecked)
+    }
+
+    func profilePhoto() async throws -> Data? { demoPhoto }
+
+    func setProfilePhoto(_ jpeg: Data) async throws -> ProfilePhotoState {
+        demoPhoto = jpeg
+        return try await profilePhotoState()
+    }
+
+    func removeProfilePhoto() async throws -> ProfilePhotoState {
+        demoPhoto = nil
+        return try await profilePhotoState()
+    }
+
     private func store(_ profile: Profile) {
         if isSample { sampleProfile = profile } else { registered[activePhone] = profile }
     }
@@ -337,8 +386,8 @@ final class DemoRepository: NexisRepository {
     func wallet() async throws -> Wallet {
         guard isSample else { return .empty }
         return Wallet(
-            available: [.cdf: Money(45_000, .cdf), .usd: Money(1_250, .usd)],
-            secured: [.cdf: Money(35_000, .cdf), .usd: Money(500, .usd)])
+            available: [.cdf: Money(45_000 - diagnosticPaid(.cdf), .cdf), .usd: Money(1_250 - diagnosticPaid(.usd), .usd)],
+            secured: [.cdf: Money(35_000 + diagnosticHeld(.cdf), .cdf), .usd: Money(500 + diagnosticHeld(.usd), .usd)])
     }
 
     private func ago(minutes: Double = 0, hours: Double = 0, days: Double = 0) -> Date {
@@ -346,9 +395,14 @@ final class DemoRepository: NexisRepository {
     }
 
     private func quote(_ id: Int, _ name: String, _ initials: String, _ color: UInt32,
-                       _ rating: Double, _ reviews: Int, _ price: Money, _ slot: Date) -> Quote {
-        Quote(id: id, providerName: name, initials: initials, avatarColor: color,
-              rating: rating, reviews: reviews, price: price, slot: slot)
+                       _ rating: Double, _ reviews: Int, _ price: Money, _ slot: Date,
+                       lines: [QuoteDraftLine]? = nil) -> Quote {
+        let drafted = lines ?? [QuoteDraftLine(description: "Travail complet", quantityHundredths: nil, unitPrice: price)]
+        let computed = drafted.map { DemoQuoteMath.line($0) }
+        return Quote(id: id, providerName: name, initials: initials, avatarColor: color,
+                     rating: rating, reviews: reviews,
+                     price: Money(computed.reduce(0) { $0 + $1.total.minorUnits }, price.currency), slot: slot,
+                     lines: computed, number: 1, version: 1, validUntil: ago(hours: 3).addingTimeInterval(72 * 3600))
     }
 
     private lazy var sampleMissions: [Mission] = [
@@ -377,6 +431,9 @@ final class DemoRepository: NexisRepository {
                 when: ago(days: 4)),
         Mission(id: 53, service: .electricite, commune: "Ngaliema", status: .pending,
                 payment: .none, when: ago(minutes: 30)),
+        Mission(id: 54, service: .climatisation, commune: "Lingwala", status: .pending,
+                payment: .none, diagnosticOffers: 3, when: ago(minutes: 25), detail: "Climatiseur qui coule",
+                wanted: "Aujourd'hui"),
         Mission(id: 41, service: .plomberie, commune: "Gombe", status: .completed,
                 payment: .released, amount: Money(4_500, .usd), providerName: "Jean M.",
                 when: ago(days: 2), rated: true, providerRating: 4.8, providerReviews: 92),
@@ -421,8 +478,17 @@ final class DemoRepository: NexisRepository {
 
     private lazy var quotesByMission: [Int: [Quote]] = [
         52: [
-            quote(521, "Prisca K.", "PK", 0x494C95, 4.9, 128, Money(25_000, .cdf), next(weekday: 7, hour: 9)),
-            quote(522, "Joël M.", "JM", 0x1E7A5C, 4.7, 64, Money(22_000, .cdf), next(weekday: 7, hour: 10)),
+            quote(521, "Prisca K.", "PK", 0x494C95, 4.9, 128, Money(25_000, .cdf), next(weekday: 7, hour: 9),
+                  lines: [
+                      QuoteDraftLine(description: "Main d'œuvre, 3 pièces", quantityHundredths: nil, unitPrice: Money(18_000, .cdf)),
+                      QuoteDraftLine(description: "Produits d'entretien", quantityHundredths: 200, unitPrice: Money(2_500, .cdf)),
+                      QuoteDraftLine(description: "Déplacement", quantityHundredths: nil, unitPrice: Money(2_000, .cdf)),
+                  ]),
+            quote(522, "Joël M.", "JM", 0x1E7A5C, 4.7, 64, Money(22_000, .cdf), next(weekday: 7, hour: 10),
+                  lines: [
+                      QuoteDraftLine(description: "Main d'œuvre", quantityHundredths: nil, unitPrice: Money(17_000, .cdf)),
+                      QuoteDraftLine(description: "Produits d'entretien", quantityHundredths: nil, unitPrice: Money(5_000, .cdf)),
+                  ]),
             quote(523, "Aline L.", "AL", 0xC98200, 4.6, 31, Money(28_000, .cdf), next(weekday: 7, hour: 8)),
         ],
     ]
@@ -433,10 +499,11 @@ final class DemoRepository: NexisRepository {
     private var demoNoQuotes = false
     /// Capture « notifications-offline » : le réseau manque.
     private var demoOffline = false
+    private var demoMaintenance = false
 
     func missions() async throws -> [Mission] {
         if demoNoMissions { return [] }
-        return (requested[activePhone] ?? []) + (isSample ? sampleMissions : [])
+        return (requested[activePhone] ?? []) + (isSample ? sampleMissions.map(diagnosticView) : [])
     }
 
     /// Démonstration : aucune notification (la cloche vient du serveur).
@@ -459,27 +526,37 @@ final class DemoRepository: NexisRepository {
         [
             CatalogService(id: "plomberie", baseName: "Plomberie", color: 0x0350E6,
                            service: .plomberie, lastRequested: isSample ? ago(days: 2) : nil,
-                           specialties: Self.demoPlumbing),
+                           specialties: Self.demoPlumbing,
+                           category: "Maison"),
             CatalogService(id: "nettoyage", baseName: "Nettoyage", color: 0x1E8A4C,
-                           service: .nettoyage, lastRequested: isSample ? ago(days: 6) : nil),
+                           service: .nettoyage, lastRequested: isSample ? ago(days: 6) : nil,
+                           category: "Maison"),
             CatalogService(id: "electricite", baseName: "Électricité", color: 0xC98200,
-                           service: .electricite, recommended: true),
+                           service: .electricite, recommended: true,
+                           category: "Maison"),
             CatalogService(id: "climatisation", baseName: "Climatisation", color: 0x0A84D6,
-                           service: .climatisation),
+                           service: .climatisation,
+                           category: "Maison"),
             CatalogService(id: "informatique", baseName: "Informatique", color: 0x021937,
-                           service: .informatique, specialties: Self.demoComputing),
+                           service: .informatique, specialties: Self.demoComputing,
+                           category: "Digital"),
             CatalogService(id: "peinture", baseName: "Peinture", color: 0xB4531A,
                            translations: ["en": "Painting", "ln": "Kopakola langi"],
-                           isNew: true),
+                           isNew: true,
+                           category: "Maison"),
             CatalogService(id: "coiffure", baseName: "Coiffure", color: 0xC2416B,
-                           service: .coiffure),
+                           service: .coiffure,
+                           category: "Beauté"),
             CatalogService(id: "graphisme", baseName: "Graphisme", color: 0x494C95,
-                           service: .graphisme),
+                           service: .graphisme,
+                           category: "Digital"),
             CatalogService(id: "jardinage", baseName: "Jardinage", color: 0x4F8A10,
-                           service: .jardinage),
+                           service: .jardinage,
+                           category: "Maison"),
             CatalogService(id: "demenagement", baseName: "Déménagement", color: 0x2B6CB0,
                            translations: ["en": "Moving", "ln": "Kokende kofanda esika mosusu"],
-                           isNew: true),
+                           isNew: true,
+                           category: "Maison"),
         ]
     }
 
@@ -687,6 +764,7 @@ final class DemoRepository: NexisRepository {
 
     func quotes(missionId: Int) async throws -> [Quote] {
         if demoNoQuotes { return [] }
+        if let quote = diagnosticQuote(missionId) { return [quote] }
         return (quotesByMission[missionId] ?? []).sorted { $0.rating > $1.rating }
     }
 
@@ -727,7 +805,7 @@ final class DemoRepository: NexisRepository {
     func pay(missionId: Int, quoteId: Int, mobileOperator: MobileOperator) async throws -> Mission {
         var mission = try await mission(missionId)
         guard mission.status == .quoted,
-              let quote = quotesByMission[missionId]?.first(where: { $0.id == quoteId }),
+              let quote = try await quotes(missionId: missionId).first(where: { $0.id == quoteId }),
               try await payAccounts().contains(where: { $0.mobileOperator == mobileOperator && $0.maskedNumber != nil })
         else { throw NexisRefusal(code: "payment_refused") }
         // Démonstration : l'opérateur accepte après quelques secondes.
@@ -807,6 +885,12 @@ final class DemoRepository: NexisRepository {
                         description: "Petit jardin devant la maison : tondre et tailler la haie.",
                         wanted: "Dimanche", photos: 1, receivedAt: ago(minutes: 12),
                         slotChoices: [next(weekday: 1, hour: 9), next(weekday: 1, hour: 14)]),
+        ProviderRequest(missionId: 73, service: .plomberie, commune: "Gombe",
+                        summary: "Aujourd'hui · fuite sous l'évier",
+                        description: "L'eau coule sous l'évier de la cuisine depuis ce matin.",
+                        wanted: "Aujourd'hui", photos: 2, receivedAt: ago(minutes: 6),
+                        slotChoices: [next(weekday: 2, hour: 9), next(weekday: 2, hour: 14)],
+                        diagnostic: RequestDiagnostic(policy: .required)),
     ]
 
     private lazy var jobs: [ProviderJob] = [
@@ -815,11 +899,16 @@ final class DemoRepository: NexisRepository {
                     place: "Limete, 7e rue · près de l'école", amount: Money(25_000, .cdf),
                     steps: [.clientPaid: ago(minutes: 40), .leftHome: ago(minutes: 12)],
                     sharing: true),
+        ProviderJob(missionId: 62, service: .electricite, commune: "Kintambo", clientName: "David L.",
+                    clientInitials: "DL", clientColor: 0x494C95,
+                    place: "Kintambo, avenue Kasa-Vubu 18", amount: Money(14_300, .cdf),
+                    steps: [.clientPaid: ago(minutes: 15)],
+                    diagnostic: JobDiagnostic(fee: Money(14_300, .cdf))),
     ]
 
     func providerHome() async throws -> ProviderHome {
         let securedFrancs = jobs
-            .filter { $0.steps[.finished] == nil && $0.amount.currency == .cdf }
+            .filter { $0.releasedAt == nil && $0.amount.currency == .cdf }
             .reduce(0) { $0 + $1.amount.minorUnits }
         return ProviderHome(inService: inService, communes: ["Limete", "Gombe"],
                             available: Money(120_000, .cdf), secured: Money(securedFrancs, .cdf),
@@ -836,14 +925,42 @@ final class DemoRepository: NexisRepository {
         return request
     }
 
-    func sendQuote(missionId: Int, price: Money, slot: Date) async throws {
+    func previewQuote(missionId: Int, draft: QuoteDraft) async throws -> QuotePreview {
+        try checkDiagnostic(try await providerRequest(missionId: missionId), draft)
+        return try DemoQuoteMath.preview(draft)
+    }
+
+    func sendQuote(missionId: Int, draft: QuoteDraft) async throws {
         guard let index = requests.firstIndex(where: { $0.missionId == missionId }) else {
             throw NexisRefusal(code: "mission_not_open")
         }
         guard !requests[index].quoted else { throw NexisRefusal(code: "quote_already_sent") }
-        guard price.minorUnits > 0 else { throw NexisRefusal(code: "price_must_be_positive") }
-        guard slot > .now else { throw NexisRefusal(code: "slot_in_the_past") }
+        try checkDiagnostic(requests[index], draft)
+        _ = try DemoQuoteMath.preview(draft)
+        guard draft.slot > .now else { throw NexisRefusal(code: "slot_in_the_past") }
+        // Le constat part avec ce premier devis : une correction ne le redonne pas.
+        let reported = requests[index].diagnostic?.needsFindings == true
+        var sent = draft
+        sent.findings = nil
         requests[index].quoted = true
+        requests[index].sentQuote = SentQuote(number: 1, version: 1, draft: sent)
+        requests[index].diagnostic?.needsFindings = false
+        if reported, var job = jobs.first(where: { $0.missionId == missionId }) {
+            job.steps[.finished] = .now
+            save(job)
+        }
+    }
+
+    func reviseQuote(missionId: Int, draft: QuoteDraft) async throws {
+        guard let index = requests.firstIndex(where: { $0.missionId == missionId }) else {
+            throw NexisRefusal(code: "mission_not_open")
+        }
+        guard let sent = requests[index].sentQuote else { throw NexisRefusal(code: "quote_not_revisable") }
+        try checkDiagnostic(requests[index], draft)
+        guard sent.version < 5 else { throw NexisRefusal(code: "quote_versions_exhausted") }
+        _ = try DemoQuoteMath.preview(draft)
+        guard draft.slot > .now else { throw NexisRefusal(code: "slot_in_the_past") }
+        requests[index].sentQuote = SentQuote(number: sent.number, version: sent.version + 1, draft: draft)
     }
 
     func providerJob(missionId: Int) async throws -> ProviderJob {
@@ -890,16 +1007,204 @@ final class DemoRepository: NexisRepository {
             return job.codeAttemptsLeft == 0 ? .locked : .wrongCode
         }
         job.steps[.arrived] = .now
-        save(job)
+        save(job.diagnostic == nil ? job : diagnosticStarted(job))
         return .confirmed
     }
 
     func finishJob(missionId: Int) async throws -> ProviderJob {
         var job = try await providerJob(missionId: missionId)
+        guard job.diagnostic == nil else { throw NexisRefusal(code: "diagnostic_not_a_job") }
         guard job.steps[.arrived] != nil else { throw NexisRefusal(code: "arrival_not_confirmed") }
         guard job.steps[.finished] == nil else { return job }
         job.steps[.finished] = .now
         return save(job)
+    }
+
+    // MARK: - Diagnostic (fictif, mêmes règles que backend/app/diagnostic.py)
+
+    private var myDiagnostic: DiagnosticChoice? = .paid(Money(500, .usd))
+    /// Le diagnostic choisi par le client de l'aperçu, et quand.
+    private var demoBookings: [Int: (offer: DiagnosticOffer, at: Date)] = [:]
+    /// Captures de la CI : l'heure du diagnostic arrêtée sur l'état montré.
+    private var frozenDiagnostic: Date?
+    private var diagnosticNow: Date { frozenDiagnostic ?? clock() }
+
+    /// Les prix en francs ou en dollars des diagnostics payés, sans les remboursés.
+    private func paidBookings(_ currency: Currency) -> [(fee: Int, at: Date)] {
+        demoBookings.compactMap { id, booking in
+            guard let fee = booking.offer.fee, fee.currency == currency,
+                  sampleMissions.first(where: { $0.id == id })?.payment != .refunded else { return nil }
+            return (fee.minorUnits, booking.at)
+        }
+    }
+
+    private func diagnosticPaid(_ currency: Currency) -> Int {
+        paidBookings(currency).reduce(0) { $0 + $1.fee }
+    }
+
+    /// La part encore gardée par NexisHub : payée, diagnostic pas fait.
+    private func diagnosticHeld(_ currency: Currency) -> Int {
+        paidBookings(currency)
+            .filter { diagnosticNow < $0.at.addingTimeInterval(DiagnosticStory.doneAfter) }
+            .reduce(0) { $0 + $1.fee }
+    }
+
+    func diagnosticChoice() async throws -> DiagnosticChoice? { myDiagnostic }
+
+    func setDiagnosticChoice(_ choice: DiagnosticChoice) async throws {
+        if case .paid(let fee) = choice, !DiagnosticRules.allows(fee) { throw NexisRefusal(code: "diagnostic_fee_invalid") }
+        myDiagnostic = choice
+    }
+
+    func diagnosticFee(missionId: Int) async throws -> Money? {
+        _ = try await providerRequest(missionId: missionId)
+        guard case .paid(let fee)? = myDiagnostic else { return nil }
+        return DemoDiagnosticMath.inFrancs(fee)
+    }
+
+    func offerDiagnostic(missionId: Int) async throws {
+        guard let index = requests.firstIndex(where: { $0.missionId == missionId }),
+              let asked = requests[index].diagnostic else { throw NexisRefusal(code: "diagnostic_not_expected") }
+        guard myDiagnostic != nil else { throw NexisRefusal(code: "diagnostic_choice_required") }
+        guard !asked.proposed, !asked.needsFindings, !requests[index].quoted else {
+            throw NexisRefusal(code: "diagnostic_already_offered")
+        }
+        requests[index].diagnostic?.proposed = true
+    }
+
+    /// Un devis respecte-t-il le diagnostic de la demande ?
+    private func checkDiagnostic(_ request: ProviderRequest, _ draft: QuoteDraft) throws {
+        guard request.quoteOpen else { throw NexisRefusal(code: "diagnostic_required") }
+        if request.diagnostic?.needsFindings == true {
+            guard let findings = draft.findings, DiagnosticRules.findings(findings) != nil else {
+                throw NexisRefusal(code: "diagnostic_findings_invalid")
+            }
+        } else if draft.findings != nil {
+            throw NexisRefusal(code: "diagnostic_findings_not_expected")
+        }
+    }
+
+    /// Arrivée confirmée : le diagnostic est payé, et le devis s'ouvre.
+    private func diagnosticStarted(_ job: ProviderJob) -> ProviderJob {
+        requests.insert(
+            ProviderRequest(missionId: job.missionId, service: job.service, commune: job.commune,
+                            summary: "Panne dans le salon",
+                            description: "Les prises du salon ne marchent plus depuis hier soir.",
+                            wanted: "Cette semaine", photos: 1, receivedAt: ago(minutes: 50),
+                            slotChoices: [next(weekday: 2, hour: 9), next(weekday: 3, hour: 9)],
+                            diagnostic: RequestDiagnostic(policy: .required, needsFindings: true)), at: 0)
+        var started = job
+        started.amount = Money(0, job.amount.currency)
+        started.diagnostic?.paidOut = job.diagnostic?.fee != nil
+        return started
+    }
+
+    private lazy var demoDiagnosticOffers: [DiagnosticOffer] = {
+        let until = ago(minutes: 10).addingTimeInterval(72 * 3600)
+        return [
+            DiagnosticOffer(id: 541, providerName: "Rodrigue T.", initials: "RT", avatarColor: 0x1E7A5C,
+                            rating: 4.9, reviews: 87, fee: Money(14_300, .cdf), validUntil: until),
+            DiagnosticOffer(id: 542, providerName: "Blaise N.", initials: "BN", avatarColor: 0x494C95,
+                            rating: 4.7, reviews: 45, fee: nil, validUntil: until),
+            DiagnosticOffer(id: 543, providerName: "Mireille S.", initials: "MS", avatarColor: 0xC2416B,
+                            rating: 4.6, reviews: 29, fee: Money(22_800, .cdf), validUntil: until),
+        ]
+    }()
+
+    func diagnosticOffers(missionId: Int) async throws -> [DiagnosticOffer] {
+        let mission = try await mission(missionId)
+        return mission.diagnosticOffers == nil || mission.status != .pending ? [] : demoDiagnosticOffers
+    }
+
+    func chooseDiagnostic(missionId: Int, offerId: Int, mobileOperator: MobileOperator?) async throws -> Mission {
+        guard let offer = try await diagnosticOffers(missionId: missionId).first(where: { $0.id == offerId }) else {
+            throw NexisRefusal(code: "diagnostic_offer_closed")
+        }
+        if offer.fee != nil {
+            guard try await payAccounts().contains(where: { $0.mobileOperator == mobileOperator && $0.maskedNumber != nil })
+            else { throw NexisRefusal(code: "payment_refused") }
+            // Démonstration : l'opérateur accepte après quelques secondes.
+            try await Task.sleep(for: .seconds(3))
+            guard demoBookings[missionId] == nil else { throw NexisRefusal(code: "diagnostic_offer_closed") }
+        }
+        guard var mission = sampleMissions.first(where: { $0.id == missionId }) else {
+            throw NexisRefusal(code: "mission_not_found")
+        }
+        demoBookings[missionId] = (offer, clock())
+        if let fee = offer.fee {
+            sampleMovements.insert(
+                Movement(kind: .payment, label: "Diagnostic · \(mission.commune)",
+                         amount: Money(-fee.minorUnits, fee.currency), when: clock(), state: .secured), at: 0)
+        }
+        mission.status = .diagnosticBooked
+        mission.providerName = offer.providerName
+        replace(mission)
+        return diagnosticView(mission)
+    }
+
+    func diagnosticBooking(missionId: Int) async throws -> DiagnosticBooking? { demoBooking(missionId) }
+
+    private func demoBooking(_ missionId: Int) -> DiagnosticBooking? {
+        guard let (offer, at) = demoBookings[missionId] else { return nil }
+        let nowAt = diagnosticNow
+        let done = at.addingTimeInterval(DiagnosticStory.doneAfter)
+        let report = at.addingTimeInterval(DiagnosticStory.quoteAfter)
+        var booking = DiagnosticBooking(offer: offer, chosenAt: at)
+        if nowAt >= done { booking.doneAt = done }
+        if nowAt >= report {
+            booking.reportedAt = report
+            booking.findings = "Le tuyau d'évacuation est bouché et le filtre est encrassé. Il faut le déboucher, nettoyer le filtre et remettre du gaz."
+        }
+        if offer.fee != nil { booking.money = booking.doneAt == nil ? .heldUntilDone : .paidOut }
+        return booking
+    }
+
+    func endDiagnostic(missionId: Int, end: DiagnosticEnd) async throws -> Mission {
+        var mission = try await mission(missionId)
+        let open: Set<MissionStatus> = [.diagnosticBooked, .diagnosing, .quoted]
+        guard let booking = demoBooking(missionId), open.contains(mission.status) else {
+            throw NexisRefusal(code: "diagnostic_not_cancellable")
+        }
+        guard booking.possibleEnd == end else { throw NexisRefusal(code: "diagnostic_state_changed") }
+        let fee = booking.offer.fee
+        if end == .cancel, let fee {
+            sampleMovements.insert(
+                Movement(kind: .refund, label: "Diagnostic · \(mission.commune)", amount: fee,
+                         when: clock(), state: .refunded), at: 0)
+        }
+        mission.status = .cancelled
+        mission.amount = fee
+        if fee == nil { mission.payment = .none } else { mission.payment = end == .cancel ? .refunded : .released }
+        replace(mission)
+        return mission
+    }
+
+    /// L'état d'une mission de l'aperçu dont le diagnostic est choisi.
+    private func diagnosticView(_ base: Mission) -> Mission {
+        guard base.status == .diagnosticBooked, let booking = demoBooking(base.id) else { return base }
+        var view = base
+        if booking.reportedAt != nil {
+            view.status = .quoted
+            view.quotesCount = 1
+            return view
+        }
+        let fee = booking.offer.fee
+        view.amount = fee
+        if booking.doneAt != nil { view.status = .diagnosing }
+        if fee == nil { view.payment = .none } else { view.payment = booking.doneAt == nil ? .secured : .released }
+        return view
+    }
+
+    /// Le devis qui suit le diagnostic, une fois envoyé avec le constat.
+    private func diagnosticQuote(_ missionId: Int) -> Quote? {
+        guard let booking = demoBooking(missionId), let sentAt = booking.reportedAt else { return nil }
+        let offer = booking.offer
+        return quote(missionId * 10 + 9, offer.providerName, offer.initials, offer.avatarColor, offer.rating,
+                     offer.reviews, Money(38_000, .cdf), sentAt.addingTimeInterval(86_400),
+                     lines: [
+                         QuoteDraftLine(description: "Débouchage et nettoyage", quantityHundredths: nil, unitPrice: Money(20_000, .cdf)),
+                         QuoteDraftLine(description: "Recharge de gaz", quantityHundredths: nil, unitPrice: Money(18_000, .cdf)),
+                     ])
     }
 
     // MARK: - Espace entreprise (démonstration)
@@ -1160,6 +1465,30 @@ final class DemoRepository: NexisRepository {
         case "provider-empty": demoNoProviderWork = true
         case "quotes-empty": demoNoQuotes = true
         case "notifications-offline": demoOffline = true
+        case "job-code":
+            jobs[0].arrivalSignaled = true
+        case "job-onsite", "job-finished", "job-released":
+            var job = jobs[0]
+            job.steps[.arrived] = ago(minutes: 7)
+            if capture != "job-onsite" { job.steps[.finished] = ago(minutes: 3) }
+            if capture == "job-released" { job.releasedAt = ago(minutes: 1) }
+            jobs[0] = job
+        case "diagnostic-booked", "diagnostic-ongoing", "diagnostic-report":
+            let since: TimeInterval = capture == "diagnostic-booked" ? 0 : (capture == "diagnostic-ongoing" ? 25 : 45)
+            guard let index = sampleMissions.firstIndex(where: { $0.id == 54 }) else { return }
+            let offer = demoDiagnosticOffers[0]
+            let shownAt = clock()
+            frozenDiagnostic = shownAt
+            demoBookings[54] = (offer, shownAt.addingTimeInterval(-since))
+            sampleMissions[index].status = .diagnosticBooked
+            sampleMissions[index].providerName = offer.providerName
+        case "diagnostic-job-done", "diagnostic-findings":
+            guard var job = jobs.first(where: { $0.missionId == 62 }) else { return }
+            job.arrivalSignaled = true
+            job.steps[.leftHome] = ago(minutes: 12)
+            job.steps[.arrived] = ago(minutes: 2)
+            save(diagnosticStarted(job))
+        case "maintenance", "wallet-maintenance": demoMaintenance = true
         case "org-pending": orgs = [demoOrg(role: .representative, status: .reviewing)]
         case "org-correction": orgs = [demoOrg(role: .representative, status: .correction)]
         case "org-approved": orgs = [demoOrg(role: .representative, status: .open, numbers: false)]
@@ -1220,5 +1549,49 @@ final class DemoRepository: NexisRepository {
             }
         }
         return org
+    }
+}
+
+/// Le calcul du devis dans la démonstration, aux mêmes règles que le serveur
+/// (`backend/app/devis.py`) : total de ligne = quantité × prix unitaire,
+/// arrondi au centime (demi vers le haut) ; commission de 10 % arrondie de
+/// même. En mode serveur, seul le serveur calcule.
+enum DemoQuoteMath {
+    static let commissionPercent = 10
+
+    static func line(_ draft: QuoteDraftLine) -> QuoteLine {
+        let hundredths = draft.quantityHundredths ?? 100
+        let total = (hundredths * draft.unitPrice.minorUnits + 50) / 100
+        return QuoteLine(description: draft.description, quantityHundredths: draft.quantityHundredths,
+                         unitPrice: draft.unitPrice, total: Money(total, draft.unitPrice.currency))
+    }
+
+    static func preview(_ draft: QuoteDraft) throws -> QuotePreview {
+        guard !draft.lines.isEmpty else { throw NexisRefusal(code: "quote_lines_empty") }
+        guard draft.lines.count <= QuoteRules.maxLines else { throw NexisRefusal(code: "quote_too_many_lines") }
+        var lines: [QuoteLine] = []
+        for drafted in draft.lines {
+            let length = drafted.description.trimmingCharacters(in: .whitespacesAndNewlines).count
+            guard QuoteRules.descriptionLength.contains(length) else {
+                throw NexisRefusal(code: "quote_line_description")
+            }
+            if let quantity = drafted.quantityHundredths, quantity <= 0 {
+                throw NexisRefusal(code: "quote_line_quantity")
+            }
+            guard drafted.unitPrice.minorUnits > 0, drafted.unitPrice.currency == draft.currency else {
+                throw NexisRefusal(code: "quote_line_price")
+            }
+            // Les francs congolais n'ont pas de centimes : la quantité doit
+            // donner un total entier.
+            if draft.currency == .cdf, ((drafted.quantityHundredths ?? 100) * drafted.unitPrice.minorUnits) % 100 != 0 {
+                throw NexisRefusal(code: "quote_line_price")
+            }
+            lines.append(line(drafted))
+        }
+        let total = lines.reduce(0) { $0 + $1.total.minorUnits }
+        let commission = (total * commissionPercent + 50) / 100
+        return QuotePreview(lines: lines, total: Money(total, draft.currency),
+                            commission: Money(commission, draft.currency),
+                            net: Money(total - commission, draft.currency))
     }
 }

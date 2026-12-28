@@ -82,10 +82,18 @@ def test_only_the_client_can_check_their_payment(monkeypatch, live_backend):
     asyncio.run(payment.paiement_mobile_money_operateur(callback))
     intent_id = int(callback.message.edited_markup.inline_keyboard[0][0].callback_data.removeprefix("check_mm_"))
 
-    intruder = DummyCallback(999, data=f"check_mm_{intent_id}")
-    asyncio.run(payment.verifier_paiement_mobile_money(intruder))
+    # Refusé par le backend : pour un autre, ce paiement n'existe pas.
+    for intruder_id in (PROVIDER_ID, 555):
+        intruder = DummyCallback(intruder_id, data=f"check_mm_{intent_id}")
+        asyncio.run(payment.verifier_paiement_mobile_money(intruder))
+        assert intruder.answered == get_message("money_error_intent_not_found", "fr")
+        assert intruder.message.edited_text is None
 
-    assert intruder.answered == get_message("money_error_not_mission_client", "fr")
+    # L'admin (999, nommé par _accepted_quote) peut relire le paiement.
+    admin = DummyCallback(999, data=f"check_mm_{intent_id}")
+    asyncio.run(payment.verifier_paiement_mobile_money(admin))
+    assert admin.answered != get_message("money_error_intent_not_found", "fr")
+    assert admin.message.edited_text
 
 
 def _earned(live_backend):

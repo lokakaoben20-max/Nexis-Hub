@@ -17,7 +17,9 @@ Chaque message est traité avant de répondre à Meta, une seule fois :
    portent le wamid : reprises, elles ne refont rien ;
 4. backend injoignable : la personne reçoit « service indisponible,
    réessayez », et le message est noté « fait ». **Rien n'est rejoué plus
-   tard à sa place** : c'est elle qui réessaie.
+   tard à sa place** : c'est elle qui réessaie. NexisHub en maintenance
+   (backend/app/maintenance.py) : « NexisHub est en maintenance », de même,
+   sans rien commencer ni changer à son étape.
 5. l'heure du message est notée au backend (fenêtre de 24 h des
    notifications) ; un échec ici ne fait jamais retraiter le message.
 
@@ -78,20 +80,31 @@ async def process(service: Service, message: meta.Incoming) -> None:
     try:
         state = await service.store.conversation(message.bsuid)
         recipient = meta.Recipient(bsuid=message.bsuid, phone=message.phone)
+        lang = state.get("language") if state.get("language") in ("fr", "ln", "en") else "fr"
+        if await service.conversation.backend.under_maintenance():
+            lang = await service.conversation.backend.language_during_maintenance(message.bsuid) or lang
+            await service.messenger.send(recipient, meta.Text(get_message("maintenance_message", lang)))
+            await service.store.complete(message.message_id)
+            return
         try:
             outcome = await service.conversation.handle(message, state)
         except BackendUnavailable as error:
             logger.warning("Message %s : backend indisponible (%s), la personne réessaiera", message.message_id, error)
-            lang = state.get("language") if state.get("language") in ("fr", "ln", "en") else "fr"
             await service.messenger.send(recipient, meta.Text(get_message("service_unavailable", lang)))
             await service.store.complete(message.message_id)
             return
         except Refused as refusal:
+            if refusal.code == "maintenance":
+                # Maintenance commencée pendant ce message : rien n'a été fait.
+                logger.info("Message %s : NexisHub en maintenance", message.message_id)
+                lang = await service.conversation.backend.language_during_maintenance(message.bsuid) or lang
+                await service.messenger.send(recipient, meta.Text(get_message("maintenance_message", lang)))
+                await service.store.complete(message.message_id)
+                return
             # Refus que la conversation n'attendait pas (identité refusée,
             # route fermée...) : la personne le sait, le message n'est pas
             # retraité en boucle.
             logger.error("Message %s : refus du backend non prévu (%s)", message.message_id, refusal.code)
-            lang = state.get("language") if state.get("language") in ("fr", "ln", "en") else "fr"
             await service.messenger.send(recipient, meta.Text(get_message("wa_error", lang)))
             await service.store.complete(message.message_id)
             return

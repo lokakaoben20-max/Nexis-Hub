@@ -68,7 +68,7 @@ class Env:
             self.fake.inbound[BSUID] = seen
             self.fake.inbound[PHONE] = seen
 
-    def notify(self, account_id, *, key="test_event:1", message_key="new_quote_received_client", params=None, buttons=None) -> int:
+    def notify(self, account_id, *, key="test_event:1", message_key="new_quote_received_client", params=None, buttons=None, media=None) -> int:
         from backend.app import evenements
 
         if params is None:
@@ -89,7 +89,9 @@ class Env:
         if buttons is None:
             buttons = evenements.quote_buttons(7)
         with self.database.SessionLocal() as db:
-            self.notifications.enqueue(db, event_key=key, account_id=account_id, message_key=message_key, params=params, buttons=buttons)
+            self.notifications.enqueue(
+                db, event_key=key, account_id=account_id, message_key=message_key, params=params, buttons=buttons, media=media
+            )
             db.commit()
             return db.query(self.models.Notification).filter_by(event_key=key, recipient_account_id=account_id).one().id
 
@@ -144,8 +146,8 @@ def env(monkeypatch, backend_db_url):
     fake = FakeMeta(access_token=ACCESS_TOKEN, phone_number_id=PHONE_NUMBER_ID, app_secret="secret-not-used")
     api = TestClient(fake.app())
 
-    def post(url, json, headers, timeout):
-        return api.post(url, json=json, headers=headers)
+    def post(url, headers, timeout, **request):
+        return api.post(url, headers=headers, **request)
 
     monkeypatch.setattr(notify_whatsapp, "_http_post", post)
     monkeypatch.setattr(notifications, "_TRANSPORTS", {"whatsapp": notify_whatsapp.WhatsAppTransport()})
@@ -155,6 +157,41 @@ def env(monkeypatch, backend_db_url):
 # --- Dans la fenêtre : message libre -----------------------------------------------------
 
 
+def _stored_photo(env, monkeypatch, tmp_path, account_id):
+    from backend.app import fichiers
+    from backend.tests.identite_fichiers_de_test import jpeg
+
+    monkeypatch.setenv("FILES_DIR", str(tmp_path / "fichiers"))
+    monkeypatch.setenv("FILES_ENCRYPTION_KEY", fichiers.new_key())
+    data = jpeg()
+    with env.database.SessionLocal() as db:
+        stored = fichiers.write_new(db, account_id, "profile_photo", "image/jpeg", data)
+        db.commit()
+        return stored.id, data
+
+
+def test_the_accepted_profile_photo_leaves_above_the_buttons(env, monkeypatch, tmp_path):
+    account_id = env.client(wrote_hours_ago=2)
+    file_id, data = _stored_photo(env, monkeypatch, tmp_path, account_id)
+    env.notify(account_id, key="presence_question:1", media={"kind": "photo", "channel": env.notifications.STORED, "id": file_id, "optional": True})
+    assert env.send().sent == 1
+
+    (sent,) = env.fake.sent
+    header = sent.body["interactive"]["header"]
+    assert sent.kind == "button" and header["type"] == "image"
+    assert env.fake.media[header["image"]["id"]] == data, "la photo gardée par NexisHub, déposée chez Meta"
+
+
+def test_without_its_photo_the_message_still_leaves(env, monkeypatch, tmp_path):
+    account_id = env.client(wrote_hours_ago=2)
+    file_id, _data = _stored_photo(env, monkeypatch, tmp_path, account_id)
+    env.fake.fail_next("server")  # le dépôt de la photo échoue
+    env.notify(account_id, key="presence_question:2", media={"kind": "photo", "channel": env.notifications.STORED, "id": file_id, "optional": True})
+    assert env.send().sent == 1
+    (sent,) = env.fake.sent
+    assert sent.kind == "button" and "header" not in sent.body["interactive"] and env.fake.media == {}
+
+
 def test_inside_the_window_the_full_text_leaves_with_its_buttons(env):
     account_id = env.client(wrote_hours_ago=2)
     notification_id = env.notify(account_id)
@@ -162,7 +199,7 @@ def test_inside_the_window_the_full_text_leaves_with_its_buttons(env):
 
     (sent,) = env.fake.sent
     assert sent.kind == "button" and sent.to == PHONE
-    assert [action for action, _label in sent.choices] == ["quote_accept_7", "quote_reject_7"]
+    assert [action for action, _label in sent.choices] == ["quote_accept_7", "quote_reject_7", "quote_pdf_7"]
     assert all(len(label) <= 20 for _action, label in sent.choices)
     # Gras de Telegram converti, valeur écrite par une personne gardée telle quelle.
     assert "*NXH-0042*" in sent.text and "Jean <b>& fils</b>" in sent.text and "<b>Nouveau" not in sent.text

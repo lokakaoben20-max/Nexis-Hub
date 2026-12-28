@@ -132,6 +132,10 @@ GATED_ROUTES = {
     ("POST", "/api/bot/missions/{mission_id}/fund"): "client",
     ("POST", "/api/bot/missions/{mission_id}/payment-intents"): "client",
     ("POST", "/api/me/client-requests"): "client",
+    ("GET", "/api/bot/diagnostic-offers/{offer_id}"): "client",
+    ("POST", "/api/bot/diagnostic-offers/{offer_id}/accept"): "client",
+    ("POST", "/api/bot/diagnostic-offers/{offer_id}/pay"): "client",
+    ("POST", "/api/bot/diagnostic-offers/{offer_id}/payment-intents"): "client",
     # Nouvelles actions de prestataire.
     ("POST", "/api/bot/quotes"): "provider",
     ("POST", "/api/bot/quotes/{quote_id}/revise"): "provider",
@@ -142,6 +146,8 @@ GATED_ROUTES = {
     ("POST", "/api/me/provider-profile/service-additions"): "provider",
     ("PUT", "/api/me/provider-profile/communes"): "provider",
     ("PUT", "/api/me/provider-profile/place-types"): "provider",
+    ("PUT", "/api/me/provider-profile/diagnostic"): "provider",
+    ("POST", "/api/bot/missions/{mission_id}/diagnostic-offers"): "provider",
 }
 
 
@@ -304,6 +310,9 @@ def test_whatsapp_accepts_again_once_per_message(api, backend, published):
 def test_a_provider_goes_offline_freely_but_needs_the_terms_to_be_available(api, backend, published):
     assert provider_signup(api, terms=terms("telegram_bot", *PROVIDER_TERMS_V1)).status_code == 200
     account_id = api.get("/api/me/profile", headers=tg(PROVIDER)).json()["account_id"]
+    with importlib.import_module("backend.app.database").SessionLocal() as db:
+        profils_de_test.identite_acceptee(db, account_id)
+        db.commit()
     assert api.post(f"/api/admin/providers/{account_id}/verify", headers=tg(ADMIN)).status_code == 200
     publish(backend, conditions.PROVIDER_TERMS, "v2")
     refused = api.patch("/api/me/provider-profile/status", json={"status": "available"}, headers=tg(PROVIDER))

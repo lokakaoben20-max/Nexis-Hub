@@ -32,6 +32,7 @@ MAX_ROW_TITLE = 24
 MAX_ROW_DESCRIPTION = 72
 MAX_INTERACTIVE_BODY = 1024
 MAX_TEXT_BODY = 4096
+MAX_CAPTION = 1024
 MAX_ID = 200
 
 # Types de message reçus.
@@ -326,7 +327,26 @@ class Template:
         return {"type": "template", "template": template}
 
 
-Outgoing = Text | Buttons | Menu | LocationRequest | Template
+@dataclass(frozen=True)
+class Document:
+    """Fichier PDF. Meta demande deux appels : le fichier d'abord, qui rend un
+    identifiant, puis le message qui le porte (`CloudApi.send`)."""
+
+    content: bytes
+    filename: str
+    caption: str = ""
+
+    def payload(self, media_id: str) -> dict:
+        _check(bool(media_id), "fichier sans identifiant")
+        _check(bool(self.filename), "fichier sans nom")
+        _check(len(self.caption) <= MAX_CAPTION, "légende trop longue")
+        document = {"id": media_id, "filename": self.filename}
+        if self.caption:
+            document["caption"] = self.caption
+        return {"type": "document", "document": document}
+
+
+Outgoing = Text | Buttons | Menu | LocationRequest | Template | Document
 
 
 # --- Envoi ---------------------------------------------------------------------------
@@ -371,14 +391,34 @@ class CloudApi(Messenger):
 
     def __init__(self, graph_url: str, phone_number_id: str, access_token: str, *, transport=None, timeout: float = 10.0):
         self._url = f"{graph_url.rstrip('/')}/{phone_number_id}/messages"
+        self._media_url = f"{graph_url.rstrip('/')}/{phone_number_id}/media"
         self._headers = {"Authorization": f"Bearer {access_token}"}
         self._transport = transport
         self._timeout = timeout
 
     async def _post(self, body: dict) -> dict:
+        return await self._request(self._url, json=body)
+
+    async def _upload(self, document: Document) -> str:
+        """Dépose le fichier chez Meta. Un échec ici n'a rien envoyé à la
+        personne : l'envoi peut toujours être refait."""
+        try:
+            answer = await self._request(
+                self._media_url,
+                data={"messaging_product": "whatsapp", "type": "application/pdf"},
+                files={"file": (document.filename, document.content, "application/pdf")},
+            )
+        except SendFailed as failure:
+            raise SendFailed(f"media:{failure.reason}") from failure
+        media_id = answer.get("id")
+        if not isinstance(media_id, str) or not media_id:
+            raise SendFailed("media:meta_unexpected_answer")
+        return media_id
+
+    async def _request(self, url: str, **content) -> dict:
         try:
             async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client:
-                response = await client.post(self._url, json=body, headers=self._headers)
+                response = await client.post(url, headers=self._headers, **content)
         except (httpx.ConnectError, httpx.ConnectTimeout) as error:
             # Rien n'est parti.
             raise SendFailed(f"transport:{type(error).__name__}") from error
@@ -397,7 +437,8 @@ class CloudApi(Messenger):
         return answer if isinstance(answer, dict) else {}
 
     async def send(self, recipient: Recipient, message: Outgoing) -> str:
-        body = {"messaging_product": "whatsapp", "recipient_type": "individual", **recipient.address(), **message.payload()}
+        content = message.payload(await self._upload(message)) if isinstance(message, Document) else message.payload()
+        body = {"messaging_product": "whatsapp", "recipient_type": "individual", **recipient.address(), **content}
         answer = await self._post(body)
         try:
             return str(answer["messages"][0]["id"])

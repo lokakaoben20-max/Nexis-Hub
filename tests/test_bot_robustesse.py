@@ -219,8 +219,9 @@ def test_invalid_provider_name_error_follows_language():
 
 
 def _register_with_documents(live, telegram_id: int, full_name: str = "Alice <Plombier>") -> int:
-    """Inscription d'un prestataire avec ses photos (identifiants Telegram) :
-    le backend écrit le dossier pour chaque admin avec l'inscription."""
+    """Inscription d'un prestataire avec ses photos de réalisations
+    (identifiants Telegram) : le backend écrit le dossier pour chaque admin
+    avec l'inscription. Ni pièce ni selfie : l'identité se vérifie dans l'app."""
     from backend.app import ledger, profils
 
     from backend.tests import profils_de_test
@@ -231,7 +232,7 @@ def _register_with_documents(live, telegram_id: int, full_name: str = "Alice <Pl
         profils.register_provider(
             session, account_id, full_name=full_name, phone_number="+243810000611",
             services=["service_plomberie"], communes=["Gombe"],
-            id_document_file_id="id_doc", selfie_file_id="selfie", portfolio_file_ids=["p1"],
+            portfolio_file_ids=["p1"],
         )
         session.commit()
         return account_id
@@ -250,8 +251,8 @@ def test_new_provider_admin_notification_uses_admin_language(live_backend):
     assert "Alice &lt;Plombier&gt;" in summary, "le nom reste échappé"
     assert "Plomberie" in summary or "Plumbing" in summary, "services nommés, pas leurs clés"
     assert to_admin[1:4] == [
-        "[photo id_doc] " + get_message("admin_new_provider_id_caption", "en"),
-        "[photo selfie] " + get_message("admin_new_provider_selfie_caption", "en"),
+        get_message("admin_new_provider_identity_missing", "en"),
+        get_message("admin_new_provider_photo_missing", "en"),
         "[photo p1] " + get_message("admin_new_provider_portfolio_caption", "en"),
     ]
     assert to_admin[-1] == get_message("admin_new_provider_approve_prompt", "en")

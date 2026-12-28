@@ -41,7 +41,7 @@ from typing import Callable
 
 from sqlalchemy.orm import Session
 
-from backend.app import ledger, profils
+from backend.app import identite, ledger, profils
 from backend.app.models import NexisAccount, ProviderServiceRequest
 
 # Badges que seul un admin attribue (le badge « verified » suit la vérification).
@@ -226,11 +226,21 @@ def _comparer_prestataire(db, personne, account_id, rapport, changements, etapes
         rapport.conflits.extend(f"{personne.nom} : {probleme}" for probleme in problemes)
         return
 
+    actuel = profils.provider_profile(db, account_id)
+    # Vérifié dans SQLite sur pièce et selfie Telegram : cela ne suffit plus.
+    # Sans identité acceptée dans l'app (backend/app/identite.py), il est repris
+    # « à vérifier » ; l'équipe l'active après sa vérification d'identité.
+    identite_a_faire = (
+        verifie
+        and not (actuel is not None and profils.is_verified(actuel))
+        and not identite.personne_verifiee(db, account_id)
+    )
+    if identite_a_faire:
+        verifie = False
     # Statut voulu : celui de SQLite, sauf qu'un non vérifié n'est jamais disponible.
     if not verifie:
         statut = "rejected" if statut == "rejected" else "pending_verification"
 
-    actuel = profils.provider_profile(db, account_id)
     badge = row.get("badge") or "pending"
     if actuel is not None:
         verifie_backend = profils.is_verified(actuel)
@@ -239,7 +249,8 @@ def _comparer_prestataire(db, personne, account_id, rapport, changements, etapes
             rapport.conflits.append(f"{personne.nom} : vérifié dans {cote} seulement (de l'autre côté : « {autre} »)")
             return
         if not verifie and actuel.status == "rejected" and statut == "pending_verification":
-            rapport.conflits.append(f"{personne.nom} : refusé dans le backend, en attente dans SQLite")
+            dans_sqlite = "vérifié dans SQLite (identité à faire dans l'app)" if identite_a_faire else "en attente dans SQLite"
+            rapport.conflits.append(f"{personne.nom} : refusé dans le backend, {dans_sqlite}")
             return
         if badge in MANUAL_BADGES and badge != actuel.badge:
             rapport.conflits.append(f"{personne.nom} : badge « {badge} » dans SQLite, « {actuel.badge} » dans le backend")
@@ -283,6 +294,8 @@ def _comparer_prestataire(db, personne, account_id, rapport, changements, etapes
         if avant == apres and actuel.status == statut and actuel.is_suspended == suspendu:
             return
 
+    if identite_a_faire:
+        changements.append("vérifié dans SQLite : repris « à vérifier », identité à faire dans l'app avant activation")
     cree_le = _date(row.get("created_at"))
     ignores = int(row.get("consecutive_ignored") or 0)
 

@@ -31,6 +31,10 @@ enum Service: String, CaseIterable, Hashable {
 enum MissionStatus: Hashable {
     case pending, quoted, confirmed, inProgress, awaitingConfirmation
     case completed, cancelled, disputed
+    /// Diagnostic choisi, pas encore fait.
+    case diagnosticBooked
+    /// Diagnostic commencé : constat et devis attendus.
+    case diagnosing
 }
 
 /// Les six états de l'argent de la charte.
@@ -48,6 +52,8 @@ struct Mission: Identifiable, Hashable {
     var amount: Money? = nil
     var providerName: String? = nil
     var quotesCount: Int = 0
+    /// Propositions de diagnostic reçues ; `nil` si ce travail n'en demande pas.
+    var diagnosticOffers: Int? = nil
     var when: Date? = nil
     var rated: Bool = false
     var detail: String? = nil
@@ -72,7 +78,8 @@ struct Mission: Identifiable, Hashable {
 
     var isActive: Bool {
         switch status {
-        case .pending, .quoted, .confirmed, .inProgress, .awaitingConfirmation, .disputed:
+        case .pending, .quoted, .confirmed, .inProgress, .awaitingConfirmation, .disputed,
+             .diagnosticBooked, .diagnosing:
             return true
         case .completed, .cancelled:
             return false
@@ -182,6 +189,38 @@ struct Profile: Hashable {
     }
 }
 
+/// État de la photo de profil de la personne, donné par le serveur (le
+/// fichier se lit à part). Celle d'un prestataire est comparée à sa pièce
+/// d'identité par l'équipe avant d'être montrée à ses clients.
+struct ProfilePhotoState: Hashable {
+    enum Status: String {
+        /// Photo d'une personne qui n'est pas prestataire : montrée tout de suite.
+        case unchecked
+        /// Photo de prestataire en attente de l'équipe.
+        case pending
+        /// Photo de prestataire acceptée par l'équipe.
+        case approved
+    }
+
+    /// Raison d'un refus par l'équipe, telle que le serveur la nomme.
+    enum Refusal: String {
+        case faceMismatch = "face_mismatch"
+        case notAFace = "not_a_face"
+        case unclear
+        case other
+    }
+
+    /// La photo que la personne voit d'elle-même (la plus récente) ; `nil`
+    /// sans photo.
+    var status: Status?
+    /// Dernière photo refusée, si elle est plus récente que celle-ci.
+    var refusal: Refusal?
+
+    /// Un prestataire ne supprime pas sa photo : il la remplace (le serveur
+    /// le refuse aussi). Seule une photo de prestataire passe par l'équipe.
+    var canDelete: Bool { status == .unchecked }
+}
+
 /// Un service du catalogue tel que le serveur le publie. L'app ne décide
 /// ni de la liste, ni de qui est « nouveau », ni de l'ordre.
 struct CatalogService: Identifiable, Hashable {
@@ -201,6 +240,9 @@ struct CatalogService: Identifiable, Hashable {
     /// Spécialités publiées par le serveur, dans son ordre. Vide : le service
     /// se demande sans spécialité.
     var specialties: [CatalogSpecialty] = []
+    /// Famille du service, telle que le serveur la publie (`Maison`,
+    /// `Digital`, `Beauté`…) : la page « Tous les services » les range ainsi.
+    var category: String? = nil
 
     func name(_ language: String) -> String {
         if let translated = translations[language],

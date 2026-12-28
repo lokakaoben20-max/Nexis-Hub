@@ -47,8 +47,9 @@ struct HomeView: View {
                 .padding(.bottom, 24)
             }
             .onScrollPhaseChange { _, phase in if phase.isScrolling { app.contentScrolls &+= 1 } }
+            .modifier(TucksRequestButton())
             .background(Nexis.bg)
-            // « Bonjour, Ben » reste à gauche, même quand on fait défiler
+            // Le titre « Accueil » reste à gauche, même quand on fait défiler
             // (choix de Ben) : une barre à nous à la place du grand titre.
             .greetingHeader(greeting) {
                 if !ShellView.hasAccessory {
@@ -96,11 +97,9 @@ struct HomeView: View {
         .missionFlow(flow, tab: .home)
     }
 
-    private var greeting: String {
-        guard let profile else { return "NexisHub" }
-        let hour = Calendar.current.component(.hour, from: .now)
-        return app.t(hour < 12 ? "helloHome" : "eveningHome", ["name": profile.firstName])
-    }
+    /// Le titre de l'accueil reprend le nom de l'onglet, sans salutation
+    /// (choix de Ben du 2026-12-26).
+    private var greeting: String { app.t("navHome") }
 
     private func load() async {
         let repo = app.repository
@@ -560,11 +559,20 @@ private struct GreetingHeader<Trailing: View>: ViewModifier {
     @ViewBuilder var trailing: Trailing
     @Environment(\.nexisOrgSpace) private var org
     @State private var barId = UUID()
+    /// Vrai dès que le contenu a commencé à défiler sous la barre.
+    @State private var scrolled = false
 
     func body(content: Content) -> some View {
         content
             // Un peu d'air entre la barre et la première carte.
             .contentMargins(.top, 14, for: .scrollContent)
+            // Le trait sous la barre n'apparaît qu'une fois le contenu parti
+            // vers le haut, en fondu (choix de Ben du 2026-12-25).
+            .onScrollGeometryChange(for: Bool.self) { geo in
+                geo.contentOffset.y + geo.contentInsets.top > 2
+            } action: { _, now in
+                withAnimation(.easeOut(duration: 0.18)) { scrolled = now }
+            }
             .navigationTitle(title)
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -594,7 +602,10 @@ private struct GreetingHeader<Trailing: View>: ViewModifier {
                         Nexis.surface.ignoresSafeArea(edges: .top)
                     }
                 }
-                .overlay(alignment: .bottom) { Rectangle().fill(org ? Color.clear : Nexis.line).frame(height: 0.5) }
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(org ? Color.clear : Nexis.edge).frame(height: 1)
+                        .opacity(scrolled ? 1 : 0)
+                }
             }
             .onAppear { StatusBar.navy(barId, shown: org) }
             .onDisappear { StatusBar.navy(barId, shown: false) }
@@ -677,13 +688,13 @@ struct ServicePills: View {
                             let tint = Nexis.brand
                             Button { app.pickService(resuming: .service(item.id)) } label: {
                                 HStack(spacing: 8) {
-                                    ServiceTile(item, size: 28)
+                                    ServiceTile(item, size: 30, fill: .white)
                                     Text(item.name(app.language))
                                         .font(.body(14, .semibold, relativeTo: .subheadline))
                                         .foregroundStyle(scheme == .dark ? Nexis.ink : tint)
                                         .lineLimit(1)
                                 }
-                                .padding(.leading, 5).padding(.trailing, 14).padding(.vertical, 5)
+                                .padding(.leading, 4).padding(.trailing, 14).padding(.vertical, 4)
                                 .background(tint.opacity(scheme == .dark ? 0.3 : 0.12), in: Capsule())
                                 .overlay(alignment: .topTrailing) {
                                     if item.isNew {

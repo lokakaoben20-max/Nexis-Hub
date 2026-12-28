@@ -111,6 +111,7 @@ private struct MissionMenu: ViewModifier {
     private var openKey: String {
         switch mission.status {
         case .quoted: return "compareQuotes"
+        case .diagnosticBooked, .diagnosing: return "diagTitle"
         case .confirmed, .inProgress, .awaitingConfirmation: return "trackTitle"
         default: return "missionOpen"
         }
@@ -119,6 +120,7 @@ private struct MissionMenu: ViewModifier {
     private var openSymbol: String {
         switch mission.status {
         case .quoted: return "list.bullet.rectangle"
+        case .diagnosticBooked, .diagnosing: return "magnifyingglass"
         case .confirmed, .inProgress, .awaitingConfirmation: return "location"
         default: return "arrow.up.right"
         }

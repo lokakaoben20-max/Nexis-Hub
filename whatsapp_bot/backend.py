@@ -15,10 +15,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 
 import httpx
 
+import lignes_devis
+
 TIMEOUT_SECONDS = 10.0
+# État du service (mode maintenance) gardé quelques secondes : une seule
+# lecture pour une rafale de messages.
+SERVICE_STATUS_TTL = 10.0
 # Connexion à l'app : le backend envoie le code à Meta avant de répondre
 # (jusqu'à 15 s chez lui).
 APP_LOGIN_TIMEOUT_SECONDS = 25.0
@@ -41,6 +47,8 @@ class Backend:
         self._base_url = base_url.rstrip("/")
         self._api_key = api_key
         self._transport = transport
+        self._status_at: float | None = None
+        self._maintenance = False
 
     def _headers(self, bsuid: str | None, idempotency_key: str | None) -> dict:
         headers = {"X-API-Key": self._api_key}
@@ -50,7 +58,7 @@ class Backend:
             headers["Idempotency-Key"] = idempotency_key
         return headers
 
-    async def _call(
+    async def _send(
         self,
         method: str,
         path: str,
@@ -59,14 +67,18 @@ class Backend:
         body: dict | None = None,
         key: str | None = None,
         timeout: float = TIMEOUT_SECONDS,
-    ) -> dict:
+    ) -> httpx.Response:
         try:
             async with httpx.AsyncClient(timeout=timeout, transport=self._transport) as client:
-                response = await client.request(
+                return await client.request(
                     method, f"{self._base_url}{path}", json=body, headers=self._headers(bsuid, key)
                 )
         except httpx.HTTPError as error:
             raise BackendUnavailable(type(error).__name__) from error
+
+    @staticmethod
+    def _answer(response: httpx.Response):
+        """Réponse JSON du backend ; refus métier → `Refused`."""
         try:
             answer = response.json()
         except ValueError as error:
@@ -78,9 +90,50 @@ class Backend:
             if not isinstance(detail, dict) or not isinstance(detail.get("code"), str):
                 raise BackendUnavailable(f"http_{response.status_code}")
             raise Refused(detail["code"], response.status_code, detail)
+        return answer
+
+    async def _call(
+        self,
+        method: str,
+        path: str,
+        bsuid: str | None,
+        *,
+        body: dict | None = None,
+        key: str | None = None,
+        timeout: float = TIMEOUT_SECONDS,
+    ) -> dict:
+        response = await self._send(method, path, bsuid, body=body, key=key, timeout=timeout)
+        answer = self._answer(response)
         if not isinstance(answer, dict) or answer.get("status") != "ok":
             raise BackendUnavailable("unexpected_answer")
         return answer
+
+    async def under_maintenance(self, *, now: float | None = None) -> bool:
+        """NexisHub est-il en maintenance (backend/app/maintenance.py) ? Lu
+        au plus une fois toutes les `SERVICE_STATUS_TTL` secondes. Pas de
+        réponse claire : faux, la demande suivante échoue alors proprement,
+        et un refus `maintenance` du backend reste traduit."""
+        now = time.monotonic() if now is None else now
+        if self._status_at is not None and now - self._status_at < SERVICE_STATUS_TTL:
+            return self._maintenance
+        try:
+            answer = await self._call("GET", "/api/service-status", None, timeout=5.0)
+        except (BackendUnavailable, Refused):
+            return False
+        if not isinstance(answer.get("maintenance"), bool):
+            return False
+        self._status_at, self._maintenance = now, answer["maintenance"]
+        return self._maintenance
+
+    async def language_during_maintenance(self, bsuid: str) -> str | None:
+        """Langue de la personne, lue même pendant la maintenance (la
+        personne n'a pas toujours son étape en cours). None si inconnue."""
+        try:
+            answer = await self._call("GET", "/api/service-status", bsuid, timeout=5.0)
+        except (BackendUnavailable, Refused):
+            return None
+        language = answer.get("language")
+        return language if language in ("fr", "ln", "en") else None
 
     async def profile(self, bsuid: str) -> dict:
         return await self._call("GET", "/api/me/profile", bsuid)
@@ -165,11 +218,49 @@ class Backend:
     async def quote(self, bsuid: str, quote_id: int) -> dict:
         return await self._call("GET", f"/api/bot/quotes/{quote_id}", bsuid)
 
+    async def quote_pdf(self, bsuid: str, quote_id: int) -> tuple[bytes, str]:
+        """Le devis en PDF et le nom de son fichier."""
+        response = await self._send("GET", f"/api/bot/quotes/{quote_id}/pdf", bsuid)
+        if response.status_code != 200:
+            self._answer(response)
+        if response.status_code != 200 or not response.content.startswith(b"%PDF-"):
+            raise BackendUnavailable("unexpected_answer")
+        return response.content, lignes_devis.pdf_file_name(response.headers.get("Content-Disposition"))
+
     async def accept_quote(self, bsuid: str, key: str, quote_id: int) -> dict:
         return await self._call("POST", f"/api/bot/quotes/{quote_id}/accept", bsuid, key=key)
 
     async def reject_quote(self, bsuid: str, key: str, quote_id: int) -> dict:
         return await self._call("POST", f"/api/bot/quotes/{quote_id}/reject", bsuid, key=key)
+
+    # --- Diagnostic avant devis -----------------------------------------------------
+
+    async def diagnostic_offer(self, bsuid: str, offer_id: int) -> dict:
+        """Une proposition reçue par la personne, et son prix figé."""
+        return await self._call("GET", f"/api/bot/diagnostic-offers/{offer_id}", bsuid)
+
+    async def accept_diagnostic_offer(self, bsuid: str, key: str, offer_id: int) -> dict:
+        """Choisit une proposition offerte ; payante, le backend répond
+        `diagnostic_payment_required`."""
+        return await self._call("POST", f"/api/bot/diagnostic-offers/{offer_id}/accept", bsuid, key=key)
+
+    async def pay_diagnostic_offer(self, bsuid: str, key: str, offer_id: int) -> dict:
+        """Choisit une proposition payante en la payant par le portefeuille."""
+        return await self._call("POST", f"/api/bot/diagnostic-offers/{offer_id}/pay", bsuid, body={"method": "wallet"}, key=key)
+
+    async def create_diagnostic_payment_intent(self, bsuid: str, key: str, offer_id: int, *, phone: str, operator: str) -> dict:
+        """Demande Mobile Money ; la proposition n'est choisie qu'à
+        l'arrivée de l'argent."""
+        body = {"phone": phone, "operator": operator}
+        return await self._call("POST", f"/api/bot/diagnostic-offers/{offer_id}/payment-intents", bsuid, body=body, key=key)
+
+    async def reject_diagnostic_offer(self, bsuid: str, key: str, offer_id: int) -> dict:
+        return await self._call("POST", f"/api/bot/diagnostic-offers/{offer_id}/reject", bsuid, key=key)
+
+    async def cancel_diagnostic(self, bsuid: str, key: str, mission_id: int, outcome: str) -> dict:
+        """Annule avant l'arrivée (`cancel`), ou ne poursuit pas après le
+        diagnostic (`stop`)."""
+        return await self._call("POST", f"/api/bot/missions/{mission_id}/diagnostic/cancel", bsuid, body={"outcome": outcome}, key=key)
 
     async def wallet(self, bsuid: str) -> dict:
         return await self._call("GET", "/api/me/wallet", bsuid)

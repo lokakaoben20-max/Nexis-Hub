@@ -82,6 +82,9 @@ def account_of(api, telegram_id):
 def verified_provider(api, telegram_id=PROVIDER, **fields):
     assert register(api, telegram_id, **fields).status_code == 200
     account_id = account_of(api, telegram_id)
+    with importlib.import_module("backend.app.database").SessionLocal() as db:
+        profils_de_test.identite_acceptee(db, account_id)
+        db.commit()
     assert api.post(f"/api/admin/providers/{account_id}/verify", headers=tg(ADMIN)).status_code == 200
     assert api.patch("/api/me/provider-profile/status", json={"status": "available"}, headers=tg(telegram_id)).status_code == 200
     return account_id
@@ -291,7 +294,14 @@ def test_the_team_publishes_and_archives_specialties_per_service(api, backend):
         assert published.json()["specialty"] == expected
     another = {**payload, "position": 1, "modes": ["a_distance", "sur_place"], "diagnostic": "selon_besoin_sur_place"}
     assert api.put(path.replace("entretien", "inspection"), json=another, headers=tg(ADMIN)).status_code == 200
-    incompatible = api.put(path, json={**payload, "modes": ["a_distance"]}, headers=tg(ADMIN))
+    # À distance, « requis » et « selon le besoin » valent (diagnostic écrit,
+    # Ben 23/12) ; une panne à constater ou un diagnostic seulement sur place,
+    # non.
+    remote = {**payload, "position": 3, "modes": ["a_distance"], "diagnostic": "requis"}
+    for is_active in (True, False):
+        published = api.put(path.replace("entretien", "audit"), json={**remote, "is_active": is_active}, headers=tg(ADMIN))
+        assert published.status_code == 200, published.text
+    incompatible = api.put(path, json={**payload, "modes": ["a_distance"], "diagnostic": "si_panne"}, headers=tg(ADMIN))
     assert (incompatible.status_code, code(incompatible)) == (422, "specialty_diagnostic_requires_on_site")
     duplicates = api.put(path, json={**payload, "modes": ["sur_place", "sur_place"]}, headers=tg(ADMIN))
     assert (duplicates.status_code, code(duplicates)) == (422, "specialty_modes_invalid")
@@ -325,6 +335,9 @@ def test_the_admin_lists_verifies_rejects_and_suspends(api):
     assert [provider["telegram_id"] for provider in pending] == [PROVIDER, 8]
     first, second = (provider["account_id"] for provider in pending)
 
+    with importlib.import_module("backend.app.database").SessionLocal() as db:
+        profils_de_test.identite_acceptee(db, first)
+        db.commit()
     verified = api.post(f"/api/admin/providers/{first}/verify", headers=tg(ADMIN)).json()["provider"]
     assert (verified["status"], verified["is_verified"]) == ("available", True)
     assert api.post(f"/api/admin/providers/{first}/verify", headers=tg(ADMIN)).json()["provider"]["status"] == "available", "idempotent"

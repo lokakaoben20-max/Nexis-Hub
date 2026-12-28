@@ -15,6 +15,7 @@ raccourcie et total de la ligne), toujours toutes présentes.
 from __future__ import annotations
 
 import html
+import re
 from collections.abc import Callable, Iterable
 from decimal import Decimal, InvalidOperation
 
@@ -94,3 +95,12 @@ def lines_text(
     if len(full) <= budget:
         return full
     return "\n".join(_line(line, currency, lang, escape, bold, short=True) for line in lines)
+
+
+_PDF_NAME = re.compile(r'filename="([A-Za-z0-9.-]{1,60}\.pdf)"')
+
+
+def pdf_file_name(content_disposition: str | None) -> str:
+    """Nom du fichier PDF donné par le serveur (« NXH-0042-D1-v2.pdf »)."""
+    found = _PDF_NAME.search(content_disposition or "")
+    return found.group(1) if found else "devis.pdf"

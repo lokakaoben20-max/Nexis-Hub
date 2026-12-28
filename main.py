@@ -23,7 +23,9 @@ from telegram_bot import app_login
 from telegram_bot import catalogue
 from telegram_bot import conditions as case_conditions
 from telegram_bot import fallback
+from telegram_bot import maintenance
 from telegram_bot import dashboard
+from telegram_bot import diagnostic as diagnostic_flow
 from telegram_bot import mission as mission_flow
 from telegram_bot import payment
 from telegram_bot import registration
@@ -47,6 +49,11 @@ dp = Dispatcher(storage=build_fsm_storage())
 # sur `dp`. Voir telegram_bot/registration.py et telegram_bot/mission.py.
 # Case des conditions d'utilisation : filtre devant chaque nouvelle action, et
 # écran pour recocher (telegram_bot/conditions.py).
+# Mode maintenance d'abord (telegram_bot/maintenance.py) : rien d'autre ne
+# commence quand NexisHub est en maintenance, sauf pour les admins.
+maintenance_gate = maintenance.MaintenanceGate()
+dp.message.outer_middleware(maintenance_gate)
+dp.callback_query.outer_middleware(maintenance_gate)
 gate = case_conditions.ConditionsGate()
 dp.message.outer_middleware(gate)
 dp.callback_query.outer_middleware(gate)
@@ -54,6 +61,8 @@ dp.include_router(case_conditions.router)
 dp.include_router(registration.router)
 dp.include_router(mission_flow.router)
 dp.include_router(payment.router)
+# Diagnostic avant devis : réglage du prestataire, choix et paiement du client.
+dp.include_router(diagnostic_flow.router)
 dp.include_router(admin.router)
 dp.include_router(dashboard.router)
 # Connexion à l'application mobile (lien t.me/<bot>?start=app_...).

@@ -1,6 +1,10 @@
 package com.nexishub.app
 
 import com.nexishub.app.data.ApiClient
+import com.nexishub.app.data.AppSecurity
+import com.nexishub.app.data.MemoryCodeVault
+import com.nexishub.app.data.Texts
+import java.io.File
 import com.nexishub.app.data.AppNotification
 import com.nexishub.app.data.AppFeature
 import com.nexishub.app.data.CodeChannel
@@ -13,6 +17,7 @@ import com.nexishub.app.data.MemorySessionVault
 import com.nexishub.app.data.NexisRefusal
 import com.nexishub.app.data.NotificationPage
 import com.nexishub.app.data.PlaceKind
+import com.nexishub.app.data.ProfilePhotoState
 import com.nexishub.app.data.RequestLocation
 import com.nexishub.app.data.ServerConfig
 import com.nexishub.app.data.ServerDate
@@ -30,10 +35,14 @@ import java.security.spec.X509EncodedKeySpec
 import java.time.Instant
 import java.time.LocalDate
 import java.util.Base64
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -71,6 +80,53 @@ class ServerRepositoryTest {
             update(message.toByteArray())
             verify(Base64.getDecoder().decode(signature))
         }
+    }
+
+    @Test
+    fun maintenanceIsReadFromTheConfigAndAMaintenanceRefusalIsReported() = runBlocking {
+        server.on("GET", "/api/app/v1/config", 200, """{"min_version": "1.0.0", "channels": [], "maintenance": true}""")
+        assertTrue(repo.serviceInMaintenance())
+
+        var reported = 0
+        api.onMaintenance = { reported += 1 }
+        server.on("GET", "/api/app/v1/catalog", 503, """{"detail": {"code": "maintenance"}}""")
+        assertEquals("maintenance", refusal { repo.serviceCatalog() })
+        assertEquals(1, reported)
+    }
+
+    @Test
+    fun anOlderServerWithoutMaintenanceMeansOpen() = runBlocking {
+        server.prepared()
+        assertFalse(repo.serviceInMaintenance())
+    }
+
+    /** Un admin connecté n'est jamais couvert : il doit pouvoir confirmer la
+     * réouverture (« Sortir NexisHub de la maintenance ? ») sur ce téléphone. */
+    @Test
+    fun maintenanceCoversEveryoneButASignedInAdmin() = runBlocking {
+        vault.save(session)
+        server.on("GET", "/api/app/v1/config", 200, """{"min_version": "1.0.0", "channels": [], "maintenance": true}""")
+        server.on("GET", "/api/app/v1/me", 503, """{"detail": {"code": "maintenance"}}""")
+        val texts = Texts(File("src/main/assets/textes.json").readText())
+        val app = AppModel(repo, texts, AppSecurity(MemoryCodeVault(), NoBiometrics()), "fr",
+            // Le travail lancé à la connexion (relire la photo) tourne sans fil principal.
+            requests = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        )
+        app.signIn()
+        app.checkService()
+        assertTrue(app.maintenance)
+        assertTrue(app.maintenanceCovers)
+        app.moneyScreenAppeared()
+        assertFalse("un écran d'argent garde sa place, avec un bandeau", app.maintenanceCovers)
+        app.moneyScreenGone()
+
+        server.on("GET", "/api/app/v1/me", 200, """{"admin": true}""")
+        app.checkService()
+        assertFalse(app.maintenance)
+
+        server.on("GET", "/api/app/v1/config", 200, """{"min_version": "1.0.0", "channels": [], "maintenance": false}""")
+        app.checkService()
+        assertFalse(app.maintenance)
     }
 
     private fun refusal(block: suspend () -> Unit): String = runBlocking {
@@ -523,6 +579,65 @@ class ServerRepositoryTest {
              "device_id": 7, "new_device": true}
         """
     }
+
+    @Test
+    fun profilePhotoIsSentAsSignedJpeg() = runBlocking {
+        server.prepared()
+        repo.prepare()
+        vault.save(session)
+        server.on("PUT", "/api/app/v1/me/profile-photo", 200, """
+            {"profile_photo": {"photo": {"status": "pending"}, "rejected": null}}
+        """)
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3)
+
+        val state = repo.setProfilePhoto(jpeg)
+
+        assertEquals(ProfilePhotoState.Status.PENDING, state.status)
+        assertNull(state.refusal)
+        assertFalse(state.canDelete)
+        assertTrue(jpeg.contentEquals(server.rawBody.getValue("/api/app/v1/me/profile-photo")))
+        assertEquals("image/jpeg", server.header("/api/app/v1/me/profile-photo", "Content-Type"))
+        assertEquals("Bearer acc", server.header("/api/app/v1/me/profile-photo", "Authorization"))
+        assertNotNull(server.header("/api/app/v1/me/profile-photo", "X-Request-Signature"))
+    }
+
+    @Test
+    fun profilePhotoStateTellsTheRefusalReason() = runBlocking {
+        server.prepared()
+        repo.prepare()
+        vault.save(session)
+        server.on("GET", "/api/app/v1/me", 200, """
+            {"account_id": 1, "profile_photo": {"photo": null,
+             "rejected": {"reason_code": "face_mismatch", "decided_at": "2026-12-27T08:00:00"}}}
+        """)
+
+        val state = repo.profilePhotoState()
+
+        assertNull(state.status)
+        assertEquals(ProfilePhotoState.Refusal.FACE_MISMATCH, state.refusal)
+    }
+
+    @Test
+    fun profilePhotoIsReadAsBytesAndMissingMeansNone() = runBlocking {
+        server.prepared()
+        repo.prepare()
+        vault.save(session)
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0x00, 0x7F)
+        server.onBytes("GET", "/api/app/v1/me/profile-photo", 200, jpeg)
+        assertTrue(jpeg.contentEquals(repo.profilePhoto()))
+
+        server.on("GET", "/api/app/v1/me/profile-photo", 404, """{"detail": {"code": "photo_not_found"}}""")
+        assertNull(repo.profilePhoto())
+    }
+
+    @Test
+    fun providerCannotRemoveTheirPhoto() = runBlocking {
+        server.prepared()
+        repo.prepare()
+        vault.save(session)
+        server.on("DELETE", "/api/app/v1/me/profile-photo", 409, """{"detail": {"code": "provider_photo_required"}}""")
+        assertEquals("provider_photo_required", refusal { repo.removeProfilePhoto() })
+    }
 }
 
 /** Faux serveur : une réponse par méthode et chemin, et la trace des demandes. */
@@ -539,6 +654,14 @@ class FakeServer : HttpTransport {
     fun on(method: String, path: String, status: Int, json: String) {
         responses["$method $path"] = HttpResponse(status, json)
     }
+
+    /** Réponse faite d'octets (une photo). */
+    fun onBytes(method: String, path: String, status: Int, bytes: ByteArray) {
+        responses["$method $path"] = HttpResponse(status, bytes)
+    }
+
+    /** Les octets envoyés, par chemin, tels quels. */
+    val rawBody = mutableMapOf<String, ByteArray>()
 
     fun body(path: String) = JSONObject(body.getValue(path))
 
@@ -575,7 +698,10 @@ class FakeServer : HttpTransport {
         calls += "$method $path"
         this.headers[path] = headers
         queries[path] = uri.rawQuery
-        if (body != null) this.body[path] = String(body)
+        if (body != null) {
+            this.body[path] = String(body)
+            rawBody[path] = body
+        }
         return responses["$method $path"] ?: HttpResponse(404, """{"detail": {"code": "not_found"}}""")
     }
 }

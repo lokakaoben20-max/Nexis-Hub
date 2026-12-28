@@ -17,6 +17,7 @@ import os
 import httpx
 from dotenv import load_dotenv
 
+import lignes_devis
 from messages import MESSAGES, get_message
 
 load_dotenv()
@@ -58,6 +59,35 @@ async def admin_status(telegram_id: int) -> bool | None:
         return None
     answer = body.get("admin") if isinstance(body, dict) else None
     return answer if isinstance(answer, bool) else None
+
+
+# État du service (mode maintenance, backend/app/maintenance.py), gardé
+# quelques secondes : une seule lecture pour une rafale de messages.
+SERVICE_STATUS_TTL = 10.0
+_service_status: dict = {"at": None, "maintenance": False}
+
+
+async def under_maintenance(*, now: float | None = None) -> bool:
+    """NexisHub est-il en maintenance ? Faux si le backend ne répond pas
+    clairement : la demande suivante échouera alors proprement (« service
+    indisponible »), et un refus `maintenance` du backend reste traduit."""
+    import time
+
+    now = time.monotonic() if now is None else now
+    seen_at = _service_status["at"]
+    if seen_at is not None and now - seen_at < SERVICE_STATUS_TTL:
+        return _service_status["maintenance"]
+    try:
+        async with httpx.AsyncClient(timeout=5.0, headers=BACKEND_AUTH_HEADERS) as client:
+            response = await client.get(f"{BACKEND_BASE_URL}/api/service-status")
+            body = response.json() if response.status_code == 200 else None
+    except Exception:
+        return False
+    answer = body.get("maintenance") if isinstance(body, dict) else None
+    if not isinstance(answer, bool):
+        return False
+    _service_status.update(at=now, maintenance=answer)
+    return answer
 
 
 async def admin_telegram_ids() -> list[int]:
@@ -116,6 +146,37 @@ def on_terms_refused(listener) -> None:
         _terms_refused_listeners.append(listener)
 
 
+async def _send(
+    method: str, path: str, payload: dict | None, actor: int | None, idempotency_key: str | None = None
+) -> httpx.Response:
+    headers = dict(actor_headers(actor) if actor is not None else BACKEND_AUTH_HEADERS)
+    if idempotency_key is not None:
+        headers["Idempotency-Key"] = idempotency_key
+    try:
+        async with httpx.AsyncClient(timeout=10.0, headers=headers) as client:
+            return await client.request(method, f"{BACKEND_BASE_URL}{path}", json=payload)
+    except Exception as error:
+        raise BackendUnavailable(repr(error)) from error
+
+
+def _json_body(response: httpx.Response):
+    try:
+        return response.json()
+    except ValueError as error:
+        raise BackendUnavailable(f"réponse illisible ({response.status_code})") from error
+
+
+def _raise_refusal(response: httpx.Response, body, actor: int | None) -> None:
+    """Refus métier du backend (`detail.code`) → `MoneyRefused`."""
+    if response.status_code in (400, 402, 403, 404, 409, 422, 503):
+        detail = body.get("detail") if isinstance(body, dict) else None
+        if isinstance(detail, dict) and isinstance(detail.get("code"), str):
+            if actor is not None and detail["code"] in TERMS_REFUSALS:
+                for listener in _terms_refused_listeners:
+                    listener(actor)
+            raise MoneyRefused(detail["code"], detail.get("mission"), detail.get("money"), detail)
+
+
 async def _call(
     method: str,
     path: str,
@@ -130,25 +191,9 @@ async def _call(
     action, le backend ne la fait qu'une fois. Refus métier =
     `MoneyRefused(code)` ; injoignable ou réponse inattendue (sans aucune des
     clés `expect`) = `BackendUnavailable`."""
-    headers = dict(actor_headers(actor) if actor is not None else BACKEND_AUTH_HEADERS)
-    if idempotency_key is not None:
-        headers["Idempotency-Key"] = idempotency_key
-    try:
-        async with httpx.AsyncClient(timeout=10.0, headers=headers) as client:
-            response = await client.request(method, f"{BACKEND_BASE_URL}{path}", json=payload)
-    except Exception as error:
-        raise BackendUnavailable(repr(error)) from error
-    try:
-        body = response.json()
-    except ValueError as error:
-        raise BackendUnavailable(f"réponse illisible ({response.status_code})") from error
-    if response.status_code in (400, 403, 404, 409, 422, 503):
-        detail = body.get("detail") if isinstance(body, dict) else None
-        if isinstance(detail, dict) and isinstance(detail.get("code"), str):
-            if actor is not None and detail["code"] in TERMS_REFUSALS:
-                for listener in _terms_refused_listeners:
-                    listener(actor)
-            raise MoneyRefused(detail["code"], detail.get("mission"), detail.get("money"), detail)
+    response = await _send(method, path, payload, actor, idempotency_key)
+    body = _json_body(response)
+    _raise_refusal(response, body, actor)
     if response.status_code != 200 or not isinstance(body, dict) or not any(key in body for key in expect):
         raise BackendUnavailable(f"réponse inattendue ({response.status_code})")
     return body
@@ -218,9 +263,17 @@ async def preview_quote(mission_id: int, provider_telegram_id: int, lines: list[
 
 
 async def create_quote(
-    mission_id: int, provider_telegram_id: int, lines: list[dict], currency: str, delay_hours: int, message: str = ""
+    mission_id: int,
+    provider_telegram_id: int,
+    lines: list[dict],
+    currency: str,
+    delay_hours: int,
+    message: str = "",
+    findings: str | None = None,
 ) -> dict:
-    """Envoie les lignes ; le serveur calcule chaque ligne et le total."""
+    """Envoie les lignes ; le serveur calcule chaque ligne et le total.
+    `findings` : le constat du diagnostic, exigé avec le premier devis qui
+    le suit (le serveur le refuse sans diagnostic)."""
     payload = {
         "mission_id": mission_id,
         "lines": lines,
@@ -228,6 +281,8 @@ async def create_quote(
         "delay_hours": delay_hours,
         "message": message,
     }
+    if findings is not None:
+        payload["findings"] = findings
     return await _money_call("POST", "/api/bot/quotes", payload, actor=provider_telegram_id)
 
 
@@ -241,6 +296,16 @@ async def revise_quote(
 
 async def get_quote(quote_id: int, telegram_id: int) -> dict:
     return await _money_call("GET", f"/api/bot/quotes/{quote_id}", actor=telegram_id)
+
+
+async def get_quote_pdf(quote_id: int, telegram_id: int) -> tuple[bytes, str]:
+    """Le devis en PDF et le nom de son fichier, pour le client ou l'auteur."""
+    response = await _send("GET", f"/api/bot/quotes/{quote_id}/pdf", None, telegram_id)
+    if response.status_code != 200:
+        _raise_refusal(response, _json_body(response), telegram_id)
+    if response.status_code != 200 or not response.content.startswith(b"%PDF-"):
+        raise BackendUnavailable(f"réponse inattendue ({response.status_code})")
+    return response.content, lignes_devis.pdf_file_name(response.headers.get("Content-Disposition"))
 
 
 async def accept_quote(quote_id: int, client_telegram_id: int) -> dict:
@@ -278,6 +343,66 @@ async def fund_mission(mission_id: int, quote_id: int, client_telegram_id: int) 
     )
 
 
+# --- Diagnostic avant devis (backend/app/diagnostic.py) ----------------------
+# Le prix d'un diagnostic n'est jamais envoyé par le bot : le serveur le lit
+# dans le réglage du prestataire et le fige dans l'offre.
+
+
+async def my_diagnostic_choice(telegram_id: int) -> dict:
+    """Réglage du prestataire : {choice, fee_usd, min_fee_usd}."""
+    return (await _money_call("GET", "/api/me/provider-profile/diagnostic", actor=telegram_id, expect="diagnostic"))["diagnostic"]
+
+
+async def set_my_diagnostic_choice(telegram_id: int, choice: str, fee_usd: str | None = None) -> dict:
+    """Diagnostic offert, ou payant à `fee_usd` (texte décimal, 5 $ minimum)."""
+    payload = {"choice": choice} if fee_usd is None else {"choice": choice, "fee_usd": fee_usd}
+    return (
+        await _money_call("PUT", "/api/me/provider-profile/diagnostic", payload, actor=telegram_id, expect="diagnostic")
+    )["diagnostic"]
+
+
+async def create_diagnostic_offer(mission_id: int, provider_telegram_id: int) -> dict:
+    return await _money_call("POST", f"/api/bot/missions/{mission_id}/diagnostic-offers", actor=provider_telegram_id, expect="offer")
+
+
+async def get_diagnostic_offer(offer_id: int, client_telegram_id: int) -> dict:
+    return await _money_call("GET", f"/api/bot/diagnostic-offers/{offer_id}", actor=client_telegram_id, expect="offer")
+
+
+async def accept_diagnostic_offer(offer_id: int, client_telegram_id: int) -> dict:
+    """Choisit une offre de diagnostic offert (payante : 402)."""
+    return await _money_call("POST", f"/api/bot/diagnostic-offers/{offer_id}/accept", actor=client_telegram_id)
+
+
+async def pay_diagnostic_offer(offer_id: int, client_telegram_id: int) -> dict:
+    """Choisit et paie une offre payante avec le portefeuille."""
+    return await _money_call(
+        "POST", f"/api/bot/diagnostic-offers/{offer_id}/pay", {"method": "wallet"}, actor=client_telegram_id
+    )
+
+
+async def create_diagnostic_payment_intent(offer_id: int, phone: str, operator: str, client_telegram_id: int) -> dict:
+    """Mobile Money : l'offre est choisie quand l'agrégateur confirme l'argent."""
+    return await _money_call(
+        "POST",
+        f"/api/bot/diagnostic-offers/{offer_id}/payment-intents",
+        {"phone": phone, "operator": operator},
+        actor=client_telegram_id,
+    )
+
+
+async def reject_diagnostic_offer(offer_id: int, client_telegram_id: int) -> dict:
+    return await _money_call("POST", f"/api/bot/diagnostic-offers/{offer_id}/reject", actor=client_telegram_id)
+
+
+async def cancel_diagnostic(mission_id: int, client_telegram_id: int, outcome: str) -> dict:
+    """Annule le diagnostic avant l'arrivée (`cancel`), ou ne poursuit pas
+    après lui (`stop`)."""
+    return await _money_call(
+        "POST", f"/api/bot/missions/{mission_id}/diagnostic/cancel", {"outcome": outcome}, actor=client_telegram_id
+    )
+
+
 # --- Mobile Money réel (CONCEPTION_MOBILE_MONEY.md) --------------------------
 # Un paiement Mobile Money n'existe que confirmé par l'agrégateur : le bot
 # ouvre une intention de paiement et en affiche le statut, rien de plus.
@@ -311,8 +436,10 @@ async def create_payment_intent(mission_id: int, quote_id: int, phone: str, oper
     )
 
 
-async def refresh_payment_intent(intent_id: int) -> dict:
-    return await _money_call("POST", f"/api/bot/payment-intents/{intent_id}/refresh")
+async def refresh_payment_intent(intent_id: int, telegram_id: int) -> dict:
+    """Relit un paiement chez l'agrégateur, au nom de la personne qui paie
+    (le backend refuse tout autre que le payeur ou un admin)."""
+    return await _money_call("POST", f"/api/bot/payment-intents/{intent_id}/refresh", actor=telegram_id)
 
 
 async def _payout_call(method: str, path: str, actor: int, payload: dict | None = None, keys=("payout", "payouts")) -> dict:

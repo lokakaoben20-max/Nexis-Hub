@@ -58,6 +58,11 @@ final class ServerRepository: NexisRepository {
         cgu = (terms.version, terms.effectiveAt)
     }
 
+    func serviceInMaintenance() async throws -> Bool {
+        let config: ConfigBody = try await api.get("/config")
+        return config.maintenance ?? false
+    }
+
     func restoreSession() async -> Bool {
         guard api.session != nil else { return false }
         do {
@@ -125,6 +130,31 @@ final class ServerRepository: NexisRepository {
         return Profile(firstName: profile.firstName, lastName: profile.lastName ?? "",
                        phone: api.session?.phone ?? "", commune: profile.commune ?? "",
                        termsVersion: nil)
+    }
+
+    // MARK: Photo de profil
+
+    func profilePhotoState() async throws -> ProfilePhotoState {
+        let me: MeBody = try await api.get("/me", authorized: true)
+        return me.profilePhoto?.state ?? ProfilePhotoState()
+    }
+
+    func profilePhoto() async throws -> Data? {
+        do {
+            return try await api.file("/me/profile-photo")
+        } catch let refusal as NexisRefusal where refusal.code == "photo_not_found" {
+            return nil
+        }
+    }
+
+    func setProfilePhoto(_ jpeg: Data) async throws -> ProfilePhotoState {
+        let body: PhotoBody = try await api.signed("PUT", "/me/profile-photo", body: jpeg, contentType: "image/jpeg")
+        return body.profilePhoto?.state ?? ProfilePhotoState()
+    }
+
+    func removeProfilePhoto() async throws -> ProfilePhotoState {
+        let body: PhotoBody = try await api.signed("DELETE", "/me/profile-photo")
+        return body.profilePhoto?.state ?? ProfilePhotoState()
     }
 
     func updateProfile(firstName: String, lastName: String, commune: String) async throws -> Profile {
@@ -299,7 +329,9 @@ final class ServerRepository: NexisRepository {
     func providerHome() async throws -> ProviderHome { throw notYet() }
     func setInService(_ value: Bool) async throws { throw notYet() }
     func providerRequest(missionId: Int) async throws -> ProviderRequest { throw notYet() }
-    func sendQuote(missionId: Int, price: Money, slot: Date) async throws { throw notYet() }
+    func previewQuote(missionId: Int, draft: QuoteDraft) async throws -> QuotePreview { throw notYet() }
+    func sendQuote(missionId: Int, draft: QuoteDraft) async throws { throw notYet() }
+    func reviseQuote(missionId: Int, draft: QuoteDraft) async throws { throw notYet() }
     func providerJob(missionId: Int) async throws -> ProviderJob { throw notYet() }
     func setSharing(missionId: Int, _ value: Bool) async throws -> ProviderJob { throw notYet() }
     func leaveForJob(missionId: Int) async throws -> ProviderJob { throw notYet() }
@@ -345,7 +377,8 @@ final class ServerRepository: NexisRepository {
         return CatalogService(id: id, baseName: item.names["fr"] ?? id,
                               color: service.flatMap { colors[$0] } ?? 0x5B6475,
                               translations: item.names, service: service, serverKey: item.key,
-                              specialties: (specialties[item.key] ?? []).compactMap(Self.specialty))
+                              specialties: (specialties[item.key] ?? []).compactMap(Self.specialty),
+                              category: item.category)
     }
 
     /// Une spécialité sans mode que l'app connaît, ou dont la fiche est
@@ -362,12 +395,14 @@ final class ServerRepository: NexisRepository {
 
 private struct ConfigBody: Decodable {
     let channels: [String]
+    let maintenance: Bool?
 }
 
 private struct CatalogBody: Decodable {
     struct Item: Decodable {
         let key: String
         let names: [String: String]
+        let category: String?
     }
 
     struct Specialty: Decodable {
@@ -523,6 +558,36 @@ private struct MeBody: Decodable {
     let profile: ProfileBody?
     /// Admin NexisHub : le profil montre l'Espace équipe.
     let admin: Bool?
+    let profilePhoto: PhotoStateBody?
+
+    enum CodingKeys: String, CodingKey {
+        case profile, admin
+        case profilePhoto = "profile_photo"
+    }
+}
+
+/// `profile_photo` du serveur : la photo de la personne et le dernier refus.
+private struct PhotoStateBody: Decodable {
+    struct Photo: Decodable { let status: String }
+    struct Refusal: Decodable {
+        let reasonCode: String
+
+        enum CodingKeys: String, CodingKey { case reasonCode = "reason_code" }
+    }
+
+    let photo: Photo?
+    let rejected: Refusal?
+
+    var state: ProfilePhotoState {
+        ProfilePhotoState(status: photo.flatMap { ProfilePhotoState.Status(rawValue: $0.status) },
+                          refusal: rejected.map { ProfilePhotoState.Refusal(rawValue: $0.reasonCode) ?? .other })
+    }
+}
+
+private struct PhotoBody: Decodable {
+    let profilePhoto: PhotoStateBody?
+
+    enum CodingKeys: String, CodingKey { case profilePhoto = "profile_photo" }
 }
 
 private struct ConsoleLoginBody: Encodable {
@@ -660,6 +725,34 @@ private struct ConfirmationsBody: Decodable {
             }
         }
 
+        struct Rate: Decodable {
+            let newRate: String?
+            let currentRate: String?
+            let reason: String?
+
+            enum CodingKeys: String, CodingKey {
+                case reason
+                case newRate = "new_rate"
+                case currentRate = "current_rate"
+            }
+        }
+
+        struct HeldDiagnostic: Decodable {
+            let missionId: Int
+            let decision: String?
+            let clientName: String?
+            let providerName: String?
+            let amount: String?
+            let currency: String?
+
+            enum CodingKeys: String, CodingKey {
+                case decision, amount, currency
+                case missionId = "mission_id"
+                case clientName = "client_name"
+                case providerName = "provider_name"
+            }
+        }
+
         let unavailable: String?
         let payout: Payout?
         let dispute: Dispute?
@@ -667,9 +760,11 @@ private struct ConfirmationsBody: Decodable {
         let reason: String?
         let decision: String?
         let `switch`: String?
+        let rate: Rate?
+        let diagnostic: HeldDiagnostic?
 
         enum CodingKeys: String, CodingKey {
-            case unavailable, payout, dispute, intent, reason, decision
+            case unavailable, payout, dispute, intent, reason, decision, rate, diagnostic
             case `switch`
         }
 
@@ -699,6 +794,18 @@ private struct ConfirmationsBody: Decodable {
                 // Un interrupteur inconnu de cette version : rien à confirmer à l'aveugle.
                 guard let name = self.switch.flatMap(SwitchName.init(rawValue:)) else { return .unavailable }
                 return .switchOpen(name, reason: reason ?? "")
+            case "rate_set":
+                // Un taux illisible ne se confirme pas à l'aveugle.
+                guard let rate, let new = DollarRate(server: rate.newRate) else { return .unavailable }
+                let current = DollarRate(server: rate.currentRate)
+                guard rate.currentRate == nil || current != nil else { return .unavailable }
+                return .rate(new: new, current: current, reason: rate.reason ?? "")
+            case "diagnostic_held_decide":
+                guard let held = diagnostic, let amount = serverMoney(held.amount, held.currency),
+                      held.decision == "refund" || held.decision == "release" else { return .unavailable }
+                return .heldDiagnostic(refund: held.decision == "refund", missionId: held.missionId,
+                                       client: held.clientName ?? "", provider: held.providerName ?? "",
+                                       amount: amount)
             default:
                 return .unavailable
             }

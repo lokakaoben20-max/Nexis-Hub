@@ -506,7 +506,7 @@
     "modes": [
       "a_distance"
     ],
-    "diagnostic": "sans",
+    "diagnostic": "selon_besoin",
     "statut_produit": "catalogue_de_base"
   },
   {
@@ -517,7 +517,7 @@
     "modes": [
       "a_distance"
     ],
-    "diagnostic": "sans",
+    "diagnostic": "selon_besoin",
     "statut_produit": "catalogue_de_base"
   },
   {
@@ -528,7 +528,7 @@
     "modes": [
       "a_distance"
     ],
-    "diagnostic": "sans",
+    "diagnostic": "selon_besoin",
     "statut_produit": "catalogue_de_base"
   },
   {
@@ -539,7 +539,7 @@
     "modes": [
       "a_distance"
     ],
-    "diagnostic": "sans",
+    "diagnostic": "selon_besoin",
     "statut_produit": "catalogue_de_base"
   },
   {
@@ -550,7 +550,7 @@
     "modes": [
       "a_distance"
     ],
-    "diagnostic": "sans",
+    "diagnostic": "selon_besoin",
     "statut_produit": "catalogue_de_base"
   },
   {

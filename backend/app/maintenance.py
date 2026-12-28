@@ -17,7 +17,9 @@ Pendant la maintenance :
 - les délais qui font bouger de l'argent ou fermer une porte au client ne
   se déclenchent pas (`hold_running`) : libération automatique après 48 h,
   expiration des devis (72 h), exécution d'une décision de litige non
-  contestée (3 jours), expiration d'une proposition d'accord amiable (48 h).
+  contestée (3 jours), expiration d'une proposition d'accord amiable (48 h),
+  expiration d'une offre de diagnostic (72 h) et fin d'un diagnostic réservé
+  pas fait (24 h, backend/app/diagnostic.py).
 
 À la réouverture, dans la transaction qui rouvre (`extend_deadlines`),
 chacun de ces délais encore en cours au début de la maintenance est
@@ -37,7 +39,16 @@ from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
-from backend.app.models import SERVICE_SWITCH, BotMission, BotQuote, DisputeDecision, DisputeSettlementOffer, MoneySwitch
+from backend.app.models import (
+    SERVICE_SWITCH,
+    BotMission,
+    BotQuote,
+    DiagnosticOffer,
+    DisputeDecision,
+    DisputeSettlementOffer,
+    MissionDiagnostic,
+    MoneySwitch,
+)
 
 MAINTENANCE_CODE = "maintenance"
 
@@ -70,6 +81,8 @@ class Extension:
     quotes: int = 0
     decisions: int = 0
     offers: int = 0
+    diagnostics: int = 0
+    diagnostic_offers: int = 0
 
     def summary(self) -> str:
         minutes = int(self.duration.total_seconds() // 60)
@@ -78,7 +91,8 @@ class Extension:
         return (
             f"Délais en cours prolongés (maintenance de {length}) : "
             f"{self.releases} libération(s) automatique(s), {self.quotes} devis, "
-            f"{self.decisions} décision(s) de litige, {self.offers} proposition(s) d'accord."
+            f"{self.decisions} décision(s) de litige, {self.offers} proposition(s) d'accord, "
+            f"{self.diagnostics} diagnostic(s) réservé(s), {self.diagnostic_offers} offre(s) de diagnostic."
         )
 
 
@@ -94,7 +108,7 @@ def extend_deadlines(db: Session, cut_at: datetime, reopened_at: datetime) -> Ex
     transaction de la réouverture : ne valide rien elle-même. Appelée une
     seule fois par maintenance (`interrupteurs.switch` ne rouvre qu'un
     service coupé), donc jamais deux prolongations pour la même coupure."""
-    counts = {"releases": 0, "quotes": 0, "decisions": 0, "offers": 0}
+    counts = {"releases": 0, "quotes": 0, "decisions": 0, "offers": 0, "diagnostics": 0, "diagnostic_offers": 0}
 
     def push(rows, attribute: str, opened_at, key: str) -> None:
         for row in rows:
@@ -138,6 +152,29 @@ def extend_deadlines(db: Session, cut_at: datetime, reopened_at: datetime) -> Ex
         "expires_at",
         lambda offer: offer.proposed_at,
         "offers",
+    )
+    push(
+        # Diagnostic réservé pas encore fait : le prestataire n'a pas pu
+        # confirmer sa présence ni envoyer son diagnostic écrit.
+        db.query(MissionDiagnostic)
+        .filter(
+            MissionDiagnostic.ended_at.is_(None),
+            MissionDiagnostic.started_at.is_(None),
+            MissionDiagnostic.reported_at.is_(None),
+            MissionDiagnostic.deadline_at > cut_at,
+        )
+        .with_for_update(),
+        "deadline_at",
+        lambda row: row.booked_at,
+        "diagnostics",
+    )
+    push(
+        db.query(DiagnosticOffer)
+        .filter(DiagnosticOffer.status == "pending", DiagnosticOffer.valid_until > cut_at)
+        .with_for_update(),
+        "valid_until",
+        lambda offer: offer.created_at,
+        "diagnostic_offers",
     )
     db.flush()
     return Extension(duration=reopened_at - cut_at, **counts)

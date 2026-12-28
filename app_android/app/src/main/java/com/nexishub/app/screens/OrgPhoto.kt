@@ -59,53 +59,26 @@ fun OrgPhotoScreen(orgId: Int) {
     }
 }
 
+/** L'appareil photo et la galerie du téléphone, pour une photo de profil
+ * (personne ou entreprise). `onPicked` reçoit la photo choisie et, pour une
+ * photo prise, son fichier temporaire, à effacer après lecture. */
+internal class PhotoSources(val hasCamera: Boolean, val takePhoto: () -> Unit, val choosePhoto: () -> Unit)
+
 @Composable
-private fun OrgPhotoEditor(orgId: Int, name: String) {
-    val app = LocalApp.current
-    val flow = LocalFlow.current
-    val p = LocalPalette.current
+internal fun rememberPhotoSources(onPicked: (Uri, File?) -> Unit, onError: (String) -> Unit): PhotoSources {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
     var pendingCapture by remember { mutableStateOf<File?>(null) }
     val hasCamera = context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
-    val photo = app.orgPhoto(orgId)
-
-    fun readPhoto(uri: Uri, temporaryFile: File? = null) {
-        busy = true
-        error = null
-        scope.launch {
-            try {
-                val image = readPickedPhoto(context, uri, maxSide = 600)
-                if (image == null) {
-                    error = "orgFailed"
-                } else {
-                    app.setOrgPhoto(orgId, image.asImageBitmap())
-                }
-            } finally {
-                temporaryFile?.delete()
-                if (temporaryFile != null) pendingCapture = null
-                busy = false
-            }
-        }
-    }
-
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) readPhoto(uri)
+        if (uri != null) onPicked(uri, null)
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
         val file = pendingCapture
-        if (saved && file != null) {
-            readPhoto(Uri.fromFile(file), file)
-        } else {
-            file?.delete()
-            pendingCapture = null
-        }
+        pendingCapture = null
+        if (saved && file != null) onPicked(Uri.fromFile(file), file) else file?.delete()
     }
 
     fun launchCamera() {
-        error = null
         try {
             val folder = File(context.cacheDir, "org-photos")
             folder.mkdirs()
@@ -118,37 +91,75 @@ private fun OrgPhotoEditor(orgId: Int, name: String) {
         } catch (_: Exception) {
             pendingCapture?.delete()
             pendingCapture = null
-            error = "cameraMissing"
+            onError("cameraMissing")
         }
     }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) launchCamera() else error = "cameraDenied"
+        if (granted) launchCamera() else onError("cameraDenied")
     }
     DisposableEffect(Unit) {
         onDispose { pendingCapture?.delete() }
     }
+    return PhotoSources(
+        hasCamera = hasCamera,
+        takePhoto = {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                launchCamera()
+            } else {
+                permission.launch(Manifest.permission.CAMERA)
+            }
+        },
+        choosePhoto = {
+            try {
+                gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            } catch (_: Exception) {
+                onError("photoSendFailed")
+            }
+        },
+    )
+}
+
+@Composable
+private fun OrgPhotoEditor(orgId: Int, name: String) {
+    val app = LocalApp.current
+    val flow = LocalFlow.current
+    val p = LocalPalette.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val photo = app.orgPhoto(orgId)
+
+    val sources = rememberPhotoSources(
+        onPicked = { uri, temporaryFile ->
+            busy = true
+            error = null
+            scope.launch {
+                try {
+                    val image = readPickedPhoto(context, uri, maxSide = 600)
+                    if (image == null) {
+                        error = "orgFailed"
+                    } else {
+                        app.setOrgPhoto(orgId, image.asImageBitmap())
+                    }
+                } finally {
+                    temporaryFile?.delete()
+                    busy = false
+                }
+            }
+        },
+        onError = { error = it },
+    )
 
     FlowScaffold(
         app.t("orgPhotoRow"),
         onBack = flow::back,
         bottom = {
-            if (hasCamera) {
-                PrimaryButton(app.t("photoTake"), {
-                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                        launchCamera()
-                    } else {
-                        permission.launch(Manifest.permission.CAMERA)
-                    }
-                }, icon = Icons.Rounded.PhotoCamera, enabled = !busy)
+            if (sources.hasCamera) {
+                PrimaryButton(app.t("photoTake"), { error = null; sources.takePhoto() }, icon = Icons.Rounded.PhotoCamera, enabled = !busy)
             }
-            OutlineButton(app.t("photoChoose"), {
-                try {
-                    gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                } catch (_: Exception) {
-                    error = "orgFailed"
-                }
-            }, enabled = !busy, icon = Icons.Rounded.PhotoLibrary)
+            OutlineButton(app.t("photoChoose"), { error = null; sources.choosePhoto() }, enabled = !busy, icon = Icons.Rounded.PhotoLibrary)
             if (photo != null) {
                 OutlineButton(app.t("photoDelete"), {
                     app.setOrgPhoto(orgId, null)

@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
+from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.types import (
     CallbackQuery,
     InputRichBlockDetails,
@@ -76,6 +77,8 @@ class ProviderServiceRequest(StatesGroup):
 
 STATUS_LABELS = {
     "pending": "En attente",
+    "diagnostic_booked": "Diagnostic prévu",
+    "diagnosing": "Diagnostic en cours",
     "quoted": "Devis reçu",
     "confirmed": "Confirmée",
     "in_progress": "En cours",
@@ -297,9 +300,28 @@ async def afficher_missions_client(callback: CallbackQuery):
     await callback.message.edit_text(
         text,
         parse_mode="HTML",
-        reply_markup=clavier_client(lang),
+        reply_markup=clavier_missions_client(missions, lang),
     )
     await callback.answer()
+
+
+# Demandes dont le diagnostic peut encore se suivre : avant lui, pendant, ou
+# devis reçu après lui (le client peut alors ne pas poursuivre).
+DIAGNOSTIC_FOLLOWED_STATUSES = ("diagnostic_booked", "diagnosing", "quoted")
+
+
+def clavier_missions_client(missions: list, lang: str):
+    """Menu client, précédé d'un bouton par diagnostic à suivre."""
+    builder = InlineKeyboardBuilder()
+    for mission in missions:
+        if mission_value(mission, "diagnostic_booked") and mission_value(mission, "status") in DIAGNOSTIC_FOLLOWED_STATUSES:
+            builder.button(
+                text=get_message("button_my_diagnostic", lang, mission_id=mission_id(mission)),
+                callback_data=f"diag_view_{mission_id(mission)}",
+            )
+    builder.adjust(1)
+    builder.attach(InlineKeyboardBuilder.from_markup(clavier_client(lang)))
+    return builder.as_markup()
 
 
 @router.callback_query(F.data == "client_wallet")

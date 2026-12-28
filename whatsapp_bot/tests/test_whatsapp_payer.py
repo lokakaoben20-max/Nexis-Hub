@@ -101,7 +101,10 @@ def test_paying_with_the_wallet_debits_once_even_on_a_double_tap(bench, gateway)
             assert _mission(bench.main).payment_status == "paid_escrow"
             shown = await bench.tap(f"mis:{_mission(bench.main).mission_id}")
             assert get_message("wa_status_confirmed_paid", "fr") in shown[0].text
-            assert not [message for message in shown if message.kind == "button"]
+            # Plus rien à payer : seul le devis en PDF reste proposé.
+            assert [message.choices for message in shown if message.kind == "button"] == [
+                [(f"quote_pdf_{quote_id}", get_message("wa_btn_quote_pdf", "fr"))]
+            ]
 
     run(scenario)
 

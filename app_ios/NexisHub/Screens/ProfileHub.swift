@@ -466,6 +466,19 @@ struct ProfileSettingsSheet: View {
                             .tint(Nexis.muted)
                         }
                         .padding(.horizontal, 14).padding(.vertical, 6)
+                        divider
+                        HStack(spacing: 12) {
+                            NexisRowIcon(symbol: "speaker.wave.2")
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(app.t("moneySound")).font(.body(15, .medium)).foregroundStyle(Nexis.ink)
+                                Text(app.t("moneySoundSub")).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
+                            }
+                            Spacer(minLength: 8)
+                            Toggle(app.t("moneySound"), isOn: $app.moneySound)
+                                .labelsHidden()
+                                .onChange(of: app.moneySound) { _, on in if on { NexisSound.shared.moneySecured() } }
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 10)
                     }
                     if app.has(.notifications) {
                         group(app.t("notifications")) {

@@ -23,6 +23,9 @@ import com.nexishub.app.data.SelfieScript
 import com.nexishub.app.data.Texts
 import com.nexishub.app.data.ProofReview
 import com.nexishub.app.data.ProviderStatus
+import com.nexishub.app.data.QuoteDraft
+import com.nexishub.app.data.QuoteDraftLine
+import com.nexishub.app.screens.QuantityInput
 import com.nexishub.app.data.WorkProof
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -151,25 +154,6 @@ class PictogrammesTest {
     }
 
     @Test
-    fun threeQuickTapsInTheVoidOpenTheRequestButton() {
-        val detector = com.nexishub.app.screens.ConfusedTapDetector()
-        assertFalse(detector.onTap(0))
-        assertFalse(detector.onTap(1_000))
-        assertTrue(detector.onTap(2_000))
-        // La série repart de zéro après avoir ouvert le bouton.
-        assertFalse(detector.onTap(2_500))
-    }
-
-    @Test
-    fun slowTapsInTheVoidAreNotConfusion() {
-        val detector = com.nexishub.app.screens.ConfusedTapDetector()
-        assertFalse(detector.onTap(0))
-        assertFalse(detector.onTap(3_000))
-        assertFalse(detector.onTap(6_000))
-        assertFalse(detector.onTap(9_500))
-    }
-
-    @Test
     fun loaderShowsTenDistinctServiceIcons() {
         assertEquals(10, com.nexishub.app.ui.LOADER_ICONS.distinct().size)
     }
@@ -235,14 +219,57 @@ class FlowsTest {
         assertEquals(Money(30_000, Currency.CDF), dispute.clientAmount)
     }
 
+    private fun line(description: String, quantity: Long?, price: Money) = QuoteDraftLine(description, quantity, price)
+
     @Test
     fun quoteMustBePositiveAndSentOnce() = runBlocking {
         val repo = DemoRepository()
         val slot = repo.providerRequest(71).slotChoices.first()
-        assertEquals("price_must_be_positive", refusal { repo.sendQuote(71, Money(0, Currency.CDF), slot) })
-        repo.sendQuote(71, Money(25_000, Currency.CDF), slot)
+        val zero = QuoteDraft(Currency.CDF, listOf(line("Main d'œuvre", null, Money(0, Currency.CDF))), slot)
+        assertEquals("quote_line_price", refusal { repo.sendQuote(71, zero) })
+        assertEquals("quote_lines_empty", refusal { repo.sendQuote(71, QuoteDraft(Currency.CDF, emptyList(), slot)) })
+        val good = QuoteDraft(Currency.CDF, listOf(line("Main d'œuvre", null, Money(25_000, Currency.CDF))), slot)
+        repo.sendQuote(71, good)
         assertTrue(repo.providerRequest(71).quoted)
-        assertEquals("quote_already_sent", refusal { repo.sendQuote(71, Money(25_000, Currency.CDF), slot) })
+        assertEquals(1, repo.providerRequest(71).sentQuote?.version)
+        assertEquals("quote_already_sent", refusal { repo.sendQuote(71, good) })
+        repo.reviseQuote(71, good)
+        assertEquals(2, repo.providerRequest(71).sentQuote?.version)
+    }
+
+    @Test
+    fun quotePreviewAddsLinesAndCommissionLikeTheServer() = runBlocking {
+        val repo = DemoRepository()
+        val slot = repo.providerRequest(71).slotChoices.first()
+        val preview = repo.previewQuote(71, QuoteDraft(Currency.USD, listOf(
+            line("Câble 2,5 mm", 250, Money(1_250, Currency.USD)),
+            line("Main d'œuvre", null, Money(4_005, Currency.USD)),
+        ), slot))
+        assertEquals(listOf(Money(3_125, Currency.USD), Money(4_005, Currency.USD)), preview.lines.map { it.total })
+        assertEquals(Money(7_130, Currency.USD), preview.total)
+        assertEquals(Money(713, Currency.USD), preview.commission)
+        assertEquals(Money(6_417, Currency.USD), preview.net)
+        val francs = QuoteDraft(Currency.CDF, listOf(line("Sacs de ciment", 150, Money(3_333, Currency.CDF))), slot)
+        assertEquals("quote_line_price", refusal { repo.previewQuote(71, francs) })
+    }
+
+    @Test
+    fun receivedQuotesShowTheServerLines() = runBlocking {
+        val prisca = DemoRepository().quotes(52).first { it.id == 521 }
+        assertEquals(3, prisca.lines.size)
+        assertEquals(Money(25_000, Currency.CDF), prisca.price)
+        assertEquals("NXH-0052-D1", prisca.reference(52))
+    }
+
+    @Test
+    fun quantityInputReadsHundredths() {
+        assertEquals(QuantityInput.Parsed(null), QuantityInput.parse(""))
+        assertEquals(QuantityInput.Parsed(250L), QuantityInput.parse("2,5"))
+        assertNull(QuantityInput.parse("0"))
+        assertNull(QuantityInput.parse("1,234"))
+        assertEquals("2,5", QuantityInput.text(250, "fr"))
+        assertEquals("2.25", QuantityInput.text(225, "en"))
+        assertEquals("3", QuantityInput.text(300, "ln"))
     }
 
     @Test
@@ -263,7 +290,11 @@ class FlowsTest {
         assertEquals(com.nexishub.app.data.PresenceResult.CONFIRMED, repo.enterPresenceCode(61, " 2580 "))
         val job = repo.finishJob(61)
         assertTrue(com.nexishub.app.data.ProviderStep.FINISHED in job.steps)
-        assertEquals(Money(0, Currency.CDF), repo.providerHome().secured)
+        // « J'ai terminé » ne verse rien : l'argent reste sécurisé jusqu'à la
+        // confirmation du client ou la fin des 48 h.
+        assertEquals(null, job.releasedAt)
+        // Avec les 14 300 FC du diagnostic à faire (mission 62).
+        assertEquals(Money(39_300, Currency.CDF), repo.providerHome().secured)
     }
 }
 

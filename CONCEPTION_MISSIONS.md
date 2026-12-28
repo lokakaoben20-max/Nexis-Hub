@@ -39,6 +39,17 @@ Plan complet : `/mnt/project-files/socle/plan-socle-missions-devis-2026-11-06.md
   `quote_not_open`. Un devis accepté ne se refuse plus.
 - `GET /api/bot/quotes/{id}` : client de la mission, auteur du devis, admin.
   Pour tout autre : `quote_not_found` (404), comme un numéro inconnu.
+- `GET /api/bot/quotes/{id}/pdf` (`backend/app/devis_pdf.py`) : le même devis
+  en PDF, pour les mêmes personnes, dans la langue de qui le demande. Il ne
+  montre ni commission, ni net, ni identité du client. Il ne lit que des
+  faits figés à l'envoi (`bot_quotes.document_facts` : nom de l'auteur,
+  service, commune, date de validité promise, versions des conditions qu'il
+  avait acceptées) et les lignes du devis : un nom changé ensuite ne change
+  aucun PDF, deux lectures donnent le même fichier. Mise en page Typst
+  (`backend/app/pdf/devis.typ`), où un texte écrit par une personne arrive
+  comme une donnée, jamais comme du code. Bouton « Devis en PDF »
+  (`quote_pdf_<n>`) sur Telegram (client et prestataire) et WhatsApp (client).
+  Les devis d'entreprise (en-tête légal figé) attendent les comptes entreprises.
 - Paiement (wallet `POST /api/bot/missions/{id}/fund`, Mobile Money
   `POST /api/bot/missions/{id}/payment-intents`) : le canal n'envoie que le
   numéro du devis. Montant, devise, prestataire et urgence sont relus dans le
@@ -161,3 +172,112 @@ Conception : `/mnt/project-files/localisation/confirmation-arrivee-et-devis-sur-
   sur place, rappels au prestataire) ; zone d'arrivée automatique (suivi en
   route, backend hébergé) ; WhatsApp. En attendant le module B, l'arrivée
   confirmée démarre aussi les missions des services du module B.
+
+## Diagnostic avant devis (diagnostic offert, PR 1)
+
+Décisions de Ben du 11 et du 23 décembre 2026. Règles : `backend/app/diagnostic.py`.
+
+- **Qui en demande un.** L'indication de diagnostic de la spécialité, publiée
+  par l'équipe (`specialties.diagnostic_policy`) : « requis » = obligatoire,
+  aucun devis avant le diagnostic (`diagnostic_required`) ; « selon le
+  besoin » et « si panne » = au choix du prestataire (offre de diagnostic ou
+  devis direct) ; « sans » et « devis direct » = aucun. « Requis » et « selon
+  le besoin » valent aussi à distance (informatique, logiciels, graphisme).
+- **Réglage du prestataire** (`GET`/`PUT /api/me/provider-profile/diagnostic`) :
+  offert, ou payant à un prix en dollars d'au moins 5 $, pour toutes ses
+  spécialités, journalisé (`provider_diagnostic_changes`). Sans choix, pas
+  d'offre (`diagnostic_choice_required`).
+- **Offres** (`POST /api/bot/missions/{id}/diagnostic-offers`) : un
+  prestataire prévenu répond « je fais le diagnostic » ; le prix est copié de
+  son réglage, jamais reçu du canal. Une réponse par prestataire, devis ou
+  offre (`already_responded`). Valable 72 heures.
+- **Choix du client** (`POST /api/bot/diagnostic-offers/{id}/accept`, ou
+  `/reject`) : la mission passe à `diagnostic_booked`, le prestataire est
+  choisi, l'échéance de 24 heures commence (`mission_diagnostics`) ; les
+  autres offres et devis ouverts sont refusés. Sur place, le prestataire
+  choisi lit le lieu exact.
+- **Diagnostic fait.** Sur place : présence confirmée (code ou appui du
+  client), la mission passe à `diagnosing`. À distance : le diagnostic écrit,
+  c'est-à-dire le premier devis avec son constat (`findings`). Ensuite seul ce
+  prestataire chiffre ; son premier devis porte le constat. Un devis expiré
+  ramène la mission à `diagnosing`, pas aux réponses.
+- **Paiement du devis.** Inchangé (`ledger.fund_mission`). Sur place après
+  un diagnostic, la présence est déjà prouvée : le paiement démarre le
+  travail. Les frais de diagnostic s'ajoutent au devis (Ben, 11/12) : avec un
+  diagnostic offert, rien n'est ajouté.
+- **Fin sans diagnostic.** Pas fait 24 heures après le choix : la demande est
+  close (`cancelled`, tâche `diagnostics-echeances`, toutes les 10 minutes).
+  Sur place, le client annule tant que le prestataire n'a pas dit « je suis
+  arrivé » (`POST /api/bot/missions/{id}/diagnostic/cancel`). La même route
+  sert au client qui ne poursuit pas une fois le diagnostic fait (sur place
+  ou à distance), tant qu'aucun devis n'est payé : devis ouverts refusés,
+  demande close, prestataire prévenu (`client_stopped`). Le canal envoie ce
+  que le client a confirmé (`outcome` : `cancel` ou `stop`) ; si le
+  diagnostic a été fait entre-temps, rien n'est écrit
+  (`diagnostic_state_changed`) et la question est reposée. Une mission
+  réservée ne reprend plus d'offre d'un autre prestataire, et seuls le
+  client, l'équipe et le prestataire du diagnostic lisent le constat. « Ce n'est pas
+  lui » pendant un diagnostic offert : demande close, équipe prévenue, pas de
+  litige (aucun argent n'a bougé).
+
+## Diagnostic payant (PR 2)
+
+Décisions de Ben du 11/12, du 23/12 et du 24/12/2026. Règles :
+`backend/app/diagnostic.py` ; argent : `backend/app/ledger.py` (section
+« Diagnostic payant ») ; taux : `backend/app/taux.py`.
+
+- **Prix.** Le prix en dollars du prestataire est copié dans l'offre. Pour
+  une demande en francs : prix en dollars x taux réglé par l'équipe, arrondi
+  à la centaine de francs au-dessus, figé dans l'offre (`fee`, `fee_usd`,
+  `rate`) ; un nouveau taux ne change pas une offre déjà faite. Sans taux
+  réglé, aucune offre payante sur une demande en francs
+  (`diagnostic_rate_unavailable`) : le serveur ne devine jamais un taux.
+- **Taux.** Réglé dans la console (« Taux du dollar »), confirmé sur le
+  téléphone de l'admin (`rate_set`), journalisé (`exchange_rates`, une ligne
+  par réglage, avec l'admin et la raison). Bornes de bon sens 500 à 20 000 FC.
+- **Payer pour choisir.** Une offre payante ne se choisit qu'en la payant,
+  avant le diagnostic (`/accept` répond `diagnostic_payment_required`) :
+  portefeuille (`POST /api/bot/diagnostic-offers/{id}/pay`, réservation et
+  paiement dans la même transaction) ou Mobile Money
+  (`POST /api/bot/diagnostic-offers/{id}/payment-intents`, intention
+  `purpose = diagnostic` ; l'offre est choisie à l'arrivée de l'argent ; si
+  elle ne peut plus l'être, l'argent va au portefeuille du client, comme tout
+  paiement reçu en trop). L'échéance de 24 heures part du paiement.
+- **Séquestre à part.** L'argent attend sur un compte `diag_escrow` de la
+  mission, phases `diag_funding` et `diag_settlement`, sans commission
+  NexisHub. Le devis payé ensuite garde son propre séquestre : les frais du
+  diagnostic s'ajoutent au prix, ils n'en sont pas déduits.
+- **Versé au prestataire** au diagnostic fait : présence confirmée sur place
+  (code ou appui du client), ou diagnostic écrit envoyé à distance. Il reste
+  payé si le client ne poursuit pas.
+- **Remboursé au client** (sur son portefeuille) s'il annule sur place avant
+  « je suis arrivé », ou si rien n'est fait dans les 24 heures (tâche
+  `diagnostics-echeances`, suspendue en maintenance).
+- **« Ce n'est pas lui »** pendant un diagnostic payant : la demande est
+  close, l'argent reste bloqué et l'équipe tranche dans la console
+  (« Diagnostics bloqués ») : rembourser le client ou payer le prestataire,
+  confirmé sur le téléphone (`diagnostic_held_decide`). Un admin client ou
+  prestataire de la mission ne tranche pas (`admin_is_party`).
+- **Rapprochement.** Le séquestre du diagnostic doit égaler son paiement
+  tant qu'il n'est pas réglé, et zéro ensuite (`diagnostic_escrow_mismatch`).
+- **Téléphone des admins.** Les apps natives affichent « indisponible » pour
+  une décision qu'elles ne connaissent pas : la confirmation de ces deux
+  décisions arrive avec la PR des apps.
+
+### Diagnostic dans le bot Telegram et la Mini App (PR 3)
+
+- Prestataire : « 🔎 Mon diagnostic » dans son menu (et « Mon diagnostic » dans le profil de la Mini App) règle offert ou payant, prix tapé en dollars, vérifié par le serveur. À « J'accepte » sur une alerte, le bot lit la politique de la mission : obligatoire = seulement « Proposer le diagnostic » ; au choix = diagnostic ou « Envoyer un devis directement » ; sans = devis habituel. Sans réglage, il le choisit puis propose.
+- Après le diagnostic (`diagnostic_report_<mission>`), le constat d'abord, puis le devis habituel ; le constat part avec le premier devis et s'affiche sur l'écran « Vérifiez ». Constat déjà envoyé : directement le devis.
+- Client : « Choisir ce prestataire » choisit une offre offerte ; payante, écran de paiement (portefeuille, ou Mobile Money : l'offre n'est choisie qu'à l'arrivée de l'argent). « Mes demandes » montre un bouton par diagnostic à suivre : constat, annulation sur place avant l'arrivée (remboursée si payée), « Ne pas poursuivre » une fois le diagnostic fait. Le bot n'envoie jamais de prix.
+- WhatsApp (clients) : ci-dessous. Apps natives : PR 4.
+
+### Diagnostic côté client WhatsApp (PR 3b)
+
+`whatsapp_bot/diagnostic.py`. Mêmes règles et mêmes routes que Telegram ; aucun prix n'est envoyé, chaque écriture porte le wamid du message.
+
+- « Mes demandes » montre une carte par proposition ouverte (prestataire, avis, prix ou « offert »), ou le diagnostic réservé : état, constat entier, code de présence. La notification d'une proposition porte les mêmes boutons (`diagnostic_accept_<n>`, `diagnostic_reject_<n>`).
+- « Choisir » réserve une proposition offerte ; payante, la carte de paiement propose Mobile Money, et le portefeuille s'il suffit. Le prestataire n'est choisi qu'à l'arrivée de l'argent.
+- Avant l'arrivée du prestataire sur place : « Annuler » (remboursé si payé). Diagnostic fait : « Ne pas poursuivre ». Une confirmation est demandée dans les deux cas.
+- « Ce n'est pas lui » pendant un diagnostic annonce que la demande sera close ; l'argent d'un diagnostic payé reste bloqué jusqu'à la décision de l'équipe.
+- Ancien bouton (« Choisir », portefeuille, « Vérifier ») après la fin du diagnostic : la demande est montrée avec le sort réel de l'argent, jamais « payé, argent bloqué ».
+- Devis payé alors que le travail démarre aussitôt (à distance, ou après un diagnostic sur place) : le message ne dit plus que le prestataire « peut venir ».

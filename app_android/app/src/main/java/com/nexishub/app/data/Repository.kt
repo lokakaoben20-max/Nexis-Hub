@@ -10,7 +10,7 @@ import java.time.ZoneId
  *
  * Deux implémentations : la démonstration (données fictives, aucun appel
  * réseau, aucun argent) et `ServerRepository`, branchée à /api/app/v1. */
-interface NexisRepository {
+interface NexisRepository : DiagnosticRepository {
     /** Ce que ce dépôt sait vraiment faire. Un écran dont la fonction n'y est
      * pas est masqué : jamais de données fictives à côté de vraies données. */
     val features: Set<AppFeature>
@@ -34,6 +34,10 @@ interface NexisRepository {
     /** Charge ce qui sert avant la connexion (canaux, communes, version des
      * CGU). À rappeler si une liste est vide : le réseau a pu manquer. */
     suspend fun prepare()
+
+    /** NexisHub est-il en maintenance (interrupteur « service » de l'équipe) ?
+     * Lu à l'ouverture, au retour dans l'app et par « Réessayer ». */
+    suspend fun serviceInMaintenance(): Boolean
 
     /** Reprend la session gardée sur ce téléphone. Vrai si elle est valable. */
     suspend fun restoreSession(): Boolean
@@ -62,6 +66,19 @@ interface NexisRepository {
     suspend fun signOut()
 
     suspend fun profile(): Profile
+
+    /** État de la photo de profil de la personne. */
+    suspend fun profilePhotoState(): ProfilePhotoState
+
+    /** Le fichier de sa photo (JPEG), ou nul sans photo. */
+    suspend fun profilePhoto(): ByteArray?
+
+    /** Nouvelle photo (JPEG). Elle remplace la précédente ; celle d'un
+     * prestataire attend l'équipe. */
+    suspend fun setProfilePhoto(jpeg: ByteArray): ProfilePhotoState
+
+    /** Retire la photo. Refusé pour un prestataire (`provider_photo_required`). */
+    suspend fun removeProfilePhoto(): ProfilePhotoState
     suspend fun wallet(): Wallet
     suspend fun missions(): List<Mission>
     suspend fun movements(): List<Movement>
@@ -200,9 +217,20 @@ interface NexisRepository {
     suspend fun setInService(value: Boolean)
     suspend fun providerRequest(missionId: Int): ProviderRequest
 
-    /** Envoie un devis. Le serveur refuse un prix nul ou négatif, ou une
-     * mission qui n'est plus ouverte. */
-    suspend fun sendQuote(missionId: Int, price: Money, slot: Instant)
+    /** Calcule le devis sans rien envoyer (« Vérifier le devis ») : totaux des
+     * lignes, total, commission NexisHub et net du prestataire. L'app
+     * n'additionne jamais elle-même. */
+    suspend fun previewQuote(missionId: Int, draft: QuoteDraft): QuotePreview
+
+    /** Envoie un devis en lignes. Le serveur refuse une ligne invalide, un
+     * devis sans ligne ou de plus de 30 lignes, ou une mission qui n'est plus
+     * ouverte. */
+    suspend fun sendQuote(missionId: Int, draft: QuoteDraft)
+
+    /** Corrige le devis envoyé : une nouvelle version remplace l'ancienne, que
+     * le client ne peut plus accepter. Refusé une fois le devis accepté ou
+     * refusé, ou après 5 versions. */
+    suspend fun reviseQuote(missionId: Int, draft: QuoteDraft)
     suspend fun providerJob(missionId: Int): ProviderJob
     suspend fun setSharing(missionId: Int, value: Boolean): ProviderJob
 
@@ -307,6 +335,8 @@ class DemoRepository(
 
     override suspend fun prepare() = Unit
 
+    override suspend fun serviceInMaintenance(): Boolean = demoMaintenance
+
     /** Démonstration : aucune session ne survit à l'app. */
     override suspend fun restoreSession(): Boolean = false
 
@@ -363,17 +393,36 @@ class DemoRepository(
 
     override suspend fun profile(): Profile = registered[activePhone] ?: sampleProfile
 
+    // Démonstration : la photo reste dans l'app tant qu'elle tourne, comme
+    // une photo de personne qui n'est pas prestataire.
+    private var demoPhoto: ByteArray? = null
+
+    override suspend fun profilePhotoState(): ProfilePhotoState =
+        ProfilePhotoState(status = if (demoPhoto == null) null else ProfilePhotoState.Status.UNCHECKED)
+
+    override suspend fun profilePhoto(): ByteArray? = demoPhoto
+
+    override suspend fun setProfilePhoto(jpeg: ByteArray): ProfilePhotoState {
+        demoPhoto = jpeg
+        return profilePhotoState()
+    }
+
+    override suspend fun removeProfilePhoto(): ProfilePhotoState {
+        demoPhoto = null
+        return profilePhotoState()
+    }
+
     private fun store(profile: Profile) {
         if (isSample) sampleProfile = profile else registered[activePhone] = profile
     }
 
     override suspend fun wallet(): Wallet = if (!isSample) Wallet.EMPTY else Wallet(
         available = mapOf(
-            Currency.CDF to Money(45_000 - festivalPaid(Currency.CDF), Currency.CDF),
+            Currency.CDF to Money(45_000 - festivalPaid(Currency.CDF) - diagnosticPaid(Currency.CDF), Currency.CDF),
             Currency.USD to Money(1_250 - festivalPaid(Currency.USD), Currency.USD),
         ),
         secured = mapOf(
-            Currency.CDF to Money(35_000 + festivalSecured(Currency.CDF), Currency.CDF),
+            Currency.CDF to Money(35_000 + festivalSecured(Currency.CDF) + diagnosticHeld(Currency.CDF), Currency.CDF),
             Currency.USD to Money(500 + festivalSecured(Currency.USD), Currency.USD),
         ),
     )
@@ -382,8 +431,14 @@ class DemoRepository(
         now.minus(Duration.ofMinutes(minutes).plusHours(hours).plusDays(days))
 
     private fun quote(id: Int, name: String, initials: String, color: Long,
-                      rating: Double, reviews: Int, price: Money, slot: Instant) =
-        Quote(id, name, initials, color, rating, reviews, price, slot)
+                      rating: Double, reviews: Int, price: Money, slot: Instant,
+                      lines: List<QuoteDraftLine>? = null): Quote {
+        val drafted = lines ?: listOf(QuoteDraftLine("Travail complet", null, price))
+        val computed = drafted.map { DemoQuoteMath.line(it) }
+        return Quote(id, name, initials, color, rating, reviews,
+            Money(computed.sumOf { it.total.minorUnits }, price.currency), slot,
+            lines = computed, validUntil = ago(hours = 3).plus(Duration.ofHours(72)))
+    }
 
     /** Le prochain jour de la semaine à cette heure (jamais aujourd'hui). */
     private fun next(day: DayOfWeek, hour: Int): Instant {
@@ -413,6 +468,9 @@ class DemoRepository(
                 payment = PaymentState.BLOCKED, amount = Money(30_000, Currency.CDF), providerName = "Patrick B.", at = ago(days = 4)),
             Mission(53, Service.ELECTRICITE, commune = "Ngaliema", status = MissionStatus.PENDING,
                 payment = PaymentState.NONE, at = ago(minutes = 30)),
+            Mission(54, Service.CLIMATISATION, commune = "Lingwala", status = MissionStatus.PENDING,
+                payment = PaymentState.NONE, at = ago(minutes = 25), detail = "Climatiseur qui coule", wanted = "Aujourd'hui",
+                diagnosticOffers = 3),
             Mission(41, Service.PLOMBERIE, commune = "Gombe", status = MissionStatus.COMPLETED,
                 payment = PaymentState.RELEASED, amount = Money(4_500, Currency.USD), providerName = "Jean M.", at = ago(days = 2),
                 rated = true, providerRating = 4.8, providerReviews = 92),
@@ -448,8 +506,17 @@ class DemoRepository(
     private val quotesByMission: Map<Int, List<Quote>> by lazy {
         mapOf(
             52 to listOf(
-                quote(521, "Prisca K.", "PK", 0xFF494C95, 4.9, 128, Money(25_000, Currency.CDF), next(DayOfWeek.SATURDAY, 9)),
-                quote(522, "Joël M.", "JM", 0xFF1E7A5C, 4.7, 64, Money(22_000, Currency.CDF), next(DayOfWeek.SATURDAY, 10)),
+                quote(521, "Prisca K.", "PK", 0xFF494C95, 4.9, 128, Money(25_000, Currency.CDF), next(DayOfWeek.SATURDAY, 9),
+                    lines = listOf(
+                        QuoteDraftLine("Main d'œuvre, 3 pièces", null, Money(18_000, Currency.CDF)),
+                        QuoteDraftLine("Produits d'entretien", 200, Money(2_500, Currency.CDF)),
+                        QuoteDraftLine("Déplacement", null, Money(2_000, Currency.CDF)),
+                    )),
+                quote(522, "Joël M.", "JM", 0xFF1E7A5C, 4.7, 64, Money(22_000, Currency.CDF), next(DayOfWeek.SATURDAY, 10),
+                    lines = listOf(
+                        QuoteDraftLine("Main d'œuvre", null, Money(17_000, Currency.CDF)),
+                        QuoteDraftLine("Produits d'entretien", null, Money(5_000, Currency.CDF)),
+                    )),
                 quote(523, "Aline L.", "AL", 0xFFC98200, 4.6, 31, Money(28_000, Currency.CDF), next(DayOfWeek.SATURDAY, 8)),
             ),
         )
@@ -462,10 +529,11 @@ class DemoRepository(
 
     /** Capture « notifications-offline » : le réseau manque. */
     private var demoOffline = false
+    private var demoMaintenance = false
 
     override suspend fun missions(): List<Mission> =
         if (demoNoMissions) emptyList()
-        else requested[activePhone].orEmpty().map(::festivalView) + if (isSample) sampleMissions.toList() else emptyList()
+        else requested[activePhone].orEmpty().map(::festivalView) + if (isSample) sampleMissions.map(::diagnosticView) else emptyList()
 
     // --- Parcours de démonstration (festival) ---
     // Une demande faite dans l'app reçoit seule trois devis, puis, une fois payée,
@@ -529,7 +597,9 @@ class DemoRepository(
         val view = festivalView(it)
         view.status in setOf(MissionStatus.PENDING, MissionStatus.CONFIRMED, MissionStatus.IN_PROGRESS) ||
             (view.status == MissionStatus.QUOTED && view.quotesCount == 0)
-    }
+    } || (isSample && sampleMissions.map(::diagnosticView).any {
+        it.status == MissionStatus.DIAGNOSTIC_BOOKED || it.status == MissionStatus.DIAGNOSING
+    })
 
     /** Remet la démonstration à zéro : demandes, paiements et solde d'origine. */
     fun resetDemo() {
@@ -537,6 +607,13 @@ class DemoRepository(
         festivalPaidAt.clear()
         festivalConfirmed.clear()
         festivalChosen.clear()
+        demoBookings.keys.forEach { id ->
+            sampleMissions.firstOrNull { it.id == id }?.let {
+                replace(it.copy(status = MissionStatus.PENDING, payment = PaymentState.NONE, amount = null, providerName = null,
+                    chosen = null, steps = emptyMap(), quotesCount = 0))
+            }
+        }
+        demoBookings.clear()
         nextRequestId = 1000
     }
 
@@ -554,20 +631,20 @@ class DemoRepository(
      * un service tout juste approuvé apparaît. */
     override suspend fun serviceCatalog(): List<CatalogService> = listOf(
         CatalogService("plomberie", "Plomberie", 0xFF0350E6, service = Service.PLOMBERIE,
-            lastRequested = if (isSample) ago(days = 2) else null, specialties = demoPlumbing),
+            lastRequested = if (isSample) ago(days = 2) else null, specialties = demoPlumbing, category = "Maison"),
         CatalogService("nettoyage", "Nettoyage", 0xFF1E8A4C, service = Service.NETTOYAGE,
-            lastRequested = if (isSample) ago(days = 6) else null),
-        CatalogService("electricite", "Électricité", 0xFFC98200, service = Service.ELECTRICITE, recommended = true),
-        CatalogService("climatisation", "Climatisation", 0xFF0A84D6, service = Service.CLIMATISATION),
+            lastRequested = if (isSample) ago(days = 6) else null, category = "Maison"),
+        CatalogService("electricite", "Électricité", 0xFFC98200, service = Service.ELECTRICITE, recommended = true, category = "Maison"),
+        CatalogService("climatisation", "Climatisation", 0xFF0A84D6, service = Service.CLIMATISATION, category = "Maison"),
         CatalogService("informatique", "Informatique", 0xFF021937, service = Service.INFORMATIQUE,
-            specialties = demoComputing),
+            specialties = demoComputing, category = "Digital"),
         CatalogService("peinture", "Peinture", 0xFFB4531A,
-            translations = mapOf("en" to "Painting", "ln" to "Kopakola langi"), isNew = true),
-        CatalogService("coiffure", "Coiffure", 0xFFC2416B, service = Service.COIFFURE),
-        CatalogService("graphisme", "Graphisme", 0xFF494C95, service = Service.GRAPHISME),
-        CatalogService("jardinage", "Jardinage", 0xFF4F8A10, service = Service.JARDINAGE),
+            translations = mapOf("en" to "Painting", "ln" to "Kopakola langi"), isNew = true, category = "Maison"),
+        CatalogService("coiffure", "Coiffure", 0xFFC2416B, service = Service.COIFFURE, category = "Beauté"),
+        CatalogService("graphisme", "Graphisme", 0xFF494C95, service = Service.GRAPHISME, category = "Digital"),
+        CatalogService("jardinage", "Jardinage", 0xFF4F8A10, service = Service.JARDINAGE, category = "Maison"),
         CatalogService("demenagement", "Déménagement", 0xFF2B6CB0,
-            translations = mapOf("en" to "Moving", "ln" to "Kokende kofanda esika mosusu"), isNew = true),
+            translations = mapOf("en" to "Moving", "ln" to "Kokende kofanda esika mosusu"), isNew = true, category = "Maison"),
     )
 
     /** Aperçu : quelques spécialités du catalogue proposé, pour montrer le
@@ -754,6 +831,7 @@ class DemoRepository(
             if (mission.status != MissionStatus.PENDING) return festivalQuotes(mission).sortedByDescending { it.rating }
             return emptyList()
         }
+        diagnosticQuote(missionId)?.let { return listOf(it) }
         return quotesByMission[missionId].orEmpty().sortedByDescending { it.rating }
     }
 
@@ -793,8 +871,7 @@ class DemoRepository(
 
     override suspend fun pay(missionId: Int, quoteId: Int, operator: MobileOperator): Mission {
         val mission = mission(missionId)
-        val quote = if (isFestival(missionId)) quotes(missionId).firstOrNull { it.id == quoteId }
-        else quotesByMission[missionId]?.firstOrNull { it.id == quoteId }
+        val quote = quotes(missionId).firstOrNull { it.id == quoteId }
         val account = payAccounts().firstOrNull { it.operator == operator && it.maskedNumber != null }
         if (mission.status != MissionStatus.QUOTED || quote == null || account == null) throw NexisRefusal("payment_refused")
         // Démonstration : l'opérateur accepte après quelques secondes.
@@ -886,6 +963,11 @@ class DemoRepository(
                 "Petit jardin devant la maison : tondre et tailler la haie.",
                 wanted = "Dimanche", photos = 1, receivedAt = ago(minutes = 12),
                 slotChoices = listOf(next(DayOfWeek.SUNDAY, 9), next(DayOfWeek.SUNDAY, 14))),
+            ProviderRequest(73, Service.PLOMBERIE, "Gombe", "Aujourd'hui · fuite sous l'évier",
+                "L'eau coule sous l'évier de la cuisine depuis ce matin.",
+                wanted = "Aujourd'hui", photos = 2, receivedAt = ago(minutes = 6),
+                slotChoices = listOf(next(DayOfWeek.MONDAY, 9), next(DayOfWeek.MONDAY, 14)),
+                diagnostic = RequestDiagnostic(DiagnosticPolicy.REQUIRED)),
         )
     }
 
@@ -895,11 +977,15 @@ class DemoRepository(
                 "Limete, 7e rue · près de l'école", Money(25_000, Currency.CDF),
                 steps = mapOf(ProviderStep.CLIENT_PAID to ago(minutes = 40), ProviderStep.LEFT_HOME to ago(minutes = 12)),
                 sharing = true),
+            ProviderJob(62, Service.ELECTRICITE, "Kintambo", "David L.", "DL", 0xFF494C95,
+                "Kintambo, avenue Kasa-Vubu 18", Money(14_300, Currency.CDF),
+                steps = mapOf(ProviderStep.CLIENT_PAID to ago(minutes = 15)),
+                diagnostic = JobDiagnostic(Money(14_300, Currency.CDF))),
         )
     }
 
     override suspend fun providerHome(): ProviderHome {
-        val securedFrancs = jobs.filter { ProviderStep.FINISHED !in it.steps && it.amount.currency == Currency.CDF }
+        val securedFrancs = jobs.filter { it.releasedAt == null && it.amount.currency == Currency.CDF }
             .sumOf { it.amount.minorUnits }
         return ProviderHome(inService, listOf("Limete", "Gombe"), Money(120_000, Currency.CDF),
             Money(securedFrancs, Currency.CDF),
@@ -912,13 +998,38 @@ class DemoRepository(
     override suspend fun providerRequest(missionId: Int): ProviderRequest =
         requests.firstOrNull { it.missionId == missionId } ?: throw NexisRefusal("mission_not_open")
 
-    override suspend fun sendQuote(missionId: Int, price: Money, slot: Instant) {
+    override suspend fun previewQuote(missionId: Int, draft: QuoteDraft): QuotePreview {
+        checkDiagnostic(providerRequest(missionId), draft)
+        return DemoQuoteMath.preview(draft)
+    }
+
+    override suspend fun sendQuote(missionId: Int, draft: QuoteDraft) {
         val index = requests.indexOfFirst { it.missionId == missionId }
         if (index < 0) throw NexisRefusal("mission_not_open")
         if (requests[index].quoted) throw NexisRefusal("quote_already_sent")
-        if (price.minorUnits <= 0) throw NexisRefusal("price_must_be_positive")
-        if (!slot.isAfter(Instant.now())) throw NexisRefusal("slot_in_the_past")
-        requests[index] = requests[index].copy(quoted = true)
+        checkDiagnostic(requests[index], draft)
+        DemoQuoteMath.preview(draft)
+        if (!draft.slot.isAfter(Instant.now())) throw NexisRefusal("slot_in_the_past")
+        val asked = requests[index].diagnostic
+        // Le constat part avec ce premier devis : une correction ne le redonne pas.
+        requests[index] = requests[index].copy(
+            quoted = true, sentQuote = SentQuote(1, 1, draft.copy(findings = null)),
+            diagnostic = asked?.copy(needsFindings = false),
+        )
+        if (asked?.needsFindings == true) {
+            save(providerJob(missionId).let { it.copy(steps = it.steps + (ProviderStep.FINISHED to Instant.now())) })
+        }
+    }
+
+    override suspend fun reviseQuote(missionId: Int, draft: QuoteDraft) {
+        val index = requests.indexOfFirst { it.missionId == missionId }
+        if (index < 0) throw NexisRefusal("mission_not_open")
+        val sent = requests[index].sentQuote ?: throw NexisRefusal("quote_not_revisable")
+        checkDiagnostic(requests[index], draft)
+        if (sent.version >= 5) throw NexisRefusal("quote_versions_exhausted")
+        DemoQuoteMath.preview(draft)
+        if (!draft.slot.isAfter(Instant.now())) throw NexisRefusal("slot_in_the_past")
+        requests[index] = requests[index].copy(sentQuote = SentQuote(sent.number, sent.version + 1, draft))
     }
 
     override suspend fun providerJob(missionId: Int): ProviderJob =
@@ -955,16 +1066,173 @@ class DemoRepository(
             save(job.copy(codeAttemptsLeft = left))
             return if (left == 0) PresenceResult.LOCKED else PresenceResult.WRONG_CODE
         }
-        save(job.copy(steps = job.steps + (ProviderStep.ARRIVED to Instant.now())))
+        val arrived = job.copy(steps = job.steps + (ProviderStep.ARRIVED to Instant.now()))
+        save(if (job.diagnostic == null) arrived else diagnosticStarted(arrived))
         return PresenceResult.CONFIRMED
     }
 
     override suspend fun finishJob(missionId: Int): ProviderJob {
         val job = providerJob(missionId)
+        if (job.diagnostic != null) throw NexisRefusal("diagnostic_not_a_job")
         if (ProviderStep.ARRIVED !in job.steps) throw NexisRefusal("arrival_not_confirmed")
         if (ProviderStep.FINISHED in job.steps) return job
         return save(job.copy(steps = job.steps + (ProviderStep.FINISHED to Instant.now())))
     }
+
+    // --- Diagnostic (fictif, mêmes règles que backend/app/diagnostic.py) ---
+
+    private var myDiagnostic: DiagnosticChoice? = DiagnosticChoice.Paid(Money(500, Currency.USD))
+
+    /** Le diagnostic choisi par le client de l'aperçu, et quand. */
+    private val demoBookings = mutableMapOf<Int, Pair<DiagnosticOffer, Instant>>()
+
+    /** Prix des diagnostics payés par le client de l'aperçu, sans les remboursés. */
+    private fun diagnosticPaid(currency: Currency): Long = demoBookings
+        .filterKeys { id -> sampleMissions.first { it.id == id }.payment != PaymentState.REFUNDED }
+        .values.mapNotNull { it.first.fee }.filter { it.currency == currency }.sumOf { it.minorUnits }
+
+    /** La part encore gardée par NexisHub : payée, diagnostic pas fait. */
+    private fun diagnosticHeld(currency: Currency): Long = demoBookings
+        .filterKeys { id -> sampleMissions.first { it.id == id }.payment != PaymentState.REFUNDED }
+        .values.filter { (_, at) -> diagnosticNow().isBefore(at.plus(DiagnosticStory.DONE_AFTER)) }
+        .mapNotNull { it.first.fee }.filter { it.currency == currency }.sumOf { it.minorUnits }
+
+    /** Captures de la CI : l'heure du diagnostic arrêtée sur l'état montré. */
+    private var frozenDiagnostic: Instant? = null
+    private fun diagnosticNow(): Instant = frozenDiagnostic ?: clock()
+
+    override suspend fun diagnosticChoice(): DiagnosticChoice? = myDiagnostic
+
+    override suspend fun setDiagnosticChoice(choice: DiagnosticChoice) {
+        if (choice is DiagnosticChoice.Paid && !DiagnosticRules.allows(choice.fee)) throw NexisRefusal("diagnostic_fee_invalid")
+        myDiagnostic = choice
+    }
+
+    override suspend fun diagnosticFee(missionId: Int): Money? {
+        providerRequest(missionId)
+        return (myDiagnostic as? DiagnosticChoice.Paid)?.let { DemoDiagnosticMath.inFrancs(it.fee) }
+    }
+
+    override suspend fun offerDiagnostic(missionId: Int) {
+        val index = requests.indexOfFirst { it.missionId == missionId }
+        val asked = requests.getOrNull(index)?.diagnostic ?: throw NexisRefusal("diagnostic_not_expected")
+        if (myDiagnostic == null) throw NexisRefusal("diagnostic_choice_required")
+        if (asked.proposed || asked.needsFindings || requests[index].quoted) throw NexisRefusal("diagnostic_already_offered")
+        requests[index] = requests[index].copy(diagnostic = asked.copy(proposed = true))
+    }
+
+    /** Un devis respecte-t-il le diagnostic de la demande ? */
+    private fun checkDiagnostic(request: ProviderRequest, draft: QuoteDraft) {
+        if (!request.quoteOpen) throw NexisRefusal("diagnostic_required")
+        if (request.diagnostic?.needsFindings == true) {
+            if (draft.findings?.let(DiagnosticRules::findings) == null) throw NexisRefusal("diagnostic_findings_invalid")
+        } else if (draft.findings != null) {
+            throw NexisRefusal("diagnostic_findings_not_expected")
+        }
+    }
+
+    /** Arrivée confirmée : le diagnostic est payé, et le devis s'ouvre. */
+    private fun diagnosticStarted(job: ProviderJob): ProviderJob {
+        requests.add(0, ProviderRequest(job.missionId, job.service, job.commune, "Panne dans le salon",
+            "Les prises du salon ne marchent plus depuis hier soir.",
+            wanted = "Cette semaine", photos = 1, receivedAt = ago(minutes = 50),
+            slotChoices = listOf(next(DayOfWeek.MONDAY, 9), next(DayOfWeek.TUESDAY, 9)),
+            diagnostic = RequestDiagnostic(DiagnosticPolicy.REQUIRED, needsFindings = true)))
+        return job.copy(
+            amount = Money(0, job.amount.currency),
+            diagnostic = job.diagnostic?.copy(paidOut = job.diagnostic.fee != null),
+        )
+    }
+
+    private val demoDiagnosticOffers: List<DiagnosticOffer> by lazy {
+        val until = ago(minutes = 10).plus(Duration.ofHours(72))
+        listOf(
+            DiagnosticOffer(541, "Rodrigue T.", "RT", 0xFF1E7A5C, 4.9, 87, Money(14_300, Currency.CDF), until),
+            DiagnosticOffer(542, "Blaise N.", "BN", 0xFF494C95, 4.7, 45, null, until),
+            DiagnosticOffer(543, "Mireille S.", "MS", 0xFFC2416B, 4.6, 29, Money(22_800, Currency.CDF), until),
+        )
+    }
+
+    override suspend fun diagnosticOffers(missionId: Int): List<DiagnosticOffer> {
+        val mission = mission(missionId)
+        return if (mission.diagnosticOffers == null || mission.status != MissionStatus.PENDING) emptyList() else demoDiagnosticOffers
+    }
+
+    override suspend fun chooseDiagnostic(missionId: Int, offerId: Int, operator: MobileOperator?): Mission {
+        val offer = diagnosticOffers(missionId).firstOrNull { it.id == offerId } ?: throw NexisRefusal("diagnostic_offer_closed")
+        if (offer.fee != null) {
+            if (payAccounts().none { it.operator == operator && it.maskedNumber != null }) throw NexisRefusal("payment_refused")
+            // Démonstration : l'opérateur accepte après quelques secondes.
+            kotlinx.coroutines.delay(3_000)
+            if (missionId in demoBookings) throw NexisRefusal("diagnostic_offer_closed")
+        }
+        val mission = sampleMissions.first { it.id == missionId }
+        demoBookings[missionId] = offer to clock()
+        if (offer.fee != null) {
+            sampleMovements.add(0, Movement(MovementKind.PAYMENT, "Diagnostic · ${mission.commune}",
+                Money(-offer.fee.minorUnits, offer.fee.currency), clock(), PaymentState.SECURED))
+        }
+        replace(mission.copy(status = MissionStatus.DIAGNOSTIC_BOOKED, providerName = offer.providerName))
+        return mission(missionId)
+    }
+
+    override suspend fun diagnosticBooking(missionId: Int): DiagnosticBooking? {
+        val (offer, at) = demoBookings[missionId] ?: return null
+        val done = at.plus(DiagnosticStory.DONE_AFTER).takeIf { !diagnosticNow().isBefore(it) }
+        val report = at.plus(DiagnosticStory.QUOTE_AFTER).takeIf { !diagnosticNow().isBefore(it) }
+        return DiagnosticBooking(
+            offer, chosenAt = at, doneAt = done, reportedAt = report,
+            findings = if (report == null) null
+            else "Le tuyau d'évacuation est bouché et le filtre est encrassé. Il faut le déboucher, nettoyer le filtre et remettre du gaz.",
+            money = when {
+                offer.fee == null -> null
+                done == null -> DiagnosticMoney.HELD_UNTIL_DONE
+                else -> DiagnosticMoney.PAID_OUT
+            },
+        )
+    }
+
+    override suspend fun endDiagnostic(missionId: Int, end: DiagnosticEnd): Mission {
+        val mission = mission(missionId)
+        val booking = diagnosticBooking(missionId)
+        val open = setOf(MissionStatus.DIAGNOSTIC_BOOKED, MissionStatus.DIAGNOSING, MissionStatus.QUOTED)
+        if (booking == null || mission.status !in open) throw NexisRefusal("diagnostic_not_cancellable")
+        if (booking.possibleEnd != end) throw NexisRefusal("diagnostic_state_changed")
+        val fee = booking.offer.fee
+        if (end == DiagnosticEnd.CANCEL && fee != null) {
+            sampleMovements.add(0, Movement(MovementKind.REFUND, "Diagnostic · ${mission.commune}", fee, clock(), PaymentState.REFUNDED))
+        }
+        val state = if (fee == null) PaymentState.NONE else if (end == DiagnosticEnd.CANCEL) PaymentState.REFUNDED else PaymentState.RELEASED
+        return replace(mission.copy(status = MissionStatus.CANCELLED, payment = state, amount = fee))
+    }
+
+    /** L'état d'une mission de l'aperçu dont le diagnostic est choisi. */
+    private fun diagnosticView(base: Mission): Mission {
+        val (offer, at) = demoBookings[base.id] ?: return base
+        if (base.status != MissionStatus.DIAGNOSTIC_BOOKED) return base
+        val nowAt = diagnosticNow()
+        return when {
+            !nowAt.isBefore(at.plus(DiagnosticStory.QUOTE_AFTER)) -> base.copy(status = MissionStatus.QUOTED, quotesCount = 1)
+            !nowAt.isBefore(at.plus(DiagnosticStory.DONE_AFTER)) -> base.copy(
+                status = MissionStatus.DIAGNOSING, amount = offer.fee,
+                payment = if (offer.fee == null) PaymentState.NONE else PaymentState.RELEASED)
+            else -> base.copy(amount = offer.fee, payment = if (offer.fee == null) PaymentState.NONE else PaymentState.SECURED)
+        }
+    }
+
+    /** Le devis qui suit le diagnostic, une fois envoyé avec le constat. */
+    private suspend fun diagnosticQuote(missionId: Int): Quote? {
+        val booking = diagnosticBooking(missionId) ?: return null
+        if (booking.reportedAt == null) return null
+        val offer = booking.offer
+        return quote(missionId * 10 + 9, offer.providerName, offer.initials, offer.avatarColor, offer.rating, offer.reviews,
+            Money(38_000, Currency.CDF), booking.reportedAt.plus(Duration.ofDays(1)),
+            lines = listOf(
+                QuoteDraftLine("Débouchage et nettoyage", null, Money(20_000, Currency.CDF)),
+                QuoteDraftLine("Recharge de gaz", null, Money(18_000, Currency.CDF)),
+            ))
+    }
+
     // --- Espace entreprise (démonstration) ---
 
     private val orgsByPhone = mutableMapOf<String, MutableList<Organization>>()
@@ -1163,6 +1431,32 @@ class DemoRepository(
             "provider-empty" -> demoNoProviderWork = true
             "quotes-empty" -> demoNoQuotes = true
             "notifications-offline" -> demoOffline = true
+            "job-code" -> jobs[0] = jobs[0].copy(arrivalSignaled = true)
+            "job-onsite", "job-finished", "job-released" -> {
+                val job = jobs[0]
+                var steps = job.steps + (ProviderStep.ARRIVED to ago(minutes = 7))
+                if (capture != "job-onsite") steps = steps + (ProviderStep.FINISHED to ago(minutes = 3))
+                jobs[0] = job.copy(steps = steps, releasedAt = if (capture == "job-released") ago(minutes = 1) else null)
+            }
+            "diagnostic-booked", "diagnostic-ongoing", "diagnostic-report" -> {
+                val since = when (capture) {
+                    "diagnostic-booked" -> 0L
+                    "diagnostic-ongoing" -> 25L
+                    else -> 45L
+                }
+                val offer = demoDiagnosticOffers.first()
+                val shownAt = clock()
+                frozenDiagnostic = shownAt
+                demoBookings[54] = offer to shownAt.minusSeconds(since)
+                replace(sampleMissions.first { it.id == 54 }
+                    .copy(status = MissionStatus.DIAGNOSTIC_BOOKED, providerName = offer.providerName))
+            }
+            "diagnostic-job-done", "diagnostic-findings" -> {
+                val index = jobs.indexOfFirst { it.missionId == 62 }
+                jobs[index] = diagnosticStarted(jobs[index].copy(arrivalSignaled = true, steps = jobs[index].steps +
+                    mapOf(ProviderStep.LEFT_HOME to ago(minutes = 12), ProviderStep.ARRIVED to ago(minutes = 2))))
+            }
+            "maintenance", "wallet-maintenance" -> demoMaintenance = true
             "org-accountant" -> setOrgs(demoOrg(OrgRole.ACCOUNTANT))
             "org-worker" -> setOrgs(demoOrg(OrgRole.WORKER))
             "org-pending" -> setOrgs(demoRequest(OrgStatus.REVIEWING))
@@ -1231,6 +1525,13 @@ class DemoRepository(
     }
 }
 
+/** Le rythme d'un diagnostic de démonstration. */
+object DiagnosticStory {
+    /** Arrivée confirmée, puis constat et devis, après le choix du client. */
+    val DONE_AFTER: Duration = Duration.ofSeconds(20)
+    val QUOTE_AFTER: Duration = Duration.ofSeconds(40)
+}
+
 /** Le rythme du parcours de démonstration : de quoi montrer chaque étape
  * sur scène sans attendre, et laisser lire l'écran avant qu'il change. */
 object FestivalStory {
@@ -1249,4 +1550,46 @@ object FestivalStory {
 
     /** Créneau proposé : deux heures après la demande. */
     fun slot(requestedAt: Instant): Instant = requestedAt.plus(Duration.ofHours(2))
+}
+
+/** Le calcul du devis dans la démonstration, aux mêmes règles que le serveur
+ * (`backend/app/devis.py`) : total de ligne = quantité × prix unitaire,
+ * arrondi au centime (demi vers le haut) ; commission de 10 % arrondie de
+ * même. En mode serveur, seul le serveur calcule. */
+object DemoQuoteMath {
+    const val COMMISSION_PERCENT = 10L
+
+    fun line(draft: QuoteDraftLine): QuoteLine {
+        val hundredths = draft.quantityHundredths ?: 100L
+        val total = (hundredths * draft.unitPrice.minorUnits + 50) / 100
+        return QuoteLine(draft.description, draft.quantityHundredths, draft.unitPrice,
+            Money(total, draft.unitPrice.currency))
+    }
+
+    fun preview(draft: QuoteDraft): QuotePreview {
+        if (draft.lines.isEmpty()) throw NexisRefusal("quote_lines_empty")
+        if (draft.lines.size > QuoteRules.MAX_LINES) throw NexisRefusal("quote_too_many_lines")
+        val lines = draft.lines.map { drafted ->
+            if (drafted.description.trim().length !in QuoteRules.DESCRIPTION_LENGTH) {
+                throw NexisRefusal("quote_line_description")
+            }
+            if (drafted.quantityHundredths != null && drafted.quantityHundredths <= 0) {
+                throw NexisRefusal("quote_line_quantity")
+            }
+            if (drafted.unitPrice.minorUnits <= 0 || drafted.unitPrice.currency != draft.currency) {
+                throw NexisRefusal("quote_line_price")
+            }
+            // Les francs congolais n'ont pas de centimes : la quantité doit
+            // donner un total entier.
+            if (draft.currency == Currency.CDF &&
+                ((drafted.quantityHundredths ?: 100L) * drafted.unitPrice.minorUnits) % 100 != 0L) {
+                throw NexisRefusal("quote_line_price")
+            }
+            line(drafted)
+        }
+        val total = lines.sumOf { it.total.minorUnits }
+        val commission = (total * COMMISSION_PERCENT + 50) / 100
+        return QuotePreview(lines, Money(total, draft.currency), Money(commission, draft.currency),
+            Money(total - commission, draft.currency))
+    }
 }

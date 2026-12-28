@@ -16,6 +16,12 @@ struct NexisHubApp: App {
             guard let model, model.signedIn else { return }
             model.signOut()
         }
+        // Relu plutôt que posé : un admin connecté n'est jamais couvert
+        // (une demande sans session, comme le catalogue, est refusée même
+        // à un admin).
+        api.onMaintenance = { [weak model] in
+            Task { await model?.checkService() }
+        }
         return model
     }
 
@@ -38,6 +44,7 @@ struct NexisHubApp: App {
             model.capture = capture
             // Espace entreprise ouvert d'emblée pour ses écrans.
             if OrgDemo.spaceCaptures.contains(capture) { model.orgSpaceId = 1 }
+            if ["maintenance", "wallet-maintenance"].contains(capture) { model.maintenance = true }
             if !["welcome", "phone", "code", "signup"].contains(capture) { model.signIn() }
             // Le simulateur n'a pas Face ID : les captures font comme si.
             switch capture {
@@ -56,22 +63,26 @@ struct NexisHubApp: App {
         #endif
         // Barres de navigation plates de Nexis (choix de Ben du 2026-12-23) :
         // fond plein et trait fin, comme les barres des onglets, titres en
-        // Nunito marine. Le retour d'iOS (flèche et glissement) reste.
+        // Unbounded marine (charte gardée par Ben le 2026-12-25). Le retour d'iOS (flèche et glissement) reste.
         let look = UINavigationBarAppearance()
         look.configureWithOpaqueBackground()
         look.backgroundColor = UIColor(Nexis.surface)
-        look.shadowColor = UIColor(Nexis.line)
+        look.shadowColor = UIColor(Nexis.edge)
         look.titleTextAttributes = [
-            .font: NexisFont.ui("Nunito", 17, .heavy, relativeTo: .headline),
+            .font: NexisFont.ui("Unbounded", 17, .semibold, relativeTo: .headline),
             .foregroundColor: UIColor(Nexis.ink),
         ]
         look.largeTitleTextAttributes = [
-            .font: NexisFont.ui("Nunito", 30, .heavy, relativeTo: .largeTitle),
+            .font: NexisFont.ui("Unbounded", 30, .semibold, relativeTo: .largeTitle),
             .foregroundColor: UIColor(Nexis.ink),
         ]
         let bar = UINavigationBar.appearance()
         bar.standardAppearance = look
-        bar.scrollEdgeAppearance = look
+        // Tout en haut de la page, pas de trait : il apparaît en fondu dès
+        // que le contenu défile sous la barre (choix de Ben du 2026-12-25).
+        let atTop = look.copy()
+        atTop.shadowColor = .clear
+        bar.scrollEdgeAppearance = atTop
         bar.compactAppearance = look
         bar.tintColor = UIColor(Nexis.ink)
     }
@@ -103,10 +114,14 @@ struct RootView: View {
                     ProtectView().transition(.opacity)
                 } else {
                     // Derrière le verrou, VoiceOver ne lit rien.
-                    ShellView().transition(.opacity).accessibilityHidden(app.locked || app.covered)
+                    ShellView().transition(.opacity)
+                        .accessibilityHidden(app.locked || app.covered || app.maintenanceCovers)
                 }
             } else {
-                WelcomeView().transition(.opacity)
+                WelcomeView().transition(.opacity).accessibilityHidden(app.maintenanceCovers)
+            }
+            if app.maintenanceCovers {
+                MaintenanceView().transition(.opacity).zIndex(1)
             }
             if app.signedIn && app.locked {
                 LockView().transition(.opacity).zIndex(2)
@@ -120,6 +135,7 @@ struct RootView: View {
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: app.signedIn)
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: app.locked)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: app.maintenanceCovers)
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: app.needsProtection || app.finishingProtection)
         .sheet(item: Binding(get: { app.gate }, set: { if $0 == nil { app.finishGate(false) } })) { gate in
             GateSheet(gate: gate)
@@ -127,13 +143,16 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background: app.left()
-            case .active: app.came()
+            case .active:
+                app.came()
+                Task { await app.checkService() }
             default: break
             }
         }
         .task {
             if app.capture != nil { launched = true; return }
             await app.restoreSession()
+            await app.checkService()
             try? await Task.sleep(for: .milliseconds(reduceMotion ? 300 : 1400))
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { launched = true }
         }

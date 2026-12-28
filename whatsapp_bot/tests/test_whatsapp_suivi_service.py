@@ -45,7 +45,13 @@ async def _view(bench, mission_id):
 
 
 def _buttons(messages):
-    return [message for message in messages if message.kind == "button"]
+    """Cartes qui demandent une action (le devis en PDF, lecture seule, est
+    toujours proposé sur une demande acceptée)."""
+    return [
+        message
+        for message in messages
+        if message.kind == "button" and not all(choice.startswith("quote_pdf_") for choice, _ in message.choices)
+    ]
 
 
 def _settlements(main, mission_id):

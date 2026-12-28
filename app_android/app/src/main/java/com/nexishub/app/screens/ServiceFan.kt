@@ -2,14 +2,13 @@ package com.nexishub.app.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,10 +18,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,6 +34,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
@@ -43,7 +45,6 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,6 +57,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.semantics.Role
@@ -64,7 +66,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.nexishub.app.AppModel
 import com.nexishub.app.data.CatalogService
@@ -76,22 +77,22 @@ import com.nexishub.app.ui.Nexis
 import com.nexishub.app.ui.NexisPalette
 import com.nexishub.app.ui.ServiceTile
 import com.nexishub.app.ui.body
+import com.nexishub.app.ui.nexisCard
 import com.nexishub.app.ui.rememberGeste
 import com.nexishub.app.ui.rememberReduceMotion
-import kotlin.math.cos
-import kotlin.math.roundToInt
-import kotlin.math.sin
 
-/** « Demander un service » en bas à droite. Le « + » reste fixé au bord droit :
- * seule la largeur s'ouvre vers la gauche et le texte arrive en fondu. Au
- * toucher, le « + » tourne et devient « × » (choix de Ben du 2026-12-25). */
+/** « Demander un service » (choix de Ben du 2026-12-26, variante B de la
+ * maquette « Bouton Demander NexisHub ») : un grand bouton bleu à rebord sur
+ * toute la largeur, au-dessus de la barre, qui s'enfonce à l'appui comme les
+ * autres boutons. Au toucher, il se replie en « × » rond au bord droit, le
+ * « + » tourne, et l'éventail des services s'ouvre (choix du 2026-12-25). */
 @Composable
 fun RequestServiceFab(
     label: String,
-    expanded: Boolean,
     fanOpen: Boolean,
     resuming: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val reduceMotion = rememberReduceMotion()
     var taps by remember { mutableStateOf(0) }
@@ -102,42 +103,68 @@ fun RequestServiceFab(
         label = "fab-croix",
     )
     val press = remember { MutableInteractionSource() }
-    Row(
-        Modifier.height(58.dp)
-            .shadow(10.dp, CircleShape, ambientColor = Nexis.brand, spotColor = Nexis.brand)
-            .clip(CircleShape)
-            .background(Nexis.brand)
-            .clickable(interactionSource = press, indication = ripple(color = Color.White), role = Role.Button) {
-                taps++
-                onClick()
-            }
-            .semantics { contentDescription = label },
-        verticalAlignment = Alignment.CenterVertically,
+    val down by press.collectIsPressedAsState()
+    val sink by animateDpAsState(if (down) 3.dp else 0.dp, tween(80), label = "demande-appui")
+    val corner by animateDpAsState(
+        if (fanOpen) REQUEST_FACE / 2 else 14.dp, if (reduceMotion) tween(0) else tween(320), label = "demande-coins",
+    )
+    val shape = RoundedCornerShape(corner)
+    Box(
+        modifier
+            .animateContentSize(if (reduceMotion) tween(0) else tween(320))
+            .then(if (fanOpen) Modifier.width(REQUEST_FACE) else Modifier.fillMaxWidth())
+            .height(REQUEST_FACE + REQUEST_RIM),
     ) {
-        AnimatedVisibility(
-            visible = expanded && !fanOpen,
-            enter = expandHorizontally(tween(if (reduceMotion) 0 else 380), expandFrom = Alignment.End) +
-                fadeIn(tween(if (reduceMotion) 0 else 260, delayMillis = if (reduceMotion) 0 else 80)),
-            exit = shrinkHorizontally(tween(if (reduceMotion) 0 else 320), shrinkTowards = Alignment.End) +
-                fadeOut(tween(if (reduceMotion) 0 else 120)),
+        // Le rebord, plus foncé, dépasse sous la face.
+        Box(Modifier.matchParentSize().padding(top = REQUEST_RIM).clip(shape).background(REQUEST_RIM_COLOR))
+        Row(
+            Modifier.fillMaxWidth().height(REQUEST_FACE)
+                .graphicsLayer { translationY = sink.toPx() }
+                .clip(shape)
+                .background(Nexis.brand)
+                .clickable(interactionSource = press, indication = ripple(color = Color.White), role = Role.Button) {
+                    taps++
+                    onClick()
+                }
+                .semantics { contentDescription = label },
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                label, style = body(15, FontWeight.SemiBold, Color.White), maxLines = 1,
-                modifier = Modifier.padding(start = 20.dp),
-            )
-        }
-        Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
-            if (resuming) {
+            if (resuming && !fanOpen) {
                 Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = null, tint = Color.White)
             } else {
                 BulleIcone(
-                    Bulle.PLUS, t, size = 24.dp, brush = SolidColor(Color.White),
+                    Bulle.PLUS, t, size = 22.dp, brush = SolidColor(Color.White),
                     modifier = Modifier.graphicsLayer { rotationZ = turn },
+                )
+            }
+            AnimatedVisibility(
+                visible = !fanOpen,
+                enter = fadeIn(tween(if (reduceMotion) 0 else 220, delayMillis = if (reduceMotion) 0 else 120)),
+                exit = fadeOut(tween(if (reduceMotion) 0 else 100)),
+            ) {
+                Text(
+                    label, style = body(16, FontWeight.Bold, Color.White), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp),
                 )
             }
         }
     }
 }
+
+/** Hauteur de la face du bouton « Demander un service », de son rebord, et
+ * ses écarts avec le trait du bloc au-dessus et avec les onglets en dessous. */
+val REQUEST_FACE = 58.dp
+val REQUEST_RIM = 4.dp
+val REQUEST_GAP = 12.dp
+val REQUEST_TO_TABS = 2.dp
+
+/** Ce qu'il faut glisser dans un sens pour ranger ou ressortir le bouton. */
+val TUCK_THRESHOLD = 24.dp
+private val REQUEST_RIM_COLOR = Color(0xFF0645B8)
+
+/** La marge de la page d'accueil, que la rangée de pastilles traverse. */
+private val PILLS_BLEED = 18.dp
 
 /** Ce que l'éventail montre : les plus récents d'abord ; un service nouveau
  * prend la dernière place s'il n'y est pas ; le catalogue complète. */
@@ -154,16 +181,21 @@ fun fanServices(catalog: List<CatalogService>): List<CatalogService> {
     return list
 }
 
-/** L'éventail du « × » (choix de Ben du 2026-12-25, variante B de la maquette
- * « Le plus qui devient croix NexisHub ») : le fond s'assombrit, quatre services
- * s'ouvrent en arc autour du bouton, avec un petit point rouge sur un service
- * nouveau, et la recherche s'allonge à gauche du « × ». Ce qu'on tape remplace
- * l'éventail par ce qui correspond, ou par « Décrire mon besoin ». */
+/** La carte des services du « × » (choix de Ben du 2026-12-26, variante B
+ * « Liste » de la maquette « Carte des services au-dessus de la recherche
+ * NexisHub ») : elle remplace l'éventail en arc. Le fond s'assombrit, la
+ * recherche s'allonge à gauche du « × » et une carte s'ouvre juste au-dessus,
+ * avec une ligne par service : les plus récents, et un service nouveau marqué
+ * « Nouveau ». « Tout voir » ouvre la page « Tous les services ». Ce qu'on tape
+ * remplace la liste par ce qui correspond ; « Décrire mon besoin » reste en bas. */
 @Composable
 fun ServiceFanLayer(
     app: AppModel,
     open: Boolean,
     onClose: () -> Unit,
+    bottom: androidx.compose.ui.unit.Dp,
+    /** Ce que le voile laisse net en bas : le bloc du bouton et des onglets. */
+    veilBottom: androidx.compose.ui.unit.Dp = 0.dp,
     button: @Composable () -> Unit,
 ) {
     val p = LocalPalette.current
@@ -182,15 +214,18 @@ fun ServiceFanLayer(
     }
     BackHandler(enabled = open) { onClose() }
     val progress by animateFloatAsState(
-        if (open) 1f else 0f, if (reduceMotion) tween(0) else tween(300), label = "eventail-fond",
+        if (open) 1f else 0f, if (reduceMotion) tween(0) else tween(300), label = "carte-fond",
+    )
+    // La carte monte de quelques points en apparaissant, en un tiers de seconde.
+    val cardShown by animateFloatAsState(
+        if (open) 1f else 0f, tween(if (reduceMotion) 200 else 340), label = "carte-services",
     )
     val needle = query.trim()
-    val entries: List<CatalogService?> = if (needle.isEmpty()) fanServices(catalog) else {
-        val found = catalog.filter { item ->
+    val entries: List<CatalogService> = if (needle.isEmpty()) fanServices(catalog) else {
+        catalog.filter { item ->
             item.label(app.language).contains(needle, true) || item.baseName.contains(needle, true) ||
                 item.specialties.any { it.label(app.language).contains(needle, true) }
-        }
-        if (found.isEmpty()) listOf(null) else found.take(4)
+        }.take(4)
     }
     fun pick(item: CatalogService?) {
         onClose()
@@ -199,7 +234,7 @@ fun ServiceFanLayer(
     Box(Modifier.fillMaxSize()) {
         if (progress > 0f) {
             Box(
-                Modifier.fillMaxSize().graphicsLayer { alpha = progress }
+                Modifier.fillMaxSize().padding(bottom = veilBottom).graphicsLayer { alpha = progress }
                     .background(Color(0xFF020C1E).copy(alpha = 0.42f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() }, indication = null,
@@ -208,69 +243,33 @@ fun ServiceFanLayer(
             )
         }
         BoxWithConstraints(
-            Modifier.align(Alignment.BottomEnd).then(if (open) Modifier.imePadding() else Modifier)
-                .padding(end = 16.dp, bottom = 94.dp),
+            Modifier.align(Alignment.BottomEnd).fillMaxWidth().then(if (open) Modifier.imePadding() else Modifier)
+                .padding(start = 16.dp, end = 16.dp, bottom = bottom),
             contentAlignment = Alignment.BottomEnd,
         ) {
-            // Les bulles, posées en arc autour du centre du bouton.
-            entries.forEachIndexed { index, item ->
-                key(item?.id ?: "describe") {
-                    val shown = remember { Animatable(0f) }
-                    LaunchedEffect(open) {
-                        if (open) {
-                            kotlinx.coroutines.delay(if (reduceMotion) 0 else index * 35L)
-                            shown.animateTo(1f, if (reduceMotion) tween(0) else spring(dampingRatio = 0.78f, stiffness = 320f))
-                        } else shown.animateTo(0f, if (reduceMotion) tween(0) else tween(160))
-                    }
-                    val angle = Math.toRadians(90.0 + index * 22.0)
-                    val radius = 240f * shown.value
-                    val bubble = 56.dp
-                    Box(
-                        Modifier.size(bubble).offset {
-                            IntOffset(
-                                (cos(angle) * radius.dp.toPx()).roundToInt() - 1.dp.roundToPx(),
-                                (-sin(angle) * radius.dp.toPx()).roundToInt() - 1.dp.roundToPx(),
-                            )
-                        }
-                            .graphicsLayer {
-                                alpha = shown.value.coerceIn(0f, 1f)
-                                scaleX = 0.3f + 0.7f * shown.value
-                                scaleY = 0.3f + 0.7f * shown.value
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        val name = item?.label(app.language) ?: app.t("describeNeed")
-                        Box(
-                            Modifier.fillMaxSize().shadow(8.dp, CircleShape).clip(CircleShape)
-                                .background(p.surface)
-                                .clickable(enabled = open, role = Role.Button, onClickLabel = name) { pick(item) }
-                                .semantics {
-                                    contentDescription = if (item?.isNew == true) app.t("fanNewService", "service" to name) else name
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (item != null) ServiceTile(item, size = 40.dp)
-                            else Icon(Icons.Rounded.EditNote, contentDescription = null, tint = p.accent, modifier = Modifier.size(26.dp))
-                        }
-                        if (item?.isNew == true) {
-                            Box(
-                                Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 2.dp).size(12.dp)
-                                    .background(Nexis.danger, CircleShape).border(2.dp, Color.White, CircleShape),
-                            )
-                        }
-                        Text(
-                            name, style = body(12, FontWeight.Bold, Color.White), maxLines = 1, softWrap = false,
-                            modifier = Modifier.align(if (index == 0) Alignment.TopEnd else Alignment.TopCenter)
-                                .wrapContentWidth(if (index == 0) Alignment.End else Alignment.CenterHorizontally, unbounded = true).offset(y = bubble + 4.dp)
-                                .background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
-                    }
-                }
+            if (cardShown > 0f) {
+                ServiceListCard(
+                    app, entries, needle,
+                    onPick = { pick(it) },
+                    onSeeAll = { onClose(); app.pickService() },
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .padding(bottom = REQUEST_FACE + REQUEST_RIM + 10.dp)
+                        .graphicsLayer {
+                            alpha = cardShown
+                            if (!reduceMotion) {
+                                translationY = (1f - cardShown) * 16.dp.toPx()
+                                val scale = 0.97f + 0.03f * cardShown
+                                scaleX = scale; scaleY = scale
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                            }
+                        },
+                    enabled = open,
+                )
             }
             // La recherche s'allonge à gauche du « × ».
-            val width = (maxWidth - 58.dp - 10.dp - 16.dp).coerceAtLeast(160.dp)
+            val width = (maxWidth - REQUEST_FACE - 10.dp).coerceAtLeast(160.dp)
             Row(
-                Modifier.padding(end = 58.dp + 10.dp).width(width).height(52.dp)
+                Modifier.padding(end = REQUEST_FACE + 10.dp, bottom = REQUEST_RIM).width(width).height(52.dp)
                     .graphicsLayer {
                         alpha = progress
                         scaleX = 0.1f + 0.9f * progress
@@ -290,7 +289,7 @@ fun ServiceFanLayer(
                         textStyle = body(15, FontWeight.Medium, p.ink),
                         cursorBrush = SolidColor(Nexis.brand),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { entries.firstOrNull().let { if (needle.isNotEmpty()) pick(it) } }),
+                        keyboardActions = KeyboardActions(onSearch = { if (needle.isNotEmpty()) pick(entries.firstOrNull()) }),
                         modifier = Modifier.focusRequester(focus).fillMaxWidth(),
                     )
                 }
@@ -307,6 +306,126 @@ fun ServiceFanLayer(
 }
 
 
+/** La carte elle-même : un titre avec « Tout voir », une ligne par service,
+ * puis « Décrire mon besoin ». */
+@Composable
+private fun ServiceListCard(
+    app: AppModel,
+    entries: List<CatalogService>,
+    needle: String,
+    onPick: (CatalogService?) -> Unit,
+    onSeeAll: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val p = LocalPalette.current
+    androidx.compose.foundation.layout.Column(
+        modifier.shadow(14.dp, RoundedCornerShape(16.dp), clip = false).nexisCard(p).padding(14.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+            val heading = when {
+                needle.isEmpty() -> "yourServices"
+                entries.isEmpty() -> "noServiceMatches"
+                else -> "searchResults"
+            }
+            Text(app.t(heading), style = com.nexishub.app.ui.title(14, color = p.ink), modifier = Modifier.weight(1f).padding(start = 2.dp))
+            if (needle.isEmpty()) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, role = Role.Button) { onSeeAll() }
+                        .heightIn(min = 44.dp).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(app.t("seeAll"), style = body(13, FontWeight.SemiBold, p.accent))
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = p.accent, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        entries.forEachIndexed { index, item ->
+            if (index > 0) Box(Modifier.fillMaxWidth().height(0.5.dp).background(p.line))
+            val name = item.label(app.language)
+            Row(
+                Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button) { onPick(item) }
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = if (item.isNew) app.t("fanNewService", "service" to name) else name
+                    }
+                    .padding(vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ServiceTile(item, size = 42.dp)
+                Spacer(Modifier.width(12.dp))
+                androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, style = body(15, FontWeight.SemiBold, p.ink), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false))
+                        if (item.isNew) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                app.t("newPill"), style = body(10, FontWeight.Bold, Color.White),
+                                modifier = Modifier.background(Nexis.danger, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                    serviceDetail(app, item, needle)?.let {
+                        Text(it, style = body(12, color = p.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = p.muted, modifier = Modifier.size(20.dp))
+            }
+        }
+        Row(
+            Modifier.padding(top = if (entries.isEmpty()) 4.dp else 10.dp).fillMaxWidth().heightIn(min = 46.dp)
+                .clip(RoundedCornerShape(14.dp)).background(Nexis.brand.copy(alpha = 0.1f))
+                .clickable(enabled = enabled, role = Role.Button) { onPick(null) }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.EditNote, contentDescription = null, tint = p.accent, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(app.t("describeNeed"), style = body(14, FontWeight.SemiBold, p.ink), modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = p.muted, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/** Sous le nom : la spécialité trouvée pendant une recherche, sinon quand on
+ * l'a demandé, ou qu'il est nouveau. */
+private fun serviceDetail(app: AppModel, item: CatalogService, needle: String): String? {
+    if (needle.isNotEmpty() && !item.label(app.language).contains(needle, true) && !item.baseName.contains(needle, true)) {
+        item.specialties.firstOrNull { it.label(app.language).contains(needle, true) }?.let {
+            return app.t("searchMatchSpecialty", "name" to it.label(app.language))
+        }
+    }
+    item.lastRequested?.let { return requestedWhen(it, app.language) }
+    return if (item.isNew) app.t("serviceJustAdded") else null
+}
+
+/** « Il y a 2 jours » : quand un service a été demandé, dans la langue de
+ * l'app (pas celle du téléphone), comme sur iPhone. */
+fun requestedWhen(date: java.time.Instant, language: String, now: java.time.Instant = java.time.Instant.now()): String {
+    val locale = android.icu.util.ULocale.forLanguageTag(language)
+    val formatter = android.icu.text.RelativeDateTimeFormatter.getInstance(locale)
+    val zone = java.time.ZoneId.systemDefault()
+    val days = java.time.temporal.ChronoUnit.DAYS.between(date.atZone(zone).toLocalDate(), now.atZone(zone).toLocalDate())
+    val text = when {
+        days <= 0 -> formatter.format(
+            android.icu.text.RelativeDateTimeFormatter.Direction.THIS, android.icu.text.RelativeDateTimeFormatter.AbsoluteUnit.DAY,
+        )
+        days == 1L -> formatter.format(
+            android.icu.text.RelativeDateTimeFormatter.Direction.LAST, android.icu.text.RelativeDateTimeFormatter.AbsoluteUnit.DAY,
+        )
+        else -> {
+            val (amount, unit) = when {
+                days < 7 -> days to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.DAYS
+                days < 30 -> days / 7 to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.WEEKS
+                days < 365 -> days / 30 to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.MONTHS
+                else -> days / 365 to android.icu.text.RelativeDateTimeFormatter.RelativeUnit.YEARS
+            }
+            formatter.format(amount.toDouble(), android.icu.text.RelativeDateTimeFormatter.Direction.LAST, unit)
+        }
+    }
+    return text.replaceFirstChar { it.titlecase(java.util.Locale.forLanguageTag(language)) }
+}
+
 /** Les services en pastilles : le pictogramme du service et son nom dans sa
  * couleur, sur un fond doux de la même couleur. Les plus récents d'abord, un
  * service nouveau avec son point rouge, puis le reste du catalogue. */
@@ -322,9 +441,22 @@ fun ServicePills() {
     val ordered = first + catalog.filter { item -> first.none { it.id == item.id } }
     androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
         Text(app.t("actionServices"), style = com.nexishub.app.ui.title(18, color = p.ink))
+        // Les pastilles passent jusqu'au bord de l'écran, des deux côtés, au
+        // lieu de s'arrêter à la marge de la page (choix de Ben du 2026-12-26) :
+        // la rangée déborde de la marge, et la première pastille reste alignée
+        // sur le titre.
         androidx.compose.foundation.lazy.LazyRow(
+            modifier = Modifier.layout { measurable, constraints ->
+                val bleed = PILLS_BLEED.roundToPx()
+                val wide = constraints.copy(
+                    minWidth = constraints.minWidth + bleed * 2,
+                    maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + bleed * 2 else constraints.maxWidth,
+                )
+                val placeable = measurable.measure(wide)
+                layout(placeable.width - bleed * 2, placeable.height) { placeable.place(-bleed, 0) }
+            },
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 2.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = PILLS_BLEED, vertical = 2.dp),
         ) {
             items(ordered.size) { index ->
                 val item = ordered[index]
@@ -336,10 +468,10 @@ fun ServicePills() {
                         Modifier.clip(CircleShape).background(tint.copy(alpha = if (dark) 0.3f else 0.12f))
                             .clickable(role = Role.Button) { app.pickService(RequestResumption.Service(item.id)) }
                             .semantics { contentDescription = if (item.isNew) app.t("fanNewService", "service" to name) else name }
-                            .padding(start = 5.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
+                            .padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ServiceTile(item, size = 28.dp)
+                        ServiceTile(item, size = 30.dp, fill = Color.White)
                         Spacer(Modifier.width(8.dp))
                         Text(name, style = body(14, FontWeight.SemiBold, if (dark) p.ink else tint), maxLines = 1)
                     }

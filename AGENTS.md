@@ -37,7 +37,7 @@ Les rôles admin sont conservés dans `admin_roles`. Utiliser `python -m backend
 
 Les admins Telegram peuvent afficher l'état avec `/interrupteurs`, couper un flux avec `/couper encaissements <raison>` ou `/couper versements <raison>`, et le rouvrir avec `/rouvrir encaissements <raison>` ou `/rouvrir versements <raison>`. En secours depuis le serveur : `python -m backend.app.interrupteurs etat`, puis les sous-commandes `couper` / `rouvrir` avec `--raison`.
 
-**Mode maintenance** (décisions de Ben du 23/12/2026, `backend/app/maintenance.py`) : troisième interrupteur, `service`, dans la console (« Interrupteurs »), avec `/couper service <raison>` dans le bot ou `python -m backend.app.interrupteurs couper service --raison "..."`. Coupé, l'API des bots et celle de l'app répondent 503 `{"detail": {"code": "maintenance"}}` à tous sauf aux admins (`/api/app/v1/config` dit `"maintenance": true`) ; restent ouverts l'état de santé, les retours des opérateurs de paiement et la connexion à l'app. Les délais des clients (libération après 48 h, devis 72 h, décision de litige, accord amiable) ne se déclenchent pas ; à la réouverture, ceux encore en cours sont repoussés du temps perdu, dans la même transaction. Toute nouvelle règle d'argent déclenchée par un délai appelle `maintenance.hold_running(db)` en premier et ajoute son échéance à `maintenance.extend_deadlines`.
+**Mode maintenance** (décisions de Ben du 23/12/2026, `backend/app/maintenance.py`) : troisième interrupteur, `service`, dans la console (« Interrupteurs »), avec `/couper service <raison>` dans le bot ou `python -m backend.app.interrupteurs couper service --raison "..."`. Coupé, l'API des bots et celle de l'app répondent 503 `{"detail": {"code": "maintenance"}}` à tous sauf aux admins (`/api/app/v1/config` dit `"maintenance": true`) ; restent ouverts l'état de santé, les retours des opérateurs de paiement et la connexion à l'app. Les délais des clients (libération après 48 h, devis 72 h, décision de litige, accord amiable) ne se déclenchent pas ; à la réouverture, ceux encore en cours sont repoussés du temps perdu, dans la même transaction. Toute nouvelle règle d'argent déclenchée par un délai appelle `maintenance.hold_running(db)` en premier et ajoute son échéance à `maintenance.extend_deadlines`. Apps natives : l'écran « Maintenance en cours » (illustration `maintenance`) couvre l'app, sauf un écran d'argent ouvert, qui garde un bandeau texte sans illustration (`moneyScreen()` sur iOS, `MoneyScreen { }` sur Android : tout nouvel écran d'argent le porte) ; un admin connecté n'est jamais couvert, pour confirmer la réouverture sur son téléphone.
 
 **Adresse publique :** le code de cette branche ne lit pas `NEXIS_PUBLIC_URL`. Il lit `MINI_APP_URL` pour le lien Mini App et `WEBHOOK_URL` pour le webhook Telegram. Le tunnel de test indiqué (`https://nexishub.dpdns.org`) n'est donc pas encore un réglage unique reconnu par le code ; ne pas présenter cette unification comme déjà implémentée.
 
@@ -103,6 +103,10 @@ Ceci concerne l'IA **dans Nexis** (assistants, tri, détection), pas les agents 
   `setGalleryImportAllowed(false)`). La règle de confidentialité ci-dessus reste entière :
   **aucune pièce ni aucun selfie n'est envoyé à un service d'IA extérieur** sans l'avis du
   juriste et l'accord de Ben.
+  La **photo de profil** n'est pas une pièce d'identité : elle peut être
+  choisie dans la galerie ou prise à la caméra (décision de Ben du
+  2026-12-27). Celle d'un prestataire est comparée à sa pièce par un
+  vérificateur de l'équipe, jamais par une IA (`backend/app/photos_profil.py`).
   Les **preuves de réalisations** (photos de travaux déjà faits, diplômes ou
   attestations) sont la seule partie de « Devenir prestataire » où la galerie est
   permise (décision de Ben, même jour) : elles sont **facultatives**, l'équipe peut en
@@ -281,6 +285,25 @@ libération, litige, décision admin, soldes. Le bot et la Mini App demandent
 et recopient l'état renvoyé, sans aucune copie locale. Backend injoignable = aucune action d'argent. Les wallets sont
 rattachés à un compte Nexis (`accounts` + `channel_identities`), jamais à un
 canal. Détails : `CONCEPTION_ARGENT.md`.
+
+### Comptes entreprises (règle de structure)
+
+Une entreprise est un compte `accounts` de type `organization` (`accounts.kind`),
+avec son propre portefeuille dans le même grand livre ; elle ne se connecte
+jamais, ses membres (des personnes) agissent pour elle. Seule source des règles :
+`backend/app/organisations.py` (rôles, droits par personne, nom et numéros
+légaux normalisés et uniques, noms réservés). `channel_identities`, `devices` et
+`admin_roles` ont une clé composée vers `accounts(id, kind)` figée à `person` :
+la base refuse qu'une entreprise se connecte ou soit admin. Toute table qui ne
+doit désigner qu'une personne ou qu'une entreprise suit le même modèle. La
+vérification d'une personne se lit seulement par `organisations.person_verified`.
+Toute action pour une entreprise passe par `organisations.require_right` (relu
+sous le verrou de l'entreprise, dans la transaction de l'action).
+Dans l'app (`backend/app/public.py`, `/api/app/v1/organizations/{id}/...`),
+l'entreprise est toujours dans le chemin signé, jamais dans un en-tête ; les
+écritures sont des demandes signées, la création et l'invitation exigent une
+clé d'idempotence. Représentant et intervenant exigent une identité acceptée ;
+une invitation s'éteint après 14 jours. Les bots ne voient rien des entreprises.
 
 ### Conditions d'utilisation (règle de structure)
 
