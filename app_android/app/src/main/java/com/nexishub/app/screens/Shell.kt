@@ -429,10 +429,6 @@ fun Shell(start: Capture?) {
                                 translationY = hide * (REQUEST_FACE / 2).toPx()
                             },
                         )
-                        tab == 1 && app.providerSpace -> ProviderMissionsTab()
-                        tab == 1 -> MissionsTab(onMissions = { hasMissions = it })
-                        tab == 2 -> WalletTab()
-                        else -> ProfileTab(onComingSoon = { comingSoon = it })
                     }
                 }
             }

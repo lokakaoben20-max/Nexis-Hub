@@ -631,14 +631,6 @@
     }
   },
   "heldForMissions": "{amount} bloqués pour vos missions en cours",
-  "heldShort": "{amount} bloqués",
-  "@heldShort": {
-    "placeholders": {
-      "amount": {
-        "type": "String"
-      }
-    }
-  },
   "@heldForMissions": {
     "placeholders": {
       "amount": {
@@ -678,14 +670,6 @@
   "recentMovements": "Derniers mouvements",
   "newBadge": "Nouveau",
   "allServices": "Tous les services",
-  "fanNewService": "{service}, nouveau",
-  "@fanNewService": {
-    "placeholders": {
-      "service": {
-        "type": "String"
-      }
-    }
-  },
   "searchService": "Rechercher un service",
   "recents": "Récents",
   "newAndRecommended": "Nouveaux et recommandés",

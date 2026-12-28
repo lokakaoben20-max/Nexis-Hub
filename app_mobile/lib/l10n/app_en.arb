@@ -283,7 +283,6 @@
     }
   },
   "heldForMissions": "{amount} held for your ongoing missions",
-  "heldShort": "{amount} held",
   "@heldForMissions": {
     "placeholders": {
       "amount": {
@@ -323,7 +322,6 @@
   "recentMovements": "Latest movements",
   "newBadge": "New",
   "allServices": "All services",
-  "fanNewService": "{service}, new",
   "searchService": "Search for a service",
   "recents": "Recent",
   "newAndRecommended": "New and recommended",

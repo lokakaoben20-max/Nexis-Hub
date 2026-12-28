@@ -181,9 +181,8 @@ private fun WelcomeScreen(onStart: () -> Unit, onLogin: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Image(
-                    // Le nouveau logo, le N validé (28 décembre 2026).
-                    painterResource(R.drawable.logo_blanc), contentDescription = "NexisHub",
-                    modifier = Modifier.height(22.dp).semantics { heading() },
+                    painterResource(R.drawable.logo_blanc), contentDescription = "Nexis Hub",
+                    modifier = Modifier.height(17.dp).semantics { heading() },
                 )
                 Spacer(Modifier.weight(1f))
                 LanguageMenu(onBrand = true)

@@ -107,16 +107,6 @@ enum NexisFont {
         return UIFontMetrics(forTextStyle: style).scaledFont(for: base)
     }
 
-    /// Les titres étaient en Unbounded demi-gras ; en Nunito, il faut un
-    /// cran de plus pour garder le même poids à l'œil.
-    static func titleWeight(_ weight: Font.Weight) -> Font.Weight {
-        switch weight {
-        case .regular, .light, .thin, .ultraLight: return .bold
-        case .medium, .semibold, .bold: return .heavy
-        default: return weight
-        }
-    }
-
     static func value(_ weight: Font.Weight) -> CGFloat {
         switch weight {
         case .ultraLight: return 200
@@ -137,12 +127,12 @@ extension Font {
     /// Winix garde les polices de la charte (choix de Ben du 2026-12-25).
     static func title(_ size: CGFloat, _ weight: Font.Weight = .semibold,
                       relativeTo style: UIFont.TextStyle = .title2) -> Font {
-        Font(NexisFont.ui("Nunito", size, NexisFont.titleWeight(weight), relativeTo: style))
+        Font(NexisFont.ui("Unbounded", size, weight, relativeTo: style))
     }
 
-    /// Texte courant, descriptions, formulaires : Nunito.
+    /// Inter : texte courant, descriptions, formulaires.
     static func body(_ size: CGFloat, _ weight: Font.Weight = .regular,
                      relativeTo style: UIFont.TextStyle = .body) -> Font {
-        Font(NexisFont.ui("Nunito", size, weight, relativeTo: style))
+        Font(NexisFont.ui("Inter", size, weight, relativeTo: style))
     }
 }

@@ -106,20 +106,20 @@ val Inter = variable(R.font.inter, 400, 500, 600, 700, 800)
 
 /** Raccourcis de la charte : `title` en Unbounded, `body` en Inter. */
 fun title(size: Int, weight: FontWeight = FontWeight.SemiBold, color: Color = Color.Unspecified) =
-    TextStyle(fontFamily = Nunito, fontWeight = titleWeight(weight), fontSize = size.sp, lineHeight = (size * 1.2).sp, color = color)
+    TextStyle(fontFamily = Unbounded, fontWeight = weight, fontSize = size.sp, lineHeight = (size * 1.2).sp, color = color)
 
 fun body(size: Int, weight: FontWeight = FontWeight.Normal, color: Color = Color.Unspecified) =
     TextStyle(fontFamily = Inter, fontWeight = weight, fontSize = size.sp, lineHeight = (size * 1.4).sp, color = color)
 
 private val typography = Typography().let { base ->
     base.copy(
-        displayLarge = base.displayLarge.copy(fontFamily = Nunito, fontWeight = FontWeight.ExtraBold),
-        displayMedium = base.displayMedium.copy(fontFamily = Nunito, fontWeight = FontWeight.ExtraBold),
-        displaySmall = base.displaySmall.copy(fontFamily = Nunito, fontWeight = FontWeight.ExtraBold),
-        headlineLarge = base.headlineLarge.copy(fontFamily = Nunito, fontWeight = FontWeight.ExtraBold),
-        headlineMedium = base.headlineMedium.copy(fontFamily = Nunito, fontWeight = FontWeight.ExtraBold),
-        headlineSmall = base.headlineSmall.copy(fontFamily = Nunito, fontWeight = FontWeight.ExtraBold),
-        titleLarge = base.titleLarge.copy(fontFamily = Nunito, fontWeight = FontWeight.ExtraBold),
+        displayLarge = base.displayLarge.copy(fontFamily = Unbounded),
+        displayMedium = base.displayMedium.copy(fontFamily = Unbounded),
+        displaySmall = base.displaySmall.copy(fontFamily = Unbounded),
+        headlineLarge = base.headlineLarge.copy(fontFamily = Unbounded, fontWeight = FontWeight.SemiBold),
+        headlineMedium = base.headlineMedium.copy(fontFamily = Unbounded, fontWeight = FontWeight.SemiBold),
+        headlineSmall = base.headlineSmall.copy(fontFamily = Unbounded, fontWeight = FontWeight.SemiBold),
+        titleLarge = base.titleLarge.copy(fontFamily = Unbounded, fontWeight = FontWeight.SemiBold),
         titleMedium = base.titleMedium.copy(fontFamily = Inter, fontWeight = FontWeight.SemiBold),
         titleSmall = base.titleSmall.copy(fontFamily = Inter, fontWeight = FontWeight.SemiBold),
         bodyLarge = base.bodyLarge.copy(fontFamily = Inter),
