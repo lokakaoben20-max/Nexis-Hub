@@ -174,12 +174,12 @@ struct ValidationN: View {
                 default: written = 0.377 + 0.623 * easeInOut(seg(t, 0.49, 0.75))
                 }
                 guard written > 0 else { return }
-                context.drawLayer { layer in
-                    layer.stroke(LogoN.tick.trimmedPath(from: 0, to: written), with: .color(.white),
-                                 style: StrokeStyle(lineWidth: 330, lineCap: .butt, lineJoin: .round))
-                    layer.blendMode = .sourceIn
-                    layer.fill(LogoN.check, with: .color(accent))
-                }
+                // La coche est découpée par le trait déjà écrit : seule la
+                // forme du logo est peinte, jamais le trait lui-même (un masque
+                // blanc dépassait de la coche en mode sombre, 29/12/2026).
+                let written_ = LogoN.tick.trimmedPath(from: 0, to: written)
+                    .strokedPath(StrokeStyle(lineWidth: 330, lineCap: .butt, lineJoin: .round))
+                context.fill(LogoN.check.intersection(written_), with: .color(accent))
             }
         }
         .frame(width: height * LogoN.width / LogoN.height, height: height)

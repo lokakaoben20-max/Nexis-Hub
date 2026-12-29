@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -58,6 +60,24 @@ object LogoN {
 }
 
 /** Une part d'un tracé, de son début à `fraction` de sa longueur. */
+/** Le trait de la coche, en contour plein (épaisseur 330, bouts droits). */
+private val tickPen = android.graphics.Paint().apply {
+    style = android.graphics.Paint.Style.STROKE
+    strokeWidth = 330f
+    strokeCap = android.graphics.Paint.Cap.BUTT
+    strokeJoin = android.graphics.Paint.Join.ROUND
+}
+
+/** La part de la coche du logo que le trait a déjà couverte. */
+private fun revealedCheck(fraction: Float): Path {
+    val outline = android.graphics.Path()
+    @Suppress("DEPRECATION")
+    tickPen.getFillPath(LogoN.tick.part(fraction).asAndroidPath(), outline)
+    val out = android.graphics.Path(LogoN.check.asAndroidPath())
+    out.op(outline, android.graphics.Path.Op.INTERSECT)
+    return out.asComposePath()
+}
+
 private fun Path.part(fraction: Float): Path {
     val measure = PathMeasure()
     measure.setPath(this, false)
@@ -177,17 +197,10 @@ fun ValidationN(ink: Color, accent: Color, label: String, height: Dp = 132.dp, o
             }
             inLogo(0f, 0f, size.height) {
                 drawPath(LogoN.stem, ink, alpha = stemAlpha)
-                if (written > 0f) {
-                    drawIntoCanvas { canvas ->
-                        canvas.saveLayer(Rect(-200f, -1300f, 1600f, 400f), Paint())
-                        drawPath(
-                            LogoN.tick.part(written), Color.White,
-                            style = Stroke(width = 330f, cap = StrokeCap.Butt, join = StrokeJoin.Round),
-                        )
-                        drawPath(LogoN.check, accent, blendMode = BlendMode.SrcIn)
-                        canvas.restore()
-                    }
-                }
+                // La coche est découpée par le trait déjà écrit : seule la
+                // forme du logo est peinte, jamais le trait lui-même (un masque
+                // blanc dépassait de la coche en mode sombre, 29/12/2026).
+                if (written > 0f) drawPath(revealedCheck(written), accent)
             }
         }
     }
