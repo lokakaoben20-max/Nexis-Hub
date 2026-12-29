@@ -1,7 +1,8 @@
 import CoreLocation
 
 /// Une seule position du téléphone, demandée quand la personne appuie sur
-/// « Utiliser ma position actuelle ». Rien n'est suivi en continu, rien n'est
+/// « Utiliser ma position actuelle » (demande sur place) ou « Utiliser ma
+/// position » (commune à l'inscription, qui reste sur le téléphone). Rien n'est suivi en continu, rien n'est
 /// gardé ici : la position part seulement avec la demande, et le serveur ne
 /// la montre au prestataire qu'après le paiement.
 @MainActor
@@ -11,6 +12,9 @@ final class OneShotLocation: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private var waiting: CheckedContinuation<CLLocation, Error>?
     private var authorizing: CheckedContinuation<Void, Never>?
+    /// Au-delà de 100 m, le prestataire chercherait au mauvais endroit ; pour
+    /// la commune de l'inscription, une position approximative suffit.
+    private var maxAccuracy: CLLocationAccuracy = 100
 
     override init() {
         super.init()
@@ -20,7 +24,9 @@ final class OneShotLocation: NSObject, CLLocationManagerDelegate {
 
     /// Position actuelle, ou `Unavailable` (refus, localisation coupée,
     /// aucune position assez précise).
-    func current() async throws -> CLLocation {
+    func current(maxAccuracy: CLLocationAccuracy = 100) async throws -> CLLocation {
+        self.maxAccuracy = maxAccuracy
+        manager.desiredAccuracy = maxAccuracy > 100 ? kCLLocationAccuracyHundredMeters : kCLLocationAccuracyBest
         if manager.authorizationStatus == .notDetermined {
             await withCheckedContinuation { continuation in
                 authorizing = continuation
@@ -49,8 +55,7 @@ final class OneShotLocation: NSObject, CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         let found = locations.last
         Task { @MainActor in
-            // Au-delà de 100 m, le prestataire chercherait au mauvais endroit.
-            if let found, found.horizontalAccuracy >= 0, found.horizontalAccuracy <= 100 {
+            if let found, found.horizontalAccuracy >= 0, found.horizontalAccuracy <= maxAccuracy {
                 waiting?.resume(returning: found)
             } else {
                 waiting?.resume(throwing: Unavailable())

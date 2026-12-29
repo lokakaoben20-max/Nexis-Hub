@@ -168,6 +168,15 @@ final class PictogrammesTests: XCTestCase {
         XCTAssertEqual(box.height, LogoN.height, accuracy: 2)
     }
 
+    func testCommuneMapFindsKnownPlaces() {
+        XCTAssertEqual(CommuneMap.count, 24)
+        XCTAssertEqual(CommuneMap.commune(latitude: -4.3417, longitude: 15.2817), "Bandalungwa")
+        XCTAssertEqual(CommuneMap.commune(latitude: -4.3422, longitude: 15.3039), "Kasa-Vubu")
+        XCTAssertEqual(CommuneMap.commune(latitude: -4.3050, longitude: 15.3090), "Gombe")
+        // Brazzaville, de l'autre côté du fleuve : aucune commune de Kinshasa.
+        XCTAssertNil(CommuneMap.commune(latitude: -4.2634, longitude: 15.2429))
+    }
+
     func testLoaderAndLogoAreInTheAppBundle() {
         let bundle = Bundle(for: NexisHub.AppModel.self)
         for name in PictoLoader.icons {
