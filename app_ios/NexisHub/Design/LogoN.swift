@@ -14,9 +14,9 @@ enum LogoN {
     /// Le trait que suit la coche quand elle s'écrit : descente, puis remontée.
     static let tick: Path = {
         var p = Path()
-        p.move(to: CGPoint(x: 430, y: -480 + shift))
-        p.addLine(to: CGPoint(x: 830, y: 90 + shift))
-        p.addLine(to: CGPoint(x: 1200, y: -1000 + shift))
+        p.move(to: CGPoint(x: 360, y: -520 + shift))
+        p.addLine(to: CGPoint(x: 834, y: 160 + shift))
+        p.addLine(to: CGPoint(x: 1210, y: -1080 + shift))
         return p
     }()
 
@@ -169,16 +169,21 @@ struct ValidationN: View {
                 let written: Double
                 switch t {
                 case ..<0.25: written = 0
-                case ..<0.43: written = 0.377 * seg(t, 0.25, 0.43)
-                case ..<0.49: written = 0.377
-                default: written = 0.377 + 0.623 * easeInOut(seg(t, 0.49, 0.75))
+                case ..<0.43: written = 0.39 * seg(t, 0.25, 0.43)
+                case ..<0.49: written = 0.39
+                default: written = 0.39 + 0.61 * easeInOut(seg(t, 0.49, 0.75))
                 }
                 guard written > 0 else { return }
-                context.drawLayer { layer in
-                    layer.stroke(LogoN.tick.trimmedPath(from: 0, to: written), with: .color(.white),
-                                 style: StrokeStyle(lineWidth: 330, lineCap: .butt, lineJoin: .round))
-                    layer.blendMode = .sourceIn
-                    layer.fill(LogoN.check, with: .color(accent))
+                // La coche est découpée par le trait déjà écrit : seule la
+                // forme du logo est peinte, jamais le trait lui-même (un masque
+                // blanc dépassait de la coche en mode sombre, 29/12/2026).
+                // La dernière image est la forme du logo, sans aucune découpe.
+                if written >= 0.999 {
+                    context.fill(LogoN.check, with: .color(accent))
+                } else {
+                    let pen = LogoN.tick.trimmedPath(from: 0, to: written)
+                        .strokedPath(StrokeStyle(lineWidth: 600, lineCap: .butt, lineJoin: .round))
+                    context.fill(LogoN.check.intersection(pen), with: .color(accent))
                 }
             }
         }
