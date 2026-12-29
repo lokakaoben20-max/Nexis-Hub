@@ -52,18 +52,18 @@ object LogoN {
     /** Le trait que suit la coche quand elle s'écrit : descente, puis remontée. */
     val tick: Path by lazy {
         Path().apply {
-            moveTo(430f, -480f)
-            lineTo(830f, 90f)
-            lineTo(1200f, -1000f)
+            moveTo(360f, -520f)
+            lineTo(834f, 160f)
+            lineTo(1210f, -1080f)
         }
     }
 }
 
 /** Une part d'un tracé, de son début à `fraction` de sa longueur. */
-/** Le trait de la coche, en contour plein (épaisseur 330, bouts droits). */
+/** Le trait de la coche, en contour plein (épaisseur 600, qui couvre toute la coche, bouts droits). */
 private val tickPen = android.graphics.Paint().apply {
     style = android.graphics.Paint.Style.STROKE
-    strokeWidth = 330f
+    strokeWidth = 600f
     strokeCap = android.graphics.Paint.Cap.BUTT
     strokeJoin = android.graphics.Paint.Join.ROUND
 }
@@ -191,16 +191,20 @@ fun ValidationN(ink: Color, accent: Color, label: String, height: Dp = 132.dp, o
             // remontée jusqu'à 0,75 s.
             val written = when {
                 t < 0.25f -> 0f
-                t < 0.43f -> 0.377f * seg(t, 0.25f, 0.43f)
-                t < 0.49f -> 0.377f
-                else -> 0.377f + 0.623f * easeInOut(seg(t, 0.49f, 0.75f))
+                t < 0.43f -> 0.39f * seg(t, 0.25f, 0.43f)
+                t < 0.49f -> 0.39f
+                else -> 0.39f + 0.61f * easeInOut(seg(t, 0.49f, 0.75f))
             }
             inLogo(0f, 0f, size.height) {
                 drawPath(LogoN.stem, ink, alpha = stemAlpha)
                 // La coche est découpée par le trait déjà écrit : seule la
                 // forme du logo est peinte, jamais le trait lui-même (un masque
                 // blanc dépassait de la coche en mode sombre, 29/12/2026).
-                if (written > 0f) drawPath(revealedCheck(written), accent)
+                // La dernière image est la forme du logo, sans aucune découpe.
+                when {
+                    written >= 0.999f -> drawPath(LogoN.check, accent)
+                    written > 0f -> drawPath(revealedCheck(written), accent)
+                }
             }
         }
     }
