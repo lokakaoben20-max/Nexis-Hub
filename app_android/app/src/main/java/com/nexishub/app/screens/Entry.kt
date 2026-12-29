@@ -1111,7 +1111,7 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
                         }
                     }
                 },
-                value = pseudo, placeholder = "Papa Ben", onChange = { if (it.length <= 40) pseudo = it }, description = app.t("pseudoLabel"),
+                value = pseudo, placeholder = "Ex. Sam", onChange = { if (it.length <= 40) pseudo = it }, description = app.t("pseudoLabel"),
                 capitalization = KeyboardCapitalization.Sentences,
             )
             if (pseudoWhy) {
