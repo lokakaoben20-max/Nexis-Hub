@@ -952,7 +952,7 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
                         }
                     }
                 },
-                value = pseudo, placeholder = "Papa Ben", onChange = { pseudo = it }, description = app.t("pseudoLabel"),
+                value = pseudo, placeholder = "Ex. Sam", onChange = { pseudo = it }, description = app.t("pseudoLabel"),
                 capitalization = KeyboardCapitalization.Sentences,
             )
             if (pseudoWhy) {

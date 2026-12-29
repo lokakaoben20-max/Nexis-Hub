@@ -949,7 +949,7 @@ struct SignupView: View {
                 .accessibilityLabel(app.t("pseudoInfo"))
                 .accessibilityAddTraits(pseudoWhy ? .isSelected : [])
             }
-            TextField("Papa Ben", text: $draft.pseudo)
+            TextField("Ex. Sam", text: $draft.pseudo)
                 .font(.body(16, .medium))
                 .foregroundStyle(Nexis.ink)
                 .textContentType(.nickname)
