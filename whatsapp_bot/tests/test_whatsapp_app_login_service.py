@@ -154,3 +154,23 @@ def test_a_token_hidden_in_another_text_is_not_a_login(bench, login):
         from backend.app.models import LoginChallenge
 
         assert db.query(LoginChallenge).filter_by(public_id=created.public_id).one().code_hash is None
+
+
+def test_an_app_that_enters_by_link_gets_a_button_in_the_conversation(bench, login, monkeypatch):
+    from backend.app import app_auth
+
+    monkeypatch.setenv(app_auth.LINK_URL_ENV, "https://app.nexishub.test")
+    with bench.main.database.SessionLocal() as db:
+        created = app_auth.create_challenge(db, delivery="whatsapp", proof="link", device_key_thumbprint=DEVICE)
+    prefill = get_message("wa_app_login_prefill", "fr", start=app_auth.telegram_start_payload(created.start_token))
+
+    async def scenario():
+        async with bench:
+            (message,) = await bench.say(prefill)
+            assert message.kind == "cta_url" and message.recipient == DEFAULT_BSUID and message.to is None
+            return message.body["interactive"]["action"]["parameters"]["url"]
+
+    token = urlparse(run(scenario)).fragment
+    with bench.main.database.SessionLocal() as db:
+        entered = app_auth.verify_link(db, public_id=created.public_id, link_token=token, device_key_thumbprint=DEVICE)
+    assert entered.phone == f"+{DEFAULT_PHONE}"

@@ -360,7 +360,7 @@ def _outcome(response: httpx.Response, *, template: bool) -> notifications.Outco
     return notifications.Outcome("refused", error=error)
 
 
-# --- Code de connexion de l'app ------------------------------------------------------
+# --- Code ou lien de connexion de l'app ------------------------------------------------------
 
 
 def send_login_code(bsuid: str, code: str, lang: str) -> notifications.Outcome:
@@ -377,6 +377,27 @@ def send_login_code(bsuid: str, code: str, lang: str) -> notifications.Outcome:
         "recipient": bsuid,
         "type": "text",
         "text": {"body": whatsapp_text(get_message("app_login_code", lang, code=code)), "preview_url": False},
+    }
+    return WhatsAppTransport()._post(body, template=False)
+
+
+def send_login_link(bsuid: str, link: str, lang: str) -> notifications.Outcome:
+    """Lien de connexion de l'app, sous un bouton (message « cta_url » de
+    Meta), avec les mêmes règles que le code : envoyé par le backend à
+    l'identité qui vient d'écrire, écrit nulle part en clair."""
+    body = {
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "recipient": bsuid,
+        "type": "interactive",
+        "interactive": {
+            "type": "cta_url",
+            "body": {"text": whatsapp_text(get_message("app_login_link", lang))},
+            "action": {
+                "name": "cta_url",
+                "parameters": {"display_text": get_message("app_login_link_button", lang), "url": link},
+            },
+        },
     }
     return WhatsAppTransport()._post(body, template=False)
 

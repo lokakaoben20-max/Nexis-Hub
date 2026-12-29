@@ -103,7 +103,9 @@ def test_signing_up_saves_the_profile_and_the_ticked_box_together(client, env, a
     response = client.put(f"{API}/me/profile", json={**IDENTITY, "terms": CGU_V1}, headers=bearer(tokens))
 
     assert response.status_code == 200, response.text
-    assert response.json()["profile"] == {"first_name": "Grâce", "last_name": "Mbuyi", "commune": "Kasa-Vubu"}
+    assert response.json()["profile"] == {
+        "first_name": "Grâce", "last_name": "Mbuyi", "commune": "Kasa-Vubu", "pseudo": None, "needs": [],
+    }
     assert response.json()["roles"] == ["client"]
     assert _acceptances(database) == [("client", "app")]
     assert client.get(f"{API}/me/terms", headers=bearer(tokens)).json()["missing"] == []
@@ -224,3 +226,42 @@ def test_my_legal_documents_say_when_i_accepted_them(client, env, alerts):
 
 def test_my_legal_documents_need_a_session(client):
     assert client.get(f"{API}/me/legal", headers=VERSION).status_code == 401
+
+
+def test_the_nickname_and_the_needs_follow_the_person_to_another_phone(client, env, alerts):
+    database, _ = env
+    tokens = login(client, database, Phone())
+    choice = {"pseudo": "  Papa   Ben ", "needs": ["service_plomberie", "service_nettoyage", "service_plomberie"]}
+
+    saved = client.put(f"{API}/me/profile", json={**IDENTITY, **choice}, headers=bearer(tokens)).json()["profile"]
+    assert saved["pseudo"] == "Papa Ben" and saved["needs"] == ["service_plomberie", "service_nettoyage"]
+
+    # Une version de l'app qui ne les connaît pas ne les efface pas.
+    client.put(f"{API}/me/profile", json={**IDENTITY, "commune": "Gombe"}, headers=bearer(tokens))
+    other = login(client, database, Phone())
+    kept = client.get(f"{API}/me", headers=bearer(other)).json()["profile"]
+    assert (kept["pseudo"], kept["needs"], kept["commune"]) == ("Papa Ben", saved["needs"], "Gombe")
+
+    # Vides : effacés.
+    emptied = client.put(f"{API}/me/profile", json={**IDENTITY, "pseudo": " ", "needs": []}, headers=bearer(tokens))
+    assert (emptied.json()["profile"]["pseudo"], emptied.json()["profile"]["needs"]) == (None, [])
+
+
+@pytest.mark.parametrize(
+    ("change", "code"),
+    [
+        ({"pseudo": "x" * 41}, "invalid_pseudo"),
+        ({"pseudo": "Ben\u202eneB"}, "invalid_pseudo"),
+        ({"pseudo": "Nexis\u200bHub"}, "invalid_pseudo"),
+        ({"needs": ["service_inconnu"]}, "unknown_service"),
+        ({"needs": ["service_autre"]}, "unknown_service"),
+    ],
+)
+def test_a_wrong_nickname_or_need_writes_nothing(client, env, alerts, change, code):
+    database, _ = env
+    tokens = login(client, database, Phone())
+
+    response = client.put(f"{API}/me/profile", json={**IDENTITY, **change}, headers=bearer(tokens))
+
+    assert (response.status_code, response.json()["detail"]["code"]) == (400, code)
+    assert _profiles(database) == []

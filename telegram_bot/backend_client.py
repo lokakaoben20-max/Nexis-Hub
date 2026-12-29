@@ -454,7 +454,7 @@ async def _payout_call(method: str, path: str, actor: int, payload: dict | None 
         body = response.json()
     except Exception as error:
         raise BackendUnavailable(repr(error)) from error
-    if response.status_code in (400, 403, 404, 409, 503):
+    if response.status_code in (400, 403, 404, 409, 429, 503):
         detail = body.get("detail") if isinstance(body, dict) else None
         if isinstance(detail, dict) and isinstance(detail.get("code"), str):
             raise MoneyRefused(detail["code"])
@@ -463,13 +463,14 @@ async def _payout_call(method: str, path: str, actor: int, payload: dict | None 
     return body
 
 
-async def app_login_telegram_contact(telegram_id: int, start_token: str, phone: str) -> dict:
+async def app_login_telegram_contact(telegram_id: int, start_token: str, phone: str, language: str = "fr") -> dict:
     """Connexion à l'application : contact partagé par l'expéditeur après le
-    lien de l'app. Rend `{"code": ..., "expires_at": ...}`, ou lève
+    lien de l'app. Rend `{"link": ...}` (l'app s'ouvre par ce lien) ou
+    `{"code": ...}` (version de l'app qui tape le code), ou lève
     `MoneyRefused` avec le code du refus (lien invalide, numéro différent,
     numéro relié à un autre compte)."""
-    payload = {"start_token": start_token, "phone": phone}
-    return await _payout_call("POST", "/api/bot/app-login/telegram-contact", telegram_id, payload, keys=("code",))
+    payload = {"start_token": start_token, "phone": phone, "language": language}
+    return await _payout_call("POST", "/api/bot/app-login/telegram-contact", telegram_id, payload, keys=("link", "code"))
 
 
 async def contest_whatsapp_link(telegram_id: int, link_id: int) -> dict:

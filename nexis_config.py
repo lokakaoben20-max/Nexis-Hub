@@ -155,6 +155,20 @@ def problemes(role: str) -> list[str]:
         # Décision de Ben du 25/12/2026 : une clé à part pour les pièces.
         erreurs.append("IDENTITY_FILES_ENCRYPTION_KEY doit être différente de FILES_ENCRYPTION_KEY")
 
+    if role in ("backend", "public"):
+        # Lien de connexion envoyé par les bots : facultatif (sans lui, un
+        # code), mais jamais faux ni en clair.
+        lien = os.getenv("NEXIS_APP_LINK_URL", "").strip()
+        adresse = urlparse(lien)
+        if lien and (adresse.scheme != "https" or not adresse.hostname or adresse.query or adresse.fragment):
+            erreurs.append("NEXIS_APP_LINK_URL doit être une adresse en https, sans paramètre")
+        if os.getenv("NEXIS_SMS_PROVIDER", "").strip().lower() == "simulation":
+            # Il écrit les codes de connexion dans les journaux.
+            erreurs.append("NEXIS_SMS_PROVIDER=simulation interdit hors développement")
+        plafond = os.getenv("NEXIS_SMS_DAILY_LIMIT", "").strip()
+        if plafond and not plafond.isdigit():
+            erreurs.append("NEXIS_SMS_DAILY_LIMIT doit être un nombre entier")
+
     if role in ROLES_ARGENT:
         passerelle = os.getenv("PAYMENT_GATEWAY", "").strip()
         if env == "production" and passerelle == "simulation":

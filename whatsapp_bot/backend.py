@@ -168,7 +168,7 @@ class Backend:
         return await self._call("POST", "/api/whatsapp/recovery", bsuid, body=body, key=key)
 
     async def app_login(self, bsuid: str, key: str, *, start_token: str, phone: str | None, language: str) -> dict:
-        """Connexion à l'app : le backend envoie lui-même le code à `bsuid`
+        """Connexion à l'app : le backend envoie lui-même le lien ou le code à `bsuid`
         (jamais dans cette réponse)."""
         body = {"start_token": start_token, "language": language}
         if phone:

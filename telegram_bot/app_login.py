@@ -8,7 +8,9 @@ numéro », vérifie que le contact est bien celui de l'expéditeur
 - vérifie le jeton (usage unique, 10 minutes) et que le numéro est celui tapé
   dans l'app ;
 - prouve ce numéro sur le compte Nexis de ce Telegram (créé s'il n'existe pas) ;
-- rend le code que le bot affiche ici.
+- rend le lien que le bot affiche sous un bouton, et qui ouvre l'app déjà
+  connectée (décision de Ben du 28/12/2026). Une version de l'app qui tape
+  encore un code reçoit un code, comme avant.
 
 Toutes les règles sont dans le backend (`backend/app/app_auth.py`) : le bot ne
 décide de rien et ne garde rien, sauf le jeton le temps de l'étape.
@@ -17,7 +19,7 @@ décide de rien et ne garde rien, sauf le jeton le temps de l'étape.
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, ReplyKeyboardRemove
 
 from messages import get_message
 from telegram_bot import backend_client
@@ -36,6 +38,9 @@ _REFUSALS = {
     "phone_mismatch": "app_login_phone_mismatch",
     "invalid_phone": "app_login_phone_mismatch",
     "phone_conflict": "app_login_phone_conflict",
+    "phone_uses_sms": "app_login_phone_uses_sms",
+    "too_many_attempts": "app_login_locked",
+    "rate_limited": "app_login_rate_limited",
 }
 
 
@@ -66,7 +71,7 @@ async def contact_pour_app(message: Message, state: FSMContext) -> None:
     await state.clear()
     try:
         body = await backend_client.app_login_telegram_contact(
-            message.from_user.id, data.get("app_login_token", ""), phone_number
+            message.from_user.id, data.get("app_login_token", ""), phone_number, lang
         )
     except backend_client.MoneyRefused as refusal:
         key = _REFUSALS.get(refusal.code, "app_login_unavailable")
@@ -74,6 +79,18 @@ async def contact_pour_app(message: Message, state: FSMContext) -> None:
         return
     except backend_client.BackendUnavailable:
         await message.answer(get_message("app_login_unavailable", lang), reply_markup=ReplyKeyboardRemove())
+        return
+    if "link" in body:
+        # Deux messages : Telegram ne retire le clavier « Partager mon
+        # numéro » et n'ajoute un bouton de lien que séparément. Le second
+        # ne se transfère pas ; transféré autrement, le lien n'ouvre rien.
+        await message.answer(get_message("app_login_phone_checked", lang), reply_markup=ReplyKeyboardRemove())
+        button = InlineKeyboardButton(text=get_message("app_login_link_button", lang), url=body["link"])
+        await message.answer(
+            get_message("app_login_link", lang),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[button]]),
+            protect_content=True,
+        )
         return
     await message.answer(
         get_message("app_login_code", lang, code=body["code"]),

@@ -1314,6 +1314,8 @@ def whatsapp_meta_event(
 class AppLoginTelegramContactPayload(BaseModel):
     start_token: str = Field(min_length=1, max_length=64)
     phone: str = Field(min_length=1, max_length=32)
+    # Langue de la page où s'ouvre le lien.
+    language: Literal["fr", "ln", "en"] = "fr"
 
 
 @router.post("/api/bot/app-login/telegram-contact")
@@ -1321,7 +1323,8 @@ class AppLoginTelegramContactPayload(BaseModel):
 def app_login_telegram_contact(payload: AppLoginTelegramContactPayload, actor: Actor = Depends(current_actor)):
     """Connexion à l'application par Telegram : la personne a ouvert le bot
     par le lien de l'app et partagé son propre contact (vérifié par le bot).
-    Rend le code que le bot lui affiche. Voir `app_auth`."""
+    Rend ce que le bot lui affiche : le lien qui ouvre l'app, ou le code pour
+    une version de l'app qui le tape encore. Voir `app_auth`."""
     with SessionLocal() as db:
         try:
             issued = app_auth.issue_code_for_telegram_contact(
@@ -1330,7 +1333,10 @@ def app_login_telegram_contact(payload: AppLoginTelegramContactPayload, actor: A
         except app_auth.AuthError as error:
             db.rollback()
             raise HTTPException(status_code=error.http_status, detail={"code": error.code})
-        return {"status": "ok", "code": issued.code, "expires_at": issued.expires_at.isoformat()}
+        body = {"status": "ok", "expires_at": issued.expires_at.isoformat()}
+        if issued.link_token is not None:
+            return {**body, "link": app_auth.login_link(issued.link_token, payload.language)}
+        return {**body, "code": issued.code}
 
 
 class AppLoginWhatsAppPayload(BaseModel):
@@ -1352,11 +1358,11 @@ def app_login_whatsapp(
     idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
 ):
     """Connexion à l'application par WhatsApp : la personne a envoyé au bot
-    le message préparé par le lien de l'app. Le code est envoyé par le
-    backend à l'identité qui écrit, après la validation : il n'est jamais
+    le message préparé par le lien de l'app. Le lien de connexion (ou le code,
+    pour une version de l'app qui le tape encore) est envoyé par le backend à l'identité qui écrit, après la validation : il n'est jamais
     dans la réponse au service, ni dans la réponse gardée pour un message
     rejoué (qui ne renvoie rien). Voir `app_auth`."""
-    issued: list[app_auth.IssuedCode] = []
+    issued: list[app_auth.Issued] = []
 
     def action(db) -> dict:
         try:
@@ -1375,14 +1381,19 @@ def app_login_whatsapp(
         # La transaction de la clé est annulée : la trace d'une tentative sur
         # un numéro (autre numéro, numéro d'un autre compte) est écrite à part.
         code = error.detail.get("code") if isinstance(error.detail, dict) else None
-        if code in ("phone_mismatch", "phone_conflict"):
+        if code in ("phone_mismatch", "phone_conflict", "phone_uses_sms"):
             with SessionLocal() as db:
                 account_id = ledger.account_id_for(db, ledger.WHATSAPP, actor.external_id)
                 app_auth.record_event(db, "whatsapp_contact", code, account_id=account_id)
                 db.commit()
         raise
     if issued and response.headers.get("Idempotent-Replayed") != "true":
-        outcome = notify_whatsapp.send_login_code(actor.external_id, issued[0].code, payload.language)
+        (proof,) = issued
+        if proof.link_token is not None:
+            link = app_auth.login_link(proof.link_token, payload.language)
+            outcome = notify_whatsapp.send_login_link(actor.external_id, link, payload.language)
+        else:
+            outcome = notify_whatsapp.send_login_code(actor.external_id, proof.code, payload.language)
         with SessionLocal() as db:
             account_id = ledger.account_id_for(db, ledger.WHATSAPP, actor.external_id)
             app_auth.record_event(db, "code_issued", f"wa_{outcome.kind}"[:20], account_id=account_id)

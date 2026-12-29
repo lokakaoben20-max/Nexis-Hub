@@ -122,7 +122,7 @@ def test_whatsapp_codes_are_refused_until_the_whatsapp_sender_exists(db, monkeyp
 
 
 def test_unknown_deliveries_are_refused(db):
-    refused("invalid_delivery", app_auth.create_challenge, db, phone=PHONE, delivery="sms", device_key_thumbprint=DEVICE)
+    refused("invalid_delivery", app_auth.create_challenge, db, phone=PHONE, delivery="pigeon", device_key_thumbprint=DEVICE)
 
 
 def test_a_malformed_device_key_is_refused(db):

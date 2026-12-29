@@ -378,17 +378,19 @@ def test_an_attempt_on_a_number_of_another_account_is_kept_in_the_audit_log(back
 
 def test_the_login_code_is_the_only_direct_whatsapp_send_and_goes_to_the_person_who_wrote():
     """Tout message à une autre personne passe par la table `notifications`.
-    Seule exception : le code de connexion, en réponse à l'identité WhatsApp
-    qui vient d'écrire (`actor.external_id`), depuis la route du service."""
+    Seule exception : le code ou le lien de connexion, en réponse à l'identité
+    WhatsApp qui vient d'écrire (`actor.external_id`), depuis la route du
+    service."""
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1] / "app"
-    callers = [
-        path.name
-        for path in root.glob("*.py")
-        if "send_login_code(" in path.read_text(encoding="utf-8") and path.name != "notify_whatsapp.py"
-    ]
-    assert callers == ["main.py"]
     source = (root / "main.py").read_text(encoding="utf-8")
-    assert source.count("send_login_code(") == 1
-    assert "notify_whatsapp.send_login_code(actor.external_id," in source
+    for sender in ("send_login_code(", "send_login_link("):
+        callers = [
+            path.name
+            for path in root.glob("*.py")
+            if sender in path.read_text(encoding="utf-8") and path.name != "notify_whatsapp.py"
+        ]
+        assert callers == ["main.py"]
+        assert source.count(sender) == 1
+        assert f"notify_whatsapp.{sender}actor.external_id," in source

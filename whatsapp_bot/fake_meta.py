@@ -414,6 +414,11 @@ def _invalid(body: dict) -> str | None:
             if len(row.get("description") or "") > meta.MAX_ROW_DESCRIPTION:
                 return "row.description"
         return None
+    if interactive.get("type") == "cta_url":
+        parameters = action.get("parameters") or {}
+        if action.get("name") != "cta_url" or not str(parameters.get("url") or "").startswith(("https://", "http://")):
+            return "action.parameters.url"
+        return None if 0 < len(parameters.get("display_text") or "") <= meta.MAX_BUTTON_TITLE else "display_text"
     if interactive.get("type") == "location_request_message":
         return None if action.get("name") == "send_location" else "action.name"
     return "interactive.type"

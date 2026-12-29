@@ -26,6 +26,7 @@ service dans cette commune, et qui n'est pas le client lui-même.
 """
 
 import logging
+import unicodedata
 from datetime import datetime
 
 from sqlalchemy import case, func, select, update
@@ -78,6 +79,9 @@ logger = logging.getLogger(__name__)
 
 LANGUAGES = ("fr", "ln", "en")
 MAX_NAME_LENGTH = 100
+MAX_PSEUDO_LENGTH = 40
+# Services dont une personne dit avoir souvent besoin, à l'inscription.
+MAX_NEEDS = 30
 MAX_PHONE_LENGTH = 50
 MAX_FILE_ID_LENGTH = 255
 MAX_PORTFOLIO_FILES = 20
@@ -196,6 +200,28 @@ def _checked_name(name) -> str:
     return name
 
 
+def _checked_pseudo(pseudo) -> str | None:
+    """Pseudo propre, ou `None` s'il est vide. Une ligne, sans caractère de
+    contrôle ni de mise en forme invisible (sens d'écriture, espaces de
+    largeur nulle), qui servirait à se faire passer pour un autre."""
+    pseudo = " ".join(str(pseudo).split())
+    if not pseudo:
+        return None
+    if len(pseudo) > MAX_PSEUDO_LENGTH or any(unicodedata.category(letter) in ("Cc", "Cf", "Co", "Cs", "Cn") for letter in pseudo):
+        raise ProfileRefused("invalid_pseudo", 400)
+    return pseudo
+
+
+def _checked_needs(db: Session, service_keys) -> list[str]:
+    """Services choisis, sans doublon, dans l'ordre de la personne. Un service
+    inconnu, retiré ou qu'un client ne peut pas demander est refusé."""
+    keys = _unique_strings(service_keys, "invalid_services")
+    offered = {service.key for service in active_services(db)} - set(CLIENT_EXCLUDED_SERVICES)
+    if len(keys) > MAX_NEEDS or any(key not in offered for key in keys):
+        raise ProfileRefused("unknown_service", 400)
+    return keys
+
+
 def _checked_phone(phone) -> str | None:
     if phone is None:
         return None
@@ -284,23 +310,38 @@ def save_client_profile(db: Session, account_id: int, *, first_name, phone_numbe
     return profile, created
 
 
-def save_app_client_profile(db: Session, account_id: int, *, first_name, last_name, commune) -> tuple[ClientProfile, bool]:
+def known_needs(db: Session, profile: ClientProfile) -> list[str]:
+    """Les besoins gardés qui sont encore au catalogue."""
+    active = {service.key for service in active_services(db)}
+    return [key for key in profile.needs or [] if key in active]
+
+
+def save_app_client_profile(
+    db: Session, account_id: int, *, first_name, last_name, commune, pseudo=None, needs=None
+) -> tuple[ClientProfile, bool]:
     """Inscription ou mise à jour du client depuis l'app : prénom, nom et
-    commune, tous obligatoires. Renvoie (profil, créé). Rejouer la même
-    demande ne change rien d'autre que la date de mise à jour."""
+    commune, tous obligatoires ; pseudo et besoins facultatifs (`None` : on
+    n'y touche pas). Renvoie (profil, créé). Rejouer la même demande ne change
+    rien d'autre que la date de mise à jour."""
     account = _locked_account(db, account_id)
     first_name = _checked_name(first_name)
     last_name = _checked_name(last_name)
     if not isinstance(commune, str) or commune not in communes(db):
         raise ProfileRefused("unknown_commune", 400)
+    new_pseudo = _checked_pseudo(pseudo) if pseudo is not None else None
+    new_needs = _checked_needs(db, needs) if needs is not None else None
     profile = db.get(ClientProfile, account_id)
     created = profile is None
     if created:
-        profile = ClientProfile(account_id=account_id, created_at=_now())
+        profile = ClientProfile(account_id=account_id, created_at=_now(), needs=[])
         db.add(profile)
     profile.first_name = first_name
     profile.last_name = last_name
     profile.commune = commune
+    if pseudo is not None:
+        profile.pseudo = new_pseudo
+    if new_needs is not None:
+        profile.needs = new_needs
     profile.updated_at = _now()
     _add_role(account, "client")
     db.flush()

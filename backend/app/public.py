@@ -45,6 +45,7 @@ from backend.app import (
     console_web,
     crud,
     destinations,
+    entree_web,
     equipe,
     fichiers,
     idempotency,
@@ -216,15 +217,21 @@ def _mission(mission: BotMission) -> dict[str, Any]:
 
 
 class ChallengePayload(BaseModel):
-    phone: str = Field(max_length=32)
+    # Absent quand le bot répond par un lien : il tient le numéro du canal.
+    phone: str | None = Field(default=None, max_length=32)
     channel: str = Field(default="telegram", max_length=12)
+    # « link » : seulement un canal de `/config`, `link_channels`. Absent
+    # (versions d'avant le lien) : un code à taper.
+    proof: Literal["code", "link"] = "code"
     public_key: str = Field(max_length=512)
-    # Langue de l'app : celle du message déjà écrit dans WhatsApp.
+    # Langue de l'app : celle du message déjà écrit dans WhatsApp, et du SMS.
     language: Literal["fr", "ln", "en"] = "fr"
 
 
 class VerifyPayload(BaseModel):
-    code: str = Field(max_length=12)
+    # Le code tapé, ou le jeton du lien touché dans la messagerie : l'un des deux.
+    code: str | None = Field(default=None, max_length=12)
+    link: str | None = Field(default=None, max_length=64)
     public_key: str = Field(max_length=512)
     signature: str = Field(max_length=256)
     platform: str = Field(max_length=10)
@@ -284,6 +291,8 @@ def config() -> dict[str, Any]:
     return {
         "min_version": os.getenv(MIN_VERSION_ENV, "").strip() or DEFAULT_MIN_VERSION,
         "channels": list(app_auth.available_deliveries()),
+        # Ceux où le bot répond par un lien : l'app n'y demande pas le numéro.
+        "link_channels": list(app_auth.link_deliveries()),
         "maintenance": under_maintenance,
     }
 
@@ -321,9 +330,11 @@ def catalog() -> dict[str, Any]:
 @router.post("/auth/challenges")
 @maintenance_exempt
 def create_challenge(payload: ChallengePayload, request: Request) -> dict[str, Any]:
-    """Demande un code. La réponse est la même, que le numéro soit connu ou
-    non : un lien qui ouvre le bot choisi, où la personne reçoit son code."""
-    if payload.channel not in ("telegram", "whatsapp"):
+    """Demande à entrer. Telegram et WhatsApp : la réponse donne le lien qui
+    ouvre le bot, où la personne reçoit son lien de connexion (`proof: link`)
+    ou son code. SMS : le code part au numéro tapé. La réponse est la même,
+    que le numéro soit connu ou non."""
+    if payload.channel not in app_auth.ALL_DELIVERIES:
         raise AuthError("invalid_delivery")
     _, thumbprint = app_sessions.load_public_key(payload.public_key)
     bot = os.getenv(BOT_USERNAME_ENV, "").strip().lstrip("@")
@@ -335,13 +346,19 @@ def create_challenge(payload: ChallengePayload, request: Request) -> dict[str, A
             phone=payload.phone,
             delivery=payload.channel,
             device_key_thumbprint=thumbprint,
+            proof=payload.proof,
             ip_hash=_ip_hash(request),
         )
+        if created.delivery == "sms":
+            app_auth.send_sms(db, created, payload.language)
     body: dict[str, Any] = {
         "public_id": created.public_id,
         "channel": created.delivery,
+        "proof": created.proof,
         "expires_at": _iso(created.expires_at),
     }
+    if created.start_token is None:
+        return body
     start = app_auth.telegram_start_payload(created.start_token)
     if created.delivery == "telegram":
         body["telegram_link"] = f"https://t.me/{bot}?start={start}"
@@ -357,12 +374,17 @@ def create_challenge(payload: ChallengePayload, request: Request) -> dict[str, A
 def verify_challenge(
     public_id: str, payload: VerifyPayload, app_version: str = Depends(require_current_app)
 ) -> dict[str, Any]:
-    """Code juste + signature du téléphone : session et téléphone créés."""
+    """Code ou lien juste + signature du téléphone : session et téléphone
+    créés. `phone` : le numéro prouvé, rendu une seule fois à ce téléphone,
+    pour le profil d'une personne entrée par un lien."""
+    if (payload.code is None) == (payload.link is None):
+        raise HTTPException(status_code=422, detail={"code": "invalid_request"})
     with SessionLocal() as db:
         tokens = app_sessions.sign_in(
             db,
             challenge_public_id=public_id,
             code=payload.code,
+            link_token=payload.link,
             public_key=payload.public_key,
             signature=payload.signature,
             platform=payload.platform,
@@ -371,7 +393,7 @@ def verify_challenge(
         )
     # Nouveau téléphone sur un compte existant : l'alerte est dans la boîte
     # d'envoi (table `notifications`), envoyée juste après la réponse.
-    return _tokens_view(tokens)
+    return {**_tokens_view(tokens), "phone": tokens.phone}
 
 
 @router.post("/auth/refresh")
@@ -415,7 +437,13 @@ def _me_view(db, account_id: int) -> dict[str, Any]:
         "admin": admins.is_admin_account(db, account_id),
         "profile": None
         if profile is None
-        else {"first_name": profile.first_name, "last_name": profile.last_name, "commune": profile.commune},
+        else {
+            "first_name": profile.first_name,
+            "last_name": profile.last_name,
+            "commune": profile.commune,
+            "pseudo": profile.pseudo,
+            "needs": profils.known_needs(db, profile),
+        },
         # Photo de profil (backend/app/photos_profil.py) : son état, jamais le
         # fichier, qui se lit par GET /me/profile-photo.
         "profile_photo": photos_profil.owner_view(db, account_id),
@@ -426,6 +454,10 @@ class ProfilePayload(BaseModel):
     first_name: str = Field(max_length=200)
     last_name: str = Field(max_length=200)
     commune: str = Field(max_length=64)
+    # Pseudo et services souvent utiles, facultatifs. Absents : inchangés ;
+    # vides : effacés.
+    pseudo: str | None = Field(default=None, max_length=200)
+    needs: list[str] | None = Field(default=None, max_length=profils.MAX_NEEDS)
     # La case cochée à l'inscription : les versions montrées à la personne.
     # Absente pour une simple modification, si rien n'est à recocher.
     terms: list[TermsDocument] | None = Field(default=None, min_length=1, max_length=2)
@@ -445,6 +477,8 @@ def save_my_profile(payload: ProfilePayload, authorization: str | None = Header(
                 first_name=payload.first_name,
                 last_name=payload.last_name,
                 commune=payload.commune,
+                pseudo=payload.pseudo,
+                needs=payload.needs,
             )
             conditions.accept_for_signup(
                 db,
@@ -2335,6 +2369,8 @@ def leave_organization(
 
 app.include_router(open_router)
 app.include_router(router)
+# Page où s'ouvre le lien de connexion des bots (backend/app/entree_web.py).
+app.include_router(entree_web.pages)
 # Console d'équipe sur l'ordinateur (backend/app/console_web.py).
 app.include_router(console_web.router)
 app.include_router(console_web.pages)

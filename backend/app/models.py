@@ -1034,7 +1034,10 @@ DEVICE_PLATFORMS = ("android", "ios")
 DEVICE_ATTESTATIONS = ("verified", "unverified")
 DEVICE_ATTESTATION_SOURCES = ("apple_app_attest", "google_play_integrity")
 LOGIN_PURPOSES = ("signup", "login")
-LOGIN_DELIVERIES = ("whatsapp", "telegram")
+LOGIN_DELIVERIES = ("whatsapp", "telegram", "sms")
+# Ce qui ouvre la session : un code à six chiffres tapé dans l'app, ou le lien
+# unique que le bot envoie (décision de Ben du 28/12/2026).
+LOGIN_PROOFS = ("code", "link")
 MAX_CODE_ATTEMPTS = 5
 
 
@@ -1125,14 +1128,18 @@ class AppSession(Base):
 
 
 class LoginChallenge(Base):
-    """Une demande de code de connexion, liée à la clé de l'appareil qui l'a
-    faite : le code ne vaut que pour ce téléphone.
+    """Une demande de connexion, liée à la clé de l'appareil qui l'a faite :
+    le code ou le lien reçu ne vaut que pour ce téléphone.
 
     `public_id` est le seul identifiant montré à l'app (aléatoire, pour qu'on
     ne puisse pas parcourir les demandes). `code_hash` (HMAC avec une clé
     serveur) est vide tant que le code n'est pas parti, par exemple avant que
     la personne ait partagé son numéro au bot Telegram. `telegram_start_hash`
-    est l'empreinte du lien de démarrage du bot, à usage unique."""
+    est l'empreinte du lien de démarrage du bot, à usage unique.
+
+    `proof = 'link'` : le bot répond avec un lien au lieu d'un code
+    (`link_hash`, empreinte de son jeton). Le numéro n'est pas tapé : il est
+    vide jusqu'à ce que le canal le prouve, en même temps que le lien part."""
 
     __tablename__ = "login_challenges"
     __table_args__ = (
@@ -1140,7 +1147,20 @@ class LoginChallenge(Base):
         CheckConstraint(_in("delivery", LOGIN_DELIVERIES), name="ck_login_challenges_delivery"),
         CheckConstraint(f"attempts >= 0 AND attempts <= {MAX_CODE_ATTEMPTS}", name="ck_login_challenges_attempts"),
         CheckConstraint("expires_at > created_at", name="ck_login_challenges_expiry"),
-        CheckConstraint("consumed_at IS NULL OR code_hash IS NOT NULL", name="ck_login_challenges_consumed_needs_code"),
+        CheckConstraint(
+            "consumed_at IS NULL OR code_hash IS NOT NULL OR link_hash IS NOT NULL",
+            name="ck_login_challenges_consumed_needs_code",
+        ),
+        CheckConstraint(_in("proof", LOGIN_PROOFS), name="ck_login_challenges_proof"),
+        # Un code et un lien ne se mélangent pas ; par SMS, toujours un code.
+        CheckConstraint(
+            "(proof = 'code' AND link_hash IS NULL) OR (proof = 'link' AND code_hash IS NULL AND delivery <> 'sms')",
+            name="ck_login_challenges_proof_secret",
+        ),
+        # Numéro inconnu seulement tant qu'aucun lien n'est parti.
+        CheckConstraint(
+            "phone_e164 IS NOT NULL OR (proof = 'link' AND link_hash IS NULL)", name="ck_login_challenges_phone_known"
+        ),
         Index("ix_login_challenges_phone_created", "phone_e164", "created_at"),
         Index("ix_login_challenges_device_created", "device_key_thumbprint", "created_at"),
         UniqueConstraint("public_id", name="uq_login_challenges_public_id"),
@@ -1149,15 +1169,17 @@ class LoginChallenge(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     public_id: Mapped[str] = mapped_column(String(32))
-    phone_e164: Mapped[str] = mapped_column(String(32))
+    phone_e164: Mapped[str | None] = mapped_column(String(32), nullable=True)
     purpose: Mapped[str] = mapped_column(String(10))
     delivery: Mapped[str] = mapped_column(String(10))
+    proof: Mapped[str] = mapped_column(String(4), default="code", server_default="code")
     account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True, index=True)
     device_key_thumbprint: Mapped[str] = mapped_column(String(64))
     source_identity_id: Mapped[int | None] = mapped_column(
         ForeignKey("channel_identities.id", name="fk_login_challenges_source_identity"), nullable=True, index=True
     )
     code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    link_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     telegram_start_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     ip_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -1386,6 +1408,11 @@ class ClientProfile(Base):
     commune: Mapped[str | None] = mapped_column(
         ForeignKey("communes.name", name="fk_client_profiles_commune_communes"), nullable=True
     )
+    # Pseudo facultatif et services dont la personne dit avoir souvent besoin
+    # (clés du catalogue, dans l'ordre choisi) : donnés à l'inscription dans
+    # l'app, pour la retrouver pareille sur un autre téléphone.
+    pseudo: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    needs: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     # Numéro donné par la personne, pour la contacter. Seul le numéro prouvé
     # du compte (`accounts.phone_e164`) sert à l'identifier.
     phone_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
