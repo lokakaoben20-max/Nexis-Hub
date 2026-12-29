@@ -59,6 +59,10 @@ class AppModel(
     var language by mutableStateOf(language)
     var signedIn by mutableStateOf(false)
         private set
+
+    /** Le jeton du lien touché dans la messagerie, en attente du parcours
+     * d'entrée (EntryFlow). Oublié si la personne est déjà connectée. */
+    var entryToken by mutableStateOf<String?>(null)
     var walletCurrency by mutableStateOf(Currency.CDF)
     var amountsHidden by mutableStateOf(false)
 

@@ -25,6 +25,13 @@ android {
         require(apiBaseUrl.isEmpty() || apiBaseUrl.startsWith("https://")) { "NEXIS_API_BASE_URL doit commencer par https://" }
         require(!apiBaseUrl.contains('"') && !apiBaseUrl.contains('\\')) { "NEXIS_API_BASE_URL invalide" }
         buildConfigField("String", "NEXIS_API_BASE_URL", "\"$apiBaseUrl\"")
+        // Le site des liens envoyés par les bots (NEXIS_APP_LINK_URL du
+        // serveur) : celui du serveur s'il n'est pas donné. Sans serveur, une
+        // adresse qui n'existe pas (démonstration).
+        val entryLinkUrl = (System.getenv("NEXIS_APP_LINK_URL") ?: "").trim().ifEmpty { apiBaseUrl }
+        require(entryLinkUrl.isEmpty() || entryLinkUrl.startsWith("https://")) { "NEXIS_APP_LINK_URL doit commencer par https://" }
+        manifestPlaceholders["entryLinkHost"] =
+            if (entryLinkUrl.isEmpty()) "demo.nexishub.invalid" else requireNotNull(uri(entryLinkUrl).host) { "NEXIS_APP_LINK_URL invalide" }
         // Numéro du projet Google Cloud relié à l'app dans la Play Console,
         // pour Play Integrity (vérification du téléphone par Google). 0 :
         // celui que Google Play connaît déjà pour l'app.

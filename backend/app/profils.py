@@ -201,13 +201,16 @@ def _checked_name(name) -> str:
 
 
 def _checked_pseudo(pseudo) -> str | None:
-    """Pseudo propre, ou `None` s'il est vide. Une ligne, sans caractère de
-    contrôle ni de mise en forme invisible (sens d'écriture, espaces de
-    largeur nulle), qui servirait à se faire passer pour un autre."""
-    pseudo = " ".join(str(pseudo).split())
+    """Pseudo propre, ou `None` s'il est vide. Une ligne ; les caractères de
+    contrôle et de mise en forme invisible (sens d'écriture, espaces de
+    largeur nulle), qui serviraient à se faire passer pour un autre, sont
+    retirés plutôt que refusés : un emoji composé en contient aussi."""
+    visible = "".join(" " if letter.isspace() else letter for letter in str(pseudo)
+                      if letter.isspace() or unicodedata.category(letter) not in ("Cc", "Cf", "Co", "Cs", "Cn"))
+    pseudo = " ".join(visible.split())
     if not pseudo:
         return None
-    if len(pseudo) > MAX_PSEUDO_LENGTH or any(unicodedata.category(letter) in ("Cc", "Cf", "Co", "Cs", "Cn") for letter in pseudo):
+    if len(pseudo) > MAX_PSEUDO_LENGTH:
         raise ProfileRefused("invalid_pseudo", 400)
     return pseudo
 

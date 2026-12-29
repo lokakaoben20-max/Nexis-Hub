@@ -242,6 +242,10 @@ def test_the_nickname_and_the_needs_follow_the_person_to_another_phone(client, e
     kept = client.get(f"{API}/me", headers=bearer(other)).json()["profile"]
     assert (kept["pseudo"], kept["needs"], kept["commune"]) == ("Papa Ben", saved["needs"], "Gombe")
 
+    # Les caractères invisibles sont retirés (sens d'écriture, largeur nulle).
+    hidden = client.put(f"{API}/me/profile", json={**IDENTITY, "pseudo": "Nexis\u200b \u202eBen"}, headers=bearer(tokens))
+    assert hidden.json()["profile"]["pseudo"] == "Nexis Ben"
+
     # Vides : effacés.
     emptied = client.put(f"{API}/me/profile", json={**IDENTITY, "pseudo": " ", "needs": []}, headers=bearer(tokens))
     assert (emptied.json()["profile"]["pseudo"], emptied.json()["profile"]["needs"]) == (None, [])
@@ -251,8 +255,6 @@ def test_the_nickname_and_the_needs_follow_the_person_to_another_phone(client, e
     ("change", "code"),
     [
         ({"pseudo": "x" * 41}, "invalid_pseudo"),
-        ({"pseudo": "Ben\u202eneB"}, "invalid_pseudo"),
-        ({"pseudo": "Nexis\u200bHub"}, "invalid_pseudo"),
         ({"needs": ["service_inconnu"]}, "unknown_service"),
         ({"needs": ["service_autre"]}, "unknown_service"),
     ],

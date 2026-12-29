@@ -25,6 +25,14 @@ interface NexisRepository : DiagnosticRepository {
     /** Canaux par lesquels le serveur envoie réellement un code. Un canal
      * absent n'est pas montré : jamais d'option qui fait semblant. */
     val codeChannels: List<CodeChannel>
+
+    /** Canaux dont le bot répond par un lien à toucher, sans numéro ni code
+     * à taper. Les autres gardent le code. */
+    val linkChannels: List<CodeChannel>
+
+    /** La demande de lien en cours sur ce téléphone, même après une fermeture
+     * de l'app. */
+    val pendingLink: PendingLink?
     val communes: List<String>
     val signupTermsVersion: LocalDate
 
@@ -55,11 +63,23 @@ interface NexisRepository : DiagnosticRepository {
      * profil client ; faux s'il reste à s'inscrire. */
     suspend fun verifyCode(phone: String, code: String): Boolean
 
+    /** Prépare une entrée par lien : l'adresse rendue ouvre le bot. Une
+     * nouvelle demande remplace la précédente. */
+    suspend fun startLink(channel: CodeChannel, login: Boolean): LinkRequest
+
+    /** Ouvre la session avec le lien touché dans la messagerie. */
+    suspend fun verifyLink(token: String): LinkEntry
+
+    /** Pseudo et besoins du profil, lus au serveur à la connexion ; `null`
+     * tant qu'aucun profil n'a été lu. */
+    val savedChoices: SavedChoices?
+
     /** Crée le profil seulement si les conditions en vigueur sont acceptées
      * (refus : `NexisRefusal`). */
     suspend fun registerClient(
         phone: String, firstName: String, lastName: String,
         commune: String, acceptedTermsVersion: LocalDate?,
+        pseudo: String = "", services: List<String> = emptyList(),
     )
 
     /** Ferme la session de ce téléphone (serveur compris). */
@@ -319,6 +339,10 @@ class DemoRepository(
 ) : NexisRepository {
     private companion object {
         const val SAMPLE_PHONE = "+243812345412"
+
+        /** Le numéro d'un compte neuf entré par lien, en démonstration. */
+        const val DEMO_NEW_PHONE = "+243990000001"
+        const val DEMO_LINK = "demonstration-sans-messagerie"
     }
 
     private var activePhone = SAMPLE_PHONE
@@ -332,6 +356,12 @@ class DemoRepository(
     override val hasStoredSession = false
 
     override val codeChannels = listOf(CodeChannel.WHATSAPP, CodeChannel.TELEGRAM, CodeChannel.SMS)
+
+    override val linkChannels = listOf(CodeChannel.WHATSAPP, CodeChannel.TELEGRAM)
+    override var pendingLink: PendingLink? = null
+        private set
+    override val savedChoices: SavedChoices? get() = choices[activePhone]
+    private val choices = mutableMapOf<String, SavedChoices>()
 
     override suspend fun prepare() = Unit
 
@@ -353,6 +383,25 @@ class DemoRepository(
     override suspend fun verifyCode(phone: String, code: String): Boolean {
         if (code.length != 6 || !code.all { it.isDigit() }) throw NexisRefusal("invalid_code")
         return openAccount(phone)
+    }
+
+    /** Démonstration : aucune messagerie ne s'ouvre ; le lien « arrive » au
+     * bout d'un moment, comme si la personne l'avait touché. */
+    override suspend fun startLink(channel: CodeChannel, login: Boolean): LinkRequest {
+        if (channel !in linkChannels) throw NexisRefusal("invalid_request")
+        pendingLink = PendingLink("demo", channel, login)
+        kotlinx.coroutines.delay(1_500)
+        return LinkRequest(url = null, demoToken = DEMO_LINK)
+    }
+
+    /** Démonstration : « J'ai déjà un compte » ouvre le compte d'exemple,
+     * « Commencer » un compte neuf. */
+    override suspend fun verifyLink(token: String): LinkEntry {
+        val pending = pendingLink
+        if (pending == null || token != DEMO_LINK) throw NexisRefusal("login_link_invalid")
+        pendingLink = null
+        val phone = if (pending.login) SAMPLE_PHONE else DEMO_NEW_PHONE
+        return LinkEntry(phone, openAccount(phone))
     }
 
     override suspend fun signOut() = Unit
@@ -377,6 +426,7 @@ class DemoRepository(
     override suspend fun registerClient(
         phone: String, firstName: String, lastName: String,
         commune: String, acceptedTermsVersion: LocalDate?,
+        pseudo: String, services: List<String>,
     ) {
         val first = firstName.trim()
         val last = lastName.trim()
@@ -384,6 +434,7 @@ class DemoRepository(
             commune !in communes || acceptedTermsVersion != signupTermsVersion
         ) throw NexisRefusal("signup_refused")
         registered[phone] = Profile(first, last, phone, commune, termsVersion = acceptedTermsVersion)
+        choices[phone] = SavedChoices(pseudo.trim().ifEmpty { null }, services)
         activePhone = phone
     }
 

@@ -2,9 +2,9 @@ import Foundation
 import Observation
 import UIKit
 
-/// Ce que la personne a dit d'elle à l'inscription et que le serveur ne garde
-/// pas encore : son pseudo et les services dont elle a souvent besoin. Gardés
-/// sur ce téléphone jusqu'à ce que le serveur les prenne (parcours d'entrée,
+/// Ce que la personne a dit d'elle à l'inscription : son pseudo et les services
+/// dont elle a souvent besoin. Le serveur les garde avec son profil ; ce
+/// téléphone en garde une copie, relue à chaque connexion (parcours d'entrée,
 /// choix de Ben du 2026-12-28). Mêmes clés que l'app Android.
 enum EntryChoices {
     private static let pseudoKey = "pseudo"

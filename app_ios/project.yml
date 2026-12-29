@@ -55,6 +55,11 @@ targets:
         UIViewControllerBasedStatusBarAppearance: false
         ITSAppUsesNonExemptEncryption: false
         NexisApiBaseURL: "$(NEXIS_API_BASE_URL)"
+        # « nexishub:// » : le bouton de la page du lien envoyé par le bot
+        # (WhatsApp, Telegram) rouvre l'app, qui finit la connexion.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.nexishub.app.entrer
+            CFBundleURLSchemes: [nexishub]
         UIAppFonts:
           - Inter.ttf
           - Unbounded.ttf

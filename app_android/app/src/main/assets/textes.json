@@ -313,6 +313,11 @@
   "fr": "Le bot NexisHub vous écrit dans la conversation",
   "ln": "Bot ya NexisHub ekokomela yo na lisolo"
  },
+ "botLinkSub": {
+  "en": "The bot sends you a link to tap, no number to type",
+  "fr": "Le bot vous envoie un lien à toucher, sans numéro à taper",
+  "ln": "Bot ekotindela yo lien ya kofina, okokoma nimero te"
+ },
  "botNumberIntro": {
   "en": "The NexisHub bot will message you on {channel} with your code.",
   "fr": "Le bot NexisHub vous écrira sur {channel} avec votre code.",
@@ -1438,6 +1443,46 @@
   "en": "To accept",
   "fr": "À accepter",
   "ln": "Esengeli kondima"
+ },
+ "linkExpired": {
+  "en": "This link has expired or was already used. Tap “Open {channel}” to get a new one.",
+  "fr": "Ce lien a expiré ou a déjà servi. Touchez « Ouvrir {channel} » pour en recevoir un nouveau.",
+  "ln": "Lien oyo esili ntango to esalelamaki deja. Finá « Fungola {channel} » mpo na kozwa mosusu."
+ },
+ "linkNoAccountHint": {
+  "en": "No account uses this {channel} number yet. You can create your profile now.",
+  "fr": "Aucun compte n’a encore ce numéro {channel}. Vous pouvez créer votre profil maintenant.",
+  "ln": "Compte moko te ezali na nimero oyo ya {channel}. Okoki kosala profil na yo sikoyo."
+ },
+ "linkOpenTitle": {
+  "en": "Open {channel}",
+  "fr": "Ouvrez {channel}",
+  "ln": "Fungola {channel}"
+ },
+ "linkStepSend": {
+  "en": "Send the message",
+  "fr": "Envoyer le message",
+  "ln": "Kotinda message"
+ },
+ "linkStepShare": {
+  "en": "Share my number",
+  "fr": "Partager mon numéro",
+  "ln": "Kotinda motango na ngai"
+ },
+ "linkStepTap": {
+  "en": "Tap the bot's link",
+  "fr": "Toucher le lien du bot",
+  "ln": "Kofina lien ya bot"
+ },
+ "linkTelegramIntro": {
+  "en": "In the NexisHub bot, tap “Share my number”. The bot replies with a link. Tap it and you're signed in.",
+  "fr": "Dans le bot NexisHub, touchez « Partager mon numéro ». Le bot vous répond avec un lien. Touchez-le, vous êtes connecté.",
+  "ln": "Na bot ya NexisHub, finá « Kotinda motango na ngai ». Bot ekozongisela yo lien. Finá yango, okoti."
+ },
+ "linkWhatsappIntro": {
+  "en": "The message is already written, just send it. The bot replies with a link. Tap it and you're signed in.",
+  "fr": "Le message est déjà écrit, il suffit de l’envoyer. Le bot vous répond avec un lien. Touchez-le, vous êtes connecté.",
+  "ln": "Message esili kokomama, tindá yango kaka. Bot ekozongisela yo lien. Finá yango, okoti."
  },
  "lockBioChanged": {
   "en": "{method} has changed on this phone. Enter your code; you can turn it back on in Code and security.",
@@ -4437,6 +4482,11 @@
   "en": "Where trust meets service.",
   "fr": "Là où la confiance rencontre le service.",
   "ln": "Epai bosembo ekutani na mosala."
+ },
+ "smsCodeSub": {
+  "en": "You type your number, the code arrives by text message",
+  "fr": "Vous tapez votre numéro, le code arrive par message",
+  "ln": "Okokoma nimero na yo, code ekoya na message"
  },
  "smsSub": {
   "en": "A text message to this number",

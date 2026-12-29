@@ -4,6 +4,7 @@ import com.nexishub.app.data.MemoryKeptRequestStore
 import com.nexishub.app.data.KeptRequestStore
 import androidx.core.content.edit
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -46,6 +47,7 @@ import com.nexishub.app.data.PlayIntegrityTokens
 import com.nexishub.app.data.KeystoreCodeVault
 import com.nexishub.app.data.MemoryCodeVault
 import com.nexishub.app.data.OrgDemo
+import com.nexishub.app.data.PrefsPendingLinkStore
 import com.nexishub.app.data.ServerRepository
 import com.nexishub.app.data.Texts
 import com.nexishub.app.push.PushSetup
@@ -64,6 +66,14 @@ import kotlinx.coroutines.launch
 
 /** FragmentActivity : l'invite d'empreinte d'Android (BiometricPrompt) en a besoin. */
 class MainActivity : FragmentActivity() {
+    private var model: AppModel? = null
+
+    /** L'app était déjà ouverte quand la personne a touché le lien du bot. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(ENTRY_TOKEN)?.let { model?.entryToken = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         enableEdgeToEdge()
@@ -95,11 +105,16 @@ class MainActivity : FragmentActivity() {
                     it, PlayIntegrityTokens(applicationContext, BuildConfig.NEXIS_CLOUD_PROJECT_NUMBER),
                 ),
                 pushReady = PushSetup.configured,
+                linkStore = PrefsPendingLinkStore(applicationContext),
             )
         } ?: demo!!
         // Une demande laissée en route reste sur ce téléphone ; pas pour les captures.
         val keptStore = if (capture != null) MemoryKeptRequestStore() else PrefsKeptRequestStore(applicationContext)
         app = AppModel(repository, texts, security, language, keptStore = keptStore)
+        model = app
+        // Ouverte par le lien du bot ; pas une deuxième fois quand Android
+        // recrée l'écran.
+        if (savedInstanceState == null) app.entryToken = intent.getStringExtra(ENTRY_TOKEN)
         // Le son de l'argent sécurisé ; les captures restent muettes.
         if (capture == null) com.nexishub.app.ui.NexisSound.init(applicationContext)
         api?.onSessionLost = { runOnUiThread { if (app.signedIn) app.signOut() } }
@@ -135,6 +150,11 @@ class MainActivity : FragmentActivity() {
             }
         }
     }
+
+    companion object {
+        /** Le jeton du lien du bot, passé par LinkActivity. */
+        const val ENTRY_TOKEN = "entryToken"
+    }
 }
 
 @Composable
@@ -151,6 +171,10 @@ fun NexisRoot(app: AppModel, capture: Capture?) {
             app.restoreSession()
             launched = true
         }
+    }
+    // Déjà connecté : le lien n'a rien à ouvrir de plus.
+    LaunchedEffect(app.entryToken, app.signedIn) {
+        if (app.signedIn) app.entryToken = null
     }
     // Parcours de démonstration : les écrans se relisent seuls pendant que le
     // prestataire simulé avance (devis, trajet, travail terminé).
@@ -238,6 +262,8 @@ enum class Capture(
 ) {
     WELCOME(false, entry = "welcome"),
     CHANNEL(false, entry = "channel"),
+    LINK(false, entry = "link"),
+    LINK_EXPIRED(false, entry = "link-expired"),
     PHONE(false, entry = "phone"),
     CODE(false, entry = "code"),
     VALIDATED(false, entry = "validated"),

@@ -3,8 +3,8 @@ import UIKit
 
 /// Le dépôt branché au vrai serveur (`/api/app/v1`).
 ///
-/// Lot 1 : connexion par code (Telegram ou WhatsApp), inscription avec la
-/// case des CGU, profil, catalogue, téléphones et textes juridiques ; puis
+/// Lot 1 : connexion par le lien du bot (Telegram ou WhatsApp) ou par un code
+/// (SMS), inscription avec la case des CGU, profil, catalogue, téléphones et textes juridiques ; puis
 /// la cloche des notifications. Tout le reste refuse avec `not_available`
 /// et son écran est masqué (`features`) : jamais une donnée fictive à côté
 /// d'une vraie.
@@ -13,6 +13,11 @@ final class ServerRepository: NexisRepository {
     private let api: ApiClient
 
     private(set) var codeChannels: [CodeChannel] = []
+    private(set) var linkChannels: [CodeChannel] = []
+    private(set) var savedChoices: SavedChoices?
+    /// Où la demande de lien attend le retour de la messagerie.
+    private let linkStore: PendingLinkStore
+    var pendingLink: PendingLink? { linkStore.load() }
     private(set) var communes: [String] = []
     private var catalog: [CatalogService] = []
     /// Les CGU en vigueur : leur date pour l'écran, leur nom de version pour
@@ -24,8 +29,9 @@ final class ServerRepository: NexisRepository {
     /// Vérification de cet iPhone par Apple (App Attest).
     private let verification: DeviceVerification
 
-    init(api: ApiClient, verification: DeviceVerification? = nil) {
+    init(api: ApiClient, verification: DeviceVerification? = nil, linkStore: PendingLinkStore? = nil) {
         self.api = api
+        self.linkStore = linkStore ?? PendingLinkStore()
         self.verification = verification ?? DeviceVerification(api: api)
     }
 
@@ -49,6 +55,9 @@ final class ServerRepository: NexisRepository {
     func prepare() async throws {
         let config: ConfigBody = try await api.get("/config")
         codeChannels = config.channels.compactMap(CodeChannel.init(rawValue:))
+        // Absent d'un serveur d'avant le lien : tout passe alors par un code.
+        linkChannels = (config.linkChannels ?? []).compactMap(CodeChannel.init(rawValue:))
+            .filter { codeChannels.contains($0) }
         let body: CatalogBody = try await api.get("/catalog")
         communes = body.communes
         catalog = body.services
@@ -103,22 +112,66 @@ final class ServerRepository: NexisRepository {
         var session = tokens.session
         session.phone = phone
         api.store(session)
+        return try await readProfile()
+    }
+
+    func startLink(channel: CodeChannel, login: Bool) async throws -> LinkRequest {
+        // App rouverte par un lien : les canaux n'ont pas encore été lus.
+        if linkChannels.isEmpty { try await prepare() }
+        guard linkChannels.contains(channel) else { throw InvalidRequest() }
+        let body: ChallengeBody = try await api.send("POST", "/auth/challenges", body: ChallengeRequest(
+            phone: nil, proof: "link", channel: channel.rawValue, publicKey: try api.deviceKey().publicKeyBase64(),
+            language: Self.serverLanguage))
+        guard let url = (body.telegramLink ?? body.whatsappLink).flatMap(URL.init(string:)) else {
+            throw NexisRefusal(code: "unreadable_response")
+        }
+        linkStore.save(PendingLink(challengeId: body.publicId, channel: channel, login: login))
+        return LinkRequest(url: url)
+    }
+
+    func verifyLink(_ token: String) async throws -> LinkEntry {
+        guard let id = linkStore.load()?.challengeId else { throw NexisRefusal(code: "login_link_invalid") }
+        let key = try api.deviceKey()
+        let tokens: TokensBody = try await api.send("POST", "/auth/challenges/\(id)/verify", body: VerifyRequest(
+            link: token, publicKey: try key.publicKeyBase64(),
+            signature: try key.sign(SignedMessage.login(id)),
+            platform: "ios", label: UIDevice.current.model))
+        // Le numéro que la messagerie a prouvé : l'app ne l'a jamais demandé.
+        guard let phone = tokens.phone else { throw NexisRefusal(code: "unreadable_response") }
+        linkStore.save(nil)
+        var session = tokens.session
+        session.phone = phone
+        api.store(session)
+        return LinkEntry(phone: phone, hasProfile: try await readProfile())
+    }
+
+    /// Vrai si le compte a son profil client ; garde son pseudo et ses besoins.
+    private func readProfile() async throws -> Bool {
         let me: MeBody = try await api.get("/me", authorized: true)
-        return me.profile != nil
+        guard let profile = me.profile else { return false }
+        savedChoices = SavedChoices(pseudo: profile.pseudo, services: (profile.needs ?? []).map {
+            $0.hasPrefix("service_") ? String($0.dropFirst("service_".count)) : $0
+        })
+        return true
     }
 
     func registerClient(phone: String, firstName: String, lastName: String,
-                        commune: String, acceptedTermsVersion: Date?) async throws {
+                        commune: String, acceptedTermsVersion: Date?,
+                        pseudo: String, services: [String]) async throws {
         // Seule la version en vigueur, montrée à la personne, est envoyée :
         // le serveur refuse toute autre (et tout profil sans case cochée).
         let terms = acceptedTermsVersion != nil && acceptedTermsVersion == cgu?.effectiveAt
             ? cgu.map { [TermsItem(documentKey: LegalDocumentKey.cgu.rawValue, version: $0.version)] } : nil
         let _: MeBody = try await api.send("PUT", "/me/profile", body: ProfileRequest(
-            firstName: firstName, lastName: lastName, commune: commune, terms: terms), authorized: true)
+            firstName: firstName, lastName: lastName, commune: commune, terms: terms,
+            pseudo: pseudo.trimmingCharacters(in: .whitespacesAndNewlines),
+            needs: services.map { id in catalog.first { $0.id == id }?.serverKey ?? "service_\(id)" }), authorized: true)
     }
 
     func signOut() async {
         challengeId = nil
+        linkStore.save(nil)
+        savedChoices = nil
         await api.signOut()
     }
 
@@ -395,7 +448,13 @@ final class ServerRepository: NexisRepository {
 
 private struct ConfigBody: Decodable {
     let channels: [String]
+    let linkChannels: [String]?
     let maintenance: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case channels, maintenance
+        case linkChannels = "link_channels"
+    }
 }
 
 private struct CatalogBody: Decodable {
@@ -547,9 +606,11 @@ private struct MeBody: Decodable {
         let firstName: String
         let lastName: String?
         let commune: String?
+        let pseudo: String?
+        let needs: [String]?
 
         enum CodingKeys: String, CodingKey {
-            case commune
+            case commune, pseudo, needs
             case firstName = "first_name"
             case lastName = "last_name"
         }
@@ -892,26 +953,31 @@ private struct StatusBody: Decodable {
 }
 
 private struct ChallengeRequest: Encodable {
-    let phone: String
+    /// Absents du JSON quand ils sont nuls : pas de numéro pour un lien, pas
+    /// de preuve à nommer pour un code.
+    let phone: String?
+    var proof: String? = nil
     let channel: String
     let publicKey: String
     let language: String
 
     enum CodingKeys: String, CodingKey {
-        case phone, channel, language
+        case phone, proof, channel, language
         case publicKey = "public_key"
     }
 }
 
 private struct VerifyRequest: Encodable {
-    let code: String
+    /// Le code tapé ou le jeton du lien : l'un des deux.
+    var code: String? = nil
+    var link: String? = nil
     let publicKey: String
     let signature: String
     let platform: String
     let label: String
 
     enum CodingKeys: String, CodingKey {
-        case code, signature, platform, label
+        case code, link, signature, platform, label
         case publicKey = "public_key"
     }
 }
@@ -931,9 +997,12 @@ private struct ProfileRequest: Encodable {
     let lastName: String
     let commune: String
     let terms: [TermsItem]?
+    /// Absents : le serveur n'y touche pas.
+    var pseudo: String? = nil
+    var needs: [String]? = nil
 
     enum CodingKeys: String, CodingKey {
-        case commune, terms
+        case commune, terms, pseudo, needs
         case firstName = "first_name"
         case lastName = "last_name"
     }
