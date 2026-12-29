@@ -59,8 +59,8 @@ import com.nexishub.app.screens.Shell
 import com.nexishub.app.ui.Nexis
 import com.nexishub.app.ui.NexisTheme
 import com.nexishub.app.ui.PictoLoader
-import com.nexishub.app.ui.rememberReduceMotion
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** FragmentActivity : l'invite d'empreinte d'Android (BiometricPrompt) en a besoin. */
 class MainActivity : FragmentActivity() {
@@ -140,14 +140,15 @@ class MainActivity : FragmentActivity() {
 @Composable
 fun NexisRoot(app: AppModel, capture: Capture?) {
     val start = remember { capture }
-    val reduceMotion = rememberReduceMotion()
     // Le lancement ne revient pas quand la langue ou la session change.
     var launched by rememberSaveable { mutableStateOf(capture != null) }
     LaunchedEffect(Unit) {
         if (!launched) {
+            // Plus d'écran de chargement : dès que la session est relue, l'app
+            // s'affiche (et l'ouverture du N joue sur la bienvenue). La
+            // maintenance se vérifie à côté et couvre l'écran si besoin.
+            launch { app.checkService() }
             app.restoreSession()
-            app.checkService()
-            delay(if (reduceMotion) 300L else 1_400L)
             launched = true
         }
     }
@@ -194,11 +195,15 @@ fun NexisRoot(app: AppModel, capture: Capture?) {
         // Derrière le verrou, rien n'est lu par TalkBack ; derrière la fenêtre
         // « Changer de profil » non plus.
         Box(if (hidden || app.switchingProfile) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
-            Crossfade(targetState = app.signedIn, label = "session") { signedIn ->
-                when {
-                    !signedIn -> EntryFlow(start)
-                    app.needsProtection || app.finishingProtection -> ProtectScreen()
-                    else -> Shell(start)
+            // Rien avant la fin du lancement : l'ouverture ne doit pas jouer
+            // derrière un autre écran.
+            if (launched) {
+                Crossfade(targetState = app.signedIn, label = "session") { signedIn ->
+                    when {
+                        !signedIn -> EntryFlow(start)
+                        app.needsProtection || app.finishingProtection -> ProtectScreen()
+                        else -> Shell(start)
+                    }
                 }
             }
         }
@@ -210,15 +215,12 @@ fun NexisRoot(app: AppModel, capture: Capture?) {
             LockScreen()
         }
         if (app.covered) LaunchScreen()
-        AnimatedVisibility(visible = !launched, enter = fadeIn(), exit = fadeOut(tween(450))) {
-            LaunchScreen()
-        }
         app.gate?.let { GateSheet(it) }
     }
 }
 
-/** Prolonge l'écran de démarrage d'Android : les pictogrammes des services
- * se relaient, en blanc sur le bleu Nexis. */
+/** Cache l'écran quand l'app passe en arrière-plan : les pictogrammes des
+ * services se relaient, en blanc sur le bleu Nexis. */
 @Composable
 private fun LaunchScreen() {
     Box(Modifier.fillMaxSize().background(Nexis.heroGradient).blockTouches(), contentAlignment = Alignment.Center) {

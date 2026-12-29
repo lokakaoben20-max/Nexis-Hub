@@ -109,7 +109,11 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            if app.signedIn {
+            // Rien avant la fin du lancement : l'ouverture du N ne doit pas
+            // jouer derrière un autre écran (demande de Ben du 29/12/2026).
+            if !launched {
+                Nexis.bg.ignoresSafeArea()
+            } else if app.signedIn {
                 if app.needsProtection || app.finishingProtection {
                     ProtectView().transition(.opacity)
                 } else {
@@ -128,9 +132,6 @@ struct RootView: View {
             }
             if app.covered {
                 LaunchView().zIndex(3)
-            }
-            if !launched {
-                LaunchView().transition(.opacity).zIndex(4)
             }
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: app.signedIn)
@@ -151,16 +152,18 @@ struct RootView: View {
         }
         .task {
             if app.capture != nil { launched = true; return }
+            // Plus d'écran de chargement : dès que la session est relue, l'app
+            // s'affiche. La maintenance se vérifie à côté et couvre l'écran
+            // si besoin.
+            Task { await app.checkService() }
             await app.restoreSession()
-            await app.checkService()
-            try? await Task.sleep(for: .milliseconds(reduceMotion ? 300 : 1400))
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { launched = true }
+            launched = true
         }
     }
 }
 
-/// Prolonge l'écran de lancement du système (bleu Nexis uni) : les
-/// pictogrammes des services se relaient, en blanc sur le bleu.
+/// Cache l'écran quand l'app passe en arrière-plan : les pictogrammes des
+/// services se relaient, en blanc sur le bleu.
 struct LaunchView: View {
     var body: some View {
         ZStack {
