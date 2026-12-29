@@ -75,7 +75,7 @@ def test_the_database_refuses_impossible_requests(engine):
         {"proof": "link", "code_hash": "c" * 64},
         {"proof": "code", "link_hash": "b" * 64},
         {"proof": "link", "delivery": "sms"},
-        {"proof": "autre"},
+        {"proof": "mot"},
         {"delivery": "pigeon"},
         {"proof": "link", "consumed_at": "2026-12-29 10:05"},
     )):
