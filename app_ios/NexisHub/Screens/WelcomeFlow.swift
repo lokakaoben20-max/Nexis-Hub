@@ -28,48 +28,37 @@ struct WelcomeView: View {
     @MainActor private static var openingPlayed = false
     @State private var opening = false
 
+    /// Les pages montrées : elles suivent `path` d'une image, le temps de
+    /// choisir le sens du glissement.
+    @State private var shown: [EntryStep] = []
+    @State private var forward = true
+    @State private var pageID = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        NavigationStack(path: $path) {
+        // La pile ne sert plus qu'à la liste des communes : les pages du
+        // parcours glissent dans notre propre cadre, devant le grand N (choix
+        // de Ben du 2026-12-29).
+        NavigationStack {
             ZStack {
-                Nexis.bg.ignoresSafeArea()
-                // Le grand N en filigrane, qui déborde à droite (« le logo va
-                // en arrière-plan »).
-                GhostN(color: Nexis.tileLine)
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        Image(scheme == .dark ? "LogoCouleurSombre" : "LogoCouleurClair")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(height: 22)
-                            .accessibilityLabel("Nexis Hub")
-                            .accessibilityAddTraits(.isHeader)
-                        Spacer()
-                        LanguageMenu(glass: true)
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
-                    Spacer(minLength: 24)
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text(slogan)
-                            .font(.title(32, .semibold, relativeTo: .largeTitle))
-                            .foregroundStyle(Nexis.ink)
-                            .tracking(-0.6)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(app.t("welcomeIntro"))
-                            .font(.body(16)).foregroundStyle(Nexis.muted)
-                    }
-                    .padding(.horizontal, 24)
-                    VStack(spacing: 10) {
-                        Button(app.t("start")) { path.append(.channel(login: false)) }
-                            .nxProminentButton()
-                        Button(app.t("haveAccount")) { path.append(.channel(login: true)) }
-                            .nxSecondaryButton()
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 26)
-                    .padding(.bottom, 12)
+                EntryBackdrop(depth: shown.count)
+                page(shown.last)
+                    .id(pageID)
+                    .transition(reduceMotion ? .opacity : (forward ? .entryForward : .entryBack))
+                    .zIndex(Double(pageID))
+            }
+            .background(Nexis.bg.ignoresSafeArea())
+            .environment(\.entryBack, shown.isEmpty ? nil : { path.removeLast() })
+            .overlay(alignment: .leading) {
+                // Retour en glissant depuis le bord gauche, comme l'iPhone.
+                if !shown.isEmpty, !isValidated(shown.last) {
+                    Color.clear.frame(width: 20).contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 12).onEnded { drag in
+                            if drag.translation.width > 70, abs(drag.translation.height) < 80, !path.isEmpty {
+                                path.removeLast()
+                            }
+                        })
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
             .toolbar(.hidden, for: .navigationBar)
             .overlay {
@@ -77,6 +66,15 @@ struct WelcomeView: View {
                     OpeningN {
                         Self.openingPlayed = true
                         opening = false
+                    }
+                }
+            }
+            .onChange(of: path) { _, new in
+                forward = new.count >= shown.count
+                DispatchQueue.main.async {
+                    withAnimation(reduceMotion ? EntryMotion.fade : EntryMotion.page) {
+                        shown = new
+                        pageID += 1
                     }
                 }
             }
@@ -99,22 +97,80 @@ struct WelcomeView: View {
                     path = (0...3).map { .signup(phone: "+243991112222", page: $0) }
                 default: break
                 }
-            }
-            .navigationDestination(for: EntryStep.self) { step in
-                switch step {
-                case .channel(let login):
-                    ChannelView(login: login, path: $path)
-                case .phone(let login, let channel):
-                    PhoneView(login: login, channel: channel, path: $path)
-                case .code(let phone, let channel, let login):
-                    CodeView(phone: phone, channel: channel, login: login, path: $path)
-                case .validated(let phone, let signedIn):
-                    ValidatedView(phone: phone, signedIn: signedIn, path: $path)
-                case .signup(let phone, let page):
-                    SignupView(phone: phone, page: page, draft: draft, path: $path)
-                }
+                // Les captures montrent la page tout de suite, sans glissement.
+                shown = path
             }
         }
+    }
+
+    private func isValidated(_ step: EntryStep?) -> Bool {
+        if case .validated = step { return true }
+        return false
+    }
+
+    @ViewBuilder
+    private func page(_ step: EntryStep?) -> some View {
+        switch step {
+        case nil:
+            welcome
+        case .channel(let login):
+            ChannelView(login: login, path: $path)
+        case .phone(let login, let channel):
+            PhoneView(login: login, channel: channel, path: $path)
+        case .code(let phone, let channel, let login):
+            CodeView(phone: phone, channel: channel, login: login, path: $path)
+        case .validated(let phone, let signedIn):
+            ValidatedView(phone: phone, signedIn: signedIn, path: $path)
+        case .signup(let phone, let page):
+            SignupView(phone: phone, page: page, draft: draft, path: $path)
+        }
+    }
+
+    /// La bienvenue. Le grand N en filigrane (« le logo va en arrière-plan »)
+    /// est dans le décor du parcours, derrière.
+    private var welcome: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Image(scheme == .dark ? "LogoCouleurSombre" : "LogoCouleurClair")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 22)
+                    .accessibilityLabel("Nexis Hub")
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                LanguageMenu(glass: true)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            Spacer(minLength: 24)
+            VStack(alignment: .leading, spacing: 14) {
+                Text(slogan)
+                    .font(.title(32, .semibold, relativeTo: .largeTitle))
+                    .foregroundStyle(Nexis.ink)
+                    .tracking(-0.6)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(app.t("welcomeIntro"))
+                    .font(.body(16)).foregroundStyle(Nexis.muted)
+            }
+            .padding(.horizontal, 24)
+            .background {
+                // Un voile du fond sous le slogan : le courant ne gêne jamais la lecture.
+                LinearGradient(stops: [.init(color: Nexis.bg.opacity(0), location: 0), .init(color: Nexis.bg, location: 0.55)],
+                               startPoint: .top, endPoint: .bottom)
+                    .padding(.top, -110).padding(.bottom, -30)
+                    .allowsHitTesting(false)
+            }
+            VStack(spacing: 10) {
+                Button(app.t("start")) { path.append(.channel(login: false)) }
+                    .nxProminentButton()
+                Button(app.t("haveAccount")) { path.append(.channel(login: true)) }
+                    .nxSecondaryButton()
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 26)
+            .padding(.bottom, 12)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }
 
@@ -172,14 +228,10 @@ private struct EntryHeading: View {
 
 private extension View {
     /// Barre des écrans d'entrée : retour à gauche, langue à droite.
+    /// Pas de fond : le grand N du parcours passe derrière (choix de Ben du 2026-12-29).
     func entryChrome(_ title: String) -> some View {
-        self.background(Nexis.bg)
+        self.safeAreaInset(edge: .top, spacing: 0) { EntryTopBar() }
             .navigationTitle(title)
-            .toolbar {
-                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
-                ToolbarItem(placement: .topBarTrailing) { LanguageMenu() }
-            }
-            .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -391,18 +443,24 @@ private struct ChannelIcon: View {
     let channel: CodeChannel
 
     var body: some View {
-        let (symbol, color): (String, Color) = {
-            switch channel {
-            case .whatsapp: return ("message.fill", Color(hex: 0x1F8F55))
-            case .telegram: return ("paperplane.fill", Color(hex: 0x1F7FC4))
-            case .sms: return ("text.bubble.fill", Color(hex: 0x5B6680))
-            }
-        }()
-        return Image(systemName: symbol)
+        switch channel {
+        // Logos officiels, tels quels (packs envoyés par Ben le 2026-12-30).
+        case .whatsapp: brand("LogoWhatsApp")
+        case .telegram: brand("LogoTelegram")
+        case .sms:
+            Image(systemName: "text.bubble.fill")
             .font(.system(size: 20, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: 46, height: 46)
-            .background(color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Color(hex: 0x5B6680), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func brand(_ name: String) -> some View {
+        Image(name).resizable().scaledToFit()
+            .frame(width: 44, height: 44)
+            .frame(width: 46, height: 46)
             .accessibilityHidden(true)
     }
 }
@@ -658,7 +716,6 @@ struct ValidatedView: View {
 
     var body: some View {
         ZStack {
-            Nexis.bg.ignoresSafeArea()
             ValidationN(label: app.t("numberVerifiedA11y")) {
                 guard app.capture != "validated" else { return }
                 if signedIn {
@@ -705,7 +762,6 @@ struct SignupView: View {
     @State private var failed = false
     @State private var sending = false
     @State private var readingTerms = false
-    @State private var pseudoWhy = false
     @State private var catalog: [CatalogService] = []
     @FocusState private var field: Int?
     @State private var pickerItem: PhotosPickerItem?
@@ -931,44 +987,61 @@ struct SignupView: View {
         .padding(.top, 16)
     }
 
-    /// Le pseudo, facultatif, avec le « i » qui montre à quoi il sert (choix
-    /// de Ben du 2026-12-28).
+    /// Nom d'utilisateur (choix de Ben du 2026-12-29, à la place du pseudo et
+    /// de son bouton « i ») : « @ » devant, proposé d'office à partir du
+    /// prénom, la flèche ronde propose une autre idée, une ligne d'aide dessous.
     private var pseudoField: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                EntryLabel(text: app.t("pseudoLabel"))
-                Text(app.t("optionalLabel")).font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
-                Button { withAnimation(.snappy(duration: 0.2)) { pseudoWhy.toggle() } } label: {
-                    Image(systemName: pseudoWhy ? "info.circle.fill" : "info.circle")
-                        .font(.system(size: 17))
-                        .foregroundStyle(pseudoWhy ? Nexis.brand : Nexis.muted)
-                        .frame(width: 30, height: 30)
+        let canSuggest = !draft.firstName.trimmingCharacters(in: .whitespaces).isEmpty
+        return VStack(alignment: .leading, spacing: 6) {
+            EntryLabel(text: app.t("usernameLabel"))
+            HStack(spacing: 2) {
+                Text("@").font(.body(16, .semibold)).foregroundStyle(Nexis.muted)
+                TextField(app.t("usernamePlaceholder"), text: Binding(
+                    get: { draft.pseudo },
+                    set: { typed in
+                        draft.pseudo = Username.clean(typed)
+                        draft.usernameMine = !draft.pseudo.isEmpty
+                    }))
+                    .font(.body(16, .medium))
+                    .foregroundStyle(Nexis.ink)
+                    .textContentType(.username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.asciiCapable)
+                    .focused($field, equals: 2)
+                    .accessibilityLabel(app.t("usernameLabel"))
+                Button {
+                    draft.usernameMine = false
+                    draft.usernameIdea += 1
+                    suggestUsername()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(canSuggest ? Nexis.accent : Nexis.tileLine)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(app.t("pseudoInfo"))
-                .accessibilityAddTraits(pseudoWhy ? .isSelected : [])
+                .disabled(!canSuggest)
+                .accessibilityLabel(app.t("usernameAnother"))
             }
-            TextField("Ex. Sam", text: $draft.pseudo)
-                .font(.body(16, .medium))
-                .foregroundStyle(Nexis.ink)
-                .textContentType(.nickname)
-                .focused($field, equals: 2)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 52)
-                .choiceCard(selected: field == 2)
-                .accessibilityLabel(app.t("pseudoLabel"))
-            if pseudoWhy {
-                Text(app.t("pseudoWhy"))
-                    .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
-                    .padding(.horizontal, 12).padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Nexis.soft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .padding(.top, 4)
-                    .transition(.opacity)
-            }
+            .padding(.leading, 16)
+            .padding(.trailing, 4)
+            .frame(minHeight: 52)
+            .choiceCard(selected: field == 2)
+            Text(app.t("usernameHelp"))
+                .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
         }
         .padding(.top, 16)
+        .onAppear { suggestUsername() }
+        .onChange(of: [draft.firstName, draft.lastName]) { suggestUsername() }
+    }
+
+    /// Le nom proposé suit le prénom et le nom tant que la personne ne l'écrit pas elle-même.
+    private func suggestUsername() {
+        guard !draft.usernameMine else { return }
+        let ideas = Username.ideas(firstName: draft.firstName, lastName: draft.lastName)
+        draft.pseudo = ideas.isEmpty ? "" : ideas[draft.usernameIdea % ideas.count]
     }
 
     /// Le rond de la photo : la photo choisie, ou les initiales.

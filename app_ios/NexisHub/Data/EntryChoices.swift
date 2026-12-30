@@ -32,7 +32,12 @@ enum EntryChoices {
 final class SignupDraft {
     var firstName = ""
     var lastName = ""
+    /// Le nom d'utilisateur (le mot « pseudo » reste dans le code).
     var pseudo = ""
+    /// La personne a écrit son nom d'utilisateur elle-même : on ne le propose plus.
+    var usernameMine = false
+    /// Quelle idée de nom est montrée (la flèche ronde passe à la suivante).
+    var usernameIdea = 0
     var commune: String?
     var services: [String] = []
     var accepted = false
