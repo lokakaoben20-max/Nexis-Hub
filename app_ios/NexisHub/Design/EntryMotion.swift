@@ -97,7 +97,8 @@ struct EntryTopBar: View {
                 .accessibilityLabel(app.t("back"))
             }
             Spacer()
-            LanguageMenu()
+            // La même pastille en verre que sur la bienvenue.
+            LanguageMenu(glass: true)
         }
         .padding(.leading, 12)
         .padding(.trailing, 20)
