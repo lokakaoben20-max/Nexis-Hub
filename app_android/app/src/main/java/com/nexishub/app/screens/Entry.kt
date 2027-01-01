@@ -201,16 +201,26 @@ fun EntryFlow(start: Capture?) {
             }
         }
     }
-    BackHandler(enabled = stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
-    val back: () -> Unit = { stack.removeAt(stack.lastIndex) }
+    // Pages passées depuis la bienvenue, pour la bande de N : la page de
+    // l'inscription qui remplace le N validé compte pour une page de plus, et
+    // chaque page de l'inscription aussi.
+    var lifted by remember { mutableIntStateOf(0) }
+    var signupPage by remember { mutableIntStateOf(0) }
+    val pop: () -> Unit = {
+        if (stack.last() is EntryStep.Signup) { lifted = 0; signupPage = 0 }
+        stack.removeAt(stack.lastIndex)
+    }
+    BackHandler(enabled = stack.isNotEmpty()) { pop() }
+    val back: () -> Unit = pop
+    val depth = stack.size + if (stack.lastOrNull() is EntryStep.Signup) lifted + signupPage else 0
     val p = LocalPalette.current
     val dark = p == com.nexishub.app.ui.NexisPalette.Dark
     val reduceMotion = rememberReduceMotion()
-    // Le grand N et son courant sont derrière toutes les pages, qui glissent
-    // de côté (choix de Ben du 2026-12-29).
+    // La bande de N et son courant sont derrière toutes les pages, qui glissent
+    // de côté (choix de Ben du 2026-12-29 et du 2026-12-30).
     Box(Modifier.fillMaxSize().background(p.bg)) {
     EntryBackdrop(
-        depth = stack.size, line = p.tileLine,
+        depth = depth, line = p.tileLine,
         light = if (dark) Color(0xFF5B8CFF) else Nexis.brand, glow = Nexis.halo,
     )
     AnimatedContent(
@@ -236,11 +246,12 @@ fun EntryFlow(start: Capture?) {
             } else {
                 // Le N validé ne revient pas au retour : on remplace l'étape.
                 stack.removeAt(stack.lastIndex)
+                lifted = 1
                 stack.add(EntryStep.Signup(step.phone))
             }
         }
         // Les pages de l'inscription se suivent dans le même écran.
-        is EntryStep.Signup -> SignupScreen(step.phone, step.page, back)
+        is EntryStep.Signup -> SignupScreen(step.phone, step.page, back) { signupPage = it }
     }
     }
     }
@@ -911,7 +922,7 @@ private fun SignupProgress(page: Int) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
+private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit, onPage: (Int) -> Unit = {}) {
     val app = LocalApp.current
     val p = LocalPalette.current
     val repo = app.repository
@@ -984,6 +995,8 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
         }
     }
     BackHandler(enabled = page > 0) { page -= 1 }
+    // La bande de N avance d'une page à chaque page de l'inscription.
+    LaunchedEffect(page) { onPage(page - startPage) }
     LaunchedEffect(firstName, lastName, usernameIdea, usernameMine) {
         if (!usernameMine) {
             val ideas = Username.ideas(firstName, lastName)

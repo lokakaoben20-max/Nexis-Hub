@@ -33,6 +33,10 @@ struct WelcomeView: View {
     @State private var shown: [EntryStep] = []
     @State private var forward = true
     @State private var pageID = 0
+    /// Profondeur où la première page de l'inscription a remplacé le N validé :
+    /// à partir de là, la bande de N compte une page de plus.
+    @State private var liftAt: Int?
+    private var depth: Int { shown.count + ((liftAt.map { shown.count >= $0 } ?? false) ? 1 : 0) }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -41,7 +45,7 @@ struct WelcomeView: View {
         // de Ben du 2026-12-29).
         NavigationStack {
             ZStack {
-                EntryBackdrop(depth: shown.count)
+                EntryBackdrop(depth: depth)
                 page(shown.last)
                     .id(pageID)
                     .transition(reduceMotion ? .opacity : (forward ? .entryForward : .entryBack))
@@ -71,6 +75,8 @@ struct WelcomeView: View {
             }
             .onChange(of: path) { _, new in
                 forward = new.count >= shown.count
+                if let at = liftAt, new.count < at { liftAt = nil }
+                if new.count == shown.count, new.count > 0, new != shown { liftAt = new.count }
                 DispatchQueue.main.async {
                     withAnimation(reduceMotion ? EntryMotion.fade : EntryMotion.page) {
                         shown = new

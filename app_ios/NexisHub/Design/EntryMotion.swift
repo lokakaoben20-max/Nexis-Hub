@@ -5,9 +5,9 @@ import SwiftUI
 // - les pages glissent de côté : la suivante entre par la droite et passe
 //   par-dessus, l'ancienne recule un peu et s'efface, comme sur l'iPhone ;
 //   « Retour » (ou le glissement depuis le bord gauche) fait l'inverse ;
-// - le grand N est posé derrière toutes les pages, comme une seule grande
-//   image qui glisse exactement avec la page qui arrive : la partie coupée à
-//   droite de la bienvenue arrive collée à la page suivante ;
+// - une bande de N est posée derrière toutes les pages, comme une seule grande
+//   image qui glisse exactement avec la page qui arrive : chaque page montre
+//   la suite d'un N commencé sur la page d'avant ;
 // - un courant continu coule dans ses lignes : une seule lumière avec sa
 //   traîne, lente à l'écran, rapide hors de l'écran, qui suit le N.
 // Avec « Réduire les animations », les pages changent par un fondu et le
@@ -116,12 +116,25 @@ struct EntryBackdrop: View {
     @Environment(\.colorScheme) private var scheme
     @State private var clock = BackdropClock()
 
-    /// Place du grand N : 720 de haut, 110 sous le haut, qui dépasse de 210 à droite sur la bienvenue.
+    /// Place du grand N de la bienvenue : 720 de haut, 110 sous le haut, qui dépasse de 210 à droite.
     static let height: CGFloat = 720
     static let top: CGFloat = 110
     static let overflow: CGFloat = 210
-    /// Le N ne glisse plus après deux pages : il est sorti de l'écran.
-    static let maxDepth = 2
+    /// La bande de N (demande de Ben du 2026-12-30) : le N de la bienvenue, puis
+    /// un N tous les trois pages. Chaque N de la suite couvre trois bords de page,
+    /// avec au moins `margin` de chaque côté : chaque page montre la suite d'un N
+    /// commencé sur la page d'avant. Sur un téléphone large, ces N grandissent un peu.
+    static let count = 5
+    static let margin: CGFloat = 80
+
+    /// Les N de la bande pour un écran de largeur `width` : bord gauche et échelle.
+    static func band(width: CGFloat) -> [(left: CGFloat, scale: CGFloat)] {
+        let s0 = height / LogoN.height, w0 = LogoN.width * s0
+        let w = max(w0, 2 * width + 2 * margin), gap = (w - 2 * width) / 2
+        var list: [(left: CGFloat, scale: CGFloat)] = [(left: width + overflow - w0, scale: s0)]
+        for k in 1..<count { list.append((left: CGFloat(3 * k - 1) * width - gap, scale: w / LogoN.width)) }
+        return list
+    }
 
     var body: some View {
         let flowing = !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -129,20 +142,33 @@ struct EntryBackdrop: View {
             Canvas { context, size in
                 let now = timeline.date
                 let shift = clock.shift(at: now)
-                let s = Self.height / LogoN.height
-                let x0 = size.width + Self.overflow - LogoN.width * s - shift * size.width
-                var ctx = context
-                ctx.translateBy(x: x0, y: Self.top)
-                ctx.scaleBy(x: s, y: s)
-                let thin = StrokeStyle(lineWidth: 1.4 / s, lineJoin: .round)
-                ctx.stroke(LogoN.stem, with: .color(Nexis.tileLine), style: thin)
-                ctx.stroke(LogoN.check, with: .color(Nexis.tileLine), style: thin)
+                let band = Self.band(width: size.width)
+                let place = { (n: Int) -> (x: CGFloat, s: CGFloat) in (band[n].left - shift * size.width, band[n].scale) }
+                let thin = { (s: CGFloat) in StrokeStyle(lineWidth: 1.4 / s, lineJoin: .round) }
+                for n in band.indices {
+                    let (x, s) = place(n)
+                    guard x < size.width, x + LogoN.width * s > 0 else { continue }
+                    var ctx = context
+                    ctx.translateBy(x: x, y: Self.top)
+                    ctx.scaleBy(x: s, y: s)
+                    ctx.stroke(LogoN.stem, with: .color(Nexis.tileLine), style: thin(s))
+                    ctx.stroke(LogoN.check, with: .color(Nexis.tileLine), style: thin(s))
+                }
                 guard flowing else { return }
-                let comet = clock.advance(to: now) { outline, fraction in
-                    let p = outline.point(fraction)
+                // Les N qui touchent la page montrée, de gauche à droite.
+                let near = band.indices.filter { n in
+                    let (x, s) = place(n)
+                    return x < size.width && x + LogoN.width * s > 0
+                }
+                let comet = clock.advance(to: now, near: near.isEmpty ? [0] : near) { n, outline, fraction in
+                    let (x0, s) = place(n), p = outline.point(fraction)
                     let x = x0 + p.x * s, y = Self.top + p.y * s
                     return x > -4 && x < size.width + 4 && y > -4 && y < size.height + 4
-                } scale: { s }
+                } scale: { n in band[n].scale }
+                let (x, s) = place(comet.item)
+                var ctx = context
+                ctx.translateBy(x: x, y: Self.top)
+                ctx.scaleBy(x: s, y: s)
                 let light = scheme == .dark ? Color(hex: 0x5B8CFF) : Nexis.brand
                 let round = { (w: CGFloat) in StrokeStyle(lineWidth: w / s, lineCap: .round, lineJoin: .round) }
                 let unit = comet.outline.length * s
@@ -155,9 +181,9 @@ struct EntryBackdrop: View {
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .onAppear { clock.set(depth: min(depth, Self.maxDepth), animated: false) }
+        .onAppear { clock.set(depth: max(0, depth), animated: false) }
         .onChange(of: depth) { _, new in
-            clock.set(depth: min(new, Self.maxDepth), animated: !reduceMotion)
+            clock.set(depth: max(0, new), animated: !reduceMotion)
         }
     }
 }
@@ -205,13 +231,12 @@ final class BackdropClock {
     private var to: CGFloat = 0
     private var start = Date.distantPast
     private var last: Date?
-    private var leg = 0
+    /// La lumière : le N de la bande, son contour (0 la barre, 1 la coche) et la fraction atteinte.
+    private var item = 0
+    private var part = 0
     private(set) var at: CGFloat = 0.10
     /// Mesurés une seule fois pour toute l'app.
     private static let measured = [NOutline(LogoN.stem), NOutline(LogoN.check)]
-    private var outlines: [NOutline] { Self.measured }
-    /// Trajet : la pointe de la barre, puis toute la coche.
-    private let route: [(outline: Int, from: CGFloat, to: CGFloat)] = [(0, 0.10, 0.40), (1, 0.90, 1.70)]
     /// Vitesses en points par seconde : lente à l'écran, rapide dehors.
     private let slow: CGFloat = 190, fast: CGFloat = 3200
 
@@ -227,18 +252,25 @@ final class BackdropClock {
         start = animated ? now : .distantPast
     }
 
-    /// Avance la lumière jusqu'à `date` et dit où elle est.
-    func advance(to date: Date, visible: (NOutline, CGFloat) -> Bool, scale: () -> CGFloat) -> (outline: NOutline, at: CGFloat) {
+    /// Avance la lumière jusqu'à `date` et dit où elle est. Elle fait la barre
+    /// puis la coche d'un N, puis passe au N suivant de la page montrée.
+    func advance(to date: Date, near: [Int], visible: (Int, NOutline, CGFloat) -> Bool, scale: (Int) -> CGFloat) -> (item: Int, outline: NOutline, at: CGFloat) {
         let dt = min(0.05, last.map { date.timeIntervalSince($0) } ?? 0)
         last = date
-        let l = route[leg], o = outlines[l.outline], s = scale()
+        let o = Self.measured[part], s = scale(item)
         let tail = 140 / (o.length * s)
-        let seen = visible(o, at) || visible(o, at - tail)
+        let seen = visible(item, o, at) || visible(item, o, at - tail)
         at += (seen ? slow : fast) * CGFloat(max(0, dt)) / (o.length * s)
-        if at > l.to {
-            leg = (leg + 1) % route.count
-            at = route[leg].from
+        if at > 1 + tail {
+            if part == 0, near.contains(item) {
+                part = 1
+            } else {
+                let i = near.firstIndex(of: item).map { ($0 + 1) % near.count } ?? 0
+                item = near[i]
+                part = 0
+            }
+            at = 0
         }
-        return (outlines[route[leg].outline], at)
+        return (item, Self.measured[part], at)
     }
 }
