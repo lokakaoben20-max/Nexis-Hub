@@ -996,7 +996,7 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit, onPa
     }
     BackHandler(enabled = page > 0) { page -= 1 }
     // La bande de N avance d'une page à chaque page de l'inscription.
-    LaunchedEffect(page) { onPage(page - startPage) }
+    LaunchedEffect(page) { onPage(page) }
     LaunchedEffect(firstName, lastName, usernameIdea, usernameMine) {
         if (!usernameMine) {
             val ideas = Username.ideas(firstName, lastName)
