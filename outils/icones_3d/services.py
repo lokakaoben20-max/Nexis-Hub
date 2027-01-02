@@ -96,15 +96,15 @@ def _():
 
 @icone("service_3d_informatique")
 def _():
-    """Ordinateur portable ouvert."""
+    """Ordinateur portable ouvert, clavier entier sur sa base."""
     s = Scene("dessus")
-    s.pave(2.1, 0.12, 1.35, (0, 0, -0.55), c="B", r=0.08)                # base
+    s.pave(2.1, 0.12, 1.4, (0, -0.42, -0.55), c="B", r=0.08)             # base
     for i in range(3):
         for j in range(7):
-            s.pave(0.2, 0.04, 0.16, (-0.72 + j * 0.24, -0.55 - 0.33 + i * 0.23, -0.47), c="L", r=0.04)
-    s.pave(0.6, 0.04, 0.32, (0, -1.03, -0.5), c="M", r=0.05)             # pavé tactile
-    s.pave(2.1, 1.35, 0.1, (0, 0.18, 0.15), rot=(-12, 0, 0), c="D", r=0.1)   # écran
-    s.pave(1.86, 1.1, 0.02, (0, 0.11, 0.16), rot=(-12, 0, 0), c="S", r=0.05)
+            s.pave(0.2, 0.04, 0.16, (-0.72 + j * 0.24, -0.85 + i * 0.23, -0.47), c="L", r=0.04)
+    s.pave(0.6, 0.04, 0.2, (0, -1.0, -0.5), c="M", r=0.05)               # pavé tactile
+    s.pave(2.1, 1.35, 0.1, (0, 0.32, 0.12), rot=(-12, 0, 0), c="D", r=0.1)   # écran
+    s.pave(1.86, 1.1, 0.02, (0, 0.25, 0.13), rot=(-12, 0, 0), c="S", r=0.05)
     return s
 
 
@@ -313,14 +313,15 @@ def _():
 
 @icone("service_3d_reseaux_sociaux")
 def _():
-    """Pouce levé « j'aime »."""
+    """Pouce levé « j'aime » : main dessinée d'un seul tenant, doigts repliés."""
     s = Scene("face")
-    s.pave(0.42, 1.2, 0.5, (-0.85, 0, -0.35), c="B", r=0.12)             # manchette
-    s.pave(1.2, 1.18, 0.62, (0.1, 0, -0.35), c="D", r=0.26)              # main
-    for k in range(3):
-        s.pave(0.42, 0.36, 0.62, (0.55, -0.01, -0.02 - k * 0.33), c="D", r=0.16)
-    s.tube([(-0.25, 0, 0.15), (-0.05, 0, 0.6), (0.1, 0, 1.05)], 0.24, "D")   # pouce
-    s.boule(0.24, (0.1, 0, 1.05), c="D")
+    s.pave(0.36, 1.25, 0.5, (-0.86, 0, -0.32), c="B", r=0.1)              # manchette
+    main = [(-0.6, -0.95), (0.2, -0.95), (0.25, 0.32), (0.16, 0.55), (0.22, 0.95),
+            (0.12, 1.22), (-0.1, 1.3), (-0.3, 1.18), (-0.34, 0.9), (-0.45, 0.6), (-0.6, 0.36)]
+    s.plaque(main, 0.55, (0, 0, 0), c="D", biseau=0.16)
+    for k, z in enumerate((0.14, -0.19, -0.52, -0.82)):            # quatre doigts repliés
+        w = 0.82 - k * 0.07
+        s.pave(w, 0.29, 0.56, (w / 2 - 0.05, -0.03, z), c="B" if k % 2 else "D", r=0.14)
     return s
 
 
@@ -411,18 +412,18 @@ def _():
 
 @icone("service_3d_soudure_et_ferronnerie")
 def _():
-    """Pince de soudeur qui soude deux plaques de métal : gerbe d'étincelles."""
+    """Masque de soudeur, visière sombre, et une gerbe d'étincelles."""
     s = Scene("face")
-    s.pave(1.05, 0.5, 0.22, (-0.6, 0.1, -0.85), c="D", r=0.04)
-    s.pave(1.05, 0.5, 0.22, (0.52, 0.1, -0.85), c="D", r=0.04)
-    s.baton((-0.06, -0.08, -0.74), (-0.06, 0.3, -0.74), 0.07, "M")      # cordon de soudure
-    s.baton((1.15, -0.1, 1.05), (0.48, -0.1, 0.35), 0.17, "D")         # poignée
-    s.cyl(0.2, 0.12, (0.45, -0.1, 0.32), (0, 44, 0), "B", 0.03)
-    s.baton((0.4, -0.1, 0.27), (0.02, -0.1, -0.62), 0.05, "M")           # électrode
-    s.tube([(1.15, -0.1, 1.05), (1.35, -0.1, 1.2), (1.5, -0.1, 0.95)], 0.06, "B")
-    etincelle(s, -0.02, -0.66, 0.5, -0.35, "M")
-    for x, z, t in ((-0.55, -0.2, 0.2), (0.45, -0.25, 0.16), (-0.35, 0.2, 0.13), (-0.85, -0.5, 0.12)):
-        etincelle(s, x, z, t * 1.2, -0.3, "B")
+    coque = [(-0.82, 0.95), (0.82, 0.95), (1.0, 0.25), (0.78, -0.7), (0.0, -1.12), (-0.78, -0.7), (-1.0, 0.25)]
+    s.plaque(coque, 0.55, (0, 0, 0), c="B", biseau=0.14)
+    s.pave(1.15, 0.52, 0.14, (0, -0.3, 0.28), c="M", r=0.08)             # cadre de visière
+    s.pave(0.95, 0.36, 0.06, (0, -0.38, 0.28), c="D", r=0.05)            # verre teinté
+    s.baton((-0.35, -0.42, 0.38), (-0.12, -0.42, 0.18), 0.025, "W")      # reflet
+    for sx in (-1, 1):
+        s.cyl(0.17, 0.16, (sx * 1.0, 0, 0.25), (0, 90, 0), "M", 0.05)   # molettes du serre-tête
+    etincelle(s, 1.1, -0.85, 0.42, -0.35, "M")
+    for x, z, t in ((0.7, -1.2, 0.2), (1.45, -0.45, 0.18), (1.5, -1.2, 0.15)):
+        etincelle(s, x, z, t, -0.35, "B")
     return s
 
 
@@ -474,16 +475,17 @@ def _():
 
 @icone("service_3d_reparation_telephones")
 def _():
-    """Smartphone et tournevis de réparateur."""
+    """Smartphone avec une clé de réparateur sur l'écran."""
     s = Scene("face")
-    s.pave(1.15, 2.1, 0.2, (-0.2, 0.15, 0.1), c="D", r=0.22)
-    s.pave(0.97, 1.82, 0.04, (-0.2, 0.04, 0.1), c="S", r=0.13)
-    s.pave(0.26, 0.06, 0.03, (-0.2, 0.01, 1.03), c="D", r=0.03)
-    # tournevis en biais devant le téléphone
-    s.baton((0.95, -0.35, -1.0), (0.45, -0.35, -0.45), 0.17, "B")
-    s.cyl(0.17, 0.1, (0.42, -0.35, -0.42), (0, -42, 0), "M", 0.03)
-    s.baton((0.42, -0.35, -0.42), (-0.35, -0.35, 0.45), 0.055, "M")
-    s.boite((0.09, 0.1, 0.24), (-0.4, -0.35, 0.5), (0, -42, 0), c="M", biseau=0.02)
+    s.pave(1.25, 2.2, 0.22, (0, 0, 0), c="D", r=0.24)
+    y = -0.13
+    s.pave(1.05, 1.9, 0.04, (0, y + 0.02, 0), c="S", r=0.14)
+    s.pave(0.3, 0.06, 0.03, (0, y, 0.98), c="D", r=0.03)                 # écouteur
+    # clé plate blanche posée sur l'écran, en biais
+    yk = y - 0.06
+    s.baton((-0.28, yk, -0.5), (0.16, yk, 0.2), 0.085, "W")
+    s.plaque(anneau_arc(0.27, 0.13, 95, 355, cx=0.26, cy=0.36), 0.08, (0, yk, 0), c="W", biseau=0.02)
+    s.plaque(cercle(0.15, -0.33, -0.58, n=40), 0.08, (0, yk, 0), c="W", biseau=0.02)
     return s
 
 
