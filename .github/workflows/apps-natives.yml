@@ -14,6 +14,8 @@ on:
       - "outils/pictogrammes_apps_natives.py"
       - "outils/pictogrammes_ouverture.py"
       - "outils/pictogrammes_ronds.py"
+      - "outils/logo_nexis.py"
+      - "docs/marque/**"
       - ".github/workflows/apps-natives.yml"
   workflow_dispatch:
     inputs:
@@ -53,6 +55,10 @@ jobs:
           python outils/pictogrammes_ouverture.py --verifier
       - name: Les pictogrammes sans carré suivent les icônes du catalogue
         run: python outils/pictogrammes_ronds.py --verifier
+      - name: Le logo des apps, du devis et de la console suit le kit docs/marque
+        run: python outils/logo_nexis.py --verifier
+      - name: La carte des communes (OpenStreetMap) est la même dans les deux apps
+        run: python outils/communes_kinshasa.py --verifier
 
   ios:
     name: iOS
@@ -181,7 +187,7 @@ jobs:
             done
             exit 0
           fi
-          for screen in welcome phone code signup home missions wallet profile profile-switch profile-pass profile-settings services fan fan-search fan-nomatch outgoing kept services-kept services-search photo about; do
+          for screen in welcome channel phone code validated signup signup-photo signup-commune signup-needs home missions wallet profile profile-switch profile-pass profile-settings services fan fan-search fan-nomatch outgoing kept services-kept services-search photo about; do
             shoot "$screen" light fr
           done
           for screen in tracking quotes showcase quote-detail pay pending pending-secured pending-failed confirm report mission-done review review-sent dispute decision provider request quote-check job job-code job-onsite job-finished job-released diagnostic-offers diagnostic-pay diagnostic-booked diagnostic-ongoing diagnostic-report diagnostic-propose diagnostic-job diagnostic-job-done diagnostic-findings diagnostic-setting info devices alerts help legal become become-identity become-wrong-side become-verso become-selfie become-review become-passport become-wrong-page become-portfolio portfolio portfolio-locked; do

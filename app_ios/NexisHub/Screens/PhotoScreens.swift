@@ -246,6 +246,7 @@ struct PhotoEditView: View {
 struct AboutView: View {
     @Environment(AppModel.self) private var app
     @Environment(MissionFlow.self) private var flow
+    @Environment(\.colorScheme) private var scheme
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -258,7 +259,13 @@ struct AboutView: View {
         ScrollView {
             VStack(spacing: 18) {
                 VStack(spacing: 10) {
-                    Text("NexisHub").font(.title(30)).foregroundStyle(Nexis.ink)
+                    // Le nouveau logo, le N validé (28 décembre 2026).
+                    Image(scheme == .dark ? "LogoCouleurSombre" : "LogoCouleurClair")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: 34)
+                        .accessibilityLabel("NexisHub")
+                        .padding(.bottom, 4)
                     Text(app.t("slogan"))
                         .font(.body(15, .medium)).foregroundStyle(Nexis.softInk)
                         .multilineTextAlignment(.center)
@@ -279,6 +286,8 @@ struct AboutView: View {
                     }
                 }
                 .background(Nexis.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                // Licence ODbL de la carte des communes (« Utiliser ma position »).
+                Text(app.t("osmCredit")).font(.body(13)).foregroundStyle(Nexis.muted)
             }
             .flowScreen()
         }

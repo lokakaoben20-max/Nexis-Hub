@@ -27,13 +27,15 @@ import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.app import app_auth, identite, ledger
+from backend.app import app_auth, conditions, fichiers, identite, identite_formats, ledger
 from backend.app.models import (
     ORGANIZATION_ACTIVITIES,
+    ORGANIZATION_DECISION_REASONS,
+    ORGANIZATION_DOCUMENT_PURPOSE,
     ORGANIZATION_KIND,
     ORGANIZATION_LEGAL_FORMS,
     ORGANIZATION_ROLES,
@@ -42,7 +44,11 @@ from backend.app.models import (
     NexisAccount,
     Organization,
     OrganizationEvent,
+    OrganizationFileRead,
     OrganizationMember,
+    OrganizationSubmission,
+    OrganizationSubmissionFile,
+    StoredFile,
 )
 
 # --- Droits -----------------------------------------------------------------
@@ -737,3 +743,519 @@ def team(db: Session, organization_account_id: int, now: datetime | None = None)
 def balances(db: Session, organization_account_id: int) -> dict:
     """Solde du portefeuille de l'entreprise, par monnaie (grand livre)."""
     return ledger.wallet_balances(db, organization_account_id)
+
+
+# --- Dossier : documents légaux et décision de l'équipe (PR 3) ------------------
+# Le représentant envoie, dans l'app, une photo du RCCM, de l'IDNAT et du NIF,
+# et son pouvoir s'il n'est pas le gérant inscrit au RCCM ; il accepte, au nom
+# de l'entreprise, les conditions des entreprises. L'équipe ouvre chaque
+# document dans la console (ouverture inscrite au journal) et décide :
+# vérifiée (nom définitif), correction demandée (nouveau dossier ensuite) ou
+# refusée (le nom et les numéros sont libérés). Les documents d'une entreprise
+# ne contiennent pas de pièce d'identité : ils vont dans le coffre général,
+# lus par les admins de la console seulement.
+
+DOCUMENT_KINDS = ("rccm", "idnat", "nif", "mandate")
+REQUIRED_DOCUMENT_KINDS = ("rccm", "idnat", "nif")
+MANDATE = "mandate"
+# Un dossier ne s'envoie que depuis ces statuts.
+SUBMITTABLE_STATUSES = frozenset({"draft", "correction_requested"})
+MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
+# Un document envoyé doit être joint à un dossier dans les 24 heures ; sinon
+# il est effacé (`purge_documents`).
+UNATTACHED_DOCUMENT_TTL = timedelta(hours=24)
+MAX_DOCUMENTS_PER_DAY = 30
+MAX_SUBMISSIONS_PER_DAY = 5
+MAX_DECISION_MESSAGE = 500
+DECISION_ACTIONS = {"approve": "approved", "request_correction": "correction_requested", "reject": "rejected"}
+# Contrôles cochés par l'équipe avant d'accepter ; le pouvoir seulement s'il
+# y en a un.
+APPROVAL_CHECKS = ("documents_readable", "name_matches", "numbers_match")
+MANDATE_CHECK = "mandate_valid"
+
+
+
+def _acting_representative(db: Session, organization_account_id: int, person_account_id: int) -> tuple[Organization, OrganizationMember]:
+    """L'entreprise, verrouillée, et le représentant actif qui agit pour
+    elle. Le dossier est l'affaire du représentant seul : sinon le même refus,
+    que la personne soit membre ou non."""
+    organization = organization_for_update(db, organization_account_id)
+    member = active_member(db, organization_account_id, person_account_id)
+    if member is None or member.role != REPRESENTATIVE:
+        raise OrganizationRefused("organization_forbidden", 403)
+    if organization.status not in ACTIVE_ORGANIZATION_STATUSES:
+        raise OrganizationRefused("organization_closed")
+    return organization, member
+
+
+def _require_submittable(organization: Organization) -> None:
+    if organization.status not in SUBMITTABLE_STATUSES:
+        raise OrganizationRefused("dossier_not_editable")
+
+
+def store_document(
+    db: Session,
+    organization_account_id: int,
+    *,
+    actor_account_id: int,
+    data: bytes,
+    now: datetime | None = None,
+) -> StoredFile:
+    """Contrôle, nettoie (JPEG réencodé, sans métadonnées), chiffre et écrit
+    la photo d'un document de l'entreprise. Le fichier appartient à
+    l'entreprise et n'est encore joint à aucun dossier. L'appelant valide."""
+    now = now or _now()
+    organization, _ = _acting_representative(db, organization_account_id, actor_account_id)
+    _require_submittable(organization)
+    if not data:
+        raise OrganizationRefused("empty_file", 400)
+    if len(data) > MAX_DOCUMENT_BYTES:
+        raise OrganizationRefused("file_too_large", 413)
+    recent = db.scalar(
+        select(func.count())
+        .select_from(StoredFile)
+        .where(
+            StoredFile.owner_account_id == organization_account_id,
+            StoredFile.purpose == ORGANIZATION_DOCUMENT_PURPOSE,
+            StoredFile.created_at >= now - timedelta(days=1),
+        )
+    ) or 0
+    if recent >= MAX_DOCUMENTS_PER_DAY:
+        raise OrganizationRefused("too_many_files", 429)
+    try:
+        cleaned = identite_formats.clean_jpeg(data)
+    except identite_formats.FormatRefused as refusal:
+        raise OrganizationRefused(refusal.code, 415 if refusal.code == "unsupported_file_type" else 422) from refusal
+    stored = fichiers.write_new(db, organization_account_id, ORGANIZATION_DOCUMENT_PURPOSE, "image/jpeg", cleaned)
+    record_event(db, organization_account_id, "document_uploaded", actor_account_id=actor_account_id, now=now, file_id=stored.id)
+    db.flush()
+    return stored
+
+
+EDITABLE_DETAILS = ("legal_name", "legal_form", "activity", "rccm", "idnat", "nif", "commune", "email")
+
+
+def update_details(
+    db: Session,
+    organization_account_id: int,
+    *,
+    actor_account_id: int,
+    changes: dict,
+    now: datetime | None = None,
+) -> Organization:
+    """Corrige les informations de l'entreprise avant l'envoi du dossier, ou
+    après une demande de correction : mêmes contrôles qu'à la création (nom
+    normalisé et numéros uniques, noms réservés). Le nom devient définitif à
+    la vérification : ensuite, plus rien ne change ici. L'appelant valide."""
+    now = now or _now()
+    if not isinstance(changes, dict) or not changes or not set(changes) <= set(EDITABLE_DETAILS):
+        raise OrganizationRefused("invalid_request", 422)
+    organization, _ = _acting_representative(db, organization_account_id, actor_account_id)
+    _require_submittable(organization)
+    if organization.name_locked_at is not None:
+        raise OrganizationRefused("name_locked")
+    updates: dict = {}
+    if "legal_name" in changes:
+        legal_name = _clean_text(changes["legal_name"], "name", MAX_NAME_LENGTH)
+        key = name_key(legal_name)
+        if not key:
+            raise OrganizationRefused("invalid_name", 422)
+        if is_reserved_name(key):
+            raise OrganizationRefused("name_reserved", 422)
+        updates.update(legal_name=legal_name, name_key=key)
+    if "legal_form" in changes:
+        if changes["legal_form"] not in ORGANIZATION_LEGAL_FORMS:
+            raise OrganizationRefused("invalid_legal_form", 422)
+        updates["legal_form"] = changes["legal_form"]
+    if "activity" in changes:
+        if changes["activity"] not in ORGANIZATION_ACTIVITIES:
+            raise OrganizationRefused("invalid_activity", 422)
+        updates["activity"] = changes["activity"]
+    number_keys: dict[str, str] = {}
+    for field in ("rccm", "idnat", "nif"):
+        if field in changes:
+            cleaned = _clean_text(changes[field], field, MAX_LEGAL_NUMBER_LENGTH)
+            number_key = legal_number_key(cleaned)
+            if not number_key:
+                raise OrganizationRefused(f"invalid_{field}", 422)
+            updates[field], updates[f"{field}_key"] = cleaned, number_key
+            number_keys[field] = number_key
+    if "commune" in changes:
+        if not isinstance(changes["commune"], str) or db.get(Commune, changes["commune"]) is None:
+            raise OrganizationRefused("unknown_commune", 422)
+        updates["commune"] = changes["commune"]
+    if "email" in changes:
+        updates["email"] = _checked_email(changes["email"])
+    updates = {field: value for field, value in updates.items() if getattr(organization, field) != value}
+    if not updates:
+        return organization
+    taken = _taken_field_except(
+        db, organization_account_id, updates.get("name_key"),
+        {field: key for field, key in number_keys.items() if f"{field}_key" in updates},
+    )
+    if taken is not None:
+        raise OrganizationRefused(taken)
+    try:
+        with db.begin_nested():
+            for field, value in updates.items():
+                setattr(organization, field, value)
+            organization.updated_at = now
+            db.flush()
+    except IntegrityError:
+        raise OrganizationRefused("organization_conflict") from None
+    record_event(
+        db, organization_account_id, "details_changed", actor_account_id=actor_account_id, now=now,
+        fields=sorted(field for field in updates if not field.endswith("_key")),
+    )
+    db.flush()
+    return organization
+
+
+def _taken_field_except(db: Session, organization_account_id: int, key: str | None, number_keys: dict[str, str]) -> str | None:
+    """Comme `_taken_field`, sans compter l'entreprise elle-même."""
+    alive = Organization.status.not_in(("rejected", "closed"))
+    other = Organization.account_id != organization_account_id
+    if key is not None and db.scalar(
+        select(Organization.account_id).where(Organization.name_key == key, alive, other).limit(1)
+    ) is not None:
+        return "name_taken"
+    columns = {"rccm": Organization.rccm_key, "idnat": Organization.idnat_key, "nif": Organization.nif_key}
+    for field, number_key in number_keys.items():
+        if db.scalar(select(Organization.account_id).where(columns[field] == number_key, alive, other).limit(1)) is not None:
+            return f"{field}_taken"
+    return None
+
+
+def _unattached_document(db: Session, organization_account_id: int, file_id, now: datetime) -> StoredFile:
+    if not isinstance(file_id, str) or len(file_id) != 32:
+        raise OrganizationRefused("invalid_files", 422)
+    row = db.get(StoredFile, file_id, with_for_update=True)
+    attached = db.scalar(select(exists().where(OrganizationSubmissionFile.file_id == file_id)))
+    if (
+        row is None
+        or row.owner_account_id != organization_account_id
+        or row.purpose != ORGANIZATION_DOCUMENT_PURPOSE
+        or row.deleted_at is not None
+        or attached
+        or row.created_at < now - UNATTACHED_DOCUMENT_TTL
+    ):
+        raise OrganizationRefused("invalid_files", 422)
+    return row
+
+
+def submit_dossier(
+    db: Session,
+    organization_account_id: int,
+    *,
+    actor_account_id: int,
+    documents: dict,
+    representative_is_manager: bool,
+    terms=None,
+    channel: str = "app",
+    language: str = "fr",
+    now: datetime | None = None,
+) -> OrganizationSubmission:
+    """Envoie le dossier à l'équipe (sans valider) : les trois documents, le
+    pouvoir si le représentant n'est pas le gérant inscrit au RCCM, et les
+    conditions des entreprises acceptées au nom de l'entreprise (dans cette
+    même transaction, `terms`, ou déjà acceptées). L'entreprise passe « en
+    vérification ».
+
+    `documents` : {"rccm": id, "idnat": id, "nif": id, ["mandate": id]}.
+    `terms` : None ou {"surface", "documents": [{"document_key", "version"}]}."""
+    now = now or _now()
+    if not isinstance(representative_is_manager, bool) or not isinstance(documents, dict):
+        raise OrganizationRefused("invalid_request", 422)
+    wanted = set(REQUIRED_DOCUMENT_KINDS) | (set() if representative_is_manager else {MANDATE})
+    if set(documents) != wanted:
+        raise OrganizationRefused("mandate_required" if set(documents) == set(REQUIRED_DOCUMENT_KINDS) else "invalid_files", 422)
+    ids = list(documents.values())
+    if len(set(ids)) != len(ids):
+        raise OrganizationRefused("invalid_files", 422)
+
+    organization, _ = _acting_representative(db, organization_account_id, actor_account_id)
+    _require_submittable(organization)
+    if not person_verified(db, actor_account_id):
+        raise OrganizationRefused("identity_not_verified", 403)
+    recent = db.scalar(
+        select(func.count())
+        .select_from(OrganizationSubmission)
+        .where(
+            OrganizationSubmission.organization_account_id == organization_account_id,
+            OrganizationSubmission.submitted_at >= now - timedelta(days=1),
+        )
+    ) or 0
+    if recent >= MAX_SUBMISSIONS_PER_DAY:
+        raise OrganizationRefused("too_many_submissions", 429)
+    # Toujours dans le même ordre : deux envois croisés ne s'attendent pas.
+    for file_id in sorted(ids):
+        _unattached_document(db, organization_account_id, file_id, now)
+
+    # Refus des conditions : conditions.ConditionsError, que le canal traduit.
+    if terms is not None:
+        if not isinstance(terms, dict):
+            raise OrganizationRefused("invalid_terms", 422)
+        conditions.accept_for_organization(
+            db,
+            organization_account_id,
+            actor_account_id,
+            terms.get("documents"),
+            surface=conditions.checked_surface(channel, terms.get("surface")),
+            language=language,
+            now=now,
+        )
+    conditions.require_organization(db, organization_account_id, now)
+
+    submission = OrganizationSubmission(
+        organization_account_id=organization_account_id,
+        status="submitted",
+        submitted_by_account_id=actor_account_id,
+        submitted_at=now,
+        representative_is_manager=representative_is_manager,
+    )
+    try:
+        with db.begin_nested():
+            db.add(submission)
+            db.flush()
+            for kind in DOCUMENT_KINDS:
+                if kind in documents:
+                    db.add(OrganizationSubmissionFile(submission_id=submission.id, kind=kind, file_id=documents[kind]))
+            db.flush()
+    except IntegrityError as error:
+        # Un autre dossier vient d'être envoyé au même instant.
+        raise OrganizationRefused("submission_conflict") from error
+    previous = organization.status
+    organization.status = "pending_verification"
+    organization.updated_at = now
+    record_event(
+        db, organization_account_id, "dossier_submitted", actor_account_id=actor_account_id, now=now,
+        submission_id=submission.id, previous_status=previous,
+    )
+    from backend.app import evenements
+
+    evenements.organization_submitted(db, organization, submission)
+    db.flush()
+    return submission
+
+
+def submission_files(db: Session, submission_id: int) -> dict[str, StoredFile]:
+    rows = db.execute(
+        select(OrganizationSubmissionFile.kind, StoredFile)
+        .join(StoredFile, StoredFile.id == OrganizationSubmissionFile.file_id)
+        .where(OrganizationSubmissionFile.submission_id == submission_id)
+    ).all()
+    return {kind: stored for kind, stored in rows}
+
+
+def latest_submission(db: Session, organization_account_id: int) -> OrganizationSubmission | None:
+    return db.scalars(
+        select(OrganizationSubmission)
+        .where(OrganizationSubmission.organization_account_id == organization_account_id)
+        .order_by(OrganizationSubmission.id.desc())
+        .limit(1)
+    ).first()
+
+
+def dossier_status(db: Session, organization_account_id: int, now: datetime | None = None) -> dict:
+    """Où en est le dossier, pour l'app : dernier envoi et sa décision (la
+    raison et le message de l'équipe s'il y en a), ce qui reste à accepter."""
+    now = now or _now()
+    organization = db.get(Organization, organization_account_id)
+    submission = latest_submission(db, organization_account_id)
+    try:
+        terms_missing = conditions.organization_missing(db, organization_account_id, now)
+        terms_available = True
+    except conditions.ConditionsError:
+        terms_missing, terms_available = [], False
+    view = {
+        "organization_status": organization.status,
+        "can_submit": organization.status in SUBMITTABLE_STATUSES,
+        "required_documents": list(REQUIRED_DOCUMENT_KINDS),
+        "terms_missing": terms_missing,
+        "terms_available": terms_available,
+        "submission": None,
+    }
+    if submission is not None:
+        view["submission"] = {
+            "id": submission.id,
+            "status": submission.status,
+            "submitted_at": submission.submitted_at.isoformat(),
+            "decided_at": submission.decided_at.isoformat() if submission.decided_at else None,
+            "reason_code": submission.reason_code,
+            "message": submission.message,
+            "representative_is_manager": submission.representative_is_manager,
+            "documents": sorted(submission_files(db, submission.id)),
+        }
+    return view
+
+
+# --- Console : lecture et décision de l'équipe ----------------------------------
+
+
+def submissions(db: Session, status: str | None, limit: int) -> list[OrganizationSubmission]:
+    query = select(OrganizationSubmission)
+    if status is not None:
+        query = query.where(OrganizationSubmission.status == status)
+    order = OrganizationSubmission.submitted_at.asc() if status == "submitted" else OrganizationSubmission.id.desc()
+    return list(db.scalars(query.order_by(order).limit(max(1, min(limit, 100)))))
+
+
+def pending_count(db: Session) -> int:
+    return db.scalar(
+        select(func.count()).select_from(OrganizationSubmission).where(OrganizationSubmission.status == "submitted")
+    ) or 0
+
+
+def file_reads(db: Session, submission_id: int) -> list[OrganizationFileRead]:
+    return list(
+        db.scalars(
+            select(OrganizationFileRead)
+            .where(OrganizationFileRead.submission_id == submission_id)
+            .order_by(OrganizationFileRead.id.desc())
+            .limit(100)
+        )
+    )
+
+
+def events(db: Session, organization_account_id: int) -> list[OrganizationEvent]:
+    return list(
+        db.scalars(
+            select(OrganizationEvent)
+            .where(OrganizationEvent.organization_account_id == organization_account_id)
+            .order_by(OrganizationEvent.id.desc())
+            .limit(100)
+        )
+    )
+
+
+def read_document(
+    db: Session, *, submission_id: int, kind: str, reader_account_id: int, now: datetime | None = None
+) -> tuple[StoredFile, bytes]:
+    """Un document d'un dossier pour l'équipe. L'ouverture est inscrite et
+    validée avant que le contenu ne soit lu : pas de lecture sans trace.
+    L'appelant a vérifié que la personne est admin de la console."""
+    now = now or _now()
+    if kind not in DOCUMENT_KINDS:
+        raise OrganizationRefused("file_not_found", 404)
+    submission = db.get(OrganizationSubmission, submission_id)
+    if submission is None:
+        raise OrganizationRefused("organization_submission_not_found", 404)
+    stored = submission_files(db, submission.id).get(kind)
+    if stored is None:
+        raise OrganizationRefused("file_not_found", 404)
+    if stored.deleted_at is not None:
+        raise OrganizationRefused("file_deleted", 410)
+    db.add(OrganizationFileRead(submission_id=submission.id, file_id=stored.id, reader_account_id=reader_account_id, read_at=now))
+    db.commit()
+    try:
+        return stored, fichiers.read(stored)
+    except fichiers.FileRefused as refusal:
+        raise OrganizationRefused(refusal.code, refusal.http_status) from refusal
+
+
+def _decision_message(value) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise OrganizationRefused("invalid_request", 422)
+    value = value.strip()
+    if len(value) > MAX_DECISION_MESSAGE:
+        raise OrganizationRefused("message_too_long", 422)
+    return value or None
+
+
+def decide_dossier(
+    db: Session,
+    *,
+    submission_id: int,
+    reviewer_account_id: int,
+    action: str,
+    checks: dict | None = None,
+    reason_code: str | None = None,
+    message: str | None = None,
+    now: datetime | None = None,
+) -> OrganizationSubmission:
+    """Décision de l'équipe sur un dossier en attente (sans valider) :
+    `approve` (entreprise vérifiée, nom définitif), `request_correction`
+    (le représentant corrige et renvoie) ou `reject` (nom et numéros libérés).
+    Rejouer la même décision rend le dossier tel quel. Une personne de
+    l'équipe ne décide pas pour une entreprise dont elle est membre."""
+    now = now or _now()
+    if action not in DECISION_ACTIONS:
+        raise OrganizationRefused("invalid_request", 422)
+    found = db.get(OrganizationSubmission, submission_id)
+    if found is None:
+        raise OrganizationRefused("organization_submission_not_found", 404)
+    # Même ordre de verrous que l'envoi : l'entreprise, puis le dossier.
+    organization = organization_for_update(db, found.organization_account_id)
+    submission = db.scalar(
+        select(OrganizationSubmission).where(OrganizationSubmission.id == submission_id).with_for_update()
+    )
+    if _live_link(db, organization.account_id, reviewer_account_id) is not None:
+        raise OrganizationRefused("reviewer_is_member", 403)
+    final = DECISION_ACTIONS[action]
+    if submission.status == final:
+        return submission
+    if submission.status != "submitted" or organization.status != "pending_verification":
+        raise OrganizationRefused("organization_submission_not_pending")
+    text = _decision_message(message)
+    if action == "approve":
+        needed = APPROVAL_CHECKS + (() if submission.representative_is_manager else (MANDATE_CHECK,))
+        if not all((checks or {}).get(name) is True for name in needed):
+            raise OrganizationRefused("checks_required", 422)
+        if reason_code is not None:
+            raise OrganizationRefused("invalid_request", 422)
+        stored_reason, text = None, None
+    else:
+        if reason_code not in ORGANIZATION_DECISION_REASONS:
+            raise OrganizationRefused("reason_required", 422)
+        stored_reason = reason_code
+    submission.status = final
+    submission.decided_by_account_id = reviewer_account_id
+    submission.decided_at = now
+    submission.reason_code = stored_reason
+    submission.message = text
+    if action == "approve":
+        organization.status = "verified"
+        organization.verified_at = now
+        organization.name_locked_at = now
+    else:
+        organization.status = final
+    organization.updated_at = now
+    record_event(
+        db, organization.account_id, f"dossier_{final}", actor_account_id=reviewer_account_id, now=now,
+        submission_id=submission.id, reason_code=stored_reason,
+    )
+    db.flush()
+    from backend.app import evenements
+
+    evenements.organization_decided(db, organization, submission, _representative(db, organization.account_id, "active"))
+    db.flush()
+    return submission
+
+
+def purge_documents(db: Session, now: datetime | None = None) -> int:
+    """Efface pour de bon les documents jamais joints à un dossier après
+    `UNATTACHED_DOCUMENT_TTL`. Les documents d'un dossier envoyé restent :
+    ils fondent la vérification de l'entreprise. Valide après chaque
+    fichier ; idempotente. Rend le nombre de fichiers effacés."""
+    now = now or _now()
+    erased = 0
+    due = db.scalars(
+        select(StoredFile.id).where(
+            StoredFile.purpose == ORGANIZATION_DOCUMENT_PURPOSE,
+            StoredFile.deleted_at.is_(None),
+            StoredFile.created_at < now - UNATTACHED_DOCUMENT_TTL,
+            ~exists().where(OrganizationSubmissionFile.file_id == StoredFile.id),
+        )
+    ).all()
+    for file_id in due:
+        row = db.get(StoredFile, file_id, with_for_update=True)
+        attached = db.scalar(select(exists().where(OrganizationSubmissionFile.file_id == file_id)))
+        if row is None or row.deleted_at is not None or attached:
+            db.rollback()
+            continue
+        fichiers.erase(row, now)
+        db.commit()
+        erased += 1
+    return erased

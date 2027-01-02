@@ -1,0 +1,10 @@
+Carte des communes de Kinshasa (assets/communes_kinshasa.json, et la même
+dans l'app iPhone) : © les contributeurs d'OpenStreetMap.
+
+Tirée de « OSM_RDC_communes_221005 » (OpenStreetMap RDC, publiée sur HDX le
+5 octobre 2022), contours simplifiés par outils/communes_kinshasa.py.
+
+Données sous Open Database License (ODbL) 1.0 :
+https://opendatacommons.org/licenses/odbl/1-0/
+Une base dérivée de cette carte reste sous la même licence.
+https://www.openstreetmap.org/copyright

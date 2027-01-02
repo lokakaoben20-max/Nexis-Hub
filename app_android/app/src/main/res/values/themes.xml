@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Lancement : bleu Nexis et monogramme blanc, comme l'icône. -->
+    <!-- Lancement : le fond de l'app, sans icône, pour que l'ouverture (le N
+         qui se trace, Entry.kt) commence sans rupture (demande de Ben du
+         29/12/2026 : le chargement cassait l'animation d'ouverture). -->
     <style name="Theme.NexisHub.Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/nexis_brand</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="windowSplashScreenBackground">@color/nexis_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/lancement_vide</item>
         <item name="postSplashScreenTheme">@style/Theme.NexisHub</item>
     </style>
 

@@ -1,144 +1,206 @@
-"""Logo écrit Nexis Hub (piste 1 choisie par Ben le 2026-11-25).
+"""Logo NexisHub dans les apps, le PDF du devis et la console.
 
-« NEXIS » en Unbounded 700, dont le E est celui de l'icône de l'app (trois barres
-biseautées, mêmes proportions : barres de 104, espaces de 108, biseau de 62 sur
-528), puis « HUB » en Unbounded 300, collé : NexisHub s'écrit en un mot (choix de
-Ben du 2026-11-25, version A). C'est le passage du gras au léger qui sépare les
-deux parties. Les lettres sont
-vectorisées depuis la police de l'app : le logo ne dépend d'aucune police au
-moment de l'affichage.
+Source unique : le kit du logo validé par Ben (le N, décembre 2026), rangé tel
+quel dans docs/marque/NexisHub-logo/ (voir son LISEZ-MOI.txt). Ce script ne
+dessine rien : il recopie ou traduit ces fichiers là où chaque plateforme les
+attend. Pour changer le logo, on remplace le kit puis on relance le script.
 
 Écrit :
-- docs/marque/logo-nexis-hub-blanc.svg et logo-nexis-hub-bleu.svg ;
-- app_ios/NexisHub/Resources/Assets.xcassets/LogoBlanc.imageset (SVG vectoriel) ;
-- app_android/app/src/main/res/drawable/logo_blanc.xml (VectorDrawable).
+- iOS : Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png (icône) et
+  LogoBlanc.imageset/LogoBlanc.svg (logo écrit de l'écran de bienvenue) ;
+- Android : drawable/ic_launcher_foreground.xml, ic_launcher_monochrome.xml
+  (icône adaptative et icône à thème), logo_blanc.xml (logo écrit),
+  ic_notification.xml (petite icône des notifications) ;
+- backend : pdf/logo-nexishub.svg (en-tête du devis PDF) et
+  console_static/favicon.svg (onglet de la console).
 
-Usage : python3 outils/logo_nexis.py   (depuis la racine du dépôt ; demande
-fonttools et uharfbuzz)
+Les SVG du kit sont simples (un groupe translate + scale, des chemins pleins) ;
+les VectorDrawable Android en sont la traduction exacte. Tout autre contenu
+SVG est refusé plutôt que traduit à moitié.
+
+Usage, depuis la racine du dépôt :
+    python3 outils/logo_nexis.py             # écrit les fichiers
+    python3 outils/logo_nexis.py --verifier  # échoue si un fichier est périmé
 """
 from __future__ import annotations
 
 import json
-import pathlib
+import re
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
 
-import uharfbuzz as hb
-from fontTools.pens.boundsPen import BoundsPen
-from fontTools.ttLib import TTFont
-from fontTools.varLib.instancer import instantiateVariableFont
-from fontTools.pens.recordingPen import RecordingPen
-from fontTools.pens.svgPathPen import SVGPathPen
-from fontTools.pens.transformPen import TransformPen
+RACINE = Path(__file__).resolve().parent.parent
+KIT = RACINE / "docs/marque/NexisHub-logo"
+IOS = RACINE / "app_ios/NexisHub/Resources/Assets.xcassets"
+ANDROID = RACINE / "app_android/app/src/main/res"
+BACKEND = RACINE / "backend/app"
 
-RACINE = pathlib.Path(__file__).resolve().parent.parent
-POLICE = RACINE / "app_android/app/src/main/res/font/unbounded.ttf"
-BLEU = "#0A63F0"
+SVG_NS = "{http://www.w3.org/2000/svg}"
+TRANSFORM = re.compile(r"^translate\((-?[\d.]+)[ ,]+(-?[\d.]+)\) scale\((-?[\d.]+)\)$")
+COULEUR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
-CAPITALE = 750  # hauteur des capitales d'Unbounded (OS/2 sCapHeight), pour 1000 unités
-MARGE_E = 50  # 0,05 em de chaque côté du E, comme sur la maquette
-ESPACE_HUB = 40  # NexisHub en un mot : à peine plus que l'approche normale entre deux lettres
+# Petite icône des notifications : le N seul, blanc, dans 24 dp avec 2 dp de
+# marge (zone utile de 20 dp, comme le demandent les règles Android).
+NOTIFICATION_DP = 24
+NOTIFICATION_UTILE = 20
 
+# Hauteur du logo écrit Android en dp : le rapport largeur/hauteur suit le kit.
+LOGO_HAUTEUR_DP = 24
 
-def _police(graisse: int) -> hb.Font:
-    face = hb.Face(POLICE.read_bytes())
-    font = hb.Font(face)
-    font.set_variations({"wght": graisse})
-    return font
-
-
-_INSTANCES: dict[int, object] = {}
-
-
-def _glyphes(graisse: int):
-    """Contours de la police figée à cette graisse (instance statique fontTools)."""
-    if graisse not in _INSTANCES:
-        statique = instantiateVariableFont(TTFont(POLICE), {"wght": graisse})
-        _INSTANCES[graisse] = (statique.getGlyphSet(), statique.getGlyphOrder())
-    return _INSTANCES[graisse]
+# Anciens fichiers remplacés par les VectorDrawable : ils ne doivent plus exister.
+OBSOLETES = [
+    *(ANDROID / f"mipmap-{d}" / nom
+      for d in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
+      for nom in ("ic_launcher.png", "ic_launcher_foreground.png")),
+    RACINE / "docs/marque/logo-nexis-hub-blanc.svg",
+    RACINE / "docs/marque/logo-nexis-hub-bleu.svg",
+    BACKEND / "pdf/logo-nexis-hub-bleu.svg",
+]
 
 
-def _texte(pen: RecordingPen, texte: str, graisse: int, x: float) -> float:
-    """Dessine le texte à partir de x (ligne de base y = 0) ; renvoie le x de fin.
-
-    HarfBuzz place les lettres (approches et crénage à cette graisse) ;
-    fontTools fournit les contours de l'instance statique."""
-    font = _police(graisse)
-    jeu, ordre = _glyphes(graisse)
-    buf = hb.Buffer()
-    buf.add_str(texte)
-    buf.guess_segment_properties()
-    hb.shape(font, buf, {"kern": True})
-    for info, pos in zip(buf.glyph_infos, buf.glyph_positions):
-        jeu[ordre[info.codepoint]].draw(TransformPen(pen, (1, 0, 0, 1, x + pos.x_offset, pos.y_offset)))
-        x += pos.x_advance
-    return x
-
-
-def _e_icone(pen: RecordingPen, x: float) -> float:
-    """Le E de l'icône, haut comme une capitale ; renvoie le x de fin."""
-    f = CAPITALE / 528
-    x0 = x + MARGE_E
-    for haut in (0, 212, 424):  # en unités de l'icône, depuis le haut
-        y1, y2 = CAPITALE - haut * f, CAPITALE - (haut + 104) * f
-        pen.moveTo((x0, y1))
-        pen.lineTo((x0 + 498 * f, y1))
-        pen.lineTo((x0 + 436 * f, y2))
-        pen.lineTo((x0, y2))
-        pen.closePath()
-    return x0 + 498 * f + MARGE_E
-
-
-def dessin() -> tuple[str, float, float]:
-    """Chemin SVG (y vers le bas, origine en haut à gauche), largeur, hauteur."""
-    pen = RecordingPen()
-    x = _texte(pen, "N", 700, 0)
-    x = _e_icone(pen, x)
-    x = _texte(pen, "XIS", 700, x)
-    _texte(pen, "HUB", 300, x + ESPACE_HUB)
-    bornes = BoundsPen(None)
-    pen.replay(bornes)
-    xmin, ymin, xmax, ymax = bornes.bounds
-    svg = SVGPathPen(None, ntos=lambda v: f"{v:.1f}".rstrip("0").rstrip("."))
-    pen.replay(TransformPen(svg, (1, 0, 0, -1, -xmin, ymax)))
-    return svg.getCommands(), xmax - xmin, ymax - ymin
+def _lire_svg(chemin: Path) -> dict:
+    """viewBox, transformation du groupe et chemins (d, couleur) d'un SVG du kit."""
+    racine = ET.parse(chemin).getroot()
+    vue = [float(v) for v in racine.attrib["viewBox"].split()]
+    if vue[0] != 0 or vue[1] != 0:
+        raise SystemExit(f"{chemin.name} : viewBox qui ne part pas de 0 0.")
+    enfants = list(racine)
+    fond = None
+    if enfants and enfants[0].tag == SVG_NS + "rect":
+        fond = enfants.pop(0).attrib["fill"]
+    if len(enfants) != 1 or enfants[0].tag != SVG_NS + "g":
+        raise SystemExit(f"{chemin.name} : un seul groupe attendu sous <svg>.")
+    groupe = enfants[0]
+    forme = TRANSFORM.match(groupe.attrib.get("transform", ""))
+    if not forme:
+        raise SystemExit(f"{chemin.name} : transformation non prise en charge.")
+    chemins = []
+    for element in groupe:
+        if element.tag != SVG_NS + "path" or set(element.attrib) != {"d", "fill"}:
+            raise SystemExit(f"{chemin.name} : seul <path d fill> est pris en charge.")
+        if not COULEUR.match(element.attrib["fill"]):
+            raise SystemExit(f"{chemin.name} : couleur {element.attrib['fill']} non prise en charge.")
+        chemins.append((element.attrib["d"], element.attrib["fill"]))
+    return {
+        "largeur": vue[2], "hauteur": vue[3], "fond": fond,
+        "tx": float(forme[1]), "ty": float(forme[2]), "echelle": float(forme[3]),
+        "chemins": chemins,
+    }
 
 
-def main() -> None:
-    chemin, largeur, hauteur = dessin()
-    l, h = f"{largeur:.0f}", f"{hauteur:.0f}"
+def _nombre(v: float) -> str:
+    texte = f"{v:.5f}".rstrip("0").rstrip(".")
+    return "0" if texte in ("-0", "") else texte
 
-    def svg(couleur: str) -> str:
-        return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {l} {h}" width="{l}" height="{h}" '
-                f'role="img" aria-label="Nexis Hub"><path fill="{couleur}" d="{chemin}"/></svg>\n')
 
-    marque = RACINE / "docs/marque"
-    marque.mkdir(parents=True, exist_ok=True)
-    (marque / "logo-nexis-hub-blanc.svg").write_text(svg("#FFFFFF"))
-    (marque / "logo-nexis-hub-bleu.svg").write_text(svg(BLEU))
+def _android(couleur: str) -> str:
+    return "#FF" + couleur[1:].upper()
 
-    imageset = RACINE / "app_ios/NexisHub/Resources/Assets.xcassets/LogoBlanc.imageset"
-    for ancien in imageset.glob("*.png"):
-        ancien.unlink()
-    (imageset / "LogoBlanc.svg").write_text(svg("#FFFFFF"))
-    (imageset / "Contents.json").write_text(json.dumps({
-        "images": [{"filename": "LogoBlanc.svg", "idiom": "universal"}],
-        "info": {"author": "xcode", "version": 1},
-        "properties": {"preserves-vector-representation": True, "template-rendering-intent": "original"},
-    }, indent=2) + "\n")
 
-    res = RACINE / "app_android/app/src/main/res/drawable"
-    (res / "logo_blanc.png").unlink(missing_ok=True)
-    (res / "logo_blanc.xml").write_text(
-        '<?xml version="1.0" encoding="utf-8"?>\n'
-        "<!-- Généré par outils/logo_nexis.py : ne pas modifier à la main. -->\n"
-        '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
-        f'    android:width="{largeur / hauteur * 24:.1f}dp"\n'
-        '    android:height="24dp"\n'
-        f'    android:viewportWidth="{l}"\n'
-        f'    android:viewportHeight="{h}">\n'
-        f'    <path android:fillColor="#FFFFFFFF" android:pathData="{chemin}" />\n'
-        "</vector>\n")
-    print(f"Logo : {l} × {h} unités (rapport {largeur / hauteur:.2f})")
+def _vector(svg: dict, largeur_dp: float, hauteur_dp: float, *, blanc: bool = False,
+            cadre: tuple[float, float, float] | None = None, viewport: tuple[float, float] | None = None,
+            note: str) -> bytes:
+    """VectorDrawable équivalent au SVG ; cadre = (tx, ty, échelle) d'un groupe extérieur."""
+    vw, vh = viewport or (svg["largeur"], svg["hauteur"])
+    lignes = [
+        '<?xml version="1.0" encoding="utf-8"?>',
+        "<!-- Généré par outils/logo_nexis.py depuis docs/marque/NexisHub-logo/ : ne pas modifier à la main.",
+        f"     {note} -->",
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android"',
+        f'    android:width="{_nombre(largeur_dp)}dp"',
+        f'    android:height="{_nombre(hauteur_dp)}dp"',
+        f'    android:viewportWidth="{_nombre(vw)}"',
+        f'    android:viewportHeight="{_nombre(vh)}">',
+    ]
+    retrait = "    "
+    if cadre:
+        lignes.append(f'{retrait}<group android:translateX="{_nombre(cadre[0])}" '
+                      f'android:translateY="{_nombre(cadre[1])}" '
+                      f'android:scaleX="{_nombre(cadre[2])}" android:scaleY="{_nombre(cadre[2])}">')
+        retrait += "    "
+    # Comme en SVG, translate(t) scale(s) : Android met à l'échelle puis déplace.
+    lignes.append(f'{retrait}<group android:translateX="{_nombre(svg["tx"])}" '
+                  f'android:translateY="{_nombre(svg["ty"])}" '
+                  f'android:scaleX="{_nombre(svg["echelle"])}" android:scaleY="{_nombre(svg["echelle"])}">')
+    for d, couleur in svg["chemins"]:
+        lignes.append(f'{retrait}    <path android:fillColor="{"#FFFFFFFF" if blanc else _android(couleur)}"')
+        lignes.append(f'{retrait}        android:pathData="{d}" />')
+    lignes.append(f"{retrait}</group>")
+    if cadre:
+        lignes.append("    </group>")
+    lignes.append("</vector>")
+    return ("\n".join(lignes) + "\n").encode()
+
+
+def _contents(images: list[dict], proprietes: dict | None = None) -> bytes:
+    donnees: dict = {"images": images, "info": {"author": "xcode", "version": 1}}
+    if proprietes:
+        donnees["properties"] = proprietes
+    return (json.dumps(donnees, indent=2) + "\n").encode()
+
+
+def attendus() -> dict[Path, bytes]:
+    icones = KIT / "4-icones-app"
+    horizontal_blanc = KIT / "1-logo-horizontal/SVG/NexisHub-logo-horizontal-blanc-seul.svg"
+    symbole_blanc = KIT / "3-symbole/SVG/NexisHub-symbole-blanc-seul.svg"
+
+    avant_plan = _lire_svg(icones / "android-avant-plan.svg")
+    monochrome = _lire_svg(icones / "android-monochrome.svg")
+    logo = _lire_svg(horizontal_blanc)
+    symbole = _lire_svg(symbole_blanc)
+
+    echelle = NOTIFICATION_UTILE / max(symbole["largeur"], symbole["hauteur"])
+    cadre = ((NOTIFICATION_DP - symbole["largeur"] * echelle) / 2,
+             (NOTIFICATION_DP - symbole["hauteur"] * echelle) / 2, echelle)
+
+    return {
+        # iOS
+        IOS / "AppIcon.appiconset/AppIcon-1024.png": (icones / "ios-1024.png").read_bytes(),
+        IOS / "LogoBlanc.imageset/LogoBlanc.svg": horizontal_blanc.read_bytes(),
+        IOS / "LogoBlanc.imageset/Contents.json": _contents(
+            [{"filename": "LogoBlanc.svg", "idiom": "universal"}],
+            {"preserves-vector-representation": True, "template-rendering-intent": "original"}),
+        # Android : icône adaptative 108 dp (zone sûre de 72 dp au centre).
+        ANDROID / "drawable/ic_launcher_foreground.xml": _vector(
+            avant_plan, 108, 108, note="Avant-plan de l'icône adaptative (fond : @color/nexis_brand)."),
+        ANDROID / "drawable/ic_launcher_monochrome.xml": _vector(
+            monochrome, 108, 108, note="Icône à thème d'Android 13+ (une seule couleur)."),
+        ANDROID / "drawable/logo_blanc.xml": _vector(
+            logo, logo["largeur"] / logo["hauteur"] * LOGO_HAUTEUR_DP, LOGO_HAUTEUR_DP,
+            note="Logo écrit blanc de l'écran de bienvenue."),
+        ANDROID / "drawable/ic_notification.xml": _vector(
+            symbole, NOTIFICATION_DP, NOTIFICATION_DP, blanc=True, cadre=cadre,
+            viewport=(NOTIFICATION_DP, NOTIFICATION_DP),
+            note="Petite icône des notifications : le N seul, blanc, avec 2 dp de marge."),
+        # Backend
+        BACKEND / "pdf/logo-nexishub.svg":
+            (KIT / "1-logo-horizontal/SVG/NexisHub-logo-horizontal-couleur-fond-clair.svg").read_bytes(),
+        BACKEND / "console_static/favicon.svg": (KIT / "6-site-web/favicon.svg").read_bytes(),
+    }
+
+
+def main(arguments: list[str]) -> int:
+    fichiers = attendus()
+    if "--verifier" in arguments:
+        perimes = [str(c.relative_to(RACINE)) for c, v in fichiers.items()
+                   if not c.exists() or c.read_bytes() != v]
+        restes = [str(c.relative_to(RACINE)) for c in OBSOLETES if c.exists()]
+        if perimes or restes:
+            print("Logo à régénérer :", *perimes, *(f"{r} (à supprimer)" for r in restes), sep="\n  ")
+            print("Lancer : python outils/logo_nexis.py")
+            return 1
+        print(f"Logo à jour ({len(fichiers)} fichiers).")
+        return 0
+    for chemin, contenu in fichiers.items():
+        chemin.parent.mkdir(parents=True, exist_ok=True)
+        if not chemin.exists() or chemin.read_bytes() != contenu:
+            chemin.write_bytes(contenu)
+    for chemin in OBSOLETES:
+        chemin.unlink(missing_ok=True)
+    print(f"Logo écrit ({len(fichiers)} fichiers).")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(sys.argv[1:]))
