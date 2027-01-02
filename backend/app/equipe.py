@@ -17,7 +17,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from backend.app import crud, diagnostic, fichiers, identite, interrupteurs, ledger, mobile_money, photos_profil, profils, taux
+from backend.app import crud, diagnostic, fichiers, identite, interrupteurs, ledger, mobile_money, organisations, photos_profil, profils, taux
 from backend.app.models import (
     SWITCHES,
     BotMission,
@@ -574,6 +574,7 @@ def team_summary(db: Session) -> dict[str, int]:
         "service_requests": crud.pending_service_request_count(db),
         "identities": identite.pending_count(db),
         "profile_photos": photos_profil.pending_count(db),
+        "organizations": organisations.pending_count(db),
     }
 
 

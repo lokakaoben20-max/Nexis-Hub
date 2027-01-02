@@ -4953,6 +4953,26 @@
   "fr": "J'ai compris",
   "ln": "Nasosoli"
  },
+ "usernameAnother": {
+  "en": "Suggest another name",
+  "fr": "Proposer un autre nom",
+  "ln": "Pesa nkombo mosusu"
+ },
+ "usernameHelp": {
+  "en": "Suggested from your first name. You can change it.",
+  "fr": "Proposé à partir de votre prénom. Vous pourrez le changer.",
+  "ln": "Eponami na nkombo na yo ya liboso. Okoki kobongola yango."
+ },
+ "usernameLabel": {
+  "en": "Username",
+  "fr": "Nom d’utilisateur",
+  "ln": "Nkombo ya mosaleli"
+ },
+ "usernamePlaceholder": {
+  "en": "Write your first name first",
+  "fr": "Écrivez d’abord votre prénom",
+  "ln": "Koma liboso nkombo na yo ya liboso"
+ },
  "verifiedProvider": {
   "en": "Verified provider",
   "fr": "Prestataire vérifié",

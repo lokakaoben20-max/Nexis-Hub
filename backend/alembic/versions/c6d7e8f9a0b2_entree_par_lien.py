@@ -12,7 +12,7 @@ Descente : refusée dès qu'un pseudo ou des besoins existent (ils seraient
 perdus). Les demandes par lien ou par SMS, valables 10 minutes, sont effacées.
 
 Revision ID: c6d7e8f9a0b2
-Revises: b4d5e6f7a8c9
+Revises: c5d6e7f8a9b0
 Create Date: 2026-12-29
 """
 
@@ -22,7 +22,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "c6d7e8f9a0b2"
-down_revision: Union[str, None] = "b4d5e6f7a8c9"
+down_revision: Union[str, None] = "c5d6e7f8a9b0"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

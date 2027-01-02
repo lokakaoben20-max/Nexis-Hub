@@ -2367,6 +2367,192 @@ def leave_organization(
     return _empty_body_action(request, headers, act)
 
 
+# --- Comptes entreprises : dossier (RCCM, IDNAT, NIF, pouvoir) --------------------
+# Le représentant seul envoie les photos des documents, corrige les
+# informations et envoie le dossier, avec les conditions des entreprises
+# cochées au nom de l'entreprise. L'équipe décide dans la console.
+
+
+class OrganizationDetailsPayload(BaseModel):
+    legal_name: str | None = Field(default=None, max_length=organisations.MAX_NAME_LENGTH)
+    legal_form: str | None = Field(default=None, max_length=20)
+    activity: str | None = Field(default=None, max_length=20)
+    rccm: str | None = Field(default=None, max_length=organisations.MAX_LEGAL_NUMBER_LENGTH)
+    idnat: str | None = Field(default=None, max_length=organisations.MAX_LEGAL_NUMBER_LENGTH)
+    nif: str | None = Field(default=None, max_length=organisations.MAX_LEGAL_NUMBER_LENGTH)
+    commune: str | None = Field(default=None, max_length=80)
+    email: str | None = Field(default=None, max_length=organisations.MAX_EMAIL_LENGTH)
+
+
+class DossierDocuments(BaseModel):
+    rccm: str = Field(min_length=32, max_length=32)
+    idnat: str = Field(min_length=32, max_length=32)
+    nif: str = Field(min_length=32, max_length=32)
+    mandate: str | None = Field(default=None, min_length=32, max_length=32)
+
+
+class OrganizationTerms(BaseModel):
+    surface: str = Field(max_length=20)
+    documents: list[TermsDocument] = Field(min_length=1, max_length=1)
+
+
+class DossierPayload(BaseModel):
+    documents: DossierDocuments
+    # Le représentant est-il le gérant inscrit au RCCM ? Sinon, pouvoir joint.
+    representative_is_manager: bool
+    terms: OrganizationTerms | None = None
+
+
+def _organization_writer(db, request: Request, body: bytes, headers: dict) -> app_sessions.AppPrincipal:
+    principal = _organization_signed(db, request, body, headers)
+    _require_identity_terms(db, principal.account_id)
+    return principal
+
+
+@router.get("/organizations/{organization_id}/dossier")
+def organization_dossier(organization_id: int, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """Où en est le dossier de l'entreprise (tout membre actif le voit ; seul
+    le représentant l'envoie)."""
+    organization_id = _organization_id(organization_id)
+    with SessionLocal() as db:
+        principal = _session(db, authorization)
+        try:
+            organisations.readable_member(db, organization_id, principal.account_id)
+        except organisations.OrganizationRefused as error:
+            raise _organization_refusal(db, error) from error
+        return {"dossier": organisations.dossier_status(db, organization_id)}
+
+
+@router.patch("/organizations/{organization_id}")
+async def update_organization_details(
+    organization_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Corriger les informations avant l'envoi, ou après une demande de
+    correction (le nom n'est pas encore définitif). Seuls les champs envoyés
+    changent ; renvoyer les mêmes valeurs ne change rien."""
+    organization_id = _organization_id(organization_id)
+    body = await _small_body(request, ORGANIZATION_BODY_LIMIT)
+    payload = _organization_payload(OrganizationDetailsPayload, body)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def update() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = _organization_writer(db, request, body, headers)
+            try:
+                organization = organisations.update_details(
+                    db, organization_id, actor_account_id=principal.account_id,
+                    changes=payload.model_dump(exclude_unset=True),
+                )
+                member = organisations.active_member(db, organization_id, principal.account_id)
+                view = _organization_view(db, organization, member)
+                db.commit()
+            except organisations.OrganizationRefused as error:
+                raise _organization_refusal(db, error) from error
+            return {"organization": view}
+
+    return await run_in_threadpool(update)
+
+
+@router.post("/organizations/{organization_id}/documents")
+async def upload_organization_document(
+    organization_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """La photo d'un document (JPEG), envoyée telle quelle dans le corps.
+    Renvoie son identifiant, à mettre ensuite dans le dossier dans les
+    24 heures. Le fichier n'est encore joint à rien."""
+    organization_id = _organization_id(organization_id)
+    body = await _bounded_body(request, organisations.MAX_DOCUMENT_BYTES)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def store() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = _organization_writer(db, request, body, headers)
+            try:
+                stored = organisations.store_document(db, organization_id, actor_account_id=principal.account_id, data=body)
+                db.commit()
+            except organisations.OrganizationRefused as error:
+                raise _organization_refusal(db, error) from error
+            except fichiers.StorageNotConfigured as error:
+                db.rollback()
+                logger.error("Coffre des fichiers non configuré : %s", error)
+                raise HTTPException(status_code=503, detail={"code": "file_storage_unavailable"}) from error
+            return {"file": {"id": stored.id, "size_bytes": stored.size_bytes}}
+
+    return await run_in_threadpool(store)
+
+
+@router.post("/organizations/{organization_id}/dossier")
+async def submit_organization_dossier(
+    organization_id: int,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_request_timestamp: str | None = Header(default=None),
+    x_request_nonce: str | None = Header(default=None),
+    x_request_signature: str | None = Header(default=None),
+    idempotency_key: str | None = Header(default=None, alias=idempotency.HEADER),
+) -> dict[str, Any]:
+    """Envoie le dossier à l'équipe. Clé d'idempotence obligatoire : un
+    double appui ou un nouvel essai après une coupure n'envoie jamais deux
+    dossiers (même réponse rejouée)."""
+    organization_id = _organization_id(organization_id)
+    body = await _small_body(request, ORGANIZATION_BODY_LIMIT)
+    payload = _organization_payload(DossierPayload, body)
+    key = _idempotency_key(idempotency_key)
+    headers = _signature_headers(authorization, x_request_timestamp, x_request_nonce, x_request_signature)
+
+    def submit() -> dict[str, Any]:
+        with SessionLocal() as db:
+            principal = _organization_writer(db, request, body, headers)
+            request_fingerprint = idempotency.fingerprint(
+                route=f"{request.method} {request.scope['route'].path}",
+                channel=ledger.APP,
+                actor_id=principal.identity_id,
+                path_params={"organization_id": organization_id},
+                body=payload.model_dump(mode="json"),
+            )
+
+            def action() -> dict:
+                documents = payload.documents.model_dump(exclude_none=True)
+                terms = payload.terms.model_dump() if payload.terms is not None else None
+                organisations.submit_dossier(
+                    db,
+                    organization_id,
+                    actor_account_id=principal.account_id,
+                    documents=documents,
+                    representative_is_manager=payload.representative_is_manager,
+                    terms=terms,
+                    channel="app",
+                    language=profils.language_of(db, principal.account_id),
+                )
+                return {"dossier": organisations.dossier_status(db, organization_id)}
+
+            try:
+                outcome = idempotency.run(
+                    db, channel=ledger.APP, key=key, request_fingerprint=request_fingerprint, action=action
+                )
+            except idempotency.IdempotencyError as error:
+                db.rollback()
+                raise HTTPException(status_code=error.http_status, detail={"code": error.code}) from error
+            except organisations.OrganizationRefused as error:
+                raise _organization_refusal(db, error) from error
+            except conditions.ConditionsError as error:
+                db.rollback()
+                raise _terms_error(error) from error
+            return outcome.body
+
+    return await run_in_threadpool(submit)
+
+
 app.include_router(open_router)
 app.include_router(router)
 # Page où s'ouvre le lien de connexion des bots (backend/app/entree_web.py).

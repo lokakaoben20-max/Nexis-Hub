@@ -127,6 +127,10 @@
     admin_is_party: "Vous êtes client ou prestataire de cette mission : un autre admin doit trancher.",
     rate_invalid: "Écrivez le taux en francs pour 1 dollar, par exemple 2850.",
     rate_out_of_bounds: "Ce taux sort des bornes prévues. Vérifiez le nombre de zéros.",
+    organization_submission_not_found: "Ce dossier d'entreprise n'existe plus.",
+    organization_submission_not_pending: "Ce dossier a changé entre-temps. La liste est à jour.",
+    reviewer_is_member: "Vous êtes membre de cette entreprise : un autre admin doit décider.",
+    message_too_long: "Le message est trop long.",
   };
 
   function message(code) {
@@ -297,6 +301,7 @@
     ajouts: { title: "Ajouts de services", render: renderAdditions, badge: "service_additions" },
     demandes: { title: "Demandes", render: renderRequests, badge: "requests" },
     identites: { title: "Identités", render: renderIdentities, badge: "identities", reviewerOnly: true },
+    entreprises: { title: "Entreprises", render: renderOrganizations, badge: "organizations" },
     missions: { title: "Missions", render: renderMissions },
     clients: { title: "Clients", render: renderClients },
     interrupteurs: { title: "Interrupteurs", render: renderSwitches },
@@ -304,7 +309,7 @@
   const NAV = [
     { title: null, items: ["accueil"] },
     { title: "Argent", items: ["retraits", "litiges", "montants", "diagnostics", "taux"] },
-    { title: "Équipe", items: ["prestataires", "identites", "ajouts", "demandes"] },
+    { title: "Équipe", items: ["prestataires", "identites", "entreprises", "ajouts", "demandes"] },
     { title: "Suivi", items: ["missions", "clients"] },
     { title: "Sécurité", items: ["interrupteurs"] },
   ];
@@ -1454,6 +1459,270 @@
       }
       closeDialog();
       onDone({ reason_code: select.value, reason_text: field.value.trim() || null });
+    });
+    dialog(
+      el("h2", { text: title }),
+      el("p", { class: "muted", text: hint }),
+      select,
+      field,
+      error,
+      el("div", { class: "buttons" }, el("button", { text: "Annuler", onclick: closeDialog }), go)
+    );
+  }
+
+  // --- Entreprises ----------------------------------------------------------------------
+  // Dossier d'une entreprise : RCCM, IDNAT, NIF et, si le représentant n'est
+  // pas le gérant inscrit au RCCM, son pouvoir. Les documents ne se chargent
+  // qu'à l'ouverture du dossier ; chaque ouverture est inscrite au journal.
+
+  const ORGANIZATION_TABS = [
+    ["submitted", "À vérifier"],
+    ["approved", "Vérifiées"],
+    ["correction_requested", "À corriger"],
+    ["rejected", "Refusées"],
+    ["all", "Tous"],
+  ];
+  const ORGANIZATION_STATUS = {
+    submitted: ["À vérifier", "amber"],
+    approved: ["Vérifiée", "green"],
+    correction_requested: ["Correction demandée", "amber"],
+    rejected: ["Refusée", "red"],
+  };
+  const LEGAL_FORMS = { sarl: "SARL", sarlu: "SARLU", sa: "SA", establishment: "Établissement", other: "Autre" };
+  const ACTIVITIES = { provides: "Fournit des services", orders: "Commande des services", both: "Les deux" };
+  const ORGANIZATION_DOCUMENTS = [
+    ["rccm", "RCCM"],
+    ["idnat", "IDNAT"],
+    ["nif", "NIF"],
+    ["mandate", "Pouvoir du représentant"],
+  ];
+  const ORGANIZATION_CHECKS = [
+    ["documents_readable", "Les documents sont lisibles et authentiques"],
+    ["name_matches", "Le nom et la forme sont ceux du RCCM"],
+    ["numbers_match", "Les numéros RCCM, IDNAT et NIF sont ceux des documents"],
+  ];
+  const MANDATE_CHECK = ["mandate_valid", "Le pouvoir autorise cette personne à représenter l'entreprise"];
+  const ORGANIZATION_REASONS = [
+    ["unreadable_document", "Document illisible ou flou"],
+    ["document_mismatch", "Le document ne correspond pas"],
+    ["name_mismatch", "Le nom ne correspond pas au RCCM"],
+    ["invalid_number", "Un numéro est faux"],
+    ["missing_mandate", "Pouvoir manquant ou insuffisant"],
+    ["suspected_fraud", "Fraude soupçonnée"],
+    ["other", "Autre raison"],
+  ];
+  const ORGANIZATION_EVENTS = {
+    created: "Entreprise créée",
+    member_invited: "Personne invitée",
+    document_uploaded: "Document envoyé",
+    details_changed: "Informations corrigées",
+    dossier_submitted: "Dossier envoyé",
+    dossier_approved: "Entreprise vérifiée",
+    dossier_correction_requested: "Correction demandée",
+    dossier_rejected: "Dossier refusé",
+  };
+
+  async function renderOrganizations(main) {
+    if (state.organizationOpen) return renderOrganization(main, state.organizationOpen);
+    state.organizationTab = state.organizationTab || "submitted";
+    main.replaceChildren(
+      head("Entreprises", "RCCM, IDNAT, NIF et pouvoir. Une décision humaine, jamais automatique."),
+      tabs(ORGANIZATION_TABS, state.organizationTab, (value) => {
+        state.organizationTab = value;
+        renderShell();
+      })
+    );
+    loading(main);
+    let data;
+    try {
+      data = await api("GET", "/organization-submissions?status=" + encodeURIComponent(state.organizationTab));
+    } catch (error) {
+      return failure(main, error);
+    }
+    main.lastChild.remove();
+    if (!data.submissions.length) {
+      main.append(el("div", { class: "card empty", text: "Aucun dossier ici." }));
+      return;
+    }
+    const list = el("div", { class: "stack" });
+    for (const item of data.submissions) {
+      const [label, tone] = ORGANIZATION_STATUS[item.status] || [item.status, ""];
+      list.append(
+        el(
+          "div",
+          { class: "card" },
+          el("div", { class: "spread" }, el("h3", { text: item.reference + " · " + item.organization.legal_name }), el("span", { class: "pill " + tone, text: label })),
+          el(
+            "div",
+            { class: "facts" },
+            fact("Forme", LEGAL_FORMS[item.organization.legal_form] || item.organization.legal_form),
+            fact("Envoyé", when(item.submitted_at)),
+            fact("Représentant", (item.submitted_by || "Sans nom") + (item.representative_is_manager ? " (gérant)" : " (avec pouvoir)"))
+          ),
+          el(
+            "div",
+            { class: "choice" },
+            el("button", {
+              class: item.status === "submitted" ? "primary" : "",
+              text: "Ouvrir le dossier",
+              onclick: () => {
+                state.organizationOpen = item.id;
+                renderShell();
+              },
+            }),
+            el("span", { class: "small muted", text: "L'ouverture d'un document est inscrite au journal." })
+          )
+        )
+      );
+    }
+    main.append(list);
+  }
+
+  function organizationDocument(item, kind, label) {
+    const ref = item.documents[kind];
+    if (!ref) return null;
+    if (ref.deleted) return el("div", { class: "doc" }, el("div", { class: "small muted", text: label + " : effacé." }));
+    const src = API + "/organization-submissions/" + item.id + "/files/" + kind;
+    return el(
+      "a",
+      { class: "doc wide", href: src, target: "_blank", rel: "noopener" },
+      el("img", { src, alt: label }),
+      el("div", { class: "small muted", text: label })
+    );
+  }
+
+  async function renderOrganization(main, id) {
+    const back = el("button", {
+      text: "Retour à la liste",
+      onclick: () => {
+        state.organizationOpen = null;
+        renderShell();
+      },
+    });
+    main.replaceChildren(head("Dossier d'entreprise", "Chaque ouverture d'un document est journalisée.", back));
+    loading(main);
+    let item;
+    try {
+      item = (await api("GET", "/organization-submissions/" + encodeURIComponent(id))).submission;
+    } catch (error) {
+      if (error.code === "organization_submission_not_found") state.organizationOpen = null;
+      return failure(main, error);
+    }
+    main.lastChild.remove();
+    const org = item.organization;
+    const [label, tone] = ORGANIZATION_STATUS[item.status] || [item.status, ""];
+    const path = "/organization-submissions/" + item.id + "/decision";
+    const card = el(
+      "div",
+      { class: "card" },
+      el("div", { class: "spread" }, el("h3", { text: item.reference + " · " + org.legal_name }), el("span", { class: "pill " + tone, text: label })),
+      el(
+        "div",
+        { class: "facts" },
+        fact("Forme", LEGAL_FORMS[org.legal_form] || org.legal_form),
+        fact("Activité", ACTIVITIES[org.activity] || org.activity),
+        fact("RCCM", org.rccm),
+        fact("IDNAT", org.idnat),
+        fact("NIF", org.nif),
+        fact("Commune", org.commune),
+        org.email ? fact("E-mail", org.email) : null,
+        fact("Représentant", (item.submitted_by || "Sans nom") + (item.submitted_by_verified ? " · identité vérifiée" : " · identité NON vérifiée")),
+        fact("Gérant inscrit au RCCM", item.representative_is_manager ? "Oui" : "Non, pouvoir joint"),
+        fact("Envoyé", when(item.submitted_at)),
+        item.decided_at ? fact("Décidé", when(item.decided_at) + (item.decided_by ? " par " + item.decided_by : "")) : null
+      ),
+      item.reason_code
+        ? el("p", { class: "notice", text: (ORGANIZATION_REASONS.find(([code]) => code === item.reason_code) || [null, item.reason_code])[1] + (item.message ? " : " + item.message : "") })
+        : null,
+      el("div", { class: "docs" }, ORGANIZATION_DOCUMENTS.map(([kind, text]) => organizationDocument(item, kind, text)))
+    );
+
+    if (item.status === "submitted") {
+      const checks = item.representative_is_manager ? ORGANIZATION_CHECKS : ORGANIZATION_CHECKS.concat([MANDATE_CHECK]);
+      const boxes = checks.map(([name, text]) => {
+        const box = el("input", { type: "checkbox", id: "orgchk-" + item.id + "-" + name });
+        return { name, box, row: el("label", { class: "check", for: box.id }, box, el("span", { text })) };
+      });
+      const approve = el("button", { class: "primary", text: "Vérifier l'entreprise", disabled: true });
+      const hint = el("span", { class: "small muted", text: "Cochez les " + checks.length + " contrôles pour vérifier. Le nom devient définitif." });
+      const sync = () => {
+        const all = boxes.every((entry) => entry.box.checked);
+        approve.disabled = !all;
+        hint.hidden = all;
+      };
+      for (const entry of boxes) entry.box.addEventListener("change", sync);
+      approve.addEventListener("click", () => {
+        const values = {};
+        for (const entry of boxes) values[entry.name] = entry.box.checked;
+        organizationDecide(path, { action: "approve", checks: values }, org.legal_name + " est vérifiée.");
+      });
+      card.append(
+        el("h3", { class: "section", text: "À contrôler avant de vérifier" }),
+        el("div", { class: "stack small-gap" }, boxes.map((entry) => entry.row)),
+        el(
+          "div",
+          { class: "choice" },
+          approve,
+          el("button", {
+            text: "Demander une correction",
+            onclick: () =>
+              organizationReasonDialog("Demander une correction du dossier " + item.reference + " ?", "Le représentant voit la raison et le message dans l'app, corrige et renvoie le dossier.", "Demander", "", (reason) =>
+                organizationDecide(path, { action: "request_correction", ...reason }, "Correction demandée. Le représentant est prévenu.")),
+          }),
+          el("button", {
+            class: "danger",
+            text: "Refuser",
+            onclick: () =>
+              organizationReasonDialog("Refuser le dossier " + item.reference + " ?", "L'entreprise est refusée : son nom et ses numéros sont libérés. Le représentant voit la raison dans l'app.", "Refuser", "danger", (reason) =>
+                organizationDecide(path, { action: "reject", ...reason }, "Dossier refusé. Le représentant est prévenu.")),
+          }),
+          hint
+        )
+      );
+    }
+
+    const journal = el(
+      "div",
+      { class: "card" },
+      el("h3", { text: "Journal de l'entreprise" }),
+      el("ul", { class: "plain small" }, item.events.map((event) => el("li", { text: when(event.at) + " · " + (ORGANIZATION_EVENTS[event.kind] || event.kind) + (event.by ? " · " + event.by : "") }))),
+      el("h3", { class: "section", text: "Ouvertures des documents" }),
+      item.reads.length
+        ? el("ul", { class: "plain small" }, item.reads.map((read) => el("li", { text: when(read.at) + " · " + ((ORGANIZATION_DOCUMENTS.find(([kind]) => kind === read.kind) || [null, "Document"])[1]) + " · " + (read.by || "-") })))
+        : el("p", { class: "small muted", text: "Aucune ouverture avant celle-ci." })
+    );
+    main.append(el("div", { class: "stack" }, card, journal));
+  }
+
+  async function organizationDecide(path, body, doneText) {
+    try {
+      await api("POST", path, body);
+      toast(doneText);
+      await refreshSummary();
+      renderShell();
+    } catch (error) {
+      if (error.status !== 401) toast(message(error.code), "red");
+      if (error.code === "organization_submission_not_pending") renderShell();
+    }
+  }
+
+  function organizationReasonDialog(title, hint, buttonText, tone, onDone) {
+    const select = el(
+      "select",
+      { "aria-label": "Raison" },
+      el("option", { value: "", text: "Choisir une raison…" }),
+      ORGANIZATION_REASONS.map(([code, text]) => el("option", { value: code, text }))
+    );
+    const field = el("textarea", { maxlength: "500", "aria-label": "Message au représentant", placeholder: "Message au représentant (facultatif)" });
+    const go = el("button", { class: tone, text: buttonText });
+    const error = el("p", { class: "notice red", hidden: true, text: "Choisissez une raison." });
+    go.addEventListener("click", () => {
+      if (!select.value) {
+        error.hidden = false;
+        return;
+      }
+      closeDialog();
+      onDone({ reason_code: select.value, message: field.value.trim() || null });
     });
     dialog(
       el("h2", { text: title }),

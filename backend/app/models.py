@@ -1275,7 +1275,10 @@ SERVICE_ADDITION_STATUSES = ("pending", "approved", "rejected", "cancelled")
 IDENTITY_FILE_PURPOSES = ("identity_recto", "identity_verso", "identity_video")
 # Photo de profil d'une personne (backend/app/photos_profil.py) : coffre des
 # photos, montrée à d'autres personnes selon des règles écrites là.
-STORED_FILE_PURPOSES = ("service_photo",) + IDENTITY_FILE_PURPOSES + ("profile_photo",)
+# Documents d'une entreprise (RCCM, IDNAT, NIF, pouvoir) : coffre des photos,
+# lus par l'équipe seulement, chaque ouverture inscrite (backend/app/organisations.py).
+ORGANIZATION_DOCUMENT_PURPOSE = "organization_document"
+STORED_FILE_PURPOSES = ("service_photo",) + IDENTITY_FILE_PURPOSES + ("profile_photo", ORGANIZATION_DOCUMENT_PURPOSE)
 STORED_FILE_TYPES = ("image/jpeg", "image/png", "image/webp", "video/mp4")
 # Vérification d'identité d'une personne (décisions de Ben du 25/12/2026).
 IDENTITY_DOCUMENT_TYPES = ("voter_card", "driving_licence", "passport")
@@ -1919,8 +1922,13 @@ class IdempotencyKey(Base):
 
 # --- Conditions d'utilisation (backend/app/conditions.py) -------------------
 
-LEGAL_DOCUMENTS = ("cgu", "conditions_prestataires")
+LEGAL_DOCUMENTS = ("cgu", "conditions_prestataires", "conditions_entreprises")
+# Rôles d'une personne. Les conditions des entreprises s'acceptent au nom de
+# l'entreprise, par son représentant (rôle `organization`, jamais celui d'une
+# personne : backend/app/conditions.py).
 LEGAL_ROLES = ("client", "provider")
+ORGANIZATION_LEGAL_ROLE = "organization"
+LEGAL_ACCEPTANCE_ROLES = LEGAL_ROLES + (ORGANIZATION_LEGAL_ROLE,)
 # D'où la personne a coché la case : le bot Telegram, la Mini App (même clé
 # de service que le bot), WhatsApp ou l'application.
 LEGAL_SURFACES = ("telegram_bot", "mini_app", "whatsapp", "app")
@@ -1966,17 +1974,26 @@ class LegalAcceptance(Base):
     __tablename__ = "legal_acceptances"
     __table_args__ = (
         UniqueConstraint("account_id", "version_id", name="uq_legal_acceptances_account_version"),
-        CheckConstraint(f"role IN {_sql_in(LEGAL_ROLES)}", name="ck_legal_acceptances_role"),
+        CheckConstraint(f"role IN {_sql_in(LEGAL_ACCEPTANCE_ROLES)}", name="ck_legal_acceptances_role"),
         CheckConstraint(f"surface IN {_sql_in(LEGAL_SURFACES)}", name="ck_legal_acceptances_surface"),
+        # Acceptation au nom d'une entreprise : la personne qui a coché est
+        # gardée ; pour une personne, c'est elle-même (colonne vide).
+        CheckConstraint(
+            "(role = 'organization') = (accepted_by_account_id IS NOT NULL)",
+            name="ck_legal_acceptances_accepted_by",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
     version_id: Mapped[int] = mapped_column(ForeignKey("legal_document_versions.id"), index=True)
-    role: Mapped[str] = mapped_column(String(10))
+    role: Mapped[str] = mapped_column(String(12))
     surface: Mapped[str] = mapped_column(String(20))
     language: Mapped[str] = mapped_column(String(5))
     accepted_at: Mapped[datetime] = mapped_column(DateTime)
+    accepted_by_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", name="fk_legal_acceptances_accepted_by"), nullable=True
+    )
 
 
 # --- Notifications (backend/app/notifications.py) ----------------------------
@@ -2441,3 +2458,94 @@ class OrganizationEvent(Base):
     kind: Mapped[str] = mapped_column(String(40))
     details: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+# --- Dossier d'une entreprise (backend/app/organisations.py, PR 3) -----------
+
+ORGANIZATION_DOCUMENT_KINDS = ("rccm", "idnat", "nif", "mandate")
+ORGANIZATION_SUBMISSION_STATUSES = ("submitted", "approved", "correction_requested", "rejected")
+ORGANIZATION_DECISION_REASONS = (
+    "unreadable_document",
+    "document_mismatch",
+    "name_mismatch",
+    "missing_mandate",
+    "invalid_number",
+    "suspected_fraud",
+    "other",
+)
+
+
+class OrganizationSubmission(Base):
+    """Dossier envoyé à l'équipe par le représentant : documents légaux, et
+    s'il n'est pas le gérant inscrit au RCCM, son pouvoir. L'équipe l'approuve
+    (entreprise vérifiée, nom définitif), demande une correction (nouveau
+    dossier ensuite) ou le refuse. Jamais effacé ; au plus un dossier en
+    attente par entreprise."""
+
+    __tablename__ = "organization_submissions"
+    __table_args__ = (
+        CheckConstraint(_in("status", ORGANIZATION_SUBMISSION_STATUSES), name="ck_organization_submissions_status"),
+        CheckConstraint(
+            f"reason_code IS NULL OR reason_code IN {_sql_in(ORGANIZATION_DECISION_REASONS)}",
+            name="ck_organization_submissions_reason_code",
+        ),
+        CheckConstraint(
+            "(status = 'submitted' AND decided_at IS NULL AND decided_by_account_id IS NULL AND reason_code IS NULL)"
+            " OR (status = 'approved' AND decided_at IS NOT NULL AND decided_by_account_id IS NOT NULL"
+            " AND reason_code IS NULL)"
+            " OR (status IN ('correction_requested', 'rejected') AND decided_at IS NOT NULL"
+            " AND decided_by_account_id IS NOT NULL AND reason_code IS NOT NULL)",
+            name="ck_organization_submissions_decision",
+        ),
+        Index(
+            "uq_organization_submissions_pending",
+            "organization_account_id",
+            unique=True,
+            postgresql_where=text("status = 'submitted'"),
+            sqlite_where=text("status = 'submitted'"),
+        ),
+        Index("ix_organization_submissions_status", "status", "submitted_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    organization_account_id: Mapped[int] = mapped_column(ForeignKey("organizations.account_id"), index=True)
+    status: Mapped[str] = mapped_column(String(24), default="submitted")
+    submitted_by_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    submitted_at: Mapped[datetime] = mapped_column(DateTime)
+    # Le représentant est-il le gérant inscrit au RCCM ? Sinon, pouvoir exigé.
+    representative_is_manager: Mapped[bool] = mapped_column(Boolean)
+    decided_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reason_code: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    # Texte de l'équipe pour l'entreprise (lu dans l'app, jamais dans un bot).
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class OrganizationSubmissionFile(Base):
+    """Un document d'un dossier. Un fichier n'appartient qu'à un dossier."""
+
+    __tablename__ = "organization_submission_files"
+    __table_args__ = (
+        CheckConstraint(_in("kind", ORGANIZATION_DOCUMENT_KINDS), name="ck_organization_submission_files_kind"),
+        UniqueConstraint("submission_id", "kind", name="uq_organization_submission_files_kind"),
+        UniqueConstraint("file_id", name="uq_organization_submission_files_file"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("organization_submissions.id"))
+    kind: Mapped[str] = mapped_column(String(12))
+    file_id: Mapped[str] = mapped_column(ForeignKey("stored_files.id"))
+
+
+class OrganizationFileRead(Base):
+    """Chaque ouverture d'un document d'entreprise par l'équipe : qui, quand,
+    quel fichier. Écrite et validée avant que le fichier ne parte."""
+
+    __tablename__ = "organization_file_reads"
+    __table_args__ = (Index("ix_organization_file_reads_submission", "submission_id", "read_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("organization_submissions.id"))
+    file_id: Mapped[str] = mapped_column(ForeignKey("stored_files.id"))
+    reader_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    read_at: Mapped[datetime] = mapped_column(DateTime)

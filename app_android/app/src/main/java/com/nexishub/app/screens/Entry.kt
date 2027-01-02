@@ -6,7 +6,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
 import com.nexishub.app.data.CatalogService
 import com.nexishub.app.data.EntryChoices
-import com.nexishub.app.ui.GhostN
+import com.nexishub.app.ui.EntryBackdrop
+import com.nexishub.app.ui.entryTransform
 import com.nexishub.app.ui.NexisButton
 import com.nexishub.app.ui.NexisButtonKind
 import com.nexishub.app.ui.OpeningN
@@ -127,6 +128,8 @@ import androidx.compose.ui.unit.sp
 import com.nexishub.app.Capture
 import com.nexishub.app.LocalApp
 import com.nexishub.app.R
+import com.nexishub.app.data.Username
+import androidx.compose.material.icons.rounded.Refresh
 import com.nexishub.app.data.CodeChannel
 import com.nexishub.app.data.DrcPhone
 import com.nexishub.app.ui.LocalPalette
@@ -173,6 +176,9 @@ sealed interface EntryStep {
     data class Signup(val phone: String, val page: Int = 0) : EntryStep
 }
 
+/** La page montrée et sa profondeur (pages au-dessus de la bienvenue). */
+private data class EntryPage(val depth: Int, val step: EntryStep?)
+
 /** L'ouverture ne joue qu'une fois par lancement de l'app. */
 private var openingPlayed = false
 
@@ -199,8 +205,17 @@ fun EntryFlow(start: Capture?) {
             }
         }
     }
-    BackHandler(enabled = stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
-    val back: () -> Unit = { stack.removeAt(stack.lastIndex) }
+    // Pages passées depuis la bienvenue, pour la bande de N : la page de
+    // l'inscription qui remplace le N validé compte pour une page de plus, et
+    // chaque page de l'inscription aussi.
+    var lifted by remember { mutableIntStateOf(0) }
+    var signupPage by remember { mutableIntStateOf(0) }
+    val pop: () -> Unit = {
+        if (stack.last() is EntryStep.Signup) { lifted = 0; signupPage = 0 }
+        stack.removeAt(stack.lastIndex)
+    }
+    BackHandler(enabled = stack.isNotEmpty()) { pop() }
+    val back: () -> Unit = pop
     // Le lien du bot vient d'être touché : retour à son étape, même si
     // Android avait fermé l'app entre-temps.
     var linkToken by remember { mutableStateOf<String?>(null) }
@@ -214,13 +229,32 @@ fun EntryFlow(start: Capture?) {
             val pending = app.repository.pendingLink
             val login = pending?.login ?: false
             stack.clear()
+            lifted = 0
+            signupPage = 0
             stack.add(EntryStep.Channel(login))
             stack.add(EntryStep.Link(login, pending?.channel ?: CodeChannel.WHATSAPP))
         }
         linkToken = token
     }
     val context = LocalContext.current
-    when (val step = stack.lastOrNull()) {
+    val depth = stack.size + if (stack.lastOrNull() is EntryStep.Signup) lifted + signupPage else 0
+    val p = LocalPalette.current
+    val dark = p == com.nexishub.app.ui.NexisPalette.Dark
+    val reduceMotion = rememberReduceMotion()
+    // La bande de N et son courant sont derrière toutes les pages, qui glissent
+    // de côté (choix de Ben du 2026-12-29 et du 2026-12-30).
+    Box(Modifier.fillMaxSize().background(p.bg)) {
+    EntryBackdrop(
+        depth = depth, line = p.tileLine,
+        light = if (dark) Color(0xFF5B8CFF) else Nexis.brand, glow = Nexis.halo,
+    )
+    AnimatedContent(
+        targetState = EntryPage(stack.size, stack.lastOrNull()),
+        transitionSpec = { entryTransform(targetState.depth >= initialState.depth, reduceMotion) },
+        contentKey = { it.depth to it.step },
+        label = "parcours",
+    ) { page ->
+    when (val step = page.step) {
         null -> WelcomeScreen(onStart = { stack.add(EntryStep.Channel(login = false)) }, onLogin = { stack.add(EntryStep.Channel(login = true)) })
         is EntryStep.Channel -> ChannelScreen(step.login, back) { channel ->
             // Un serveur d'avant le lien garde le numéro et le code.
@@ -247,14 +281,16 @@ fun EntryFlow(start: Capture?) {
             } else {
                 // Le N validé ne revient pas au retour : on remplace l'étape.
                 stack.removeAt(stack.lastIndex)
+                lifted = 1
                 stack.add(EntryStep.Signup(step.phone))
             }
         }
-        // Les trois pages de l'inscription se suivent dans le même écran.
-        is EntryStep.Signup -> SignupScreen(step.phone, step.page, back)
+        // Les pages de l'inscription se suivent dans le même écran.
+        is EntryStep.Signup -> SignupScreen(step.phone, step.page, back) { signupPage = it }
+    }
+    }
     }
     if (!openingPlayed && start == null) {
-        val p = LocalPalette.current
         var showing by remember { mutableStateOf(true) }
         if (showing) {
             OpeningN(p.bg, p.ink, if (p == com.nexishub.app.ui.NexisPalette.Dark) Nexis.halo else Nexis.brand) {
@@ -275,9 +311,8 @@ private fun WelcomeScreen(onStart: () -> Unit, onLogin: () -> Unit) {
     val app = LocalApp.current
     val p = LocalPalette.current
     val dark = p == com.nexishub.app.ui.NexisPalette.Dark
-    Box(Modifier.fillMaxSize().background(p.bg)) {
-        // Le grand N en filigrane, qui déborde à droite (« le logo va en arrière-plan »).
-        GhostN(p.tileLine)
+    // Le grand N en filigrane (« le logo va en arrière-plan ») est dans le décor du parcours.
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(bottom = 12.dp)) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
@@ -292,7 +327,17 @@ private fun WelcomeScreen(onStart: () -> Unit, onLogin: () -> Unit) {
                 LanguageMenu()
             }
             Spacer(Modifier.weight(1f))
-            Column(Modifier.padding(horizontal = 24.dp)) {
+            Column(
+                Modifier.padding(horizontal = 24.dp).drawBehind {
+                    // Un voile du fond sous le slogan : le courant ne gêne jamais la lecture.
+                    val top = -110.dp.toPx()
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(0f to p.bg.copy(alpha = 0f), 0.55f to p.bg, startY = top, endY = size.height + 30.dp.toPx()),
+                        topLeft = androidx.compose.ui.geometry.Offset(-24.dp.toPx(), top),
+                        size = androidx.compose.ui.geometry.Size(size.width + 48.dp.toPx(), size.height + 30.dp.toPx() - top),
+                    )
+                },
+            ) {
                 Text(SLOGAN, style = title(32, FontWeight.SemiBold, p.ink).copy(lineHeight = 36.sp, letterSpacing = (-0.6).sp))
                 Text(app.t("welcomeIntro"), style = body(16, color = p.muted), modifier = Modifier.padding(top = 14.dp))
             }
@@ -346,7 +391,8 @@ fun FormScreen(
     val app = LocalApp.current
     val p = LocalPalette.current
     Scaffold(
-        containerColor = p.bg,
+        // Transparent : le décor du parcours (le grand N) passe derrière.
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = {},
@@ -360,7 +406,7 @@ fun FormScreen(
                     }
                 },
                 actions = { Box(Modifier.padding(end = 12.dp)) { LanguageMenu() } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = p.bg, scrolledContainerColor = p.bg),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = p.bg),
             )
         },
         bottomBar = {
@@ -400,6 +446,13 @@ private fun channelLook(channel: CodeChannel): Pair<ImageVector, Color> = when (
     CodeChannel.WHATSAPP -> Icons.AutoMirrored.Rounded.Chat to Color(0xFF1F8F55)
     CodeChannel.TELEGRAM -> Icons.AutoMirrored.Rounded.Send to Color(0xFF1F7FC4)
     CodeChannel.SMS -> Icons.Rounded.Sms to Color(0xFF5B6680)
+}
+
+/** Logos officiels de WhatsApp et Telegram, sans fond ni changement de couleur. */
+private fun channelLogo(channel: CodeChannel): Int? = when (channel) {
+    CodeChannel.WHATSAPP -> R.drawable.logo_whatsapp
+    CodeChannel.TELEGRAM -> R.drawable.logo_telegram
+    CodeChannel.SMS -> null
 }
 
 /** Carte blanche au trait fin et au rebord dessous, qui passe en bleu doux
@@ -474,8 +527,14 @@ private fun ChannelScreen(login: Boolean, onBack: () -> Unit, onPick: (CodeChann
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Box(Modifier.size(46.dp).background(color, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        val brand = channelLogo(item)
+                        if (brand != null) {
+                            // Logo officiel, tel quel (packs envoyés par Ben le 2026-12-30).
+                            Image(painterResource(brand), contentDescription = null, modifier = Modifier.size(44.dp))
+                        } else {
+                            Box(Modifier.size(46.dp).background(color, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                            }
                         }
                         Column(Modifier.weight(1f)) {
                             Text(item.displayName, style = body(16, FontWeight.SemiBold, p.ink))
@@ -564,10 +623,8 @@ private fun LinkScreen(
         onBack = onBack,
         intro = app.t(if (telegram) "linkTelegramIntro" else "linkWhatsappIntro"),
         picture = {
-            val (icon, color) = channelLook(step.channel)
-            Box(Modifier.size(76.dp).background(color, RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(38.dp))
-            }
+            // Le logo officiel, tel quel (packs envoyés par Ben le 2026-12-30).
+            channelLogo(step.channel)?.let { Image(painterResource(it), contentDescription = null, modifier = Modifier.size(66.dp)) }
         },
         bottom = {
             PrimaryButton(app.t("openChannel", "channel" to name), loading = busy, onClick = {
@@ -911,7 +968,7 @@ private fun ValidationScreen(onDone: () -> Unit) {
     val app = LocalApp.current
     val p = LocalPalette.current
     val dark = p == com.nexishub.app.ui.NexisPalette.Dark
-    Box(Modifier.fillMaxSize().background(p.bg), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         ValidationN(p.ink, if (dark) Nexis.halo else Nexis.brand, app.t("numberVerifiedA11y"), onDone = onDone)
     }
 }
@@ -961,6 +1018,54 @@ private fun EntryField(
     }
 }
 
+/** Nom d'utilisateur (choix de Ben du 2026-12-29, à la place du pseudo et de
+ * son bouton « i ») : « @ » devant, proposé d'office à partir du prénom, la
+ * flèche ronde propose une autre idée, une ligne d'aide dessous. */
+@Composable
+private fun UsernameField(value: String, canSuggest: Boolean, onChange: (String) -> Unit, onAnother: () -> Unit) {
+    val app = LocalApp.current
+    val p = LocalPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(14.dp)
+    Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        EntryLabel(app.t("usernameLabel"))
+        Row(
+            Modifier.fillMaxWidth()
+                .drawBehind {
+                    drawRoundRect(
+                        if (focused) Color(0xFF0645B8) else p.edgeRim,
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, 2.dp.toPx()), size = size,
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx()),
+                    )
+                }
+                .height(52.dp).clip(shape).background(p.surface, shape)
+                .border(if (focused) 1.5.dp else 1.dp, if (focused) Nexis.brand else p.edge, shape)
+                .padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("@", style = body(16, FontWeight.SemiBold, p.muted))
+            Box(Modifier.weight(1f).padding(start = 2.dp), contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) Text(app.t("usernamePlaceholder"), style = body(15, color = p.muted), maxLines = 1)
+                BasicTextField(
+                    value = value, onValueChange = onChange, singleLine = true,
+                    textStyle = body(16, FontWeight.Medium, p.ink), cursorBrush = SolidColor(Nexis.brand),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+                    interactionSource = interaction,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = app.t("usernameLabel") },
+                )
+            }
+            IconButton(onClick = onAnother, enabled = canSuggest) {
+                Icon(
+                    Icons.Rounded.Refresh, contentDescription = app.t("usernameAnother"),
+                    tint = if (canSuggest) p.accent else p.edge,
+                )
+            }
+        }
+        Text(app.t("usernameHelp"), style = body(13, color = p.muted))
+    }
+}
+
 /** Les quatre traits en haut des pages de l'inscription. */
 @Composable
 private fun SignupProgress(page: Int) {
@@ -977,7 +1082,7 @@ private fun SignupProgress(page: Int) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
+private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit, onPage: (Int) -> Unit = {}) {
     val app = LocalApp.current
     val p = LocalPalette.current
     val repo = app.repository
@@ -986,8 +1091,11 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
     // Les captures ouvrent directement une page plus loin : un nom d'exemple, comme sur iPhone.
     var firstName by rememberSaveable { mutableStateOf(if (startPage > 0) "Grâce" else "") }
     var lastName by rememberSaveable { mutableStateOf(if (startPage > 0) "Mbuyi" else "") }
+    // Nom d'utilisateur proposé à partir du prénom (choix de Ben du 2026-12-29) :
+    // il suit le prénom et le nom tant que la personne ne l'écrit pas elle-même.
     var pseudo by rememberSaveable { mutableStateOf("") }
-    var pseudoWhy by rememberSaveable { mutableStateOf(false) }
+    var usernameMine by rememberSaveable { mutableStateOf(false) }
+    var usernameIdea by rememberSaveable { mutableIntStateOf(0) }
     var commune by rememberSaveable { mutableStateOf<String?>(null) }
     var communeMenu by remember { mutableStateOf(false) }
     // « Utiliser ma position » : la commune se cherche sur le téléphone, dans
@@ -1047,6 +1155,15 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
         }
     }
     BackHandler(enabled = page > 0) { page -= 1 }
+    // La bande de N avance d'une page à chaque page de l'inscription.
+    LaunchedEffect(page) { onPage(page) }
+    LaunchedEffect(firstName, lastName, usernameIdea, usernameMine) {
+        if (!usernameMine) {
+            val ideas = Username.ideas(firstName, lastName)
+            pseudo = if (ideas.isEmpty()) "" else ideas[usernameIdea % ideas.size]
+        }
+    }
+    val reduceMotion = rememberReduceMotion()
     val termsDate = repo.signupTermsVersion.format(DateTimeFormatter.ofPattern("dd/MM/yyyy", app.locale))
     val namesDone = firstName.isNotBlank() && lastName.isNotBlank()
 
@@ -1083,7 +1200,12 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
         }
     }
 
-    when (page) {
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = { entryTransform(targetState >= initialState, reduceMotion) },
+        label = "inscription",
+    ) { shown ->
+    when (shown) {
         0 -> FormScreen(
             heading = app.t("knowYouTitle"),
             onBack = onBack,
@@ -1093,35 +1215,18 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
             Box(Modifier.padding(top = 16.dp)) { SignupProgress(0) }
             EntryField({ EntryLabel(app.t("signupFirstName")) }, firstName, app.t("signupFirstName"), { firstName = it }, app.t("signupFirstName"))
             EntryField({ EntryLabel(app.t("signupLastName")) }, lastName, app.t("signupLastName"), { lastName = it }, app.t("signupLastName"))
-            EntryField(
-                label = {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        EntryLabel(app.t("pseudoLabel"))
-                        Text(app.t("optionalLabel"), style = body(13, color = p.muted))
-                        // Le « i » qui montre à quoi sert le pseudo (choix de Ben du 2026-12-28).
-                        Box(
-                            Modifier.size(22.dp).clip(CircleShape)
-                                .background(if (pseudoWhy) Nexis.brand else Color.Transparent, CircleShape)
-                                .border(1.4.dp, if (pseudoWhy) Nexis.brand else p.muted, CircleShape)
-                                .toggleable(pseudoWhy, role = Role.Button) { pseudoWhy = it }
-                                .semantics { contentDescription = app.t("pseudoInfo") },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("i", style = body(12, FontWeight.Bold, if (pseudoWhy) Color.White else p.muted).copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic))
-                        }
-                    }
+            UsernameField(
+                value = pseudo,
+                canSuggest = firstName.isNotBlank(),
+                onChange = { typed ->
+                    pseudo = Username.clean(typed)
+                    usernameMine = pseudo.isNotEmpty()
                 },
-                value = pseudo, placeholder = "Ex. Sam", onChange = { if (it.length <= 40) pseudo = it }, description = app.t("pseudoLabel"),
-                capitalization = KeyboardCapitalization.Sentences,
+                onAnother = {
+                    usernameMine = false
+                    usernameIdea += 1
+                },
             )
-            if (pseudoWhy) {
-                Text(
-                    app.t("pseudoWhy"), style = body(13, color = p.muted),
-                    modifier = Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                        .background(p.soft).padding(horizontal = 12.dp, vertical = 10.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
         }
         1 -> FormScreen(
             heading = app.t("photoStepTitle"),
@@ -1318,6 +1423,7 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit) {
             if (failed) Text(app.t("signupFailed"), style = body(14, color = Nexis.danger), modifier = Modifier.padding(top = 12.dp))
             Text(app.t("signupDemoNotice"), style = body(13, color = p.muted), modifier = Modifier.padding(top = 16.dp))
         }
+    }
     }
     if (readingTerms) {
         ModalBottomSheet(onDismissRequest = { readingTerms = false }, containerColor = p.surface) {
