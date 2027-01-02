@@ -2072,5 +2072,13 @@
   "photoStepTitle": "Une photo de vous",
   "photoStepIntro": "Un visage rassure le client comme le professionnel. Vous pouvez la mettre plus tard.",
   "entryLater": "Plus tard",
-  "photoStepChange": "Changer de photo"
+  "photoStepChange": "Changer de photo",
+  "homeCards": "Annonces",
+  "cardPayTitle": "Payez sans crainte",
+  "cardPayText": "Votre argent attend la fin du travail.",
+  "cardPayAction": "Voir comment",
+  "cardPayDetail": "Vous payez dans l'app et NexisHub met l'argent de côté. Le professionnel le reçoit quand la mission est terminée et que vous l'avez confirmée.",
+  "cardPayProblem": "Si quelque chose ne va pas, signalez le problème avant de confirmer.",
+  "cardTradeTitle": "Vous avez un métier ?",
+  "cardTradeText": "Proposez-le aux clients de votre commune."
 }

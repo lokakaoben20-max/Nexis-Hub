@@ -1130,7 +1130,7 @@
   "linkStepSend": "Kotinda message",
   "linkStepShare": "Kotinda motango na ngai",
   "linkStepTap": "Kofina lien ya bot",
-  "linkExpired": "Lien oyo esili ntango to esalelamaki deja. Finá « Fungola {channel} » mpo na kozwa mosusu.",
+  "linkExpired": "Lien oyo esili ntango to esalelamaki déjà. Finá « Fungola {channel} » mpo na kozwa mosusu.",
   "linkNoAccountHint": "Compte moko te ezali na nimero oyo ya {channel}. Okoki kosala profil na yo sikoyo.",
   "openChannel": "Fungola {channel}",
   "botNumberIntro": "Bot ya NexisHub ekokomela yo na {channel} na code na yo.",
@@ -1161,5 +1161,13 @@
   "photoStepTitle": "Foto na yo",
   "photoStepIntro": "Elongi ekitisaka motema ya mosombi lokola ya mosali. Okoki kotya yango na sima.",
   "entryLater": "Na sima",
-  "photoStepChange": "Kobongola foto"
+  "photoStepChange": "Kobongola foto",
+  "homeCards": "Bayebisi",
+  "cardPayTitle": "Futa na kimya",
+  "cardPayText": "Mbongo na yo ezelaka ete mosala esila.",
+  "cardPayAction": "Tala ndenge nini",
+  "cardPayDetail": "Ofutaka na app mpe NexisHub ebatelaka mbongo. Mosali azwaka yango tango mosala esili mpe ondimi yango.",
+  "cardPayProblem": "Soki eloko moko ezali malamu te, yebisa likambo yango liboso ya kondima.",
+  "cardTradeTitle": "Oyebi mosala moko ?",
+  "cardTradeText": "Lakisa yango na basombi ya commune na yo."
 }

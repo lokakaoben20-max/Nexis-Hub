@@ -1161,5 +1161,13 @@
   "photoStepTitle": "A photo of you",
   "photoStepIntro": "A face reassures clients and professionals alike. You can add it later.",
   "entryLater": "Later",
-  "photoStepChange": "Change photo"
+  "photoStepChange": "Change photo",
+  "homeCards": "Announcements",
+  "cardPayTitle": "Pay without worry",
+  "cardPayText": "Your money waits until the job is done.",
+  "cardPayAction": "See how",
+  "cardPayDetail": "You pay in the app and NexisHub sets the money aside. The professional receives it once the mission is done and you have confirmed it.",
+  "cardPayProblem": "If something is wrong, report the problem before you confirm.",
+  "cardTradeTitle": "Do you have a trade?",
+  "cardTradeText": "Offer it to clients in your commune."
 }

@@ -29,7 +29,7 @@ if [ -n "${SEULEMENT:-}" ]; then
   done
   exit 0
 fi
-for screen in welcome channel link link-expired phone code validated signup signup-photo signup-commune signup-needs home missions wallet profile profile-switch profile-pass profile-settings services fan fan-search fan-nomatch outgoing kept services-kept services-search; do
+for screen in welcome channel link link-expired phone code validated signup signup-photo signup-commune signup-needs home home-cards missions wallet profile profile-switch profile-pass profile-settings services fan fan-search fan-nomatch outgoing kept services-kept services-search; do
   shoot "$screen" no fr
 done
 for screen in tracking quotes showcase quote-detail pay pending pending-secured pending-failed confirm report mission-done review review-sent dispute decision provider request quote-check job job-code job-onsite job-finished job-released diagnostic-offers diagnostic-pay diagnostic-booked diagnostic-ongoing diagnostic-report diagnostic-propose diagnostic-job diagnostic-job-done diagnostic-findings diagnostic-setting info devices alerts help legal become become-identity become-wrong-side become-verso become-selfie become-review become-passport become-wrong-page become-portfolio portfolio portfolio-locked; do

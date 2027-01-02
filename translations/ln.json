@@ -300,7 +300,7 @@
   "app_login_code": "Motango na yo ya sekele mpo na kokota na application Nexis Hub : <b>{code}</b>\n\nKoma yango na application. Ekosala kaka miniti 10.\n\n⚠️ Kopesa motango oyo na moto moko te. Nexis Hub ekosenga yo yango soko moke te.\n\nSoki osengaki te kokota, tika message oyo.",
   "app_login_link_invalid": "Lien oyo ya kokota esili to esalelamaki déjà. Banda lisusu na application NexisHub.",
   "app_login_phone_mismatch": "Motango oyo ezali te oyo okomaki na application. Tala malamu motango na yo na application, sima senga motango ya sekele ya sika.",
-  "app_login_phone_conflict": "Motango oyo ekangami na compte mosusu ya NexisHub. Mpo na kobatela compte yango, eloko moko etindami te. Benga lisalisi ya NexisHub.",
+  "app_login_phone_conflict": "Nimero oyo ekangami na compte mosusu ya NexisHub. Mpo na kobatela compte yango, eloko moko etindami te. Benga lisalisi ya NexisHub.",
   "app_login_unavailable": "Kokota na application ekoki te sikoyo. Meka lisusu sima ya miniti moke.",
   "wa_app_login_prefill": "Kokota na application NexisHub : {start}",
   "app_login_phone_hidden": "Nimero na yo ebombami na WhatsApp : tokoki te koyeba soki ezali mpenza ya yo. Na application, pona Telegram mpo na kokota.",
