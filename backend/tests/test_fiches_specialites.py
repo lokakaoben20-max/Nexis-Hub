@@ -116,7 +116,7 @@ def test_the_delivered_file_has_one_valid_sheet_per_catalogue_specialty():
     assert {(item["service_key"], item["code"]) for item in sheets} == {
         (item["service_key"], item["code"]) for item in proposed
     }
-    assert len(sheets) == len(proposed) == 68
+    assert len(sheets) == len(proposed) == 118
     for item in sheets:
         content = specialty_sheets.checked_content(item["content"])
         # Relues dans les trois langues : aucune ne manque.
@@ -170,4 +170,4 @@ def test_the_delivered_file_publishes_on_the_specialties_already_in_the_catalogu
         assert {(sheet.service_key, sheet.specialty_code) for sheet in published} == {
             (item["service_key"], item["code"]) for item in ready
         }
-        assert len(published) + len(waiting) == 68
+        assert len(published) + len(waiting) == 118
