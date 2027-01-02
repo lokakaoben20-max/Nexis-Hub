@@ -370,12 +370,36 @@ final class ServerRepository: NexisRepository {
         .autre: 0x5B6475,
     ]
 
+    /// Services du serveur qui n'ont pas de cas dans `Service` : mêmes
+    /// couleurs que la Mini App (SERVICE_ICONS de main.js).
+    private static let colorsById: [String: UInt32] = [
+        "peinture": 0xB4531A, "demenagement": 0x2B6CB0, "electromenager": 0x0E7C86,
+        "montage_et_petites_reparations": 0x8A5A00, "bureautique": 0x3F51B5,
+        "redaction_et_correction": 0x7A3E9D, "creation_web": 0x0B6E99,
+        "montage_et_sous_titrage": 0xB83280,
+        "reseaux_sociaux": 0xC2410C,
+        "assistance_virtuelle": 0x1F7A5C,
+        "traduction": 0x5B4BC4,
+        "comptabilite": 0x2F6B3A,
+        "cours_en_ligne": 0xA3366B,
+        "plans_et_dessin_technique": 0x1D5F8C,
+        "solaire_et_groupes": 0xB7791F,
+        "soudure_et_ferronnerie": 0x9C3D10,
+        "desinsectisation": 0x4D7C0F,
+        "tv_antennes_cameras": 0x334E9E,
+        "vitrerie_et_aluminium": 0x2C7A9B,
+        "reparation_telephones": 0x4A5A8A,
+        "mecanique_auto_moto": 0x5E4B3C,
+        "esthetique_et_ongles": 0xB0417A,
+        "cuisine_a_domicile": 0xA8551E,
+    ]
+
     private static func catalogService(_ item: CatalogBody.Item,
                                        specialties: [String: [CatalogBody.Specialty]]) -> CatalogService {
         let id = item.key.hasPrefix("service_") ? String(item.key.dropFirst("service_".count)) : item.key
         let service = Service(rawValue: id)
         return CatalogService(id: id, baseName: item.names["fr"] ?? id,
-                              color: service.flatMap { colors[$0] } ?? 0x5B6475,
+                              color: service.flatMap { colors[$0] } ?? colorsById[id] ?? 0x5B6475,
                               translations: item.names, service: service, serverKey: item.key,
                               specialties: (specialties[item.key] ?? []).compactMap(Self.specialty),
                               category: item.category)

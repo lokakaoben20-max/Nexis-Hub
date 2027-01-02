@@ -457,13 +457,41 @@ class ServerRepository(
          * pas une donnée du serveur. */
         const val NEUTRAL = 0xFF5B667AL
 
+        /** Services du serveur qui n'ont pas d'entrée dans [Service] : mêmes
+         * couleurs que la Mini App (SERVICE_ICONS de main.js). */
+        val COLORS_BY_ID: Map<String, Long> = mapOf(
+            "peinture" to 0xFFB4531AL,
+            "demenagement" to 0xFF2B6CB0L,
+            "electromenager" to 0xFF0E7C86L,
+            "montage_et_petites_reparations" to 0xFF8A5A00L,
+            "bureautique" to 0xFF3F51B5L,
+            "redaction_et_correction" to 0xFF7A3E9DL,
+            "creation_web" to 0xFF0B6E99L,
+            "montage_et_sous_titrage" to 0xFFB83280L,
+            "reseaux_sociaux" to 0xFFC2410CL,
+            "assistance_virtuelle" to 0xFF1F7A5CL,
+            "traduction" to 0xFF5B4BC4L,
+            "comptabilite" to 0xFF2F6B3AL,
+            "cours_en_ligne" to 0xFFA3366BL,
+            "plans_et_dessin_technique" to 0xFF1D5F8CL,
+            "solaire_et_groupes" to 0xFFB7791FL,
+            "soudure_et_ferronnerie" to 0xFF9C3D10L,
+            "desinsectisation" to 0xFF4D7C0FL,
+            "tv_antennes_cameras" to 0xFF334E9EL,
+            "vitrerie_et_aluminium" to 0xFF2C7A9BL,
+            "reparation_telephones" to 0xFF4A5A8AL,
+            "mecanique_auto_moto" to 0xFF5E4B3CL,
+            "esthetique_et_ongles" to 0xFFB0417AL,
+            "cuisine_a_domicile" to 0xFFA8551EL,
+        )
+
         fun catalogService(item: JSONObject, specialties: JSONArray?): CatalogService {
             val key = item.getString("key")
             val id = key.removePrefix("service_")
             val names = strings(item.getJSONObject("names"))
             val service = Service.entries.firstOrNull { it.name.equals(id, ignoreCase = true) }
             return CatalogService(
-                id = id, baseName = names["fr"] ?: id, color = service?.color ?: NEUTRAL,
+                id = id, baseName = names["fr"] ?: id, color = service?.color ?: COLORS_BY_ID[id] ?: NEUTRAL,
                 translations = names, service = service, serverKey = key,
                 specialties = (0 until (specialties?.length() ?: 0)).mapNotNull { specialty(specialties!!.getJSONObject(it)) },
                 category = if (item.isNull("category")) null else item.optString("category").takeIf { it.isNotBlank() },

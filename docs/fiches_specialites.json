@@ -2726,6 +2726,2306 @@
           ]
         }
       }
+    },
+    {
+      "service_key": "service_reseaux_sociaux",
+      "code": "animation_pages",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire anime vos pages ou comptes sur les réseaux sociaux pendant la durée convenue : publications, réponses aux commentaires et suivi de l’activité.",
+          "included": [
+            "Publication régulière selon le calendrier convenu",
+            "Réponses aux commentaires et messages selon vos consignes",
+            "Bilan simple de l’activité à la fin de la période"
+          ],
+          "excluded": [
+            "Achat d’abonnés, de mentions « J’aime » ou de faux avis",
+            "Budget de publicité payante",
+            "Accès à vos comptes au-delà de ce qui est convenu"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akobatela ba page to ba compte na yo na ba réseau social na ntango oyo boyokani : kobimisa makambo, kozongisa eyano na ba commentaire mpe kolanda ndenge makambo ezali kokende.",
+          "included": [
+            "Kobimisa makambo mbala na mbala na kolanda calendrier oyo boyokani",
+            "Kozongisa eyano na ba commentaire mpe ba nsango na kolanda malako na yo",
+            "Lisolo ya mokuse ya makambo nyonso na nsuka ya ntango"
+          ],
+          "excluded": [
+            "Kosomba ba abonné, ba « J’aime » to ba avis ya lokuta",
+            "Mbongo ya publicité oyo esengeli kofutama",
+            "Kokota na ba compte na yo koleka oyo boyokani"
+          ]
+        },
+        "en": {
+          "description": "The provider manages your social media pages or accounts for the agreed period: posting, replying to comments and tracking activity.",
+          "included": [
+            "Regular posting on the agreed schedule",
+            "Replies to comments and messages following your instructions",
+            "A short activity summary at the end of the period"
+          ],
+          "excluded": [
+            "Buying followers, likes or fake reviews",
+            "Paid advertising budget",
+            "Access to your accounts beyond what was agreed"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_reseaux_sociaux",
+      "code": "creation_publications",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire prépare des publications prêtes à poster : texte, visuel simple et mots-clés, pour le nombre de publications convenu.",
+          "included": [
+            "Rédaction du texte de chaque publication",
+            "Visuel simple ou mise en forme de vos photos",
+            "Remise des fichiers prêts à publier"
+          ],
+          "excluded": [
+            "Séance photo ou vidéo sur place",
+            "Publication sur vos comptes, sauf accord",
+            "Utilisation d’images dont les droits ne sont pas libres"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akobongisa ba publication oyo ekoki kobima : makomi, elilingi ya pete mpe maloba ya ntina, na motango ya ba publication oyo boyokani.",
+          "included": [
+            "Kokoma makomi ya publication moko na moko",
+            "Elilingi ya pete to kobongisa ba elilingi na yo",
+            "Kopesa ba fichier oyo ekoki kobima"
+          ],
+          "excluded": [
+            "Kozwa ba elilingi to video na esika",
+            "Kobimisa yango na ba compte na yo, soki boyokani te",
+            "Kosalela ba elilingi oyo ezali na ba droit"
+          ]
+        },
+        "en": {
+          "description": "The provider prepares ready-to-post content: caption, simple visual and hashtags, for the agreed number of posts.",
+          "included": [
+            "Caption for each post",
+            "Simple visual or formatting of your photos",
+            "Files delivered ready to publish"
+          ],
+          "excluded": [
+            "On-site photo or video shoot",
+            "Posting to your accounts, unless agreed",
+            "Using images that are not free of rights"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_reseaux_sociaux",
+      "code": "publicite_en_ligne",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire prépare et règle une campagne de publicité payante (Facebook, Instagram, TikTok…) pour atteindre les personnes que vous visez.",
+          "included": [
+            "Choix du public, de la durée et du message de la campagne",
+            "Mise en ligne et suivi de la campagne",
+            "Bilan des résultats à la fin de la campagne"
+          ],
+          "excluded": [
+            "Le budget payé à la plateforme de publicité, qui reste à votre charge",
+            "Promesse d’un nombre de ventes",
+            "Publicité pour un produit interdit ou trompeur"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akobongisa mpe akotia na nzela campagne ya publicité oyo efutamaka (Facebook, Instagram, TikTok…) mpo na kokóma na bato oyo ozali koluka.",
+          "included": [
+            "Kopona bato, ntango mpe nsango ya campagne",
+            "Kobimisa campagne mpe kolanda yango",
+            "Lisolo ya oyo campagne ebimisi na nsuka"
+          ],
+          "excluded": [
+            "Mbongo oyo ofutaka plateforme ya publicité, ezali ya yo",
+            "Elaka ya motango ya biloko oyo okoteka",
+            "Publicité ya eloko oyo epekisami to ya lokuta"
+          ]
+        },
+        "en": {
+          "description": "The provider prepares and sets up a paid ad campaign (Facebook, Instagram, TikTok…) to reach the people you are targeting.",
+          "included": [
+            "Choice of audience, duration and campaign message",
+            "Launching and monitoring the campaign",
+            "Results summary at the end of the campaign"
+          ],
+          "excluded": [
+            "The budget paid to the ad platform, which remains yours",
+            "A guaranteed number of sales",
+            "Ads for a prohibited or misleading product"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_reseaux_sociaux",
+      "code": "strategie_communication",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire étudie votre activité et vos comptes, puis vous remet un plan de communication simple : messages, rythme de publication et réseaux à privilégier.",
+          "included": [
+            "Analyse de vos comptes actuels",
+            "Plan écrit avec les messages et un calendrier",
+            "Un échange pour expliquer le plan"
+          ],
+          "excluded": [
+            "Mise en œuvre du plan sur la durée",
+            "Création des publications",
+            "Budget de publicité"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akotala mosala na yo mpe ba compte na yo, sima akopesa yo plan ya pete ya communication : ba nsango, mbala ya kobimisa mpe ba réseau ya kopona.",
+          "included": [
+            "Kotala ba compte na yo ya lelo",
+            "Plan ekomami na ba nsango mpe calendrier",
+            "Lisolo moko mpo na kolimbola plan"
+          ],
+          "excluded": [
+            "Kosala plan yango na ntango molai",
+            "Kosala ba publication",
+            "Mbongo ya publicité"
+          ]
+        },
+        "en": {
+          "description": "The provider reviews your business and accounts, then gives you a simple communication plan: key messages, posting rhythm and which networks to focus on.",
+          "included": [
+            "Review of your current accounts",
+            "Written plan with messages and a calendar",
+            "One call to walk you through the plan"
+          ],
+          "excluded": [
+            "Carrying out the plan over time",
+            "Creating the posts",
+            "Advertising budget"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_assistance_virtuelle",
+      "code": "saisie_donnees",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire saisit vos informations (listes, factures, fiches, formulaires) dans un tableau ou un logiciel, au format convenu.",
+          "included": [
+            "Saisie des documents ou fichiers que vous fournissez",
+            "Vérification de la saisie avant la remise",
+            "Remise au format convenu (Excel, Google Sheets, CSV…)"
+          ],
+          "excluded": [
+            "Recherche des informations qui ne sont pas fournies",
+            "Saisie de mots de passe ou de codes secrets",
+            "Données collectées sans l’accord des personnes concernées"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akokoma ba information na yo (ba liste, ba facture, ba fiche, ba formulaire) na tableau to na logiciel, na format oyo boyokani.",
+          "included": [
+            "Kokoma ba document to ba fichier oyo opesi",
+            "Kotala lisusu makomi liboso ya kopesa",
+            "Kopesa na format oyo boyokani (Excel, Google Sheets, CSV…)"
+          ],
+          "excluded": [
+            "Koluka ba information oyo opesi te",
+            "Kokoma ba mot de passe to ba motango ya sekele",
+            "Ba donnée oyo bazwi na ndingisa ya bato yango te"
+          ]
+        },
+        "en": {
+          "description": "The provider enters your information (lists, invoices, records, forms) into a spreadsheet or software, in the agreed format.",
+          "included": [
+            "Entry of the documents or files you provide",
+            "Checking the entries before delivery",
+            "Delivery in the agreed format (Excel, Google Sheets, CSV…)"
+          ],
+          "excluded": [
+            "Finding information that is not provided",
+            "Entering passwords or secret codes",
+            "Data collected without the consent of the people concerned"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_assistance_virtuelle",
+      "code": "emails_agenda",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire trie vos e-mails, prépare des réponses et organise vos rendez-vous, pendant la durée convenue et selon vos consignes.",
+          "included": [
+            "Tri et classement des e-mails",
+            "Brouillons de réponses à valider par vous",
+            "Prise et suivi des rendez-vous dans votre agenda"
+          ],
+          "excluded": [
+            "Envoi d’un message engageant sans votre accord",
+            "Paiements ou opérations bancaires à votre place",
+            "Partage de vos mots de passe"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akopona ba e-mail na yo, akobongisa ba eyano mpe akobongisa ba rendez-vous na yo, na ntango oyo boyokani mpe na kolanda malako na yo.",
+          "included": [
+            "Kopona mpe kotia ba e-mail na molongo",
+            "Kobongisa ba eyano oyo yo okondima liboso",
+            "Kozwa mpe kolanda ba rendez-vous na agenda na yo"
+          ],
+          "excluded": [
+            "Kotinda nsango ya ntina na ndingisa na yo te",
+            "Kofuta to kosala makambo ya banque na esika na yo",
+            "Kopesa ba mot de passe na yo na bato mosusu"
+          ]
+        },
+        "en": {
+          "description": "The provider sorts your emails, drafts replies and organises your appointments for the agreed period, following your instructions.",
+          "included": [
+            "Sorting and filing emails",
+            "Draft replies for you to approve",
+            "Booking and tracking appointments in your calendar"
+          ],
+          "excluded": [
+            "Sending a binding message without your approval",
+            "Payments or banking on your behalf",
+            "Sharing your passwords"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_assistance_virtuelle",
+      "code": "transcription",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire met par écrit un enregistrement audio ou vidéo (réunion, interview, message vocal), dans la langue de l’enregistrement.",
+          "included": [
+            "Transcription fidèle de l’enregistrement fourni",
+            "Relecture avant la remise",
+            "Remise dans un document au format convenu"
+          ],
+          "excluded": [
+            "Traduction dans une autre langue",
+            "Enregistrement fait sans l’accord des personnes enregistrées",
+            "Sous-titres incrustés dans une vidéo"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akokoma na makomi oyo ezali na enregistrement ya audio to ya video (likita, interview, mongongo), na monoko ya enregistrement yango.",
+          "included": [
+            "Kokoma malamu oyo ezali na enregistrement oyo opesi",
+            "Kotánga lisusu liboso ya kopesa",
+            "Kopesa na document na format oyo boyokani"
+          ],
+          "excluded": [
+            "Kobongola na monoko mosusu",
+            "Enregistrement oyo esalemaki na ndingisa ya bato yango te",
+            "Ba sous-titre oyo ekotiama na video"
+          ]
+        },
+        "en": {
+          "description": "The provider writes down an audio or video recording (meeting, interview, voice note) in the language of the recording.",
+          "included": [
+            "Accurate transcription of the recording provided",
+            "Proofreading before delivery",
+            "Delivery as a document in the agreed format"
+          ],
+          "excluded": [
+            "Translation into another language",
+            "Recordings made without the consent of the people recorded",
+            "Subtitles burned into a video"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_assistance_virtuelle",
+      "code": "recherches_en_ligne",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire cherche sur Internet les informations dont vous avez besoin (fournisseurs, prix, contacts publics, études) et vous remet un résumé avec ses sources.",
+          "included": [
+            "Recherche selon la question convenue",
+            "Résumé clair avec les liens des sources",
+            "Tableau comparatif si convenu"
+          ],
+          "excluded": [
+            "Recherche d’informations privées sur une personne",
+            "Accès à des sites payants, sauf accord",
+            "Garantie que les informations des sites sont exactes"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akoluka na Internet ba information oyo osengeli na yango (ba fournisseur, ba prix, ba contact oyo ezali polele, ba étude) mpe akopesa yo lisolo ya mokuse na esika auti.",
+          "included": [
+            "Koluka na kolanda motuna oyo boyokani",
+            "Lisolo ya mokuse mpe ya polele na ba lien ya esika auti",
+            "Tableau ya kokokanisa soki boyokani"
+          ],
+          "excluded": [
+            "Koluka makambo ya sekele ya moto",
+            "Kokota na ba site oyo efutamaka, soki boyokani te",
+            "Elaka ete ba information ya ba site ezali ya solo"
+          ]
+        },
+        "en": {
+          "description": "The provider searches the internet for the information you need (suppliers, prices, public contacts, studies) and gives you a summary with sources.",
+          "included": [
+            "Research on the agreed question",
+            "Clear summary with source links",
+            "Comparison table if agreed"
+          ],
+          "excluded": [
+            "Looking up private information about a person",
+            "Access to paid websites, unless agreed",
+            "A guarantee that information from websites is accurate"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_traduction",
+      "code": "documents",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire traduit vos documents entre le français, le lingala, l’anglais et le swahili, en gardant le sens et la mise en forme.",
+          "included": [
+            "Traduction du document fourni dans la langue convenue",
+            "Relecture de la traduction",
+            "Remise dans un format modifiable"
+          ],
+          "excluded": [
+            "Traduction certifiée ou assermentée",
+            "Signature ou cachet officiel",
+            "Documents d’identité ou actes à falsifier"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akobongola ba document na yo na français, lingala, anglais mpe swahili, na kobatelaka ntina mpe ndenge ekomami.",
+          "included": [
+            "Kobongola document oyo opesi na monoko oyo boyokani",
+            "Kotánga lisusu makomi oyo ebongolami",
+            "Kopesa na format oyo ekoki kobongwana"
+          ],
+          "excluded": [
+            "Kobongola oyo ekoki kondimama lokola ya leta (certifiée to assermentée)",
+            "Signature to cachet ya leta",
+            "Kobongola ba mokanda ya bomoto to ba acte na lokuta"
+          ]
+        },
+        "en": {
+          "description": "The provider translates your documents between French, Lingala, English and Swahili, keeping the meaning and layout.",
+          "included": [
+            "Translation of the document provided into the agreed language",
+            "Proofreading of the translation",
+            "Delivery in an editable format"
+          ],
+          "excluded": [
+            "Certified or sworn translation",
+            "Official signature or stamp",
+            "Forging identity documents or official records"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_traduction",
+      "code": "sites_applications",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire traduit les textes d’un site ou d’une application, en respectant la longueur des boutons et le ton de votre marque.",
+          "included": [
+            "Traduction des textes fournis (fichier ou tableau)",
+            "Adaptation des expressions au public visé",
+            "Relecture et remise dans le même fichier"
+          ],
+          "excluded": [
+            "Intégration des traductions dans le code du site ou de l’application",
+            "Création de nouveaux textes",
+            "Tests de l’application"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akobongola makomi ya site to ya application, na kotalela bolai ya ba bouton mpe ndenge ya kosolola ya marque na yo.",
+          "included": [
+            "Kobongola makomi oyo opesi (fichier to tableau)",
+            "Kobongisa maloba mpo bato oyo ozali koluka bayoka malamu",
+            "Kotánga lisusu mpe kopesa na fichier moko"
+          ],
+          "excluded": [
+            "Kotia makomi oyo ebongolami na code ya site to ya application",
+            "Kokoma makomi ya sika",
+            "Komeka application"
+          ]
+        },
+        "en": {
+          "description": "The provider translates the text of a website or app, respecting button lengths and your brand’s tone.",
+          "included": [
+            "Translation of the text provided (file or spreadsheet)",
+            "Adapting expressions for the target audience",
+            "Proofreading and delivery in the same file"
+          ],
+          "excluded": [
+            "Adding the translations to the website or app code",
+            "Writing new content",
+            "Testing the app"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_traduction",
+      "code": "interpretariat_video",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire traduit à l’oral pendant un appel vidéo ou téléphonique (réunion, entretien, échange avec un client), pour la durée convenue.",
+          "included": [
+            "Présence à l’appel à l’heure convenue",
+            "Traduction orale dans les deux sens",
+            "Une courte préparation avec vous avant l’appel"
+          ],
+          "excluded": [
+            "Interprétariat sur place",
+            "Enregistrement de l’appel sans l’accord des participants",
+            "Interprétariat devant un tribunal ou une administration"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akobongola maloba na monoko na ntango ya appel video to ya telefone (likita, lisolo, koloba na mosombi), na ntango oyo boyokani.",
+          "included": [
+            "Kozala na appel na ngonga oyo boyokani",
+            "Kobongola maloba na ba ngambo nyonso mibale",
+            "Komibongisa mwa moke elongo na yo liboso ya appel"
+          ],
+          "excluded": [
+            "Kobongola maloba na esika",
+            "Kozwa appel na enregistrement na ndingisa ya bato nyonso te",
+            "Kobongola maloba liboso ya tribunal to ya leta"
+          ]
+        },
+        "en": {
+          "description": "The provider interprets during a video or phone call (meeting, interview, customer call) for the agreed duration.",
+          "included": [
+            "Joining the call at the agreed time",
+            "Interpreting in both directions",
+            "A short briefing with you before the call"
+          ],
+          "excluded": [
+            "On-site interpreting",
+            "Recording the call without the participants’ consent",
+            "Interpreting before a court or government office"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_comptabilite",
+      "code": "tenue_comptes",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire enregistre les entrées et les sorties d’argent de votre commerce à partir de vos pièces (factures, reçus, relevés) et tient vos comptes à jour.",
+          "included": [
+            "Enregistrement des opérations à partir des pièces fournies",
+            "Tableau des recettes, dépenses et soldes",
+            "Point mensuel sur la situation"
+          ],
+          "excluded": [
+            "Maniement de votre argent ou de vos comptes bancaires",
+            "Certification des comptes par un expert-comptable agréé",
+            "Écritures sans pièce justificative"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akokoma mbongo oyo ekoti mpe oyo ebimi na mombongo na yo, na kotalela ba mokanda na yo (ba facture, ba reçu, ba relevé), mpe akobatela ba compte na yo.",
+          "included": [
+            "Kokoma makambo na kotalela ba mokanda oyo opesi",
+            "Tableau ya mbongo ekoti, mbongo ebimi mpe mbongo oyo etikali",
+            "Kotala makambo nyonso sanza na sanza"
+          ],
+          "excluded": [
+            "Kosimba mbongo na yo to ba compte na yo ya banque",
+            "Kondimisa ba compte na expert-comptable oyo leta endimi",
+            "Kokoma makambo oyo ezali na mokanda te"
+          ]
+        },
+        "en": {
+          "description": "The provider records your business’s money in and out from your documents (invoices, receipts, statements) and keeps your books up to date.",
+          "included": [
+            "Recording transactions from the documents provided",
+            "Table of income, expenses and balances",
+            "A monthly review of the situation"
+          ],
+          "excluded": [
+            "Handling your money or bank accounts",
+            "Certification of accounts by a licensed chartered accountant",
+            "Entries without supporting documents"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_comptabilite",
+      "code": "paie",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire calcule les salaires de vos employés à partir des informations que vous fournissez et prépare les fiches de paie.",
+          "included": [
+            "Calcul des salaires du mois selon les éléments fournis",
+            "Fiches de paie prêtes à remettre",
+            "Récapitulatif des montants à verser"
+          ],
+          "excluded": [
+            "Versement des salaires",
+            "Conseil juridique sur les contrats de travail",
+            "Déclarations faites à votre place sans votre accord"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akotánga lifuti ya basali na yo na kotalela ba information oyo opesi mpe akobongisa ba fiche ya lifuti.",
+          "included": [
+            "Kotánga lifuti ya sanza na kotalela makambo oyo opesi",
+            "Ba fiche ya lifuti oyo ekoki kopesama",
+            "Lisolo ya mokuse ya mbongo oyo esengeli kofutama"
+          ],
+          "excluded": [
+            "Kofuta ba lifuti",
+            "Toli ya mibeko na ntina ya ba contrat ya mosala",
+            "Kosala ba déclaration na esika na yo na ndingisa na yo te"
+          ]
+        },
+        "en": {
+          "description": "The provider calculates your employees’ salaries from the information you provide and prepares the payslips.",
+          "included": [
+            "Monthly salary calculation from the details provided",
+            "Payslips ready to hand out",
+            "Summary of the amounts to pay"
+          ],
+          "excluded": [
+            "Paying the salaries",
+            "Legal advice on employment contracts",
+            "Filing returns on your behalf without your approval"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_comptabilite",
+      "code": "declarations_fiscales",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire prépare vos déclarations d’impôts à partir de vos comptes et de vos pièces, pour que vous les vérifiiez et les déposiez.",
+          "included": [
+            "Préparation des formulaires à partir des éléments fournis",
+            "Explication des montants calculés",
+            "Liste des pièces à garder"
+          ],
+          "excluded": [
+            "Dépôt ou paiement à votre place, sauf accord écrit",
+            "Dissimulation de revenus ou fausses déclarations",
+            "Représentation devant l’administration fiscale"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akobongisa ba déclaration ya mpako na yo na kotalela ba compte mpe ba mokanda na yo, mpo yo otala yango mpe otinda yango.",
+          "included": [
+            "Kobongisa ba formulaire na makambo oyo opesi",
+            "Kolimbola motango ya mbongo oyo etángami",
+            "Liste ya ba mokanda oyo esengeli kobatela"
+          ],
+          "excluded": [
+            "Kotinda to kofuta na esika na yo, soki boyokani na makomi te",
+            "Kobomba mbongo oyo ozwaka to kokoma ba déclaration ya lokuta",
+            "Kozala na esika na yo liboso ya leta ya mpako"
+          ]
+        },
+        "en": {
+          "description": "The provider prepares your tax returns from your books and documents, for you to check and file.",
+          "included": [
+            "Preparing the forms from the information provided",
+            "Explaining the calculated amounts",
+            "List of documents to keep"
+          ],
+          "excluded": [
+            "Filing or paying on your behalf, unless agreed in writing",
+            "Hiding income or making false returns",
+            "Representing you before the tax authority"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_comptabilite",
+      "code": "etats_financiers",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire prépare le bilan et le compte de résultat de votre activité à partir de comptes tenus et de pièces complètes.",
+          "included": [
+            "Bilan et compte de résultat de la période convenue",
+            "Notes simples pour les lire",
+            "Un échange pour les expliquer"
+          ],
+          "excluded": [
+            "Certification ou audit légal des comptes",
+            "Reprise complète d’une comptabilité non tenue, sauf accord",
+            "Comptes modifiés pour tromper une banque ou l’administration"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akobongisa bilan mpe compte de résultat ya mosala na yo na kotalela ba compte oyo ebatelami malamu mpe ba mokanda nyonso.",
+          "included": [
+            "Bilan mpe compte de résultat ya ntango oyo boyokani",
+            "Makomi ya pete mpo na kotánga yango",
+            "Lisolo moko mpo na kolimbola yango"
+          ],
+          "excluded": [
+            "Kondimisa to kosala audit ya mibeko ya ba compte",
+            "Kobandela comptabilité mobimba oyo ebatelamaki te, soki boyokani te",
+            "Kobongola ba compte mpo na kokosa banque to leta"
+          ]
+        },
+        "en": {
+          "description": "The provider prepares your balance sheet and income statement from properly kept books and complete records.",
+          "included": [
+            "Balance sheet and income statement for the agreed period",
+            "Simple notes to read them",
+            "One call to explain them"
+          ],
+          "excluded": [
+            "Certification or statutory audit of the accounts",
+            "Rebuilding books that were never kept, unless agreed",
+            "Altering accounts to mislead a bank or the authorities"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_cours_en_ligne",
+      "code": "soutien_scolaire",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire aide un élève dans une ou plusieurs matières par appel vidéo, pour le nombre de séances convenu.",
+          "included": [
+            "Séances en ligne à l’heure convenue",
+            "Explications et exercices adaptés au niveau de l’élève",
+            "Court point avec le parent après chaque séance"
+          ],
+          "excluded": [
+            "Faire les devoirs ou les examens à la place de l’élève",
+            "Cours à domicile",
+            "Garantie d’une note ou d’un passage de classe"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akosalisa mwana ya kelasi na matière moko to ebele na appel video, na motango ya ba séance oyo boyokani.",
+          "included": [
+            "Ba séance na Internet na ngonga oyo boyokani",
+            "Kolimbola mpe ba exercice oyo ekokani na niveau ya mwana",
+            "Lisolo ya mokuse na moboti sima ya séance moko na moko"
+          ],
+          "excluded": [
+            "Kosala ba devoir to ba examen na esika ya mwana",
+            "Koteya na ndako",
+            "Elaka ya point to ya kolekela na kelasi ya liboso"
+          ]
+        },
+        "en": {
+          "description": "The provider helps a pupil in one or more subjects by video call, for the agreed number of sessions.",
+          "included": [
+            "Online sessions at the agreed time",
+            "Explanations and exercises suited to the pupil’s level",
+            "A short update for the parent after each session"
+          ],
+          "excluded": [
+            "Doing homework or exams for the pupil",
+            "Home tutoring",
+            "A guaranteed grade or promotion"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_cours_en_ligne",
+      "code": "preparation_exetat",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire prépare l’élève à l’Examen d’État avec des révisions, des sujets des années passées et des conseils de méthode.",
+          "included": [
+            "Programme de révision selon la section de l’élève",
+            "Entraînement sur des sujets des années passées",
+            "Correction et conseils après chaque exercice"
+          ],
+          "excluded": [
+            "Vente de sujets ou de réponses de l’examen",
+            "Garantie de réussite",
+            "Cours à domicile"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akobongisa mwana mpo na Examen d’État na kozongela ba leçon, ba sujet ya bambula oyo eleki mpe toli ya ndenge ya kosala.",
+          "included": [
+            "Programme ya kozongela ba leçon na kolanda section ya mwana",
+            "Komeka na ba sujet ya bambula oyo eleki",
+            "Kobongisa mpe kopesa toli sima ya exercice moko na moko"
+          ],
+          "excluded": [
+            "Koteka ba sujet to ba eyano ya examen",
+            "Elaka ya kolonga",
+            "Koteya na ndako"
+          ]
+        },
+        "en": {
+          "description": "The provider prepares the pupil for the State Exam (Exetat) with revision, past papers and study tips.",
+          "included": [
+            "Revision plan for the pupil’s section",
+            "Practice on past papers",
+            "Marking and advice after each exercise"
+          ],
+          "excluded": [
+            "Selling exam papers or answers",
+            "A guaranteed pass",
+            "Home tutoring"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_cours_en_ligne",
+      "code": "langues",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire enseigne une langue (français, anglais, lingala, swahili…) par appel vidéo, selon votre niveau et votre objectif.",
+          "included": [
+            "Séances en ligne à l’heure convenue",
+            "Exercices de conversation, de lecture et d’écriture",
+            "Supports de cours à garder"
+          ],
+          "excluded": [
+            "Diplôme ou certificat officiel",
+            "Traduction de vos documents",
+            "Cours à domicile"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akoteya monoko (français, anglais, lingala, swahili…) na appel video, na kotalela niveau na yo mpe oyo ozali koluka.",
+          "included": [
+            "Ba séance na Internet na ngonga oyo boyokani",
+            "Ba exercice ya kosolola, ya kotánga mpe ya kokoma",
+            "Ba mokanda ya koteya oyo okobatela"
+          ],
+          "excluded": [
+            "Diplôme to certificat ya leta",
+            "Kobongola ba document na yo",
+            "Koteya na ndako"
+          ]
+        },
+        "en": {
+          "description": "The provider teaches a language (French, English, Lingala, Swahili…) by video call, based on your level and goal.",
+          "included": [
+            "Online sessions at the agreed time",
+            "Speaking, reading and writing practice",
+            "Course materials to keep"
+          ],
+          "excluded": [
+            "An official diploma or certificate",
+            "Translating your documents",
+            "Home lessons"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_cours_en_ligne",
+      "code": "informatique_base",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire vous apprend à utiliser un ordinateur ou un téléphone : fichiers, Word, Excel, e-mails, Internet et sécurité de base.",
+          "included": [
+            "Séances en ligne avec partage d’écran",
+            "Exercices pratiques sur votre propre appareil",
+            "Fiche mémo à la fin de chaque séance"
+          ],
+          "excluded": [
+            "Réparation de l’appareil",
+            "Installation de logiciels piratés",
+            "Cours à domicile"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akoteya yo kosalela ordinateur to telefone : ba fichier, Word, Excel, ba e-mail, Internet mpe bokengi ya ebandeli.",
+          "included": [
+            "Ba séance na Internet na kolakisa écran",
+            "Ba exercice na appareil na yo moko",
+            "Mokanda ya kokundola na nsuka ya séance moko na moko"
+          ],
+          "excluded": [
+            "Kobongisa appareil",
+            "Kotia ba logiciel ya piratage",
+            "Koteya na ndako"
+          ]
+        },
+        "en": {
+          "description": "The provider teaches you to use a computer or phone: files, Word, Excel, email, the internet and basic security.",
+          "included": [
+            "Online sessions with screen sharing",
+            "Hands-on practice on your own device",
+            "A reminder sheet after each session"
+          ],
+          "excluded": [
+            "Repairing the device",
+            "Installing pirated software",
+            "Home lessons"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_plans_et_dessin_technique",
+      "code": "plans_maison",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire dessine les plans d’une maison ou d’une extension à partir de vos besoins, des dimensions du terrain et des photos fournies.",
+          "included": [
+            "Plan des pièces avec les dimensions",
+            "Façades simples",
+            "Une série de corrections convenue"
+          ],
+          "excluded": [
+            "Validation par un architecte agréé ou dépôt du permis de bâtir",
+            "Calcul de structure (béton, fondations)",
+            "Visite du terrain"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akosala ba plan ya ndako to ya eteni ya kobakisa na kotalela bamposa na yo, bonene ya lopango mpe ba elilingi oyo opesi.",
+          "included": [
+            "Plan ya ba chambre na ba dimension",
+            "Ba façade ya pete",
+            "Mbala ya kobongisa oyo boyokani"
+          ],
+          "excluded": [
+            "Kondimisa na architecte oyo leta endimi to kotinda permis de bâtir",
+            "Kotánga structure (béton, fondation)",
+            "Koya kotala lopango"
+          ]
+        },
+        "en": {
+          "description": "The provider draws plans for a house or an extension based on your needs, the plot dimensions and the photos provided.",
+          "included": [
+            "Floor plan with dimensions",
+            "Simple elevations",
+            "One agreed round of revisions"
+          ],
+          "excluded": [
+            "Approval by a licensed architect or filing the building permit",
+            "Structural calculations (concrete, foundations)",
+            "Site visit"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_plans_et_dessin_technique",
+      "code": "dessin_assiste",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire redessine à l’ordinateur un plan, une pièce ou un schéma à partir d’un croquis, d’une photo ou d’un ancien plan.",
+          "included": [
+            "Dessin propre à l’échelle à partir du document fourni",
+            "Remise en PDF et dans le format convenu (DWG, DXF…)",
+            "Une série de corrections convenue"
+          ],
+          "excluded": [
+            "Mesures prises sur place",
+            "Calculs d’ingénieur",
+            "Copie de plans protégés sans l’accord de leur auteur"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akosala lisusu na ordinateur plan, eteni to schéma na kotalela croquis, elilingi to plan ya kala.",
+          "included": [
+            "Dessin ya peto na échelle na kotalela document oyo opesi",
+            "Kopesa na PDF mpe na format oyo boyokani (DWG, DXF…)",
+            "Mbala ya kobongisa oyo boyokani"
+          ],
+          "excluded": [
+            "Kozwa ba mesure na esika",
+            "Ba calcul ya ingénieur",
+            "Kokopia ba plan oyo ezali na ba droit na ndingisa ya mokomi te"
+          ]
+        },
+        "en": {
+          "description": "The provider redraws a plan, part or diagram on computer from a sketch, photo or old drawing.",
+          "included": [
+            "Clean, to-scale drawing from the document provided",
+            "Delivery as PDF and in the agreed format (DWG, DXF…)",
+            "One agreed round of revisions"
+          ],
+          "excluded": [
+            "On-site measurements",
+            "Engineering calculations",
+            "Copying protected plans without their author’s consent"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_plans_et_dessin_technique",
+      "code": "vues_3d",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire réalise des images 3D d’une pièce, d’une boutique ou d’une façade pour vous montrer un aménagement avant les travaux.",
+          "included": [
+            "Modèle 3D à partir de vos plans ou mesures",
+            "Images de rendu sous les angles convenus",
+            "Une série de corrections convenue"
+          ],
+          "excluded": [
+            "Réalisation des travaux",
+            "Achat du mobilier ou des matériaux",
+            "Plans techniques pour le chantier"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akosala ba elilingi 3D ya chambre, ya butiki to ya façade mpo na kolakisa yo ndenge ekozala liboso ya kobanda misala.",
+          "included": [
+            "Modèle 3D na kotalela ba plan to ba mesure na yo",
+            "Ba elilingi na ba ngambo oyo boyokani",
+            "Mbala ya kobongisa oyo boyokani"
+          ],
+          "excluded": [
+            "Kosala misala",
+            "Kosomba ba meuble to ba matériel",
+            "Ba plan technique mpo na chantier"
+          ]
+        },
+        "en": {
+          "description": "The provider creates 3D images of a room, shop or façade to show you a layout before the work starts.",
+          "included": [
+            "3D model from your plans or measurements",
+            "Rendered images from the agreed angles",
+            "One agreed round of revisions"
+          ],
+          "excluded": [
+            "Carrying out the work",
+            "Buying furniture or materials",
+            "Technical plans for the building site"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_solaire_et_groupes",
+      "code": "panneaux_solaires",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire étudie vos besoins en courant, puis pose et raccorde une installation solaire (panneaux, batteries, régulateur, onduleur) chez vous.",
+          "included": [
+            "Calcul de la puissance utile selon vos appareils",
+            "Pose et raccordement du matériel convenu",
+            "Mise en marche et explications d’utilisation"
+          ],
+          "excluded": [
+            "Achat du matériel, sauf accord dans le devis",
+            "Raccordement au réseau de la SNEL",
+            "Travaux de toiture autres que la fixation des panneaux"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akotala bamposa na yo ya courant, sima akotia mpe akokangisa installation ya solaire (ba panneau, ba batterie, régulateur, onduleur) na ndako na yo.",
+          "included": [
+            "Kotánga nguya ya courant oyo esengeli na kotalela biloko na yo",
+            "Kotia mpe kokangisa matériel oyo boyokani",
+            "Kopelisa mpe kolimbola ndenge ya kosalela"
+          ],
+          "excluded": [
+            "Kosomba matériel, soki ezali na devis te",
+            "Kokangisa na réseau ya SNEL",
+            "Misala ya motondo koleka kokangisa ba panneau"
+          ]
+        },
+        "en": {
+          "description": "The provider assesses your power needs, then installs and connects a solar system (panels, batteries, charge controller, inverter) at your home.",
+          "included": [
+            "Sizing the system for your appliances",
+            "Installing and wiring the agreed equipment",
+            "Start-up and a walkthrough of how to use it"
+          ],
+          "excluded": [
+            "Buying the equipment, unless included in the quote",
+            "Connection to the SNEL grid",
+            "Roof work beyond fixing the panels"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_solaire_et_groupes",
+      "code": "batteries_regulateurs",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Votre installation solaire ne tient plus la charge ou s’arrête. Le prestataire contrôle les batteries, le régulateur et les câbles, puis répare ou remplace ce qui est défaillant.",
+          "included": [
+            "Contrôle des batteries, du régulateur et des branchements",
+            "Remplacement ou réparation selon le diagnostic",
+            "Conseils pour faire durer les batteries"
+          ],
+          "excluded": [
+            "Pièces neuves non prévues au devis",
+            "Installation complète d’un nouveau système",
+            "Reprise ou recyclage des vieilles batteries, sauf accord"
+          ]
+        },
+        "ln": {
+          "description": "Installation ya solaire na yo ebatelaka lisusu courant te to ekatanaka. Mosali akotala ba batterie, régulateur mpe ba câble, sima akobongisa to akobongola oyo ebebi.",
+          "included": [
+            "Kotala ba batterie, régulateur mpe ba branchement",
+            "Kobongola to kobongisa na kotalela diagnostic",
+            "Toli mpo ba batterie eumela"
+          ],
+          "excluded": [
+            "Biloko ya sika oyo ezali na devis te",
+            "Kotia installation mobimba ya sika",
+            "Kozwa to kobwaka ba batterie ya kala, soki boyokani te"
+          ]
+        },
+        "en": {
+          "description": "Your solar system no longer holds a charge or keeps cutting out. The provider checks the batteries, controller and wiring, then repairs or replaces what has failed.",
+          "included": [
+            "Checking batteries, charge controller and connections",
+            "Replacement or repair as the assessment shows",
+            "Tips to make the batteries last"
+          ],
+          "excluded": [
+            "New parts not included in the quote",
+            "Installing a complete new system",
+            "Taking back or recycling old batteries, unless agreed"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_solaire_et_groupes",
+      "code": "groupes_electrogenes",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire entretient votre groupe électrogène (vidange, filtres, bougies) ou cherche la panne s’il ne démarre plus ou s’arrête.",
+          "included": [
+            "Entretien courant : vidange, filtres et contrôles",
+            "Recherche de la panne et réparation selon le diagnostic",
+            "Essai de fonctionnement avant de partir"
+          ],
+          "excluded": [
+            "Carburant et pièces non prévues au devis",
+            "Transport du groupe à l’atelier, sauf accord",
+            "Branchement du groupe sur l’installation électrique de la maison"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akobatela groupe électrogène na yo (vidange, ba filtre, ba bougie) to akoluka mokakatano soki epelaka lisusu te to ekatanaka.",
+          "included": [
+            "Kobatela ya mikolo nyonso : vidange, ba filtre mpe kotala",
+            "Koluka mokakatano mpe kobongisa na kotalela diagnostic",
+            "Komeka groupe liboso ya kokende"
+          ],
+          "excluded": [
+            "Essence mpe biloko oyo ezali na devis te",
+            "Komema groupe na atelier, soki boyokani te",
+            "Kokangisa groupe na installation ya courant ya ndako"
+          ]
+        },
+        "en": {
+          "description": "The provider services your generator (oil change, filters, spark plugs) or finds the fault if it will not start or keeps stopping.",
+          "included": [
+            "Routine service: oil change, filters and checks",
+            "Fault finding and repair as the assessment shows",
+            "Test run before leaving"
+          ],
+          "excluded": [
+            "Fuel and parts not included in the quote",
+            "Taking the generator to a workshop, unless agreed",
+            "Connecting the generator to the house wiring"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_soudure_et_ferronnerie",
+      "code": "portails_grilles",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire fabrique et pose un portail, une grille de fenêtre ou une barrière en métal, selon les mesures et le modèle convenus.",
+          "included": [
+            "Prise des mesures et choix du modèle",
+            "Fabrication et pose de l’ouvrage",
+            "Couche de peinture antirouille"
+          ],
+          "excluded": [
+            "Travaux de maçonnerie pour les fixations",
+            "Motorisation du portail",
+            "Finition décorative non prévue au devis"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akosala mpe akotia portail, grille ya lininisa to barrière ya ebende, na kotalela ba mesure mpe modèle oyo boyokani.",
+          "included": [
+            "Kozwa ba mesure mpe kopona modèle",
+            "Kosala mpe kotia mosala",
+            "Langi ya kopekisa rouille"
+          ],
+          "excluded": [
+            "Misala ya maçonnerie mpo na kokangisa",
+            "Kotia moteur na portail",
+            "Kobongisa ya kitoko oyo ezali na devis te"
+          ]
+        },
+        "en": {
+          "description": "The provider makes and fits a metal gate, window grille or railing to the agreed measurements and design.",
+          "included": [
+            "Measuring up and choosing the design",
+            "Making and fitting the piece",
+            "A coat of anti-rust paint"
+          ],
+          "excluded": [
+            "Masonry work for the fixings",
+            "Gate automation",
+            "Decorative finishes not included in the quote"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_soudure_et_ferronnerie",
+      "code": "portes_fenetres_metal",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire fabrique, pose ou remet en état des portes et fenêtres métalliques : cadres, battants, serrures et charnières.",
+          "included": [
+            "Fabrication ou réparation de l’ouvrage convenu",
+            "Réglage des battants et des charnières",
+            "Pose ou remplacement de la serrure si convenu"
+          ],
+          "excluded": [
+            "Vitrage, sauf accord",
+            "Reprise des murs autour du cadre",
+            "Ouverture d’une porte dont vous n’êtes pas l’occupant"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akosala, akotia to akobongisa ba porte mpe ba lininisa ya ebende : ba cadre, ba battant, ba serrure mpe ba charnière.",
+          "included": [
+            "Kosala to kobongisa mosala oyo boyokani",
+            "Kobongisa ndenge ba battant mpe ba charnière ezali kosala",
+            "Kotia to kobongola serrure soki boyokani"
+          ],
+          "excluded": [
+            "Ba vitre, soki boyokani te",
+            "Kobongisa ba mur zingazinga ya cadre",
+            "Kofungola porte ya ndako oyo ozali kofanda te"
+          ]
+        },
+        "en": {
+          "description": "The provider makes, fits or restores metal doors and windows: frames, leaves, locks and hinges.",
+          "included": [
+            "Making or repairing the agreed piece",
+            "Adjusting the leaves and hinges",
+            "Fitting or replacing the lock if agreed"
+          ],
+          "excluded": [
+            "Glazing, unless agreed",
+            "Repairing the wall around the frame",
+            "Opening a door to a home you do not occupy"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_soudure_et_ferronnerie",
+      "code": "reparations_soudure",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Une pièce métallique est cassée ou décollée (portail, grille, meuble, réservoir support). Le prestataire la ressoude sur place.",
+          "included": [
+            "Soudure de la pièce cassée",
+            "Meulage et finition de la soudure",
+            "Peinture antirouille sur la réparation"
+          ],
+          "excluded": [
+            "Soudure sur un réservoir de carburant ou de gaz",
+            "Pièces à fabriquer entièrement, sauf accord",
+            "Réparation de structure porteuse d’un bâtiment"
+          ]
+        },
+        "ln": {
+          "description": "Eteni ya ebende ebukani to elongwi (portail, grille, meuble, support ya réservoir). Mosali akosala soudure na yango na esika.",
+          "included": [
+            "Soudure ya eteni oyo ebukani",
+            "Kosukola mpe kobongisa soudure",
+            "Langi ya kopekisa rouille na esika ebongisami"
+          ],
+          "excluded": [
+            "Soudure na réservoir ya essence to ya gaz",
+            "Kosala eteni mobimba ya sika, soki boyokani te",
+            "Kobongisa structure oyo ezali kosimba ndako"
+          ]
+        },
+        "en": {
+          "description": "A metal part is broken or has come loose (gate, grille, furniture, tank stand). The provider welds it on site.",
+          "included": [
+            "Welding the broken part",
+            "Grinding and finishing the weld",
+            "Anti-rust paint on the repair"
+          ],
+          "excluded": [
+            "Welding on a fuel or gas tank",
+            "Making whole new parts, unless agreed",
+            "Repairs to a building’s load-bearing structure"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_desinsectisation",
+      "code": "cafards_insectes",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire traite votre logement ou votre local contre les cafards, fourmis, punaises de lit ou autres insectes, avec des produits autorisés.",
+          "included": [
+            "Repérage des zones touchées",
+            "Traitement des pièces convenues",
+            "Consignes de sécurité et délai avant de réoccuper les lieux"
+          ],
+          "excluded": [
+            "Produits interdits ou sans étiquette",
+            "Nettoyage complet après le traitement",
+            "Garantie sans nouveau passage si les consignes ne sont pas suivies"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akosala traitement na ndako to na local na yo mpo na kobundisa ba mpese, ba nsonia, ba punaise to ba nyama mosusu ya mike, na ba produit oyo endimami.",
+          "included": [
+            "Koluka bisika nyama ezali",
+            "Traitement ya ba chambre oyo boyokani",
+            "Malako ya bokengi mpe ntango ya kozonga kofanda"
+          ],
+          "excluded": [
+            "Ba produit oyo epekisami to oyo ezali na étiquette te",
+            "Kosukola ndako mobimba sima ya traitement",
+            "Garantie soki malako elandami te"
+          ]
+        },
+        "en": {
+          "description": "The provider treats your home or premises against cockroaches, ants, bed bugs or other insects, using approved products.",
+          "included": [
+            "Identifying the affected areas",
+            "Treating the agreed rooms",
+            "Safety instructions and how long to stay out"
+          ],
+          "excluded": [
+            "Banned or unlabelled products",
+            "Full cleaning after treatment",
+            "A guarantee if the instructions are not followed"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_desinsectisation",
+      "code": "rats_souris",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire repère les passages des rats et souris, pose des pièges ou appâts sécurisés et vous indique les trous à boucher.",
+          "included": [
+            "Repérage des passages et des nids",
+            "Pose de pièges ou d’appâts en boîte sécurisée",
+            "Un passage de contrôle si convenu"
+          ],
+          "excluded": [
+            "Appâts posés à portée des enfants ou des animaux",
+            "Travaux de maçonnerie pour boucher les trous",
+            "Enlèvement de gros déchets"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akoluka nzela ba mpuku ezali kolekela, akotia ba piège to ba appât na bokengi mpe akolakisa yo ba libulu ya kokanga.",
+          "included": [
+            "Koluka nzela mpe bisika ba mpuku efandaka",
+            "Kotia ba piège to ba appât na boîte ya bokengi",
+            "Koya kotala lisusu soki boyokani"
+          ],
+          "excluded": [
+            "Kotia ba appât esika bana to ba nyama ya ndako bakoki kokóma",
+            "Misala ya maçonnerie mpo na kokanga ba libulu",
+            "Kolongola bosoto monene"
+          ]
+        },
+        "en": {
+          "description": "The provider finds where rats and mice get in, sets traps or secured bait stations and shows you the holes to block.",
+          "included": [
+            "Finding entry points and nests",
+            "Setting traps or bait in secured boxes",
+            "One follow-up visit if agreed"
+          ],
+          "excluded": [
+            "Bait placed within reach of children or pets",
+            "Masonry work to block holes",
+            "Removing bulky waste"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_desinsectisation",
+      "code": "moustiques",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire traite l’intérieur et les abords de la maison contre les moustiques et supprime les eaux stagnantes qui les attirent.",
+          "included": [
+            "Traitement des pièces et des abords convenus",
+            "Repérage et suppression des eaux stagnantes accessibles",
+            "Conseils pour limiter le retour des moustiques"
+          ],
+          "excluded": [
+            "Traitement des terrains voisins",
+            "Curage des caniveaux publics",
+            "Produits interdits ou sans étiquette"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akosala traitement na kati mpe zingazinga ya ndako mpo na kobundisa ba ngungi mpe akolongola mai oyo etelemi oyo ebendaka yango.",
+          "included": [
+            "Traitement ya ba chambre mpe zingazinga oyo boyokani",
+            "Koluka mpe kolongola mai oyo etelemi",
+            "Toli mpo ba ngungi ezonga te"
+          ],
+          "excluded": [
+            "Traitement ya ba lopango ya ba voisin",
+            "Kosukola ba caniveau ya leta",
+            "Ba produit oyo epekisami to oyo ezali na étiquette te"
+          ]
+        },
+        "en": {
+          "description": "The provider treats the inside and surroundings of the house against mosquitoes and removes the standing water that attracts them.",
+          "included": [
+            "Treating the agreed rooms and surroundings",
+            "Finding and removing accessible standing water",
+            "Tips to keep mosquitoes away"
+          ],
+          "excluded": [
+            "Treating neighbouring plots",
+            "Clearing public drains",
+            "Banned or unlabelled products"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_desinsectisation",
+      "code": "termites",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire inspecte les bois et les murs, confirme la présence de termites et traite les zones touchées.",
+          "included": [
+            "Inspection des bois, murs et abords",
+            "Traitement des zones touchées",
+            "Conseils pour protéger les bois"
+          ],
+          "excluded": [
+            "Remplacement des bois abîmés",
+            "Traitement du sol avant construction",
+            "Produits interdits ou sans étiquette"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akotala ba nzete mpe ba mur, akondimisa soki ba termite ezali mpe akosala traitement na bisika ebebi.",
+          "included": [
+            "Kotala ba nzete, ba mur mpe zingazinga",
+            "Traitement ya bisika ebebi",
+            "Toli mpo na kobatela ba nzete"
+          ],
+          "excluded": [
+            "Kobongola ba nzete oyo ebebi",
+            "Traitement ya mabele liboso ya kotonga",
+            "Ba produit oyo epekisami to oyo ezali na étiquette te"
+          ]
+        },
+        "en": {
+          "description": "The provider inspects timber and walls, confirms whether termites are present and treats the affected areas.",
+          "included": [
+            "Inspecting timber, walls and surroundings",
+            "Treating the affected areas",
+            "Advice on protecting timber"
+          ],
+          "excluded": [
+            "Replacing damaged timber",
+            "Soil treatment before building",
+            "Banned or unlabelled products"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_tv_antennes_cameras",
+      "code": "pose_tv",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire fixe votre téléviseur au mur ou sur son meuble, range les câbles et branche les appareils (décodeur, barre de son).",
+          "included": [
+            "Fixation du support adapté au mur et à la TV",
+            "Branchement et réglage des appareils",
+            "Rangement simple des câbles"
+          ],
+          "excluded": [
+            "Achat du support, sauf accord",
+            "Passage de câbles dans le mur",
+            "Réparation du téléviseur"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akokangisa TV na yo na mur to na meuble na yango, akobongisa ba câble mpe akokangisa biloko (décodeur, barre de son).",
+          "included": [
+            "Kokangisa support oyo ekokani na mur mpe na TV",
+            "Kokangisa mpe kobongisa biloko",
+            "Kotia ba câble na molongo"
+          ],
+          "excluded": [
+            "Kosomba support, soki boyokani te",
+            "Kolekisa ba câble na kati ya mur",
+            "Kobongisa TV"
+          ]
+        },
+        "en": {
+          "description": "The provider mounts your TV on the wall or stand, tidies the cables and connects your devices (decoder, soundbar).",
+          "included": [
+            "Fitting a mount suited to the wall and TV",
+            "Connecting and setting up the devices",
+            "Basic cable tidying"
+          ],
+          "excluded": [
+            "Buying the mount, unless agreed",
+            "Running cables inside the wall",
+            "Repairing the TV"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_tv_antennes_cameras",
+      "code": "antenne_decodeur",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire pose ou règle votre antenne ou parabole et installe le décodeur pour recevoir les chaînes de votre abonnement.",
+          "included": [
+            "Pose ou orientation de l’antenne ou de la parabole",
+            "Branchement et recherche des chaînes",
+            "Vérification de la qualité du signal"
+          ],
+          "excluded": [
+            "Prix de l’abonnement",
+            "Décodeur ou carte pirate",
+            "Travaux de toiture autres que la fixation"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akotia to akobongisa antenne to parabole na yo mpe akotia décodeur mpo ozwa ba chaîne ya abonnement na yo.",
+          "included": [
+            "Kotia to kobongisa ngambo ya antenne to ya parabole",
+            "Kokangisa mpe koluka ba chaîne",
+            "Kotala soki signal ezali malamu"
+          ],
+          "excluded": [
+            "Mbongo ya abonnement",
+            "Décodeur to carte ya piratage",
+            "Misala ya motondo koleka kokangisa"
+          ]
+        },
+        "en": {
+          "description": "The provider installs or aligns your antenna or satellite dish and sets up the decoder to receive your subscription channels.",
+          "included": [
+            "Fitting or aligning the antenna or dish",
+            "Connecting and scanning channels",
+            "Checking signal quality"
+          ],
+          "excluded": [
+            "Subscription fees",
+            "Pirate decoders or cards",
+            "Roof work beyond the fixing"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_tv_antennes_cameras",
+      "code": "cameras_surveillance",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire pose des caméras de surveillance chez vous, les relie à l’enregistreur ou au téléphone et règle les angles.",
+          "included": [
+            "Choix des emplacements avec vous",
+            "Pose, câblage et réglage des caméras",
+            "Accès aux images sur votre téléphone"
+          ],
+          "excluded": [
+            "Caméras filmant l’intérieur chez un voisin ou la voie publique au-delà de vos abords",
+            "Achat du matériel, sauf accord dans le devis",
+            "Surveillance des images à votre place"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akotia ba caméra ya kokengela na ndako na yo, akokangisa yango na enregistreur to na telefone mpe akobongisa ba ngambo.",
+          "included": [
+            "Kopona bisika elongo na yo",
+            "Kotia, kokangisa ba câble mpe kobongisa ba caméra",
+            "Kotala ba elilingi na telefone na yo"
+          ],
+          "excluded": [
+            "Ba caméra oyo ezali kozwa kati ya ndako ya voisin to balabala koleka zingazinga na yo",
+            "Kosomba matériel, soki ezali na devis te",
+            "Kotala ba elilingi na esika na yo"
+          ]
+        },
+        "en": {
+          "description": "The provider installs security cameras at your home, connects them to the recorder or your phone and sets the angles.",
+          "included": [
+            "Choosing the positions with you",
+            "Fitting, wiring and adjusting the cameras",
+            "Access to the footage on your phone"
+          ],
+          "excluded": [
+            "Cameras filming inside a neighbour’s home or the public road beyond your property",
+            "Buying the equipment, unless included in the quote",
+            "Monitoring the footage for you"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_tv_antennes_cameras",
+      "code": "interphone",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire pose ou répare un interphone, un visiophone ou une sonnette au portail.",
+          "included": [
+            "Pose ou remplacement de l’appareil",
+            "Câblage entre le portail et la maison",
+            "Essai de fonctionnement"
+          ],
+          "excluded": [
+            "Travaux de maçonnerie pour passer les câbles",
+            "Achat de l’appareil, sauf accord",
+            "Motorisation du portail"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akotia to akobongisa interphone, visiophone to sonnette na portail.",
+          "included": [
+            "Kotia to kobongola appareil",
+            "Kokangisa câble kobanda portail tii na ndako",
+            "Komeka soki ezali kosala"
+          ],
+          "excluded": [
+            "Misala ya maçonnerie mpo na kolekisa ba câble",
+            "Kosomba appareil, soki boyokani te",
+            "Kotia moteur na portail"
+          ]
+        },
+        "en": {
+          "description": "The provider fits or repairs an intercom, video door phone or gate doorbell.",
+          "included": [
+            "Fitting or replacing the device",
+            "Wiring between the gate and the house",
+            "Testing that it works"
+          ],
+          "excluded": [
+            "Masonry work to run cables",
+            "Buying the device, unless agreed",
+            "Gate automation"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_vitrerie_et_aluminium",
+      "code": "remplacement_vitres",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Une vitre est cassée ou fêlée. Le prestataire prend les mesures, coupe et pose une nouvelle vitre dans le cadre existant.",
+          "included": [
+            "Prise des mesures et choix du verre",
+            "Dépose de la vitre cassée en sécurité",
+            "Pose de la nouvelle vitre et des joints"
+          ],
+          "excluded": [
+            "Remplacement du cadre",
+            "Vitres de voiture",
+            "Film teinté, sauf accord"
+          ]
+        },
+        "ln": {
+          "description": "Vitre ebukani to epasuki. Mosali akozwa ba mesure, akokata mpe akotia vitre ya sika na cadre oyo ezali.",
+          "included": [
+            "Kozwa ba mesure mpe kopona vitre",
+            "Kolongola vitre ebukani na bokengi",
+            "Kotia vitre ya sika mpe ba joint"
+          ],
+          "excluded": [
+            "Kobongola cadre",
+            "Ba vitre ya motuka",
+            "Film teinté, soki boyokani te"
+          ]
+        },
+        "en": {
+          "description": "A pane is broken or cracked. The provider measures, cuts and fits new glass in the existing frame.",
+          "included": [
+            "Measuring and choosing the glass",
+            "Safely removing the broken pane",
+            "Fitting the new pane and seals"
+          ],
+          "excluded": [
+            "Replacing the frame",
+            "Car windows",
+            "Tinted film, unless agreed"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_vitrerie_et_aluminium",
+      "code": "menuiserie_aluminium",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire fabrique et pose des fenêtres, portes ou baies vitrées en aluminium, ou répare celles qui coincent ou ne ferment plus.",
+          "included": [
+            "Prise des mesures et choix du modèle",
+            "Fabrication et pose, ou réparation des rails et fermetures",
+            "Réglage de l’ouverture et de la fermeture"
+          ],
+          "excluded": [
+            "Travaux de maçonnerie autour des ouvertures",
+            "Grilles de sécurité en fer",
+            "Finition non prévue au devis"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akosala mpe akotia ba lininisa, ba porte to ba baie vitrée ya aluminium, to akobongisa oyo ekangamaka to ekangamaka lisusu te.",
+          "included": [
+            "Kozwa ba mesure mpe kopona modèle",
+            "Kosala mpe kotia, to kobongisa ba rail mpe ba fermeture",
+            "Kobongisa ndenge efungwamaka mpe ekangamaka"
+          ],
+          "excluded": [
+            "Misala ya maçonnerie zingazinga ya ba libulu",
+            "Ba grille ya ebende ya bokengi",
+            "Kobongisa oyo ezali na devis te"
+          ]
+        },
+        "en": {
+          "description": "The provider makes and fits aluminium windows, doors or sliding glass doors, or repairs ones that stick or no longer close.",
+          "included": [
+            "Measuring and choosing the design",
+            "Making and fitting, or repairing tracks and locks",
+            "Adjusting opening and closing"
+          ],
+          "excluded": [
+            "Masonry work around the openings",
+            "Iron security grilles",
+            "Finishes not included in the quote"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_vitrerie_et_aluminium",
+      "code": "miroirs",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le prestataire coupe et fixe un miroir au mur (salle de bain, chambre, salon ou boutique).",
+          "included": [
+            "Coupe du miroir aux mesures convenues",
+            "Fixation solide et de niveau",
+            "Nettoyage du miroir après la pose"
+          ],
+          "excluded": [
+            "Cadre décoratif, sauf accord",
+            "Éclairage du miroir",
+            "Réparation du mur avant la pose"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akokata mpe akokangisa talatala na mur (salle de bain, chambre, salon to butiki).",
+          "included": [
+            "Kokata talatala na ba mesure oyo boyokani",
+            "Kokangisa yango makasi mpe alignement",
+            "Kosukola talatala sima ya kotia"
+          ],
+          "excluded": [
+            "Cadre ya kitoko, soki boyokani te",
+            "Mwinda ya talatala",
+            "Kobongisa mur liboso ya kotia"
+          ]
+        },
+        "en": {
+          "description": "The provider cuts and fixes a mirror to the wall (bathroom, bedroom, living room or shop).",
+          "included": [
+            "Cutting the mirror to the agreed size",
+            "Secure, level fixing",
+            "Cleaning the mirror after fitting"
+          ],
+          "excluded": [
+            "Decorative frame, unless agreed",
+            "Mirror lighting",
+            "Repairing the wall before fitting"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_reparation_telephones",
+      "code": "ecran",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "L’écran de votre téléphone ou de votre tablette est cassé ou ne répond plus. Le prestataire le remplace chez vous ou à l’endroit convenu.",
+          "included": [
+            "Vérification du modèle et de la pièce",
+            "Remplacement de l’écran",
+            "Essai du tactile et de l’affichage"
+          ],
+          "excluded": [
+            "Appareil volé ou dont le propriétaire ne peut pas être vérifié",
+            "Récupération de données d’un appareil qui ne s’allume plus",
+            "Garantie sur les réparations faites par quelqu’un d’autre"
+          ]
+        },
+        "ln": {
+          "description": "Écran ya telefone to ya tablette na yo ebukani to esalaka lisusu te. Mosali akobongola yango na ndako na yo to na esika oyo boyokani.",
+          "included": [
+            "Kotala modèle mpe eteni",
+            "Kobongola écran",
+            "Komeka tactile mpe ndenge ezali komonisa"
+          ],
+          "excluded": [
+            "Appareil oyo eyibami to oyo nkolo na yango akoki koyebana te",
+            "Kozongisa ba donnée ya appareil oyo epelaka lisusu te",
+            "Garantie ya kobongisa oyo moto mosusu asalaki"
+          ]
+        },
+        "en": {
+          "description": "Your phone or tablet screen is cracked or no longer responds. The provider replaces it at your home or the agreed place.",
+          "included": [
+            "Checking the model and the part",
+            "Replacing the screen",
+            "Testing touch and display"
+          ],
+          "excluded": [
+            "Stolen devices or devices whose owner cannot be verified",
+            "Recovering data from a device that will not turn on",
+            "Warranty on repairs done by someone else"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_reparation_telephones",
+      "code": "batterie_charge",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le téléphone se décharge trop vite, gonfle ou ne charge plus. Le prestataire contrôle la batterie et la prise de charge, puis remplace la pièce défaillante.",
+          "included": [
+            "Contrôle de la batterie, du câble et de la prise",
+            "Remplacement de la pièce selon le diagnostic",
+            "Essai de charge"
+          ],
+          "excluded": [
+            "Appareil volé ou dont le propriétaire ne peut pas être vérifié",
+            "Chargeur ou câble neufs, sauf accord",
+            "Réparation après un contact avec l’eau, sauf accord"
+          ]
+        },
+        "ln": {
+          "description": "Telefone esilisaka charge noki, evimbaka to ezwaka lisusu charge te. Mosali akotala batterie mpe esika ya kotia charge, sima akobongola eteni oyo ebebi.",
+          "included": [
+            "Kotala batterie, câble mpe esika ya charge",
+            "Kobongola eteni na kotalela diagnostic",
+            "Komeka charge"
+          ],
+          "excluded": [
+            "Appareil oyo eyibami to oyo nkolo na yango akoki koyebana te",
+            "Chargeur to câble ya sika, soki boyokani te",
+            "Kobongisa sima ya kokota na mai, soki boyokani te"
+          ]
+        },
+        "en": {
+          "description": "The phone drains too fast, is swelling or no longer charges. The provider checks the battery and charging port, then replaces the faulty part.",
+          "included": [
+            "Checking the battery, cable and port",
+            "Replacing the part as the assessment shows",
+            "Charging test"
+          ],
+          "excluded": [
+            "Stolen devices or devices whose owner cannot be verified",
+            "New charger or cable, unless agreed",
+            "Repair after water damage, unless agreed"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_reparation_telephones",
+      "code": "logiciel",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le téléphone est lent, redémarre tout seul ou une application ne marche plus. Le prestataire met à jour, nettoie ou réinstalle le système.",
+          "included": [
+            "Sauvegarde des données accessibles avant toute réinstallation",
+            "Mise à jour, nettoyage ou réinstallation du système",
+            "Réinstallation des applications principales"
+          ],
+          "excluded": [
+            "Déblocage d’un compte Google ou iCloud qui n’est pas le vôtre",
+            "Contournement d’un verrouillage ou d’un blocage opérateur",
+            "Installation d’applications piratées"
+          ]
+        },
+        "ln": {
+          "description": "Telefone ezali kotambola malembe, ezali kopela mpe kokufa yango moko to application moko esalaka lisusu te. Mosali akobongisa, akosukola to akotia lisusu système.",
+          "included": [
+            "Kobatela ba donnée oyo ekoki kozwama liboso ya kotia lisusu",
+            "Kobongisa, kosukola to kotia lisusu système",
+            "Kotia lisusu ba application ya ntina"
+          ],
+          "excluded": [
+            "Kofungola compte Google to iCloud oyo ezali ya yo te",
+            "Koleka verrouillage to blocage ya opérateur",
+            "Kotia ba application ya piratage"
+          ]
+        },
+        "en": {
+          "description": "The phone is slow, restarts by itself or an app stops working. The provider updates, cleans up or reinstalls the system.",
+          "included": [
+            "Backing up accessible data before any reinstall",
+            "Updating, cleaning up or reinstalling the system",
+            "Reinstalling the main apps"
+          ],
+          "excluded": [
+            "Unlocking a Google or iCloud account that is not yours",
+            "Bypassing a lock or carrier block",
+            "Installing pirated apps"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_mecanique_auto_moto",
+      "code": "vidange_entretien",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le mécanicien vient chez vous faire la vidange et l’entretien courant de votre voiture ou de votre moto : huile, filtres, niveaux et contrôles.",
+          "included": [
+            "Vidange et remplacement des filtres convenus",
+            "Contrôle des niveaux, des freins et des pneus",
+            "Liste des points à surveiller"
+          ],
+          "excluded": [
+            "Huile et pièces non prévues au devis",
+            "Réparations lourdes nécessitant un atelier",
+            "Remorquage"
+          ]
+        },
+        "ln": {
+          "description": "Mécanicien akoya na ndako na yo kosala vidange mpe kobatela motuka to moto na yo : mafuta, ba filtre, ba niveau mpe kotala.",
+          "included": [
+            "Vidange mpe kobongola ba filtre oyo boyokani",
+            "Kotala ba niveau, ba frein mpe ba pine",
+            "Liste ya makambo ya kolanda"
+          ],
+          "excluded": [
+            "Mafuta mpe biloko oyo ezali na devis te",
+            "Kobongisa ya makasi oyo esengeli atelier",
+            "Kobenda motuka"
+          ]
+        },
+        "en": {
+          "description": "The mechanic comes to you for an oil change and routine service of your car or motorbike: oil, filters, fluid levels and checks.",
+          "included": [
+            "Oil change and the agreed filters",
+            "Checking fluid levels, brakes and tyres",
+            "A list of points to watch"
+          ],
+          "excluded": [
+            "Oil and parts not included in the quote",
+            "Major repairs that need a workshop",
+            "Towing"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_mecanique_auto_moto",
+      "code": "diagnostic_panne",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Votre véhicule fait un bruit, perd de la puissance ou affiche un voyant. Le mécanicien cherche la cause et vous propose une réparation.",
+          "included": [
+            "Essai et contrôle du véhicule",
+            "Lecture des codes défaut si le véhicule le permet",
+            "Explication de la panne et devis de réparation"
+          ],
+          "excluded": [
+            "Réparation sans devis accepté",
+            "Remorquage",
+            "Contrôle d’un véhicule dont vous n’êtes pas le propriétaire ou l’utilisateur autorisé"
+          ]
+        },
+        "ln": {
+          "description": "Motuka na yo ezali kosala makelele, ezali kobungisa nguya to ezali komonisa voyant. Mécanicien akoluka ntina mpe akopesa yo ndenge ya kobongisa.",
+          "included": [
+            "Komeka mpe kotala motuka",
+            "Kotánga ba code défaut soki motuka endimi",
+            "Kolimbola mokakatano mpe devis ya kobongisa"
+          ],
+          "excluded": [
+            "Kobongisa liboso ondima devis",
+            "Kobenda motuka",
+            "Kotala motuka oyo ezali ya yo te to oyo bapesi yo ndingisa te"
+          ]
+        },
+        "en": {
+          "description": "Your vehicle is making a noise, losing power or showing a warning light. The mechanic finds the cause and recommends a repair.",
+          "included": [
+            "Test drive and inspection",
+            "Reading fault codes where the vehicle allows",
+            "Explanation of the fault and a repair quote"
+          ],
+          "excluded": [
+            "Repairs without an accepted quote",
+            "Towing",
+            "Inspecting a vehicle you do not own or are not authorised to use"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_mecanique_auto_moto",
+      "code": "batterie_demarrage",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le véhicule ne démarre plus. Le mécanicien contrôle la batterie, le démarreur et l’alternateur, puis répare ou remplace la pièce en cause.",
+          "included": [
+            "Contrôle de la batterie, du démarreur et de la charge",
+            "Démarrage de dépannage si possible",
+            "Remplacement de la pièce selon le devis"
+          ],
+          "excluded": [
+            "Batterie neuve non prévue au devis",
+            "Réparations lourdes nécessitant un atelier",
+            "Remorquage"
+          ]
+        },
+        "ln": {
+          "description": "Motuka epelaka lisusu te. Mécanicien akotala batterie, démarreur mpe alternateur, sima akobongisa to akobongola eteni oyo ebebi.",
+          "included": [
+            "Kotala batterie, démarreur mpe charge",
+            "Kopelisa motuka mpo na kosalisa soki ekoki",
+            "Kobongola eteni na kolanda devis"
+          ],
+          "excluded": [
+            "Batterie ya sika oyo ezali na devis te",
+            "Kobongisa ya makasi oyo esengeli atelier",
+            "Kobenda motuka"
+          ]
+        },
+        "en": {
+          "description": "The vehicle will not start. The mechanic checks the battery, starter and alternator, then repairs or replaces the faulty part.",
+          "included": [
+            "Checking the battery, starter and charging",
+            "A jump start where possible",
+            "Replacing the part as quoted"
+          ],
+          "excluded": [
+            "A new battery not included in the quote",
+            "Major repairs that need a workshop",
+            "Towing"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_esthetique_et_ongles",
+      "code": "manucure_pedicure",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "La prestataire vient chez vous pour soigner les mains et les pieds : coupe, limage, cuticules et vernis.",
+          "included": [
+            "Soin des ongles des mains et/ou des pieds",
+            "Pose de vernis selon votre choix",
+            "Matériel nettoyé entre chaque cliente ou client"
+          ],
+          "excluded": [
+            "Soins médicaux (ongle incarné infecté, plaie)",
+            "Pose d’ongles artificiels",
+            "Produits apportés par la cliente ou le client, sauf accord"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akoya na ndako na yo kobongisa maboko mpe makolo : kokata, kolimer, ba cuticule mpe vernis.",
+          "included": [
+            "Kobongisa manzaka ya maboko mpe/to ya makolo",
+            "Kotia vernis oyo olingi",
+            "Biloko esukolami sima ya mosombi moko na moko"
+          ],
+          "excluded": [
+            "Kosalisa lokola monganga (manzaka oyo ekoti na mosuni mpe ebebi, mpota)",
+            "Kotia manzaka ya lokuta",
+            "Ba produit oyo mosombi amemi, soki boyokani te"
+          ]
+        },
+        "en": {
+          "description": "The provider comes to you to care for hands and feet: trimming, filing, cuticles and polish.",
+          "included": [
+            "Nail care for hands and/or feet",
+            "Polish of your choice",
+            "Tools cleaned between clients"
+          ],
+          "excluded": [
+            "Medical care (infected ingrown nail, wounds)",
+            "Artificial nail extensions",
+            "Products brought by the client, unless agreed"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_esthetique_et_ongles",
+      "code": "pose_ongles",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "La prestataire pose des faux ongles, du gel ou de la résine et les décore selon le modèle choisi.",
+          "included": [
+            "Préparation des ongles naturels",
+            "Pose et mise en forme des ongles",
+            "Décoration selon le modèle convenu"
+          ],
+          "excluded": [
+            "Pose sur des ongles abîmés ou infectés",
+            "Dépose d’une pose faite ailleurs, sauf accord",
+            "Soins médicaux"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akotia manzaka ya lokuta, gel to résine mpe akobongisa yango na kolanda modèle oyo oponi.",
+          "included": [
+            "Kobongisa manzaka ya solo liboso",
+            "Kotia mpe kopesa manzaka forme",
+            "Kobongisa ya kitoko na kolanda modèle oyo boyokani"
+          ],
+          "excluded": [
+            "Kotia na manzaka oyo ebebi to ezali na maladi",
+            "Kolongola oyo basalaki esika mosusu, soki boyokani te",
+            "Kosalisa lokola monganga"
+          ]
+        },
+        "en": {
+          "description": "The provider applies false nails, gel or acrylic and decorates them in the chosen design.",
+          "included": [
+            "Preparing the natural nails",
+            "Applying and shaping the nails",
+            "Decoration in the agreed design"
+          ],
+          "excluded": [
+            "Application on damaged or infected nails",
+            "Removing a set done elsewhere, unless agreed",
+            "Medical care"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_esthetique_et_ongles",
+      "code": "maquillage",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "La prestataire vous maquille chez vous pour une sortie, une photo ou une cérémonie, avec son propre matériel.",
+          "included": [
+            "Préparation de la peau et maquillage du visage",
+            "Essai du style si convenu",
+            "Matériel et pinceaux nettoyés"
+          ],
+          "excluded": [
+            "Soins de la peau médicaux ou éclaircissants",
+            "Produits auxquels vous êtes allergique, signalés d’avance",
+            "Coiffure, sauf accord"
+          ]
+        },
+        "ln": {
+          "description": "Mosali akosala yo maquillage na ndako mpo na kobima, elilingi to fête, na biloko na ye moko.",
+          "included": [
+            "Kobongisa loposo mpe maquillage ya elongi",
+            "Komeka style soki boyokani",
+            "Biloko mpe ba pinceau esukolami"
+          ],
+          "excluded": [
+            "Kosalisa loposo lokola monganga to kopaola loposo",
+            "Ba produit oyo ozali na allergie, oyo oyebisi liboso",
+            "Kobongisa suki, soki boyokani te"
+          ]
+        },
+        "en": {
+          "description": "The provider does your make-up at home for an outing, photo shoot or ceremony, using their own kit.",
+          "included": [
+            "Skin preparation and full-face make-up",
+            "A style trial if agreed",
+            "Clean kit and brushes"
+          ],
+          "excluded": [
+            "Medical or skin-lightening treatments",
+            "Products you are allergic to, if flagged in advance",
+            "Hairstyling, unless agreed"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_cuisine_a_domicile",
+      "code": "cuisinier_evenement",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le cuisinier prépare chez vous le repas d’une fête ou d’une réception, selon le menu et le nombre d’invités convenus.",
+          "included": [
+            "Menu établi avec vous",
+            "Préparation et cuisson des plats chez vous",
+            "Nettoyage du coin cuisine utilisé"
+          ],
+          "excluded": [
+            "Achat des ingrédients, sauf accord dans le devis",
+            "Service à table et location de vaisselle",
+            "Boissons"
+          ]
+        },
+        "ln": {
+          "description": "Molambi akolamba na ndako na yo bilei ya fête to ya réception, na kolanda menu mpe motango ya babengami oyo boyokani.",
+          "included": [
+            "Menu oyo bokosala elongo",
+            "Kobongisa mpe kolamba bilei na ndako na yo",
+            "Kosukola esika ya kolamba oyo asaleli"
+          ],
+          "excluded": [
+            "Kosomba biloko ya kolamba, soki ezali na devis te",
+            "Kokabola bilei na mesa mpe kodefisa ba assiette",
+            "Ba masanga"
+          ]
+        },
+        "en": {
+          "description": "The cook prepares the food for a party or reception at your home, following the agreed menu and guest count.",
+          "included": [
+            "Menu planned with you",
+            "Preparing and cooking the dishes at your home",
+            "Cleaning the kitchen area used"
+          ],
+          "excluded": [
+            "Buying ingredients, unless included in the quote",
+            "Table service and crockery hire",
+            "Drinks"
+          ]
+        }
+      }
+    },
+    {
+      "service_key": "service_cuisine_a_domicile",
+      "code": "repas_semaine",
+      "version": "2027-01-02.1",
+      "content": {
+        "fr": {
+          "description": "Le cuisinier vient préparer chez vous plusieurs repas à l’avance pour la semaine, à conserver au réfrigérateur ou au congélateur.",
+          "included": [
+            "Menu de la semaine établi avec vous",
+            "Préparation des repas et mise en boîtes",
+            "Nettoyage de la cuisine après la séance"
+          ],
+          "excluded": [
+            "Achat des ingrédients, sauf accord",
+            "Régime médical prescrit",
+            "Garde des enfants pendant la séance"
+          ]
+        },
+        "ln": {
+          "description": "Molambi akoya na ndako na yo kolamba bilei ebele liboso mpo na poso mobimba, mpo na kobatela na frigo to na congélateur.",
+          "included": [
+            "Menu ya poso oyo bokosala elongo",
+            "Kolamba bilei mpe kotia yango na ba boîte",
+            "Kosukola cuisine sima ya mosala"
+          ],
+          "excluded": [
+            "Kosomba biloko ya kolamba, soki boyokani te",
+            "Régime oyo monganga apesi",
+            "Kokengela bana na ntango ya mosala"
+          ]
+        },
+        "en": {
+          "description": "The cook comes to your home to prepare several meals ahead for the week, to keep in the fridge or freezer.",
+          "included": [
+            "Weekly menu planned with you",
+            "Cooking and boxing the meals",
+            "Cleaning the kitchen afterwards"
+          ],
+          "excluded": [
+            "Buying ingredients, unless agreed",
+            "Prescribed medical diets",
+            "Childcare during the session"
+          ]
+        }
+      }
     }
   ],
   "aides": {

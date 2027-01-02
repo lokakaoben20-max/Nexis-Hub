@@ -377,7 +377,7 @@ def test_routes_of_the_bot_on_postgres(engine, monkeypatch):
             verified = client.post(f"/api/admin/providers/{registered['account_id']}/verify", headers=actor(999))
             assert verified.json()["provider"]["status"] == "available"
             assert alerted("k2") == [7]
-            unknown = client.put("/api/me/provider-profile", json={**body, "services": ["service_peinture"]}, headers=actor(7))
+            unknown = client.put("/api/me/provider-profile", json={**body, "services": ["service_inexistant"]}, headers=actor(7))
             assert (unknown.status_code, unknown.json()["detail"]["code"]) == (400, "unknown_service")
     finally:
         database.engine.dispose()
