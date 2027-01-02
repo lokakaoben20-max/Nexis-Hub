@@ -41,7 +41,8 @@ struct HomeCards: View {
     @Environment(AppModel.self) private var app
     let cards: [HomeCard]
 
-    @State private var current: HomeCard?
+    /// L'identifiant de la carte au bord gauche, celui que suit `ForEach`.
+    @State private var current: HomeCard.ID?
     @State private var atEnd = false
     @State private var explaining = false
 
@@ -84,7 +85,7 @@ struct HomeCards: View {
                 .task {
                     guard app.capture == "home-cards" else { return }
                     try? await Task.sleep(for: .seconds(1))
-                    current = cards.last
+                    withAnimation { current = cards.last?.id }
                 }
             }
         }
@@ -104,7 +105,7 @@ struct HomeCards: View {
         }
     }
 
-    private var shown: HomeCard? { atEnd ? cards.last : current ?? cards.first }
+    private var shown: HomeCard? { atEnd ? cards.last : cards.first { $0.id == current } ?? cards.first }
 
     private func open(_ card: HomeCard) {
         switch card {
