@@ -1,5 +1,5 @@
-"""Chaque service du catalogue a ses pictogrammes dans les apps natives : sans
-eux, l'app montrerait l'icône d'« Autre service ». Les images nommées doivent
+"""Chaque service du catalogue a son pictogramme dans les apps natives : sans
+lui, l'app montrerait l'icône d'« Autre service ». Les images nommées doivent
 exister des deux côtés (Android drawable-nodpi, iOS Pictogrammes.xcassets) : ce sont les
 pictogrammes 3D rendus par outils/icones_3d/rendre.py."""
 
@@ -26,35 +26,38 @@ def _ids():
     return [k.removeprefix("service_") for k in keys]
 
 
-def _blocs(texte: str, motif: str) -> dict[str, list[str]]:
-    return {
-        service: re.findall(r"service_3d_[a-z0-9_]+", corps)
-        for service, corps in re.findall(motif, texte, re.S)
-    }
+def _icones(texte: str, motif: str) -> dict[str, str]:
+    return dict(re.findall(motif, texte))
 
 
-def test_android_a_les_pictogrammes_de_chaque_service():
-    blocs = _blocs(KOTLIN.read_text(encoding="utf-8"), r'"([a-z_]+)" to listOf\((.*?)\)')
+def _kotlin():
+    return _icones(KOTLIN.read_text(encoding="utf-8"), r'"([a-z_]+)" to R\.drawable\.(service_3d_[a-z0-9_]+)')
+
+
+def _swift():
+    return _icones(SWIFT.read_text(encoding="utf-8"), r'"([a-z_]+)": "(service_3d_[a-z0-9_]+)"')
+
+
+def test_android_a_l_icone_de_chaque_service():
+    icones = _kotlin()
     for service in _ids():
-        noms = blocs.get(service)
-        assert noms, service
-        for nom in noms:
-            assert (ANDROID / f"{nom}.png").exists(), nom
+        assert icones.get(service) == f"service_3d_{service}", service
+        assert (ANDROID / f"service_3d_{service}.png").exists(), service
 
 
-def test_ios_a_les_pictogrammes_de_chaque_service():
-    blocs = _blocs(SWIFT.read_text(encoding="utf-8"), r'"([a-z_]+)": \[(.*?)\]')
+def test_ios_a_l_icone_de_chaque_service():
+    icones = _swift()
     for service in _ids():
-        noms = blocs.get(service)
-        assert noms, service
-        for nom in noms:
-            assert (IOS / f"{nom}.imageset" / "icone.png").exists(), nom
+        assert icones.get(service) == f"service_3d_{service}", service
+        assert (IOS / f"service_3d_{service}.imageset" / "icone.png").exists(), service
 
 
-def test_les_deux_apps_ont_le_meme_tour():
-    kt = _blocs(KOTLIN.read_text(encoding="utf-8"), r'"([a-z_]+)" to listOf\((.*?)\)')
-    sw = _blocs(SWIFT.read_text(encoding="utf-8"), r'"([a-z_]+)": \[(.*?)\]')
-    assert kt == {s: v for s, v in sw.items() if s in kt}
+def test_une_seule_icone_par_service_la_meme_dans_les_deux_apps():
+    """Décision de Ben du 2 janvier 2027 : une icône forte par service, qui
+    ne change ni ne défile, et jamais la même pour deux services."""
+    kt, sw = _kotlin(), _swift()
+    assert kt == sw
+    assert len(set(kt.values())) == len(kt)
 
 
 def test_les_pictogrammes_3d_sont_complets_dans_les_deux_apps():

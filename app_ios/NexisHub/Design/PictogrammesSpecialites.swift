@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Associe des codes du catalogue à une ressource locale sans dépendre du libellé.
+/// Associe chaque code du catalogue à son icône 3D (un seul objet par spécialité,
+/// décision de Ben du 2027-01-02) sans dépendre du libellé.
 enum PictogrammesSpecialites {
     static let ressources: [String: String] = [
         "plomberie/fuites": "specialite_3d_plomberie_fuites",
@@ -71,6 +72,56 @@ enum PictogrammesSpecialites {
         "montage_et_petites_reparations/portes_poignees": "specialite_3d_montage_et_petites_reparations_portes_poignees",
         "electromenager/machines_laver": "specialite_3d_electromenager_machines_laver",
         "electromenager/refrigerateurs": "specialite_3d_electromenager_refrigerateurs",
+        "reseaux_sociaux/animation_pages": "specialite_3d_reseaux_sociaux_animation_pages",
+        "reseaux_sociaux/creation_publications": "specialite_3d_reseaux_sociaux_creation_publications",
+        "reseaux_sociaux/publicite_en_ligne": "specialite_3d_reseaux_sociaux_publicite_en_ligne",
+        "reseaux_sociaux/strategie_communication": "specialite_3d_reseaux_sociaux_strategie_communication",
+        "assistance_virtuelle/saisie_donnees": "specialite_3d_assistance_virtuelle_saisie_donnees",
+        "assistance_virtuelle/emails_agenda": "specialite_3d_assistance_virtuelle_emails_agenda",
+        "assistance_virtuelle/transcription": "specialite_3d_assistance_virtuelle_transcription",
+        "assistance_virtuelle/recherches_en_ligne": "specialite_3d_assistance_virtuelle_recherches_en_ligne",
+        "traduction/documents": "specialite_3d_traduction_documents",
+        "traduction/sites_applications": "specialite_3d_traduction_sites_applications",
+        "traduction/interpretariat_video": "specialite_3d_traduction_interpretariat_video",
+        "comptabilite/tenue_comptes": "specialite_3d_comptabilite_tenue_comptes",
+        "comptabilite/paie": "specialite_3d_comptabilite_paie",
+        "comptabilite/declarations_fiscales": "specialite_3d_comptabilite_declarations_fiscales",
+        "comptabilite/etats_financiers": "specialite_3d_comptabilite_etats_financiers",
+        "cours_en_ligne/soutien_scolaire": "specialite_3d_cours_en_ligne_soutien_scolaire",
+        "cours_en_ligne/preparation_exetat": "specialite_3d_cours_en_ligne_preparation_exetat",
+        "cours_en_ligne/langues": "specialite_3d_cours_en_ligne_langues",
+        "cours_en_ligne/informatique_base": "specialite_3d_cours_en_ligne_informatique_base",
+        "plans_et_dessin_technique/plans_maison": "specialite_3d_plans_et_dessin_technique_plans_maison",
+        "plans_et_dessin_technique/dessin_assiste": "specialite_3d_plans_et_dessin_technique_dessin_assiste",
+        "plans_et_dessin_technique/vues_3d": "specialite_3d_plans_et_dessin_technique_vues_3d",
+        "solaire_et_groupes/panneaux_solaires": "specialite_3d_solaire_et_groupes_panneaux_solaires",
+        "solaire_et_groupes/batteries_regulateurs": "specialite_3d_solaire_et_groupes_batteries_regulateurs",
+        "solaire_et_groupes/groupes_electrogenes": "specialite_3d_solaire_et_groupes_groupes_electrogenes",
+        "soudure_et_ferronnerie/portails_grilles": "specialite_3d_soudure_et_ferronnerie_portails_grilles",
+        "soudure_et_ferronnerie/portes_fenetres_metal": "specialite_3d_soudure_et_ferronnerie_portes_fenetres_metal",
+        "soudure_et_ferronnerie/reparations_soudure": "specialite_3d_soudure_et_ferronnerie_reparations_soudure",
+        "desinsectisation/cafards_insectes": "specialite_3d_desinsectisation_cafards_insectes",
+        "desinsectisation/rats_souris": "specialite_3d_desinsectisation_rats_souris",
+        "desinsectisation/moustiques": "specialite_3d_desinsectisation_moustiques",
+        "desinsectisation/termites": "specialite_3d_desinsectisation_termites",
+        "tv_antennes_cameras/pose_tv": "specialite_3d_tv_antennes_cameras_pose_tv",
+        "tv_antennes_cameras/antenne_decodeur": "specialite_3d_tv_antennes_cameras_antenne_decodeur",
+        "tv_antennes_cameras/cameras_surveillance": "specialite_3d_tv_antennes_cameras_cameras_surveillance",
+        "tv_antennes_cameras/interphone": "specialite_3d_tv_antennes_cameras_interphone",
+        "vitrerie_et_aluminium/remplacement_vitres": "specialite_3d_vitrerie_et_aluminium_remplacement_vitres",
+        "vitrerie_et_aluminium/menuiserie_aluminium": "specialite_3d_vitrerie_et_aluminium_menuiserie_aluminium",
+        "vitrerie_et_aluminium/miroirs": "specialite_3d_vitrerie_et_aluminium_miroirs",
+        "reparation_telephones/ecran": "specialite_3d_reparation_telephones_ecran",
+        "reparation_telephones/batterie_charge": "specialite_3d_reparation_telephones_batterie_charge",
+        "reparation_telephones/logiciel": "specialite_3d_reparation_telephones_logiciel",
+        "mecanique_auto_moto/vidange_entretien": "specialite_3d_mecanique_auto_moto_vidange_entretien",
+        "mecanique_auto_moto/diagnostic_panne": "specialite_3d_mecanique_auto_moto_diagnostic_panne",
+        "mecanique_auto_moto/batterie_demarrage": "specialite_3d_mecanique_auto_moto_batterie_demarrage",
+        "esthetique_et_ongles/manucure_pedicure": "specialite_3d_esthetique_et_ongles_manucure_pedicure",
+        "esthetique_et_ongles/pose_ongles": "specialite_3d_esthetique_et_ongles_pose_ongles",
+        "esthetique_et_ongles/maquillage": "specialite_3d_esthetique_et_ongles_maquillage",
+        "cuisine_a_domicile/cuisinier_evenement": "specialite_3d_cuisine_a_domicile_cuisinier_evenement",
+        "cuisine_a_domicile/repas_semaine": "specialite_3d_cuisine_a_domicile_repas_semaine",
     ]
 
     static func ressource(service: String, specialite: String?) -> String {
@@ -78,7 +129,7 @@ enum PictogrammesSpecialites {
         if let specialite, let ressource = ressources["\(id)/\(specialite)"] {
             return ressource
         }
-        return Pictogrammes.icons(forCatalogId: id, service: nil)[0]
+        return Pictogrammes.icon(forCatalogId: id, service: nil)
     }
 }
 
@@ -89,6 +140,6 @@ struct SpecialiteTile: View {
     var size: CGFloat = 46
 
     var body: some View {
-        ServiceTile(icons: [PictogrammesSpecialites.ressource(service: service, specialite: specialite)], size: size)
+        ServiceTile(icon: PictogrammesSpecialites.ressource(service: service, specialite: specialite), size: size)
     }
 }

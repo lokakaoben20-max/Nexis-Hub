@@ -33,12 +33,6 @@ struct ServicePickerView: View {
     @State private var compact = false
     @FocusState private var searching: Bool
 
-    /// Le premier tour des pictogrammes ne se joue qu'une fois par appareil.
-    @AppStorage("nexis.tourPictogrammesVu") private var tourSeen = false
-    /// Compteur de tours par service (un changement lance un tour) et
-    /// décalage de départ de chaque carré.
-    @State private var tours: [String: Int] = [:]
-    @State private var delays: [String: Double] = [:]
 
     /// Ce qu'il faut descendre pour ranger la recherche.
     private static let tuckAfter: CGFloat = 24
@@ -108,7 +102,6 @@ struct ServicePickerView: View {
                 if app.capture == "services-search" { query = "fuite" }
                 if app.capture == "services-nomatch" { query = "zzzz" }
                 openResumption()
-                await playTours()
             }
         }
         .presentationDetents([.large])
@@ -195,13 +188,11 @@ struct ServicePickerView: View {
                     let match = specialtyMatch(item)
                     if canRequest {
                         NavigationLink(value: PickerStep.request(item.id)) {
-                            ServiceCell(item: item, match: match, tour: tours[item.id] ?? 0,
-                                        delay: delays[item.id] ?? 0)
+                            ServiceCell(item: item, match: match)
                         }
                         .buttonStyle(.plain)
                     } else {
-                        ServiceCell(item: item, match: match, tour: tours[item.id] ?? 0,
-                                    delay: delays[item.id] ?? 0)
+                        ServiceCell(item: item, match: match)
                     }
                 }
             }
@@ -252,30 +243,6 @@ struct ServicePickerView: View {
         .padding(.bottom, 8)
         .background(Nexis.surface.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { Rectangle().fill(Nexis.line).frame(height: 0.5) }
-    }
-
-    /// La première fois, chaque carré fait un tour de ses objets, l'un après
-    /// l'autre, puis se fixe sur son icône principale. Ensuite, tant que la
-    /// feuille reste ouverte sans recherche, un seul carré refait de temps en
-    /// temps un tour discret. « Réduire les animations » coupe tout (ServiceTile).
-    private func playTours() async {
-        let animated = catalog.filter {
-            Pictogrammes.icons(forCatalogId: $0.id, service: $0.service).count > 1
-        }
-        guard !animated.isEmpty else { return }
-        if !tourSeen {
-            tourSeen = true
-            for (position, item) in animated.enumerated() {
-                delays[item.id] = 1.0 + Double(position) * 0.4
-                tours[item.id, default: 0] += 1
-            }
-        }
-        while !Task.isCancelled {
-            do { try await Task.sleep(for: .seconds(25)) } catch { return }
-            guard query.isEmpty, path.isEmpty, let item = animated.randomElement() else { continue }
-            delays[item.id] = 0
-            tours[item.id, default: 0] += 1
-        }
     }
 
     private var canRequest: Bool { app.has(.requests) }
@@ -364,13 +331,11 @@ private struct ServiceCell: View {
     let item: CatalogService
     /// Spécialité qui correspond à la recherche, montrée sous le nom.
     var match: String? = nil
-    var tour: Int = 0
-    var delay: Double = 0
 
     var body: some View {
         VStack(spacing: 5) {
             // Ronds de 40 points et noms en 9,5 (choix de Ben du 2026-12-26).
-            ServiceTile(item, size: 40, tour: tour, delay: delay)
+            ServiceTile(item, size: 40)
                 .overlay(alignment: .topTrailing) {
                     if item.isNew {
                         Circle().fill(Nexis.danger).frame(width: 9, height: 9)

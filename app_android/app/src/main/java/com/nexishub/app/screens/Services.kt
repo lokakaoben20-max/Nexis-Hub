@@ -1,6 +1,5 @@
 package com.nexishub.app.screens
 
-import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -67,7 +66,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,7 +73,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -95,18 +92,15 @@ import com.nexishub.app.data.CatalogService
 import com.nexishub.app.ui.Illustration
 import com.nexishub.app.ui.IllustrationImage
 import com.nexishub.app.ui.LocalPalette
-import com.nexishub.app.ui.Pictogrammes
 import com.nexishub.app.ui.Nexis
 import com.nexishub.app.ui.PrimaryButton
 import com.nexishub.app.ui.ServiceTile
 import com.nexishub.app.ui.body
 import com.nexishub.app.ui.nexisCard
 import com.nexishub.app.ui.title
-import androidx.core.content.edit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val TOUR_SEEN_KEY = "tourPictogrammesVu"
 
 private sealed interface PickerStep {
     data object Grid : PickerStep
@@ -184,13 +178,8 @@ private fun ServiceGrid(
 ) {
     val app = LocalApp.current
     val p = LocalPalette.current
-    val context = LocalContext.current
     var catalog by remember { mutableStateOf(emptyList<CatalogService>()) }
     var query by remember { mutableStateOf("") }
-    // Compteur de tours par service (un changement lance un tour) et décalage
-    // de départ de chaque carré.
-    val tours = remember { mutableStateMapOf<String, Int>() }
-    val delays = remember { mutableStateMapOf<String, Long>() }
     // Demandes pas encore branchées : le catalogue se regarde seulement, sans
     // rien qui fasse semblant d'envoyer.
     val canRequest = app.has(AppFeature.REQUESTS)
@@ -209,29 +198,6 @@ private fun ServiceGrid(
         // Un service touché dans l'éventail du « × » : sa demande s'ouvre directement.
         (app.resumption as? RequestResumption.Service)?.let { s -> catalog.firstOrNull { it.id == s.id }?.let(onPick) }
         app.resumption = null
-    }
-    // La première fois (une seule fois par appareil), chaque carré fait un tour
-    // de ses objets, l'un après l'autre, puis se fixe. Ensuite, tant que la
-    // feuille reste ouverte sans recherche, un seul carré refait de temps en
-    // temps un tour discret. « Supprimer les animations » coupe tout (ServiceTile).
-    LaunchedEffect(catalog) {
-        val animated = catalog.filter { Pictogrammes.icons(it).size > 1 }
-        if (animated.isEmpty()) return@LaunchedEffect
-        val prefs = context.getSharedPreferences("nexis", Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(TOUR_SEEN_KEY, false)) {
-            prefs.edit { putBoolean(TOUR_SEEN_KEY, true) }
-            animated.forEachIndexed { position, item ->
-                delays[item.id] = 1_000L + position * 400L
-                tours[item.id] = (tours[item.id] ?: 0) + 1
-            }
-        }
-        while (true) {
-            delay(25_000)
-            if (query.isNotBlank()) continue
-            val item = animated.random()
-            delays[item.id] = 0L
-            tours[item.id] = (tours[item.id] ?: 0) + 1
-        }
     }
     val needle = query.trim()
     // La spécialité qui a fait trouver un service, quand ce n'est pas son nom :
@@ -346,7 +312,7 @@ private fun ServiceGrid(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEach { item ->
                                 ServiceCell(
-                                    item, tours[item.id] ?: 0, delays[item.id] ?: 0L,
+                                    item,
                                     if (canRequest) ({ onPick(item) }) else null,
                                     match = specialtyMatch(item), modifier = Modifier.weight(1f),
                                 )
@@ -428,7 +394,7 @@ private fun KeptCard(kept: KeptRequest, onResume: () -> Unit, onDelete: () -> Un
 
 @Composable
 private fun ServiceCell(
-    item: CatalogService, tour: Int, delayMs: Long, onClick: (() -> Unit)?, match: String? = null,
+    item: CatalogService, onClick: (() -> Unit)?, match: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val app = LocalApp.current
@@ -446,7 +412,7 @@ private fun ServiceCell(
     ) {
         // Ronds de 40 dp et noms en 9,5 (choix de Ben du 2026-12-26).
         Box {
-            ServiceTile(item, 40.dp, tour, delayMs)
+            ServiceTile(item, 40.dp)
             if (item.isNew) {
                 Box(
                     Modifier.align(Alignment.TopEnd).size(9.dp)

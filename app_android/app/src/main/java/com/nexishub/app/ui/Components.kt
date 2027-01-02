@@ -1,6 +1,7 @@
 package com.nexishub.app.ui
 
 import android.provider.Settings
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -91,10 +92,10 @@ import java.time.format.DateTimeFormatter
 
 /** Pastille ronde du service : le pictogramme 3D, détouré, dans un
  * rond (bleu doux par défaut, blanc sur les pastilles de l'accueil ; choix
- * de Ben du 2026-12-26). Un changement de tour déclenche le défilement des
- * pictogrammes du service et le retour à l'icône principale. */
+ * de Ben du 2026-12-26). Une seule icône, qui ne change ni ne défile
+ * (décision de Ben du 2027-01-02). */
 @Composable
-fun ServiceTile(icons: List<Int>, size: Dp = 46.dp, tour: Int = 0, delayMs: Long = 0, fill: Color = Color.Unspecified) {
+fun ServiceTile(@DrawableRes icon: Int, size: Dp = 46.dp, fill: Color = Color.Unspecified) {
     val p = LocalPalette.current
     // En sombre, un rond clair garde au pictogramme bleu tout son contraste.
     val round = if (fill != Color.Unspecified) fill
@@ -103,7 +104,7 @@ fun ServiceTile(icons: List<Int>, size: Dp = 46.dp, tour: Int = 0, delayMs: Long
         Modifier.size(size).clip(CircleShape).background(round).clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
-        ServicePictogram(icons, size * PICTO_IN_ROUND, tour, delayMs)
+        Image(painterResource(icon), contentDescription = null, modifier = Modifier.size(size * PICTO_IN_ROUND))
     }
 }
 
@@ -114,56 +115,17 @@ const val PICTO_IN_ROUND = 0.62f
 val ROUND_DARK = Color(0xFFD9EAFE)
 
 @Composable
-private fun ServicePictogram(icons: List<Int>, size: Dp, tour: Int, delayMs: Long) {
-    val reduceMotion = rememberReduceMotion()
-    var index by remember(icons) { mutableIntStateOf(0) }
-    LaunchedEffect(tour, icons, reduceMotion) {
-        if (tour == 0 || icons.size < 2 || reduceMotion) return@LaunchedEffect
-        try {
-            delay(delayMs)
-            for (next in 1 until icons.size) {
-                index = next
-                delay(TOUR_STEP_MS)
-            }
-        } finally {
-            // Feuille fermée pendant le tour : on revient à l'icône principale.
-            index = 0
-        }
-    }
-    val currentIcon = icons.getOrNull(if (reduceMotion) 0 else index) ?: Pictogrammes.fallback.first()
-    val modifier = Modifier.size(size).clearAndSetSemantics { }
-    if (reduceMotion) {
-        Image(painterResource(currentIcon), contentDescription = null, modifier = modifier)
-    } else {
-        AnimatedContent(
-            targetState = currentIcon,
-            modifier = modifier,
-            transitionSpec = {
-                (fadeIn(tween(840)) + scaleIn(tween(840), initialScale = 0.6f)) togetherWith
-                    (fadeOut(tween(840)) + scaleOut(tween(840), targetScale = 1.25f))
-            },
-            label = "pictogramme",
-        ) { shown ->
-            Image(painterResource(shown), contentDescription = null, modifier = Modifier.size(size))
-        }
-    }
-}
-
-/** Durée d'affichage de chaque objet pendant le tour. */
-const val TOUR_STEP_MS = 3_500L
-
-@Composable
-fun ServiceTile(item: CatalogService, size: Dp = 46.dp, tour: Int = 0, delayMs: Long = 0, fill: Color = Color.Unspecified) =
-    ServiceTile(Pictogrammes.icons(item), size, tour, delayMs, fill)
+fun ServiceTile(item: CatalogService, size: Dp = 46.dp, fill: Color = Color.Unspecified) =
+    ServiceTile(Pictogrammes.icon(item), size, fill)
 
 @Composable
 fun ServiceTile(mission: Mission, size: Dp = 46.dp) {
     val item = mission.catalogService
-    if (item != null) ServiceTile(item, size) else ServiceTile(Pictogrammes.icons(mission.service), size)
+    if (item != null) ServiceTile(item, size) else ServiceTile(Pictogrammes.icon(mission.service), size)
 }
 
 @Composable
-fun ServiceTile(service: Service, size: Dp = 46.dp) = ServiceTile(Pictogrammes.icons(service), size)
+fun ServiceTile(service: Service, size: Dp = 46.dp) = ServiceTile(Pictogrammes.icon(service), size)
 
 /** « Supprimer les animations » d'Android : les pictogrammes restent fixes. */
 @Composable

@@ -5,6 +5,8 @@
 - chaque icône de icones.json existe côté Android (drawable-nodpi) et côté
   iOS (<catalogue>/<nom>.imageset), avec le même PNG carré et transparent ;
 - aucune image service_3d_, specialite_3d_ ou parcours_3d_ en trop ;
+- jamais deux fois la même image : une icône par service, par spécialité et
+  par étape (décision de Ben du 2 janvier 2027) ;
 - chaque pictogramme nommé dans le code des apps existe.
 icones.json est écrit par rendre.py à chaque rendu.
 """
@@ -41,6 +43,7 @@ def erreurs() -> list[str]:
     manifeste = json.loads((ICI / "icones.json").read_text(encoding="utf-8"))
     cote, noms = manifeste["taille"], manifeste["icones"]
     fautes = []
+    vues: dict[bytes, str] = {}
     for nom in noms:
         android, catalogue = destinations(nom)
         ios = catalogue / f"{nom}.imageset" / "icone.png"
@@ -48,6 +51,9 @@ def erreurs() -> list[str]:
             fautes.append(f"{nom} : image absente d'une des apps")
             continue
         contenu = android.read_bytes()
+        if contenu in vues:
+            fautes.append(f"{nom} : même image que {vues[contenu]}")
+        vues.setdefault(contenu, nom)
         if ios.read_bytes() != contenu:
             fautes.append(f"{nom} : image différente entre Android et iOS")
         if _taille_png(contenu) != (cote, cote, 6):

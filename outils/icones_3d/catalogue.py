@@ -1,11 +1,12 @@
 """Registre des pictogrammes 3D et de l'endroit où chacun s'écrit dans les apps.
 
 Familles :
-  service_3d_<service>_<objet>     -> iOS Pictogrammes.xcassets
+  service_3d_<service>              -> iOS Pictogrammes.xcassets
   specialite_3d_<service>_<code>   -> iOS PictogrammesSpecialites.xcassets
   parcours_3d_<nom>                -> iOS Pictogrammes.xcassets
 Chaque fichier d'icônes (services.py, specialites.py, parcours.py) remplit
-ICONES avec le décorateur @icone.
+ICONES avec le décorateur @icone, ou SEULES avec seule() pour montrer un
+objet d'objets.py. Une icône = un seul objet (décision de Ben du 2 janvier 2027).
 """
 from __future__ import annotations
 
@@ -22,8 +23,8 @@ FAMILLES = {
 }
 
 ICONES: dict = {}    # nom exporté -> fonction qui renvoie une Scene
-OUTILS: dict = {}    # objets seulement utilisés dans les assemblages
-DUOS: dict = {}      # nom exporté -> (objet principal, objet en médaillon ou None)
+OUTILS: dict = {}    # objets nommés, rendus seulement par seule()
+SEULES: dict = {}    # nom exporté -> objet de OUTILS ou de ICONES qu'il montre
 
 
 def icone(nom: str):
@@ -38,7 +39,7 @@ def icone(nom: str):
 def _verifier_nom(nom):
     if not any(nom.startswith(p) for p in FAMILLES):
         raise ValueError(f"{nom} : famille inconnue")
-    if nom in ICONES or nom in DUOS:
+    if nom in ICONES or nom in SEULES:
         raise ValueError(f"{nom} : déjà défini")
 
 
@@ -52,12 +53,11 @@ def outil(nom: str):
     return deco
 
 
-def duo(nom: str, principal: str, second: str | None = None):
-    """Icône faite d'un objet principal et, en médaillon en bas à droite,
-    d'un second objet plus petit (l'outil ou le geste de la spécialité).
-    principal et second : un nom d'ICONES ou d'OUTILS."""
+def seule(nom: str, objet: str):
+    """Icône qui montre un seul objet déjà modelé (un nom d'OUTILS ou
+    d'ICONES), seul et centré : jamais de médaillon ni d'assemblage."""
     _verifier_nom(nom)
-    DUOS[nom] = (principal, second)
+    SEULES[nom] = objet
 
 
 def fabrique(ref: str):
@@ -69,7 +69,7 @@ def fabrique(ref: str):
 
 
 def tous():
-    return sorted(ICONES) + sorted(DUOS)
+    return sorted(ICONES) + sorted(SEULES)
 
 
 def destinations(nom: str):
@@ -80,6 +80,7 @@ def destinations(nom: str):
 
 
 def charger():
+    import objets  # noqa: F401
     import parcours  # noqa: F401
     import services  # noqa: F401
     import specialites  # noqa: F401

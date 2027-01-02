@@ -1,7 +1,7 @@
 """Pictogrammes 3D du parcours de demande (lieu, mode, étapes)."""
 import math
 
-from catalogue import duo, icone, outil
+from catalogue import OUTILS, icone, outil, seule
 from volume import Scene, cercle, rect  # noqa: F401
 
 P = "parcours_3d_"
@@ -9,14 +9,16 @@ P = "parcours_3d_"
 
 @icone(P + "sur_place")
 def _():
+    """Boîte à outils : le prestataire vient faire le travail sur place."""
     s = Scene("face")
-    s.pave(0.9, 2.2, 0.2, (0.45, 0.1, 0), c="D", r=0.06)
-    s.plaque([(0.0, -1.1), (0.9, -0.95), (0.9, 0.95), (0.0, 1.1)], 0.16, (0.0, -0.08, 0), c="B", biseau=0.04)
-    s.boule(0.08, (0.75, -0.2, 0.0), c="W")
-    s.boule(0.28, (-0.75, -0.1, 0.55), c="M")
-    s.baton((-0.75, -0.1, 0.0), (-0.75, -0.1, -0.35), 0.28, "M")
-    s.baton((-0.85, -0.1, -0.5), (-0.85, -0.1, -1.05), 0.1, "M")
-    s.baton((-0.65, -0.1, -0.5), (-0.65, -0.1, -1.05), 0.1, "M")
+    s.pave(2.1, 1.2, 0.9, (0, 0, -0.35), c="D", r=0.14)
+    s.pave(2.12, 0.12, 0.92, (0, 0, 0.1), c="B", r=0.04)
+    s.pave(0.4, 0.22, 0.1, (0, -0.47, 0.1), c="S", r=0.05)
+    s.tore(0.45, 0.09, (0, 0, 0.3), (90, 0, 0), "B", arc=180)
+    s.baton((-0.45, 0, 0.3), (-0.45, 0, 0.25), 0.09, "B")
+    s.baton((0.45, 0, 0.3), (0.45, 0, 0.25), 0.09, "B")
+    s.baton((-0.7, 0.1, 0.35), (-0.2, 0.1, 0.75), 0.07, "M")       # manche de clé qui dépasse
+    s.pave(0.3, 0.2, 0.3, (0.55, 0.1, 0.45), rot=(0, 20, 0), c="M", r=0.06)
     return s
 
 
@@ -56,16 +58,19 @@ def _():
 
 @icone(P + "bureau")
 def _():
-    s = Scene("profil")
-    s.pave(2.0, 0.9, 0.12, (0.2, 0, 0.0), c="D", r=0.04)
-    for x in (-0.65, 1.05):
-        s.baton((x, -0.3, -0.05), (x, -0.3, -0.9), 0.06, "D")
-        s.baton((x, 0.3, -0.05), (x, 0.3, -0.9), 0.06, "D")
-    s.pave(0.8, 0.08, 0.55, (0.6, 0.2, 0.45), c="B", r=0.05)
-    s.pave(0.7, 0.02, 0.45, (0.6, 0.15, 0.45), c="S", r=0.03)
-    s.pave(0.6, 0.55, 0.12, (-0.75, -0.6, -0.35), c="M", r=0.05)
-    s.pave(0.6, 0.12, 0.6, (-0.75, -0.35, 0.0), c="M", r=0.05)
-    s.baton((-0.75, -0.6, -0.4), (-0.75, -0.6, -0.95), 0.05, "D")
+    """Bureau de travail : table, écran et chaise."""
+    s = Scene("dessus")
+    s.pave(2.2, 0.16, 1.0, (0, 0, -0.1), c="D", r=0.05)           # plateau
+    for x in (-0.95, 0.95):
+        s.pave(0.12, 0.9, 0.9, (x, 0, -0.6), c="D", r=0.04)
+    s.pave(1.1, 0.7, 0.08, (0.15, 0.25, 0.42), c="B", r=0.06)      # écran
+    s.pave(0.95, 0.56, 0.02, (0.15, 0.2, 0.43), c="S", r=0.04)
+    s.baton((0.15, 0.3, 0.05), (0.15, 0.3, 0.1), 0.08, "B")
+    s.pave(0.5, 0.1, 0.25, (0.15, 0.3, 0.0), c="B", r=0.04)
+    s.pave(0.7, 0.08, 0.2, (-0.55, -0.15, 0.01), c="L", r=0.03)    # clavier
+    s.pave(0.6, 0.6, 0.12, (-0.2, -0.95, -0.45), c="M", r=0.06)    # chaise
+    s.pave(0.6, 0.12, 0.6, (-0.2, -1.22, -0.1), c="M", r=0.06)
+    s.baton((-0.2, -0.95, -0.5), (-0.2, -0.95, -1.0), 0.05, "B")
     return s
 
 
@@ -153,6 +158,27 @@ def _():
     return s
 
 
-duo(P + "autre_specialite", "fiche", "plus")
-duo(P + "decrire", "carte_bulle", "service_3d_redaction_et_correction_stylo_plume")
-duo(P + "photos", "image", "plus")
+def _plus(s, x, z, y=-0.4, r=0.42):
+    """Rond « + » posé devant l'objet, dans la même scène."""
+    s.cyl(r, 0.22, (x, y, z), (90, 0, 0), "M", 0.08)
+    s.baton((x - r * 0.5, y - 0.13, z), (x + r * 0.5, y - 0.13, z), r * 0.13, "W")
+    s.baton((x, y - 0.13, z - r * 0.5), (x, y - 0.13, z + r * 0.5), r * 0.13, "W")
+
+
+@icone(P + "autre_specialite")
+def _():
+    """Fiches de spécialité et un « + » : une autre spécialité."""
+    s = OUTILS["fiche"]()
+    _plus(s, 0.75, -0.55)
+    return s
+
+
+@icone(P + "photos")
+def _():
+    """Une photo et un « + » : ajouter des photos."""
+    s = OUTILS["image"]()
+    _plus(s, 0.85, -0.7)
+    return s
+
+
+seule(P + "decrire", "carte_bulle")

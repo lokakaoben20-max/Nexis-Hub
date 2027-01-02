@@ -37,6 +37,9 @@ VUES = {
     "profil": (0.75, -1.0, 0.40),   # objets longs vus de trois quarts
 }
 
+POLICE = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+POLICE_CJK = "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"
+
 RES = 512
 ECHANTILLONS = 96
 
@@ -190,6 +193,32 @@ class Scene:
             return self._pose(o, None, 0)
         self._pose(o, c, 0)
         o["arrondi"] = biseau
+        return o
+
+    def texte(self, chaine, taille=1.0, ep=0.12, loc=(0, 0, 0), rot=(0, 0, 0), c="W", police=None, biseau=0.015):
+        """Lettres en relief, posées dans le plan X, Z, face à la caméra.
+        police : fichier de police (DejaVu Sans Bold par défaut)."""
+        cu = bpy.data.curves.new("texte", "FONT")
+        cu.body = chaine
+        cu.font = bpy.data.fonts.load(police or POLICE)
+        cu.size = taille
+        cu.align_x = "CENTER"
+        cu.align_y = "CENTER"
+        cu.extrude = ep / 2
+        cu.bevel_depth = biseau
+        cu.bevel_resolution = 4
+        cu.resolution_u = 12
+        tmp = bpy.data.objects.new("tmp", cu)
+        self.sc.collection.objects.link(tmp)
+        dg = bpy.context.evaluated_depsgraph_get()
+        me = bpy.data.meshes.new_from_object(tmp.evaluated_get(dg))
+        bpy.data.objects.remove(tmp)
+        me.transform(Matrix.Rotation(math.pi / 2, 4, "X"))
+        o = bpy.data.objects.new("texte", me)
+        self.sc.collection.objects.link(o)
+        o.location = loc
+        o.rotation_euler = _rad(rot)
+        o.data.materials.append(self.m(c))
         return o
 
     def baton(self, p0, p1, r, c="M"):

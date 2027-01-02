@@ -203,18 +203,13 @@ struct WideLabel: View {
 
 // MARK: - Services
 
-/// Pastille ronde du service : le pictogramme bicolore, sans carré, dans un
-/// rond (bleu doux par défaut, blanc sur les pastilles de l'accueil ; choix
-/// de Ben du 2026-12-26). Un changement de `tour` déclenche le défilement
-/// des pictogrammes du service et le retour à l'icône principale.
+/// Pastille ronde du service : le pictogramme 3D, détouré, dans un rond
+/// (bleu doux par défaut, blanc sur les pastilles de l'accueil ; choix de Ben
+/// du 2026-12-26). Une seule icône, qui ne change ni ne défile (décision de
+/// Ben du 2027-01-02).
 struct ServiceTile: View {
-    /// Icône principale d'abord, puis les objets du tour.
-    let icons: [String]
+    let icon: String
     var size: CGFloat = 46
-    /// Change pour lancer un tour ; 0 = jamais.
-    var tour: Int = 0
-    /// Attente avant le premier changement (décalage d'un carré à l'autre).
-    var delay: Double = 0
     /// Couleur du rond ; `nil` = bleu doux.
     var fill: Color? = nil
 
@@ -225,74 +220,35 @@ struct ServiceTile: View {
     /// qui garde au pictogramme bleu tout son contraste.
     static let roundDark = Color(hex: 0xD9EAFE)
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
-    @State private var index = 0
-
-    /// Durée d'affichage de chaque objet pendant le tour.
-    static let step: Duration = .milliseconds(3500)
-
-    private struct AnimationRequest: Equatable {
-        let tour: Int
-        let icons: [String]
-        let reduceMotion: Bool
-    }
 
     var body: some View {
-        let currentIcon = !reduceMotion && icons.indices.contains(index)
-            ? icons[index]
-            : (icons.first ?? Pictogrammes.fallback[0])
-
-        let tile = Image(currentIcon)
+        Image(icon)
             .resizable()
             .renderingMode(.original)
             .scaledToFit()
             .frame(width: size * Self.pictoInRound, height: size * Self.pictoInRound)
-            .id(currentIcon)
-
-        ZStack {
-            if reduceMotion {
-                tile
-            } else {
-                tile.transition(.blurReplace)
-            }
-        }
-        .animation(reduceMotion ? nil : .smooth(duration: 0.84), value: currentIcon)
-        .frame(width: size, height: size)
-        .background(fill ?? (scheme == .dark ? Self.roundDark : Nexis.brand.opacity(0.12)), in: Circle())
-        .accessibilityHidden(true)
-        .task(id: AnimationRequest(tour: tour, icons: icons, reduceMotion: reduceMotion)) {
-            guard tour > 0, icons.count > 1, !reduceMotion else { return }
-            do {
-                try await Task.sleep(for: .seconds(delay))
-                for next in icons.indices.dropFirst() {
-                    index = next
-                    try await Task.sleep(for: Self.step)
-                }
-            } catch {
-                // Feuille fermée pendant le tour : on revient à l'icône principale.
-            }
-            index = 0
-        }
+            .frame(width: size, height: size)
+            .background(fill ?? (scheme == .dark ? Self.roundDark : Nexis.brand.opacity(0.12)), in: Circle())
+            .accessibilityHidden(true)
     }
 }
 
 extension ServiceTile {
-    init(_ item: CatalogService, size: CGFloat = 46, tour: Int = 0, delay: Double = 0, fill: Color? = nil) {
-        self.init(icons: Pictogrammes.icons(forCatalogId: item.id, service: item.service),
-                  size: size, tour: tour, delay: delay, fill: fill)
+    init(_ item: CatalogService, size: CGFloat = 46, fill: Color? = nil) {
+        self.init(icon: Pictogrammes.icon(forCatalogId: item.id, service: item.service), size: size, fill: fill)
     }
 
     init(_ mission: Mission, size: CGFloat = 46) {
         if let item = mission.catalogService {
             self.init(item, size: size)
         } else {
-            self.init(icons: Pictogrammes.icons(for: mission.service), size: size)
+            self.init(icon: Pictogrammes.icon(for: mission.service), size: size)
         }
     }
 
     init(_ service: Service, size: CGFloat = 46) {
-        self.init(icons: Pictogrammes.icons(for: service), size: size)
+        self.init(icon: Pictogrammes.icon(for: service), size: size)
     }
 }
 

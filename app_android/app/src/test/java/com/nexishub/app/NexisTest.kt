@@ -147,20 +147,18 @@ class DemoRepositoryTest {
 
 class PictogrammesTest {
     @Test
-    fun everyServiceHasAMainPictogram() {
+    fun everyServiceHasItsOwnPictogram() {
+        val pictogrammes = com.nexishub.app.ui.Pictogrammes
         for (service in com.nexishub.app.data.Service.entries) {
-            assertTrue("$service sans pictogramme", com.nexishub.app.ui.Pictogrammes.icons(service).isNotEmpty())
+            assertTrue("$service sans pictogramme", pictogrammes.byService.containsKey(service.name.lowercase()))
         }
+        // Une icône par service, jamais la même pour deux services.
+        assertEquals(pictogrammes.byService.size, pictogrammes.byService.values.distinct().size)
     }
 
     @Test
     fun loaderShowsTenDistinctServiceIcons() {
         assertEquals(10, com.nexishub.app.ui.LOADER_ICONS.distinct().size)
-    }
-
-    @Test
-    fun otherServiceStaysStill() {
-        assertEquals(1, com.nexishub.app.ui.Pictogrammes.icons(com.nexishub.app.data.Service.AUTRE).size)
     }
 }
 

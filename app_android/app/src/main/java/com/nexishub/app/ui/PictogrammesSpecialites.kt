@@ -6,7 +6,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nexishub.app.R
 
-/** Associe des codes du catalogue à une ressource locale, sans utiliser le libellé. */
+/** Associe chaque code du catalogue à son icône 3D (un seul objet par spécialité,
+ * décision de Ben du 2027-01-02), sans utiliser le libellé. */
 object PictogrammesSpecialites {
     val ressources: Map<String, Int> = mapOf(
         "plomberie/fuites" to R.drawable.specialite_3d_plomberie_fuites,
@@ -77,19 +78,69 @@ object PictogrammesSpecialites {
         "montage_et_petites_reparations/portes_poignees" to R.drawable.specialite_3d_montage_et_petites_reparations_portes_poignees,
         "electromenager/machines_laver" to R.drawable.specialite_3d_electromenager_machines_laver,
         "electromenager/refrigerateurs" to R.drawable.specialite_3d_electromenager_refrigerateurs,
+        "reseaux_sociaux/animation_pages" to R.drawable.specialite_3d_reseaux_sociaux_animation_pages,
+        "reseaux_sociaux/creation_publications" to R.drawable.specialite_3d_reseaux_sociaux_creation_publications,
+        "reseaux_sociaux/publicite_en_ligne" to R.drawable.specialite_3d_reseaux_sociaux_publicite_en_ligne,
+        "reseaux_sociaux/strategie_communication" to R.drawable.specialite_3d_reseaux_sociaux_strategie_communication,
+        "assistance_virtuelle/saisie_donnees" to R.drawable.specialite_3d_assistance_virtuelle_saisie_donnees,
+        "assistance_virtuelle/emails_agenda" to R.drawable.specialite_3d_assistance_virtuelle_emails_agenda,
+        "assistance_virtuelle/transcription" to R.drawable.specialite_3d_assistance_virtuelle_transcription,
+        "assistance_virtuelle/recherches_en_ligne" to R.drawable.specialite_3d_assistance_virtuelle_recherches_en_ligne,
+        "traduction/documents" to R.drawable.specialite_3d_traduction_documents,
+        "traduction/sites_applications" to R.drawable.specialite_3d_traduction_sites_applications,
+        "traduction/interpretariat_video" to R.drawable.specialite_3d_traduction_interpretariat_video,
+        "comptabilite/tenue_comptes" to R.drawable.specialite_3d_comptabilite_tenue_comptes,
+        "comptabilite/paie" to R.drawable.specialite_3d_comptabilite_paie,
+        "comptabilite/declarations_fiscales" to R.drawable.specialite_3d_comptabilite_declarations_fiscales,
+        "comptabilite/etats_financiers" to R.drawable.specialite_3d_comptabilite_etats_financiers,
+        "cours_en_ligne/soutien_scolaire" to R.drawable.specialite_3d_cours_en_ligne_soutien_scolaire,
+        "cours_en_ligne/preparation_exetat" to R.drawable.specialite_3d_cours_en_ligne_preparation_exetat,
+        "cours_en_ligne/langues" to R.drawable.specialite_3d_cours_en_ligne_langues,
+        "cours_en_ligne/informatique_base" to R.drawable.specialite_3d_cours_en_ligne_informatique_base,
+        "plans_et_dessin_technique/plans_maison" to R.drawable.specialite_3d_plans_et_dessin_technique_plans_maison,
+        "plans_et_dessin_technique/dessin_assiste" to R.drawable.specialite_3d_plans_et_dessin_technique_dessin_assiste,
+        "plans_et_dessin_technique/vues_3d" to R.drawable.specialite_3d_plans_et_dessin_technique_vues_3d,
+        "solaire_et_groupes/panneaux_solaires" to R.drawable.specialite_3d_solaire_et_groupes_panneaux_solaires,
+        "solaire_et_groupes/batteries_regulateurs" to R.drawable.specialite_3d_solaire_et_groupes_batteries_regulateurs,
+        "solaire_et_groupes/groupes_electrogenes" to R.drawable.specialite_3d_solaire_et_groupes_groupes_electrogenes,
+        "soudure_et_ferronnerie/portails_grilles" to R.drawable.specialite_3d_soudure_et_ferronnerie_portails_grilles,
+        "soudure_et_ferronnerie/portes_fenetres_metal" to R.drawable.specialite_3d_soudure_et_ferronnerie_portes_fenetres_metal,
+        "soudure_et_ferronnerie/reparations_soudure" to R.drawable.specialite_3d_soudure_et_ferronnerie_reparations_soudure,
+        "desinsectisation/cafards_insectes" to R.drawable.specialite_3d_desinsectisation_cafards_insectes,
+        "desinsectisation/rats_souris" to R.drawable.specialite_3d_desinsectisation_rats_souris,
+        "desinsectisation/moustiques" to R.drawable.specialite_3d_desinsectisation_moustiques,
+        "desinsectisation/termites" to R.drawable.specialite_3d_desinsectisation_termites,
+        "tv_antennes_cameras/pose_tv" to R.drawable.specialite_3d_tv_antennes_cameras_pose_tv,
+        "tv_antennes_cameras/antenne_decodeur" to R.drawable.specialite_3d_tv_antennes_cameras_antenne_decodeur,
+        "tv_antennes_cameras/cameras_surveillance" to R.drawable.specialite_3d_tv_antennes_cameras_cameras_surveillance,
+        "tv_antennes_cameras/interphone" to R.drawable.specialite_3d_tv_antennes_cameras_interphone,
+        "vitrerie_et_aluminium/remplacement_vitres" to R.drawable.specialite_3d_vitrerie_et_aluminium_remplacement_vitres,
+        "vitrerie_et_aluminium/menuiserie_aluminium" to R.drawable.specialite_3d_vitrerie_et_aluminium_menuiserie_aluminium,
+        "vitrerie_et_aluminium/miroirs" to R.drawable.specialite_3d_vitrerie_et_aluminium_miroirs,
+        "reparation_telephones/ecran" to R.drawable.specialite_3d_reparation_telephones_ecran,
+        "reparation_telephones/batterie_charge" to R.drawable.specialite_3d_reparation_telephones_batterie_charge,
+        "reparation_telephones/logiciel" to R.drawable.specialite_3d_reparation_telephones_logiciel,
+        "mecanique_auto_moto/vidange_entretien" to R.drawable.specialite_3d_mecanique_auto_moto_vidange_entretien,
+        "mecanique_auto_moto/diagnostic_panne" to R.drawable.specialite_3d_mecanique_auto_moto_diagnostic_panne,
+        "mecanique_auto_moto/batterie_demarrage" to R.drawable.specialite_3d_mecanique_auto_moto_batterie_demarrage,
+        "esthetique_et_ongles/manucure_pedicure" to R.drawable.specialite_3d_esthetique_et_ongles_manucure_pedicure,
+        "esthetique_et_ongles/pose_ongles" to R.drawable.specialite_3d_esthetique_et_ongles_pose_ongles,
+        "esthetique_et_ongles/maquillage" to R.drawable.specialite_3d_esthetique_et_ongles_maquillage,
+        "cuisine_a_domicile/cuisinier_evenement" to R.drawable.specialite_3d_cuisine_a_domicile_cuisinier_evenement,
+        "cuisine_a_domicile/repas_semaine" to R.drawable.specialite_3d_cuisine_a_domicile_repas_semaine,
     )
 
     @DrawableRes
     fun ressource(service: String, specialite: String?): Int {
         val id = service.removePrefix("service_")
         return specialite?.let { ressources["$id/$it"] }
-            ?: Pictogrammes.byService[id]?.firstOrNull()
-            ?: Pictogrammes.fallback.first()
+            ?: Pictogrammes.byService[id]
+            ?: Pictogrammes.fallback
     }
 }
 
 /** Tenir le libellé visible à côté de l'icône ; TalkBack lit le libellé. */
 @Composable
 fun SpecialiteTile(service: String, specialite: String?, size: Dp = 46.dp) {
-    ServiceTile(listOf(PictogrammesSpecialites.ressource(service, specialite)), size)
+    ServiceTile(PictogrammesSpecialites.ressource(service, specialite), size)
 }

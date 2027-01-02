@@ -142,15 +142,13 @@ final class PictogrammesTests: XCTestCase {
     func testEveryServiceHasItsPictogramsInTheAppBundle() {
         let bundle = Bundle(for: NexisHub.AppModel.self)
         for service in Service.allCases {
-            let icons = Pictogrammes.icons(for: service)
-            XCTAssertFalse(icons.isEmpty, "\(service) sans pictogramme")
-            for name in icons {
-                XCTAssertNotNil(UIImage(named: name, in: bundle, with: nil), "\(name) absent du catalogue")
-            }
+            XCTAssertNotNil(Pictogrammes.byService[service.rawValue], "\(service) sans pictogramme")
         }
-        for name in Pictogrammes.byService.values.flatMap({ $0 }) {
+        for name in Pictogrammes.byService.values {
             XCTAssertNotNil(UIImage(named: name, in: bundle, with: nil), "\(name) absent du catalogue")
         }
+        // Une icône par service, jamais la même pour deux services.
+        XCTAssertEqual(Set(Pictogrammes.byService.values).count, Pictogrammes.byService.count)
     }
 
     /// Bienvenue et N validé : les logos en couleur, le son de validation et
@@ -183,10 +181,6 @@ final class PictogrammesTests: XCTestCase {
             XCTAssertNotNil(UIImage(named: name, in: bundle, with: nil), "\(name) absent du catalogue")
         }
         XCTAssertNotNil(UIImage(named: "LogoBlanc", in: bundle, with: nil), "logo écrit absent")
-    }
-
-    func testOtherServiceStaysStill() {
-        XCTAssertEqual(Pictogrammes.icons(for: .autre).count, 1)
     }
 }
 
