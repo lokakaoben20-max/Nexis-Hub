@@ -468,6 +468,12 @@ class ServerRepository(
             "redaction_et_correction" to 0xFF7A3E9DL,
             "creation_web" to 0xFF0B6E99L,
             "montage_et_sous_titrage" to 0xFFB83280L,
+            "reseaux_sociaux" to 0xFFC2410CL,
+            "assistance_virtuelle" to 0xFF1F7A5CL,
+            "traduction" to 0xFF5B4BC4L,
+            "comptabilite" to 0xFF2F6B3AL,
+            "cours_en_ligne" to 0xFFA3366BL,
+            "plans_et_dessin_technique" to 0xFF1D5F8CL,
         )
 
         fun catalogService(item: JSONObject, specialties: JSONArray?): CatalogService {

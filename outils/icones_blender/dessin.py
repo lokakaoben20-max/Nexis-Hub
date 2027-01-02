@@ -3,8 +3,8 @@ pictogrammes 2D bicolores des services, au format des icônes existantes :
 192x192 RGBA, carré bleu clair arrondi, pictogramme bleu foncé + bleu vif."""
 import math
 
-import bmesh
-import bpy
+import bpy  # bmesh n'existe qu'une fois bpy chargé
+import bmesh  # noqa: I001
 
 def srgb_lin(c):
     c = c / 255

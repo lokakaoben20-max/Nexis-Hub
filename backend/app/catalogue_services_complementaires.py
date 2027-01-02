@@ -45,7 +45,20 @@ def appliquer(connection) -> None:
     """Ajoute les 8 services avant « Autre service ». Rejouable : une
     deuxième fois ne change rien. Refuse un service déjà présent avec
     d'autres valeurs plutôt que de l'écraser."""
-    for key, name_fr, name_ln, name_en, category, icon in SERVICES:
+    ajouter_avant_autre(connection, SERVICES)
+
+
+def revenir(connection) -> None:
+    """Retire les 8 services. Refuse si l'un d'eux sert déjà (spécialité,
+    prestataire, demande, mission…) : rien n'est perdu en silence."""
+    retirer(connection, SERVICES)
+
+
+def ajouter_avant_autre(connection, services) -> None:
+    """Ajoute `services` (même forme que SERVICES) juste avant « Autre
+    service », dans leur ordre. Sert aussi aux ajouts suivants du catalogue."""
+    cles = tuple(service[0] for service in services)
+    for key, name_fr, name_ln, name_en, category, icon in services:
         existing = connection.execute(
             sa.text(
                 "SELECT name_fr, name_ln, name_en, category, icon_emoji, module FROM services WHERE key = :key"
@@ -57,12 +70,12 @@ def appliquer(connection) -> None:
     ordre = _ordre_actuel(connection)
     if AUTRE not in ordre:
         raise RuntimeError(f"{AUTRE} absent du catalogue")
-    nouveaux = [key for key in CLES if key not in ordre]
-    sans_autre = [key for key in ordre if key != AUTRE and key not in CLES]
-    final = sans_autre + list(CLES) + [AUTRE]
+    nouveaux = [key for key in cles if key not in ordre]
+    sans_autre = [key for key in ordre if key != AUTRE and key not in cles]
+    final = sans_autre + list(cles) + [AUTRE]
     # Positions uniques : on décale d'abord, puis on écrit l'ordre final.
     connection.execute(sa.text("UPDATE services SET position = position + :d"), {"d": _DECALAGE})
-    for key, name_fr, name_ln, name_en, category, icon in SERVICES:
+    for key, name_fr, name_ln, name_en, category, icon in services:
         if key not in nouveaux:
             continue
         connection.execute(
@@ -80,9 +93,10 @@ def appliquer(connection) -> None:
     _ranger(connection, final)
 
 
-def revenir(connection) -> None:
-    """Retire les 8 services. Refuse si l'un d'eux sert déjà (spécialité,
+def retirer(connection, services) -> None:
+    """Retire `services`. Refuse si l'un d'eux sert déjà (spécialité,
     prestataire, demande, mission…) : rien n'est perdu en silence."""
+    cles = [service[0] for service in services]
     inspector = sa.inspect(connection)
     for table in inspector.get_table_names():
         for column in inspector.get_columns(table):
@@ -94,13 +108,13 @@ def revenir(connection) -> None:
                 sa.text(f'SELECT COUNT(*) FROM "{table}" WHERE "{column["name"]}" IN :keys').bindparams(
                     sa.bindparam("keys", expanding=True)
                 ),
-                {"keys": list(CLES)},
+                {"keys": cles},
             ).scalar_one()
             if used:
                 raise RuntimeError(f"retour impossible : {used} ligne(s) de {table} utilisent un service ajouté")
     connection.execute(
         sa.text("DELETE FROM services WHERE key IN :keys").bindparams(sa.bindparam("keys", expanding=True)),
-        {"keys": list(CLES)},
+        {"keys": cles},
     )
     _ranger(connection, _ordre_actuel(connection))
 

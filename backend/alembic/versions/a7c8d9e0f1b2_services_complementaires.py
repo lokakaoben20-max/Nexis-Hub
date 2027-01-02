@@ -13,7 +13,7 @@ from alembic import op
 from backend.app import catalogue_services_complementaires
 
 revision = "a7c8d9e0f1b2"
-down_revision = "b4d5e6f7a8c9"
+down_revision = "c5d6e7f8a9b0"
 branch_labels = None
 depends_on = None
 

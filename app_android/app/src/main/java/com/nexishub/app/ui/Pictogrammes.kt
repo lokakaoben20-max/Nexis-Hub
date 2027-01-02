@@ -107,6 +107,42 @@ object Pictogrammes {
             R.drawable.rond_service_2d_redaction_et_correction_enveloppe,
             R.drawable.rond_service_2d_redaction_et_correction_micro,
         ),
+        "reseaux_sociaux" to listOf(
+            R.drawable.rond_service_2d_reseaux_sociaux_porte_voix,
+            R.drawable.rond_service_2d_reseaux_sociaux_pouce,
+            R.drawable.rond_service_2d_reseaux_sociaux_coeur,
+            R.drawable.rond_service_2d_reseaux_sociaux_cible,
+        ),
+        "assistance_virtuelle" to listOf(
+            R.drawable.rond_service_2d_assistance_virtuelle_casque,
+            R.drawable.rond_service_2d_assistance_virtuelle_clavier,
+            R.drawable.rond_service_2d_assistance_virtuelle_agenda,
+            R.drawable.rond_service_2d_assistance_virtuelle_arobase,
+        ),
+        "traduction" to listOf(
+            R.drawable.rond_service_2d_traduction_bulles,
+            R.drawable.rond_service_2d_traduction_globe,
+            R.drawable.rond_service_2d_traduction_dictionnaire,
+            R.drawable.rond_service_2d_traduction_appel_video,
+        ),
+        "comptabilite" to listOf(
+            R.drawable.rond_service_2d_comptabilite_calculatrice,
+            R.drawable.rond_service_2d_comptabilite_graphique,
+            R.drawable.rond_service_2d_comptabilite_pieces,
+            R.drawable.rond_service_2d_comptabilite_recu,
+        ),
+        "cours_en_ligne" to listOf(
+            R.drawable.rond_service_2d_cours_en_ligne_toque,
+            R.drawable.rond_service_2d_cours_en_ligne_tableau,
+            R.drawable.rond_service_2d_cours_en_ligne_ordinateur,
+            R.drawable.rond_service_2d_cours_en_ligne_livre,
+        ),
+        "plans_et_dessin_technique" to listOf(
+            R.drawable.rond_service_2d_plans_et_dessin_technique_plan,
+            R.drawable.rond_service_2d_plans_et_dessin_technique_equerre,
+            R.drawable.rond_service_2d_plans_et_dessin_technique_compas,
+            R.drawable.rond_service_2d_plans_et_dessin_technique_maison_3d,
+        ),
     )
 
     /** Icône d'un service que l'app ne connaît pas encore (publié par le serveur). */

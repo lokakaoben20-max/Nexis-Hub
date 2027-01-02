@@ -377,6 +377,12 @@ final class ServerRepository: NexisRepository {
         "montage_et_petites_reparations": 0x8A5A00, "bureautique": 0x3F51B5,
         "redaction_et_correction": 0x7A3E9D, "creation_web": 0x0B6E99,
         "montage_et_sous_titrage": 0xB83280,
+        "reseaux_sociaux": 0xC2410C,
+        "assistance_virtuelle": 0x1F7A5C,
+        "traduction": 0x5B4BC4,
+        "comptabilite": 0x2F6B3A,
+        "cours_en_ligne": 0xA3366B,
+        "plans_et_dessin_technique": 0x1D5F8C,
     ]
 
     private static func catalogService(_ item: CatalogBody.Item,

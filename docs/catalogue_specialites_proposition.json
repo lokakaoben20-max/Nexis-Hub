@@ -886,5 +886,291 @@
     ],
     "diagnostic": "si_panne",
     "statut_produit": "extension_proposee"
+  },
+  {
+    "service_key": "service_reseaux_sociaux",
+    "code": "animation_pages",
+    "name_fr": "Animation de pages et de comptes",
+    "name_ln": "Kobatela mpe kobimisa makambo na ba page",
+    "name_en": "Page and account management",
+    "position": 1,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_reseaux_sociaux",
+    "code": "creation_publications",
+    "name_fr": "Création de publications",
+    "name_ln": "Kosala ba publication",
+    "name_en": "Post creation",
+    "position": 2,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_reseaux_sociaux",
+    "code": "publicite_en_ligne",
+    "name_fr": "Campagnes de publicité en ligne",
+    "name_ln": "Ba campagne ya publicité na Internet",
+    "name_en": "Online ad campaigns",
+    "position": 3,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_reseaux_sociaux",
+    "code": "strategie_communication",
+    "name_fr": "Stratégie de communication",
+    "name_ln": "Stratégie ya communication",
+    "name_en": "Communication strategy",
+    "position": 4,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_assistance_virtuelle",
+    "code": "saisie_donnees",
+    "name_fr": "Saisie de données",
+    "name_ln": "Kokoma ba donnée",
+    "name_en": "Data entry",
+    "position": 1,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_assistance_virtuelle",
+    "code": "emails_agenda",
+    "name_fr": "Gestion des e-mails et de l’agenda",
+    "name_ln": "Kobatela ba e-mail mpe agenda",
+    "name_en": "Email and calendar management",
+    "position": 2,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_assistance_virtuelle",
+    "code": "transcription",
+    "name_fr": "Transcription audio et vidéo",
+    "name_ln": "Kokoma makambo ya audio mpe ya video",
+    "name_en": "Audio and video transcription",
+    "position": 3,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_assistance_virtuelle",
+    "code": "recherches_en_ligne",
+    "name_fr": "Recherches en ligne",
+    "name_ln": "Koluka makambo na Internet",
+    "name_en": "Online research",
+    "position": 4,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_traduction",
+    "code": "documents",
+    "name_fr": "Traduction de documents",
+    "name_ln": "Kobongola ba document",
+    "name_en": "Document translation",
+    "position": 1,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_traduction",
+    "code": "sites_applications",
+    "name_fr": "Traduction de sites et d’applications",
+    "name_ln": "Kobongola ba site mpe ba application",
+    "name_en": "Website and app translation",
+    "position": 2,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_traduction",
+    "code": "interpretariat_video",
+    "name_fr": "Interprétariat par appel vidéo",
+    "name_ln": "Kobongola maloba na appel video",
+    "name_en": "Interpreting by video call",
+    "position": 3,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_comptabilite",
+    "code": "tenue_comptes",
+    "name_fr": "Tenue des comptes d’un commerce",
+    "name_ln": "Kobatela ba compte ya mombongo",
+    "name_en": "Bookkeeping for a small business",
+    "position": 1,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_comptabilite",
+    "code": "paie",
+    "name_fr": "Préparation de la paie",
+    "name_ln": "Kobongisa lifuti ya basali",
+    "name_en": "Payroll preparation",
+    "position": 2,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_comptabilite",
+    "code": "declarations_fiscales",
+    "name_fr": "Préparation des déclarations fiscales",
+    "name_ln": "Kobongisa ba déclaration ya mpako",
+    "name_en": "Tax return preparation",
+    "position": 3,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_comptabilite",
+    "code": "etats_financiers",
+    "name_fr": "États financiers",
+    "name_ln": "Ba état financier",
+    "name_en": "Financial statements",
+    "position": 4,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_cours_en_ligne",
+    "code": "soutien_scolaire",
+    "name_fr": "Soutien scolaire",
+    "name_ln": "Kosalisa bana na kelasi",
+    "name_en": "School tutoring",
+    "position": 1,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_cours_en_ligne",
+    "code": "preparation_exetat",
+    "name_fr": "Préparation à l’Exetat",
+    "name_ln": "Komibongisa mpo na Exetat",
+    "name_en": "Exetat exam preparation",
+    "position": 2,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_cours_en_ligne",
+    "code": "langues",
+    "name_fr": "Cours de langues",
+    "name_ln": "Koteya minoko",
+    "name_en": "Language lessons",
+    "position": 3,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_cours_en_ligne",
+    "code": "informatique_base",
+    "name_fr": "Initiation à l’informatique",
+    "name_ln": "Koteya informatique ya ebandeli",
+    "name_en": "Basic computer skills",
+    "position": 4,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_plans_et_dessin_technique",
+    "code": "plans_maison",
+    "name_fr": "Plans de maison",
+    "name_ln": "Ba plan ya ndako",
+    "name_en": "House plans",
+    "position": 1,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_plans_et_dessin_technique",
+    "code": "dessin_assiste",
+    "name_fr": "Dessin assisté par ordinateur",
+    "name_ln": "Dessin na ordinateur",
+    "name_en": "Computer-aided drafting",
+    "position": 2,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_plans_et_dessin_technique",
+    "code": "vues_3d",
+    "name_fr": "Vues 3D d’aménagement",
+    "name_ln": "Bililingi 3D ya kobongisa ndako",
+    "name_en": "3D layout views",
+    "position": 3,
+    "modes": [
+      "a_distance"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
   }
 ]

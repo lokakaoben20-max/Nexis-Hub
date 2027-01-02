@@ -101,6 +101,42 @@ enum Pictogrammes {
             "service_2d_redaction_et_correction_enveloppe",
             "service_2d_redaction_et_correction_micro",
         ],
+        "reseaux_sociaux": [
+            "service_2d_reseaux_sociaux_porte_voix",
+            "service_2d_reseaux_sociaux_pouce",
+            "service_2d_reseaux_sociaux_coeur",
+            "service_2d_reseaux_sociaux_cible",
+        ],
+        "assistance_virtuelle": [
+            "service_2d_assistance_virtuelle_casque",
+            "service_2d_assistance_virtuelle_clavier",
+            "service_2d_assistance_virtuelle_agenda",
+            "service_2d_assistance_virtuelle_arobase",
+        ],
+        "traduction": [
+            "service_2d_traduction_bulles",
+            "service_2d_traduction_globe",
+            "service_2d_traduction_dictionnaire",
+            "service_2d_traduction_appel_video",
+        ],
+        "comptabilite": [
+            "service_2d_comptabilite_calculatrice",
+            "service_2d_comptabilite_graphique",
+            "service_2d_comptabilite_pieces",
+            "service_2d_comptabilite_recu",
+        ],
+        "cours_en_ligne": [
+            "service_2d_cours_en_ligne_toque",
+            "service_2d_cours_en_ligne_tableau",
+            "service_2d_cours_en_ligne_ordinateur",
+            "service_2d_cours_en_ligne_livre",
+        ],
+        "plans_et_dessin_technique": [
+            "service_2d_plans_et_dessin_technique_plan",
+            "service_2d_plans_et_dessin_technique_equerre",
+            "service_2d_plans_et_dessin_technique_compas",
+            "service_2d_plans_et_dessin_technique_maison_3d",
+        ],
     ]
 
     /// Icône d'un service que l'app ne connaît pas encore (publié par le serveur).
