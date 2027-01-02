@@ -636,6 +636,10 @@ private fun HomeTab(onPick: () -> Unit, onTab: (Int) -> Unit, onComingSoon: (Str
                 // rangée d'actions rapides en double.
                 item { WalletCard(wallet) { onComingSoon(app.t("actionWithdraw")) } }
             }
+            // Les cartes qui défilent ; sans annonce, rien ne reste à leur place.
+            // Le compte des captures est déjà prestataire : on y montre tout.
+            val cards = HomeCard.visible(app.repository.features, app.canBecomeProvider || app.capture != null)
+            if (cards.isNotEmpty()) item { HomeCards(cards) }
             // Les services en pastilles de couleur, les plus récents d'abord :
             // un toucher ouvre la demande (modèles de Ben du 2026-12-25).
             if (app.has(AppFeature.REQUESTS)) item { ServicePills() }

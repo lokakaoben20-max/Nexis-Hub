@@ -246,6 +246,7 @@ enum class Capture(
     SIGNUP_COMMUNE(false, entry = "signup-commune"),
     SIGNUP_NEEDS(false, entry = "signup-needs"),
     HOME(true, tab = 0),
+    HOME_CARDS(true, tab = 0),
     MISSIONS(true, tab = 1),
     WALLET(true, tab = 2),
     PROFILE(true, tab = 3),
