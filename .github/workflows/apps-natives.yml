@@ -181,9 +181,10 @@ jobs:
             xcrun simctl io "$UDID" screenshot "captures/ios-$1-$2-$3.png"
           }
           if [ -n "$SEULEMENT" ]; then
-            # « nom » (clair) ou « nom:dark » (sombre).
+            # « nom » (clair), « nom:dark » (sombre) ou « nom:ln » (lingala).
             for screen in $SEULEMENT; do
               case "$screen" in
+                *:ln) shoot "${screen%%:*}" light ln ;;
                 *:*) shoot "${screen%%:*}" "${screen##*:}" fr ;;
                 *) shoot "$screen" light fr ;;
               esac

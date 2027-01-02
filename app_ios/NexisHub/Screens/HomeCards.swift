@@ -124,7 +124,7 @@ private struct HomeCardView: View {
         Button(action: onOpen) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: "NexisHub")
-                    .font(.body(12, .semibold, relativeTo: .caption))
+                    .font(.body(12, .semibold, relativeTo: .caption1))
                     .foregroundStyle(Nexis.navy.opacity(0.78))
                 Text(app.t(card.titleKey))
                     .font(.title(17))
