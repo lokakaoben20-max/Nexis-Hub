@@ -383,6 +383,15 @@ final class ServerRepository: NexisRepository {
         "comptabilite": 0x2F6B3A,
         "cours_en_ligne": 0xA3366B,
         "plans_et_dessin_technique": 0x1D5F8C,
+        "solaire_et_groupes": 0xB7791F,
+        "soudure_et_ferronnerie": 0x9C3D10,
+        "desinsectisation": 0x4D7C0F,
+        "tv_antennes_cameras": 0x334E9E,
+        "vitrerie_et_aluminium": 0x2C7A9B,
+        "reparation_telephones": 0x4A5A8A,
+        "mecanique_auto_moto": 0x5E4B3C,
+        "esthetique_et_ongles": 0xB0417A,
+        "cuisine_a_domicile": 0xA8551E,
     ]
 
     private static func catalogService(_ item: CatalogBody.Item,

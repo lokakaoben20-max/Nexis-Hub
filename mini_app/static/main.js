@@ -31,6 +31,15 @@ const SERVICE_ICONS = {
   service_comptabilite: ["f-comptabilite", "#2F6B3A"],
   service_cours_en_ligne: ["f-cours", "#A3366B"],
   service_plans_et_dessin_technique: ["f-plans", "#1D5F8C"],
+  service_solaire_et_groupes: ["f-solaire", "#B7791F"],
+  service_soudure_et_ferronnerie: ["f-soudure", "#9C3D10"],
+  service_desinsectisation: ["f-nuisibles", "#4D7C0F"],
+  service_tv_antennes_cameras: ["f-tv", "#334E9E"],
+  service_vitrerie_et_aluminium: ["f-vitrerie", "#2C7A9B"],
+  service_reparation_telephones: ["f-telephones", "#4A5A8A"],
+  service_mecanique_auto_moto: ["f-mecanique", "#5E4B3C"],
+  service_esthetique_et_ongles: ["f-esthetique", "#B0417A"],
+  service_cuisine_a_domicile: ["f-cuisine", "#A8551E"],
   service_autre: ["f-autre", "#5B667A"],
 };
 const ACTIVE_STATUSES = ["pending", "quoted", "confirmed", "in_progress", "awaiting_confirmation"];

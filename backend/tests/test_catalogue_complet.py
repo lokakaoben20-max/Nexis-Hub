@@ -1,5 +1,6 @@
 """Catalogue complet (demande de Ben du 2026-12-27) : les 8 services qui
-manquaient, les 6 services à distance (2027-01-02), et la publication des 90 spécialités et de leurs fiches.
+manquaient, les 6 services à distance et les 9 à domicile (2027-01-02), et
+la publication des 118 spécialités et de leurs fiches.
 
 Le catalogue des spécialités se publie d'un coup, au nom d'un admin : toutes
 les spécialités ou aucune, et relancer ne change rien."""
@@ -16,6 +17,7 @@ from sqlalchemy import func, select, text
 from backend.app import catalogue_initial
 from backend.app import catalogue_services_complementaires as complement
 from backend.app import catalogue_services_a_distance as distance
+from backend.app import catalogue_services_a_domicile as domicile
 from backend.app import profils, specialties, specialty_sheets
 from backend.app.models import AdminRole, Specialty, SpecialtyChange
 from backend.tests.test_missions_specialites import ADMIN, api, backend, tg  # noqa: F401 (fixtures)
@@ -38,12 +40,13 @@ def test_the_new_services_come_before_other_service_in_module_a(backend):
         services = profils.active_services(db)
         keys = [service.key for service in services]
         assert keys[-1] == complement.AUTRE
-        assert keys[-15:-7] == list(complement.CLES)
-        assert keys[-7:-1] == list(distance.CLES)
-        assert len(keys) == 23
-        assert [service.position for service in services] == list(range(1, 24))
+        assert keys[-24:-16] == list(complement.CLES)
+        assert keys[-16:-10] == list(distance.CLES)
+        assert keys[-10:-1] == list(domicile.CLES)
+        assert len(keys) == 32
+        assert [service.position for service in services] == list(range(1, 33))
         for service in services:
-            if service.key in (*complement.CLES, *distance.CLES):
+            if service.key in (*complement.CLES, *distance.CLES, *domicile.CLES):
                 assert (service.module, service.requires_inspection, service.visit_fee_usd) == ("A", False, 0)
                 assert service.name_fr and service.name_ln and service.name_en
 
@@ -53,6 +56,7 @@ def test_applying_twice_changes_nothing(backend):
         before = connection.execute(text("SELECT key, position FROM services ORDER BY position")).all()
         complement.appliquer(connection)
         distance.appliquer(connection)
+        domicile.appliquer(connection)
         assert connection.execute(text("SELECT key, position FROM services ORDER BY position")).all() == before
 
 
@@ -72,11 +76,16 @@ def test_going_back_is_refused_once_a_new_service_is_used(backend):
             complement.revenir(connection)
         with pytest.raises(RuntimeError, match="retour impossible"):
             distance.revenir(connection)
-        assert connection.execute(text("SELECT COUNT(*) FROM services")).scalar_one() == 23
+        with pytest.raises(RuntimeError, match="retour impossible"):
+            domicile.revenir(connection)
+        assert connection.execute(text("SELECT COUNT(*) FROM services")).scalar_one() == 32
 
 
 def test_going_back_removes_unused_services_and_keeps_the_order(backend):
     with backend.database.engine.begin() as connection:
+        domicile.revenir(connection)
+        keys = list(connection.execute(text("SELECT key FROM services ORDER BY position")).scalars())
+        assert len(keys) == 23 and keys[-7:] == [*distance.CLES, complement.AUTRE]
         distance.revenir(connection)
         keys = list(connection.execute(text("SELECT key FROM services ORDER BY position")).scalars())
         assert len(keys) == 17 and keys[-9:] == [*complement.CLES, complement.AUTRE]
@@ -84,26 +93,26 @@ def test_going_back_removes_unused_services_and_keeps_the_order(backend):
         keys = list(connection.execute(text("SELECT key FROM services ORDER BY position")).scalars())
         positions = list(connection.execute(text("SELECT position FROM services ORDER BY position")).scalars())
     assert len(keys) == 9 and keys[-1] == complement.AUTRE and positions == list(range(1, 10))
-    assert not set(keys) & {*complement.CLES, *distance.CLES}
+    assert not set(keys) & {*complement.CLES, *distance.CLES, *domicile.CLES}
 
 
 def test_the_file_names_every_specialty_in_three_languages():
     entries = specialties.catalogue_entries(_rows())
-    assert len(entries) == 90
-    known = {service[0] for service in (*catalogue_initial.SERVICES, *complement.SERVICES, *distance.SERVICES)}
+    assert len(entries) == 118
+    known = {service[0] for service in (*catalogue_initial.SERVICES, *complement.SERVICES, *distance.SERVICES, *domicile.SERVICES)}
     assert {entry["service_key"] for entry in entries} <= known
 
 
-def test_the_whole_catalogue_and_all_90_sheets_publish(backend):
+def test_the_whole_catalogue_and_all_118_sheets_publish(backend):
     with backend.database.SessionLocal() as db:
         published = specialties.publish_catalogue(db, _rows(), admin_account_id=_admin(db))
         sheets, waiting = specialty_sheets.publish_file(
             db, json.loads(FICHES.read_text(encoding="utf-8")), ready_only=True,
         )
         db.commit()
-        assert len(published) == 90 and len(sheets) == 90 and waiting == []
+        assert len(published) == 118 and len(sheets) == 118 and waiting == []
         catalogue = specialties.active_catalogue(db)
-        assert sum(len(items) for items in catalogue.values()) == 90
+        assert sum(len(items) for items in catalogue.values()) == 118
         assert all(item["sheet"] is not None for items in catalogue.values() for item in items)
         peinture = {item["code"]: item for item in catalogue["service_peinture"]}
         assert peinture["interieure"]["names"] == {
@@ -118,7 +127,7 @@ def test_publishing_again_writes_nothing_new(backend):
         changes = db.scalar(select(func.count()).select_from(SpecialtyChange))
         specialties.publish_catalogue(db, _rows(), admin_account_id=_admin(db))
         db.commit()
-        assert db.scalar(select(func.count()).select_from(SpecialtyChange)) == changes == 90
+        assert db.scalar(select(func.count()).select_from(SpecialtyChange)) == changes == 118
 
 
 @pytest.mark.parametrize("broken", [
@@ -159,7 +168,11 @@ def test_the_channels_see_the_new_services_and_their_specialties(backend, api):
         db.commit()
     body = api.get("/api/services", headers=tg(ADMIN)).json()
     services = {service["key"]: service for service in body["services"]}
-    assert {*complement.CLES, *distance.CLES} <= set(services)
+    assert {*complement.CLES, *distance.CLES, *domicile.CLES} <= set(services)
+    assert services["service_esthetique_et_ongles"]["category"] == "Beauté"
+    assert all(
+        item["modes"] == ["sur_place"] for key in domicile.CLES for item in services[key]["specialties"]
+    )
     assert services["service_traduction"]["names"]["ln"] == "Kobongola minoko"
     assert all(
         item["modes"] == ["a_distance"] for key in distance.CLES for item in services[key]["specialties"]

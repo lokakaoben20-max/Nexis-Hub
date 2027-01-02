@@ -143,6 +143,60 @@ object Pictogrammes {
             R.drawable.rond_service_2d_plans_et_dessin_technique_compas,
             R.drawable.rond_service_2d_plans_et_dessin_technique_maison_3d,
         ),
+        "solaire_et_groupes" to listOf(
+            R.drawable.rond_service_2d_solaire_et_groupes_panneau,
+            R.drawable.rond_service_2d_solaire_et_groupes_soleil,
+            R.drawable.rond_service_2d_solaire_et_groupes_batterie,
+            R.drawable.rond_service_2d_solaire_et_groupes_groupe,
+        ),
+        "soudure_et_ferronnerie" to listOf(
+            R.drawable.rond_service_2d_soudure_et_ferronnerie_portail,
+            R.drawable.rond_service_2d_soudure_et_ferronnerie_grille,
+            R.drawable.rond_service_2d_soudure_et_ferronnerie_chalumeau,
+            R.drawable.rond_service_2d_soudure_et_ferronnerie_masque,
+        ),
+        "desinsectisation" to listOf(
+            R.drawable.rond_service_2d_desinsectisation_cafard,
+            R.drawable.rond_service_2d_desinsectisation_souris,
+            R.drawable.rond_service_2d_desinsectisation_pulverisateur,
+            R.drawable.rond_service_2d_desinsectisation_bouclier,
+        ),
+        "tv_antennes_cameras" to listOf(
+            R.drawable.rond_service_2d_tv_antennes_cameras_tv,
+            R.drawable.rond_service_2d_tv_antennes_cameras_parabole,
+            R.drawable.rond_service_2d_tv_antennes_cameras_camera,
+            R.drawable.rond_service_2d_tv_antennes_cameras_interphone,
+        ),
+        "vitrerie_et_aluminium" to listOf(
+            R.drawable.rond_service_2d_vitrerie_et_aluminium_fenetre,
+            R.drawable.rond_service_2d_vitrerie_et_aluminium_vitre,
+            R.drawable.rond_service_2d_vitrerie_et_aluminium_miroir,
+            R.drawable.rond_service_2d_vitrerie_et_aluminium_porte_coulissante,
+        ),
+        "reparation_telephones" to listOf(
+            R.drawable.rond_service_2d_reparation_telephones_telephone,
+            R.drawable.rond_service_2d_reparation_telephones_ecran_fissure,
+            R.drawable.rond_service_2d_reparation_telephones_batterie,
+            R.drawable.rond_service_2d_reparation_telephones_engrenage,
+        ),
+        "mecanique_auto_moto" to listOf(
+            R.drawable.rond_service_2d_mecanique_auto_moto_voiture,
+            R.drawable.rond_service_2d_mecanique_auto_moto_moto,
+            R.drawable.rond_service_2d_mecanique_auto_moto_cle,
+            R.drawable.rond_service_2d_mecanique_auto_moto_bidon,
+        ),
+        "esthetique_et_ongles" to listOf(
+            R.drawable.rond_service_2d_esthetique_et_ongles_vernis,
+            R.drawable.rond_service_2d_esthetique_et_ongles_etincelles,
+            R.drawable.rond_service_2d_esthetique_et_ongles_pinceau,
+            R.drawable.rond_service_2d_esthetique_et_ongles_rouge_a_levres,
+        ),
+        "cuisine_a_domicile" to listOf(
+            R.drawable.rond_service_2d_cuisine_a_domicile_marmite,
+            R.drawable.rond_service_2d_cuisine_a_domicile_toque,
+            R.drawable.rond_service_2d_cuisine_a_domicile_couverts,
+            R.drawable.rond_service_2d_cuisine_a_domicile_assiette,
+        ),
     )
 
     /** Icône d'un service que l'app ne connaît pas encore (publié par le serveur). */

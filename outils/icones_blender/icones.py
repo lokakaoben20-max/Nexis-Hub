@@ -457,6 +457,328 @@ def _(i):
     i.line([(68,34),(124,62)], 5, "L")
     i.poly([(112,128),(132,118),(132,142),(112,152)], "L")
     i.poly([(56,118),(76,128),(76,150),(56,140)], "L")
+# ---------- Énergie solaire et groupes électrogènes ----------
+@icone("solaire_et_groupes_panneau")
+def _(i):
+    i.circle(146,44,16,"M")
+    i.poly([(40,64),(130,64),(152,128),(30,128)], "D")
+    for k in (1,2):
+        x0 = 40 + k*30; x1 = 30 + k*40.7
+        i.line([(x0,64),(x1,128)], 4, "L", round_caps=False)
+    i.line([(35,96),(141,96)], 4, "L", round_caps=False)
+    i.line([(90,128),(90,152)], 9, "D", round_caps=False)
+    i.line([(66,156),(114,156)], 9, "D")
+
+@icone("solaire_et_groupes_soleil")
+def _(i):
+    import math as _m
+    for k in range(8):
+        a = _m.radians(k*45)
+        i.line([(96+52*_m.cos(a),96+52*_m.sin(a)),(96+66*_m.cos(a),96+66*_m.sin(a))], 10, "M")
+    i.circle(96,96,38,"D")
+    i.arc(96,96,24,200,260,6,"L")
+
+@icone("solaire_et_groupes_batterie")
+def _(i):
+    i.rrect(58,30,78,44,3,"D"); i.rrect(114,30,134,44,3,"D")
+    i.rrect(38,42,154,158,14,"D")
+    i.line([(60,70),(80,70)], 7, "L"); i.line([(70,60),(70,80)], 7, "L")
+    i.line([(112,70),(132,70)], 7, "L")
+    i.poly([(102,90),(78,124),(94,124),(86,148),(114,110),(98,110),(106,90)], "M")
+
+@icone("solaire_et_groupes_groupe")
+def _(i):
+    i.line([(40,60),(40,150),(152,150),(152,60)], 8, "D")
+    i.rrect(48,52,144,140,10,"D")
+    i.rrect(58,64,102,110,6,"L")
+    for y in (72,84,96):
+        i.line([(64,y),(96,y)], 4, "M")
+    i.circle(124,78,10,"M"); i.rrect(114,100,134,112,3,"M")
+    i.rrect(46,150,66,160,3,"D"); i.rrect(126,150,146,160,3,"D")
+
+# ---------- Soudure et ferronnerie ----------
+@icone("soudure_et_ferronnerie_portail")
+def _(i):
+    i.rrect(30,46,44,160,3,"D"); i.rrect(148,46,162,160,3,"D")
+    i.line([(48,70),(144,70)], 7, "D", round_caps=False)
+    i.line([(48,146),(144,146)], 7, "D", round_caps=False)
+    for x in (58,74,90,102,118,134):
+        i.line([(x,58),(x,152)], 6, "D" if x not in (90,102) else "M", round_caps=False)
+        i.poly([(x-5,58),(x+5,58),(x,48)], "D" if x not in (90,102) else "M")
+
+@icone("soudure_et_ferronnerie_grille")
+def _(i):
+    i.rrect(36,36,156,156,10,"D")
+    i.rrect(46,46,146,146,4,"L")
+    for x in (71,96,121):
+        i.line([(x,46),(x,146)], 6, "D", round_caps=False)
+    i.line([(46,96),(146,96)], 6, "D", round_caps=False)
+    i.circle(96,96,10,"M")
+
+@icone("soudure_et_ferronnerie_chalumeau")
+def _(i):
+    i.line([(44,150),(104,90)], 18, "D")
+    i.line([(104,90),(124,70)], 8, "D")
+    i.rrect(60,112,74,126,3,"M")
+    for (x,y) in ((140,54),(148,70),(132,40),(156,48),(152,34)):
+        i.line([(128,66),(x,y)], 4, "M")
+    i.circle(128,66,8,"M")
+
+@icone("soudure_et_ferronnerie_masque")
+def _(i):
+    i.poly([(52,40),(140,40),(156,80),(148,150),(44,150),(36,80)], "D")
+    i.rrect(60,70,132,98,6,"M")
+    i.rrect(68,76,124,92,3,"L")
+    i.line([(70,122),(122,122)], 6, "M")
+    i.rrect(34,72,44,112,3,"M"); i.rrect(148,72,158,112,3,"M")
+
+# ---------- Désinsectisation et dératisation ----------
+@icone("desinsectisation_cafard")
+def _(i):
+    i.line([(80,58),(64,34)], 5, "D"); i.line([(112,58),(128,34)], 5, "D")
+    for y, dx in ((86,34),(106,38),(126,34)):
+        i.line([(96-dx,y-12),(66,y)], 6, "D"); i.line([(96+dx,y-12),(126,y)], 6, "D")
+    i.circle(96,66,16,"D")
+    i.poly([(96,78),(124,92),(130,124),(116,154),(96,162),(76,154),(62,124),(68,92)], "D")
+    i.line([(96,86),(96,156)], 4, "L", round_caps=False)
+    i.circle(89,62,4,"L"); i.circle(103,62,4,"L")
+
+@icone("desinsectisation_souris")
+def _(i):
+    i.arc(140,128,20,-90,120,6,"M")
+    i.poly([(36,140),(60,92),(100,76),(134,90),(150,118),(150,140)], "D")
+    i.circle(76,86,18,"D"); i.circle(76,86,9,"M")
+    i.circle(58,118,5,"L")
+    i.circle(38,138,5,"M")
+
+@icone("desinsectisation_pulverisateur")
+def _(i):
+    i.rrect(52,56,112,160,20,"D")
+    i.rrect(62,82,102,132,6,"L")
+    i.poly([(74,96),(90,96),(82,118)], "M")
+    i.rrect(74,40,90,58,3,"D")
+    i.line([(82,40),(82,30),(130,30),(150,52)], 7, "M")
+    i.line([(150,52),(160,62)], 5, "D")
+    for (x,y) in ((166,76),(176,66),(172,88)):
+        i.circle(x,y,4,"M")
+
+@icone("desinsectisation_bouclier")
+def _(i):
+    i.poly([(96,30),(154,50),(150,110),(96,164),(42,110),(38,50)], "D")
+    i.poly([(96,44),(140,60),(137,106),(96,148)], "M")
+    i.line([(70,98),(88,116),(122,80)], 12, "L")
+
+@icone("tv_antennes_cameras_tv")
+def _(i):
+    i.line([(80,48),(64,28)], 6, "M"); i.line([(112,48),(128,28)], 6, "M")
+    i.rrect(28,48,164,140,14,"D")
+    i.rrect(40,60,152,128,6,"L")
+    i.poly([(84,78),(84,112),(114,95)], "M")
+    i.line([(72,150),(120,150)], 8, "D")
+
+@icone("tv_antennes_cameras_parabole")
+def _(i):
+    a = math.radians(-40)
+    pts = []
+    for k in range(48):
+        u = 2 * math.pi * k / 48
+        x, y = 22 * math.cos(u), 56 * math.sin(u)
+        pts.append((84 + x * math.cos(a) - y * math.sin(a), 92 + x * math.sin(a) + y * math.cos(a)))
+    i.line([(92,118),(84,164)], 9, "D", round_caps=False)
+    i.line([(60,164),(110,164)], 8, "D")
+    i.poly(pts, "D")
+    i.line([(86,94),(134,54)], 6, "M")
+    i.circle(138,50,10,"M")
+    i.line([(70,90),(92,70)], 5, "L")
+
+@icone("tv_antennes_cameras_camera")
+def _(i):
+    i.rrect(34,54,140,102,14,"D")
+    i.poly([(140,62),(162,52),(162,104),(140,94)], "M")
+    i.circle(60,78,12,"L"); i.circle(60,78,6,"M")
+    i.line([(100,102),(100,132)], 9, "D", round_caps=False)
+    i.rrect(70,130,130,146,5,"D")
+    i.circle(124,68,4,"L")
+
+@icone("tv_antennes_cameras_interphone")
+def _(i):
+    i.rrect(54,28,138,164,14,"D")
+    i.rrect(66,42,126,88,6,"L")
+    i.circle(96,60,9,"M"); i.rrect(82,72,110,88,8,"M")
+    for y in (104,114,124):
+        i.line([(76,y),(116,y)], 4, "M")
+    i.circle(96,146,10,"M")
+
+# ---------- Vitrerie et aluminium ----------
+@icone("vitrerie_et_aluminium_fenetre")
+def _(i):
+    i.rrect(36,32,156,160,8,"D")
+    i.rrect(46,42,92,96,3,"L"); i.rrect(100,42,146,96,3,"L")
+    i.rrect(46,104,92,150,3,"L"); i.rrect(100,104,146,150,3,"L")
+    i.line([(54,70),(70,54)], 5, "M"); i.line([(108,70),(124,54)], 5, "M")
+
+@icone("vitrerie_et_aluminium_vitre")
+def _(i):
+    i.rrect(44,30,148,162,8,"M")
+    i.rrect(54,40,138,152,4,"L")
+    i.line([(66,84),(104,46)], 7, "M"); i.line([(70,108),(126,52)], 5, "M")
+    i.rrect(44,150,148,162,4,"D"); i.rrect(44,30,148,42,4,"D")
+
+@icone("vitrerie_et_aluminium_miroir")
+def _(i):
+    i.circle(96,86,56,"D")
+    i.circle(96,86,46,"L")
+    i.line([(70,78),(92,56)], 7, "M"); i.line([(74,98),(108,64)], 5, "M")
+    i.line([(96,142),(96,160)], 9, "D", round_caps=False)
+    i.line([(72,162),(120,162)], 8, "D")
+
+@icone("vitrerie_et_aluminium_porte_coulissante")
+def _(i):
+    i.rrect(30,34,162,160,6,"D")
+    i.rrect(40,44,100,150,3,"L")
+    i.rrect(90,44,152,150,3,"M")
+    i.rrect(96,50,146,144,2,"L")
+    i.line([(104,90),(104,106)], 6, "D")
+    i.line([(120,64),(136,80)], 5, "M")
+    i.line([(60,96),(76,96)], 6, "M"); i.poly([(54,96),(64,88),(64,104)], "M")
+
+# ---------- Réparation de téléphones et tablettes ----------
+@icone("reparation_telephones_telephone")
+def _(i):
+    i.rrect(62,26,130,166,16,"D")
+    i.rrect(70,42,122,142,6,"L")
+    i.rrect(84,32,108,37,2,"M")
+    i.circle(96,154,6,"M")
+    i.rrect(80,56,112,72,4,"M"); i.line([(80,88),(112,88)], 6, "M"); i.line([(80,104),(104,104)], 6, "M")
+
+@icone("reparation_telephones_ecran_fissure")
+def _(i):
+    i.rrect(62,26,130,166,16,"D")
+    i.rrect(70,42,122,142,6,"L")
+    i.line([(72,70),(94,84),(86,104),(110,118),(120,140)], 4, "D")
+    i.line([(94,84),(118,76)], 4, "D"); i.line([(86,104),(72,112)], 4, "D")
+    i.circle(96,154,6,"M")
+
+@icone("reparation_telephones_batterie")
+def _(i):
+    i.rrect(62,26,130,166,16,"D")
+    i.rrect(74,52,118,144,8,"L")
+    i.rrect(88,44,104,54,2,"L")
+    i.rrect(80,112,112,138,4,"M"); i.rrect(80,88,112,108,4,"M")
+
+@icone("reparation_telephones_engrenage")
+def _(i):
+    import math as _m
+    i.rrect(34,26,102,166,16,"D")
+    i.rrect(42,42,94,142,6,"L")
+    c = (124,118)
+    for k in range(8):
+        a = _m.radians(k*45)
+        i.rrect(c[0]+34*_m.cos(a)-7, c[1]+34*_m.sin(a)-7, c[0]+34*_m.cos(a)+7, c[1]+34*_m.sin(a)+7, 2, "M")
+    i.circle(c[0],c[1],30,"M")
+    i.circle(c[0],c[1],12,"L")
+
+# ---------- Mécanique auto et moto ----------
+@icone("mecanique_auto_moto_voiture")
+def _(i):
+    i.poly([(50,98),(66,62),(126,62),(144,98)], "D")
+    i.poly([(64,96),(74,72),(94,72),(94,96)], "L"); i.poly([(100,96),(100,72),(120,72),(130,96)], "L")
+    i.rrect(26,94,166,138,14,"D")
+    i.rrect(36,106,54,118,4,"L"); i.rrect(138,106,156,118,4,"L")
+    i.circle(58,140,18,"D"); i.circle(58,140,8,"L")
+    i.circle(134,140,18,"D"); i.circle(134,140,8,"L")
+
+@icone("mecanique_auto_moto_moto")
+def _(i):
+    i.circle(50,128,26,"D"); i.circle(50,128,12,"L")
+    i.circle(142,128,26,"D"); i.circle(142,128,12,"L")
+    i.poly([(60,96),(96,92),(120,76),(144,80),(140,96),(112,120),(78,124)], "D")
+    i.rrect(70,80,104,96,6,"M")
+    i.line([(120,76),(132,52),(146,48)], 7, "D")
+    i.line([(112,120),(142,128)], 7, "D")
+
+@icone("mecanique_auto_moto_cle")
+def _(i):
+    i.line([(60,132),(124,68)], 18, "D")
+    i.circle(134,58,26,"D"); i.poly([(134,58),(150,30),(162,42)], "T")
+    i.poly([(132,40),(150,24),(170,44),(154,62)], "T")
+    i.circle(52,140,20,"D"); i.circle(52,140,8,"T")
+    i.line([(78,114),(100,92)], 5, "L")
+
+@icone("mecanique_auto_moto_bidon")
+def _(i):
+    i.poly([(44,72),(120,72),(140,92),(140,158),(44,158)], "D")
+    i.rrect(60,52,84,74,4,"D")
+    i.line([(124,80),(150,52),(166,52)], 9, "M")
+    i.poly([(76,98),(92,124),(84,138),(68,138),(60,124)], "L")
+    i.rrect(96,100,126,110,3,"M")
+
+# ---------- Esthétique et ongles ----------
+@icone("esthetique_et_ongles_vernis")
+def _(i):
+    i.rrect(80,26,112,72,6,"D")
+    i.rrect(72,70,120,80,3,"M")
+    i.poly([(60,84),(132,84),(140,120),(132,160),(60,160),(52,120)], "D")
+    i.rrect(70,98,88,140,8,"L")
+    i.circle(118,142,6,"M")
+
+@icone("esthetique_et_ongles_etincelles")
+def _(i):
+    def etoile(cx, cy, r, col):
+        i.poly([(cx,cy-r),(cx+r*0.22,cy-r*0.22),(cx+r,cy),(cx+r*0.22,cy+r*0.22),(cx,cy+r),(cx-r*0.22,cy+r*0.22),(cx-r,cy),(cx-r*0.22,cy-r*0.22)], col)
+    etoile(86,104,56,"D")
+    etoile(140,54,22,"M")
+    etoile(146,140,14,"M")
+    i.circle(86,104,8,"L")
+
+@icone("esthetique_et_ongles_pinceau")
+def _(i):
+    i.line([(46,150),(102,94)], 14, "D")
+    i.poly([(96,92),(106,82),(118,94),(108,104)], "M")
+    i.poly([(106,82),(134,50),(152,40),(150,62),(118,94)], "D")
+    i.poly([(134,50),(152,40),(150,62)], "M")
+
+@icone("esthetique_et_ongles_rouge_a_levres")
+def _(i):
+    i.rrect(64,100,128,164,8,"D")
+    i.rrect(72,80,120,104,4,"M")
+    i.poly([(78,80),(78,44),(114,30),(114,80)], "D")
+    i.poly([(84,76),(84,50),(108,40),(108,76)], "M")
+    i.line([(82,124),(110,124)], 6, "L")
+
+# ---------- Cuisine à domicile ----------
+@icone("cuisine_a_domicile_marmite")
+def _(i):
+    for x in (78,96,114):
+        i.arc(x,42,8,200,340,5,"M")
+    i.rrect(86,56,106,68,4,"D")
+    i.rrect(36,66,156,82,6,"D")
+    i.rrect(44,82,148,150,16,"D")
+    i.rrect(20,92,44,104,5,"D"); i.rrect(148,92,172,104,5,"D")
+    i.line([(60,102),(96,102)], 6, "L")
+
+@icone("cuisine_a_domicile_toque")
+def _(i):
+    i.circle(70,70,26,"D"); i.circle(96,58,30,"D"); i.circle(122,70,26,"D")
+    i.rrect(60,70,132,126,6,"D")
+    i.rrect(60,126,132,154,6,"M")
+    i.line([(84,96),(84,118)], 6, "L"); i.line([(108,96),(108,118)], 6, "L")
+
+@icone("cuisine_a_domicile_couverts")
+def _(i):
+    i.line([(64,36),(64,64)], 6, "D"); i.line([(78,36),(78,64)], 6, "D"); i.line([(92,36),(92,64)], 6, "D")
+    i.rrect(58,60,98,78,8,"D")
+    i.line([(78,74),(78,158)], 12, "D")
+    i.poly([(114,36),(136,36),(138,100),(124,100)], "M")
+    i.line([(128,98),(128,158)], 12, "D")
+
+@icone("cuisine_a_domicile_assiette")
+def _(i):
+    i.circle(96,100,60,"D")
+    i.circle(96,100,44,"L")
+    i.circle(96,100,32,"M")
+    i.arc(96,100,20,200,280,6,"L")
+
 
 if __name__ == "__main__":
     out = sys.argv[sys.argv.index("--")+1] if "--" in sys.argv else "out"

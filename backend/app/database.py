@@ -26,6 +26,7 @@ def init_db() -> None:
         catalogue_communes_kinshasa,
         catalogue_initial,
         catalogue_services_a_distance,
+        catalogue_services_a_domicile,
         catalogue_services_complementaires,
     )
 
@@ -38,3 +39,4 @@ def init_db() -> None:
             catalogue_communes_kinshasa.appliquer(connection)
             catalogue_services_complementaires.appliquer(connection)
             catalogue_services_a_distance.appliquer(connection)
+            catalogue_services_a_domicile.appliquer(connection)

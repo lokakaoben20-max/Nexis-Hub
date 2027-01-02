@@ -137,6 +137,60 @@ enum Pictogrammes {
             "service_2d_plans_et_dessin_technique_compas",
             "service_2d_plans_et_dessin_technique_maison_3d",
         ],
+        "solaire_et_groupes": [
+            "service_2d_solaire_et_groupes_panneau",
+            "service_2d_solaire_et_groupes_soleil",
+            "service_2d_solaire_et_groupes_batterie",
+            "service_2d_solaire_et_groupes_groupe",
+        ],
+        "soudure_et_ferronnerie": [
+            "service_2d_soudure_et_ferronnerie_portail",
+            "service_2d_soudure_et_ferronnerie_grille",
+            "service_2d_soudure_et_ferronnerie_chalumeau",
+            "service_2d_soudure_et_ferronnerie_masque",
+        ],
+        "desinsectisation": [
+            "service_2d_desinsectisation_cafard",
+            "service_2d_desinsectisation_souris",
+            "service_2d_desinsectisation_pulverisateur",
+            "service_2d_desinsectisation_bouclier",
+        ],
+        "tv_antennes_cameras": [
+            "service_2d_tv_antennes_cameras_tv",
+            "service_2d_tv_antennes_cameras_parabole",
+            "service_2d_tv_antennes_cameras_camera",
+            "service_2d_tv_antennes_cameras_interphone",
+        ],
+        "vitrerie_et_aluminium": [
+            "service_2d_vitrerie_et_aluminium_fenetre",
+            "service_2d_vitrerie_et_aluminium_vitre",
+            "service_2d_vitrerie_et_aluminium_miroir",
+            "service_2d_vitrerie_et_aluminium_porte_coulissante",
+        ],
+        "reparation_telephones": [
+            "service_2d_reparation_telephones_telephone",
+            "service_2d_reparation_telephones_ecran_fissure",
+            "service_2d_reparation_telephones_batterie",
+            "service_2d_reparation_telephones_engrenage",
+        ],
+        "mecanique_auto_moto": [
+            "service_2d_mecanique_auto_moto_voiture",
+            "service_2d_mecanique_auto_moto_moto",
+            "service_2d_mecanique_auto_moto_cle",
+            "service_2d_mecanique_auto_moto_bidon",
+        ],
+        "esthetique_et_ongles": [
+            "service_2d_esthetique_et_ongles_vernis",
+            "service_2d_esthetique_et_ongles_etincelles",
+            "service_2d_esthetique_et_ongles_pinceau",
+            "service_2d_esthetique_et_ongles_rouge_a_levres",
+        ],
+        "cuisine_a_domicile": [
+            "service_2d_cuisine_a_domicile_marmite",
+            "service_2d_cuisine_a_domicile_toque",
+            "service_2d_cuisine_a_domicile_couverts",
+            "service_2d_cuisine_a_domicile_assiette",
+        ],
     ]
 
     /// Icône d'un service que l'app ne connaît pas encore (publié par le serveur).

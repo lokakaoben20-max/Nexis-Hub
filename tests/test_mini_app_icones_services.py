@@ -4,7 +4,7 @@ App : sans eux, un service s'afficherait avec l'icône d'« Autre service »."""
 import re
 from pathlib import Path
 
-from backend.app import catalogue_initial, catalogue_services_a_distance, catalogue_services_complementaires
+from backend.app import catalogue_initial, catalogue_services_a_distance, catalogue_services_a_domicile, catalogue_services_complementaires
 
 STATIC = Path(__file__).resolve().parents[1] / "mini_app" / "static"
 
@@ -17,6 +17,7 @@ def test_every_catalogue_service_has_its_own_icon_in_the_mini_app():
         *catalogue_initial.SERVICES,
         *catalogue_services_complementaires.SERVICES,
         *catalogue_services_a_distance.SERVICES,
+        *catalogue_services_a_domicile.SERVICES,
     )]
     assert set(keys) <= set(icons)
     for key in keys:

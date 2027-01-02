@@ -1172,5 +1172,369 @@
     ],
     "diagnostic": "sans",
     "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_solaire_et_groupes",
+    "code": "panneaux_solaires",
+    "name_fr": "Pose de panneaux solaires",
+    "name_ln": "Kotia ba panneau solaire",
+    "name_en": "Solar panel installation",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_solaire_et_groupes",
+    "code": "batteries_regulateurs",
+    "name_fr": "Batteries et régulateurs solaires",
+    "name_ln": "Ba batterie mpe ba régulateur ya solaire",
+    "name_en": "Solar batteries and charge controllers",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_solaire_et_groupes",
+    "code": "groupes_electrogenes",
+    "name_fr": "Entretien et réparation de groupes électrogènes",
+    "name_ln": "Kobatela mpe kobongisa ba groupe électrogène",
+    "name_en": "Generator servicing and repair",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_soudure_et_ferronnerie",
+    "code": "portails_grilles",
+    "name_fr": "Portails et grilles",
+    "name_ln": "Ba portail mpe ba grille",
+    "name_en": "Gates and security grilles",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_soudure_et_ferronnerie",
+    "code": "portes_fenetres_metal",
+    "name_fr": "Portes et fenêtres métalliques",
+    "name_ln": "Ba porte mpe ba lininisa ya ebende",
+    "name_en": "Metal doors and windows",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_soudure_et_ferronnerie",
+    "code": "reparations_soudure",
+    "name_fr": "Réparations par soudure",
+    "name_ln": "Kobongisa na soudure",
+    "name_en": "Welding repairs",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_desinsectisation",
+    "code": "cafards_insectes",
+    "name_fr": "Cafards et insectes",
+    "name_ln": "Ba mpese mpe ba nyama ya mike",
+    "name_en": "Cockroaches and insects",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_desinsectisation",
+    "code": "rats_souris",
+    "name_fr": "Rats et souris",
+    "name_ln": "Ba mpuku",
+    "name_en": "Rats and mice",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_desinsectisation",
+    "code": "moustiques",
+    "name_fr": "Traitement contre les moustiques",
+    "name_ln": "Kobundisa ba ngungi",
+    "name_en": "Mosquito treatment",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_desinsectisation",
+    "code": "termites",
+    "name_fr": "Termites",
+    "name_ln": "Ba termite",
+    "name_en": "Termites",
+    "position": 4,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_tv_antennes_cameras",
+    "code": "pose_tv",
+    "name_fr": "Pose de TV et support mural",
+    "name_ln": "Kotia TV mpe support na mur",
+    "name_en": "TV and wall mount installation",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_tv_antennes_cameras",
+    "code": "antenne_decodeur",
+    "name_fr": "Antenne et décodeur",
+    "name_ln": "Antenne mpe décodeur",
+    "name_en": "Antenna and decoder",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_tv_antennes_cameras",
+    "code": "cameras_surveillance",
+    "name_fr": "Caméras de surveillance",
+    "name_ln": "Ba caméra ya kokengela",
+    "name_en": "Security cameras",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_tv_antennes_cameras",
+    "code": "interphone",
+    "name_fr": "Interphone et sonnette",
+    "name_ln": "Interphone mpe sonnette",
+    "name_en": "Intercom and doorbell",
+    "position": 4,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_vitrerie_et_aluminium",
+    "code": "remplacement_vitres",
+    "name_fr": "Remplacement de vitres",
+    "name_ln": "Kobongola ba vitre",
+    "name_en": "Glass replacement",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "devis_direct",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_vitrerie_et_aluminium",
+    "code": "menuiserie_aluminium",
+    "name_fr": "Fenêtres et portes en aluminium",
+    "name_ln": "Ba lininisa mpe ba porte ya aluminium",
+    "name_en": "Aluminium windows and doors",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_vitrerie_et_aluminium",
+    "code": "miroirs",
+    "name_fr": "Pose de miroirs",
+    "name_ln": "Kotia ba talatala",
+    "name_en": "Mirror installation",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "devis_direct",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_reparation_telephones",
+    "code": "ecran",
+    "name_fr": "Remplacement d’écran",
+    "name_ln": "Kobongola écran",
+    "name_en": "Screen replacement",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "devis_direct",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_reparation_telephones",
+    "code": "batterie_charge",
+    "name_fr": "Batterie et prise de charge",
+    "name_ln": "Batterie mpe esika ya kotia charge",
+    "name_en": "Battery and charging port",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_reparation_telephones",
+    "code": "logiciel",
+    "name_fr": "Problèmes de logiciel",
+    "name_ln": "Mikakatano ya logiciel",
+    "name_en": "Software problems",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "selon_besoin",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_mecanique_auto_moto",
+    "code": "vidange_entretien",
+    "name_fr": "Vidange et entretien courant",
+    "name_ln": "Vidange mpe kobatela motuka",
+    "name_en": "Oil change and routine service",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "devis_direct",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_mecanique_auto_moto",
+    "code": "diagnostic_panne",
+    "name_fr": "Diagnostic de panne",
+    "name_ln": "Koluka mokakatano ya motuka",
+    "name_en": "Fault diagnosis",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_mecanique_auto_moto",
+    "code": "batterie_demarrage",
+    "name_fr": "Batterie et démarrage",
+    "name_ln": "Batterie mpe kopelisa motuka",
+    "name_en": "Battery and starting problems",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "requis",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_esthetique_et_ongles",
+    "code": "manucure_pedicure",
+    "name_fr": "Manucure et pédicure",
+    "name_ln": "Kobongisa manzaka ya maboko mpe ya makolo",
+    "name_en": "Manicure and pedicure",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_esthetique_et_ongles",
+    "code": "pose_ongles",
+    "name_fr": "Pose d’ongles",
+    "name_ln": "Kotia manzaka",
+    "name_en": "Nail extensions",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_esthetique_et_ongles",
+    "code": "maquillage",
+    "name_fr": "Maquillage",
+    "name_ln": "Maquillage",
+    "name_en": "Make-up",
+    "position": 3,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_cuisine_a_domicile",
+    "code": "cuisinier_evenement",
+    "name_fr": "Cuisinier pour un événement",
+    "name_ln": "Molambi mpo na fête",
+    "name_en": "Cook for an event",
+    "position": 1,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
+  },
+  {
+    "service_key": "service_cuisine_a_domicile",
+    "code": "repas_semaine",
+    "name_fr": "Repas de la semaine",
+    "name_ln": "Bilei ya poso",
+    "name_en": "Weekly meal preparation",
+    "position": 2,
+    "modes": [
+      "sur_place"
+    ],
+    "diagnostic": "sans",
+    "statut_produit": "service_propose"
   }
 ]

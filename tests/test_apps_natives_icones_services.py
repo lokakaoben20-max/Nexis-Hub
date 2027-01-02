@@ -5,7 +5,7 @@ exister des deux côtés (Android drawable-nodpi, iOS Pictogrammes.xcassets)."""
 import re
 from pathlib import Path
 
-from backend.app import catalogue_initial, catalogue_services_a_distance, catalogue_services_complementaires
+from backend.app import catalogue_initial, catalogue_services_a_distance, catalogue_services_a_domicile, catalogue_services_complementaires
 
 RACINE = Path(__file__).resolve().parents[1]
 KOTLIN = RACINE / "app_android/app/src/main/java/com/nexishub/app/ui/Pictogrammes.kt"
@@ -19,6 +19,7 @@ def _ids():
         *catalogue_initial.SERVICES,
         *catalogue_services_complementaires.SERVICES,
         *catalogue_services_a_distance.SERVICES,
+        *catalogue_services_a_domicile.SERVICES,
     )]
     return [k.removeprefix("service_") for k in keys]
 

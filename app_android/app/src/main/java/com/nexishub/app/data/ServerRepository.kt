@@ -474,6 +474,15 @@ class ServerRepository(
             "comptabilite" to 0xFF2F6B3AL,
             "cours_en_ligne" to 0xFFA3366BL,
             "plans_et_dessin_technique" to 0xFF1D5F8CL,
+            "solaire_et_groupes" to 0xFFB7791FL,
+            "soudure_et_ferronnerie" to 0xFF9C3D10L,
+            "desinsectisation" to 0xFF4D7C0FL,
+            "tv_antennes_cameras" to 0xFF334E9EL,
+            "vitrerie_et_aluminium" to 0xFF2C7A9BL,
+            "reparation_telephones" to 0xFF4A5A8AL,
+            "mecanique_auto_moto" to 0xFF5E4B3CL,
+            "esthetique_et_ongles" to 0xFFB0417AL,
+            "cuisine_a_domicile" to 0xFFA8551EL,
         )
 
         fun catalogService(item: JSONObject, specialties: JSONArray?): CatalogService {
