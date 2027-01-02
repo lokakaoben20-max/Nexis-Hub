@@ -46,9 +46,11 @@ class Message:
         self.text = text
         self.contact = contact
         self.answers = []
+        self.options = []
 
-    async def answer(self, text, parse_mode=None, reply_markup=None):
+    async def answer(self, text, **options):
         self.answers.append(text)
+        self.options.append(options)
 
 
 class State:
@@ -84,7 +86,8 @@ def backend(monkeypatch):
     calls = []
     outcome = {"result": {"status": "ok", "code": "482913", "expires_at": "2026-11-07T08:10:00"}}
 
-    async def fake(telegram_id, start_token, phone):
+    async def fake(telegram_id, start_token, phone, language):
+        assert language == "fr"
         calls.append((telegram_id, start_token, phone))
         result = outcome["result"]
         if isinstance(result, Exception):
@@ -160,6 +163,9 @@ def test_someone_elses_contact_is_refused(backend):
         ("phone_mismatch", "app_login_phone_mismatch"),
         ("invalid_phone", "app_login_phone_mismatch"),
         ("phone_conflict", "app_login_phone_conflict"),
+        ("phone_uses_sms", "app_login_phone_uses_sms"),
+        ("too_many_attempts", "app_login_locked"),
+        ("rate_limited", "app_login_rate_limited"),
         ("auth_not_configured", "app_login_unavailable"),
     ],
 )
@@ -183,6 +189,33 @@ def test_an_unreachable_backend_shows_no_code(backend):
     asyncio.run(app_login.contact_pour_app(message, state))
 
     assert message.answers == [get_message("app_login_unavailable", "fr")]
+
+
+def test_an_app_that_enters_by_link_gets_a_button_and_no_code(backend):
+    _, outcome = backend
+    link = "https://app.nexishub.test/entrer?l=fr#" + "k" * 32
+    outcome["result"] = {"status": "ok", "link": link, "expires_at": "2026-12-29T08:10:00"}
+    state = State({"app_login_token": TOKEN, "language": "fr"})
+    message = Message(601, contact=Contact("243810000001", user_id=601))
+
+    asyncio.run(app_login.contact_pour_app(message, state))
+
+    assert message.answers == [get_message("app_login_phone_checked", "fr"), get_message("app_login_link", "fr")]
+    # Le clavier « Partager mon numéro » s'en va, puis le lien arrive sous un
+    # bouton, dans un message que Telegram ne laisse pas transférer.
+    first, second = message.options
+    assert type(first["reply_markup"]).__name__ == "ReplyKeyboardRemove"
+    ((button,),) = second["reply_markup"].inline_keyboard
+    assert (button.text, button.url) == (get_message("app_login_link_button", "fr"), link)
+    assert second["protect_content"] is True
+    assert not any(link in text for text in message.answers)
+    assert state.state is None
+
+
+@pytest.mark.parametrize("lang", ["fr", "ln", "en"])
+def test_the_link_message_fits_whatsapp_and_telegram(lang):
+    assert len(get_message("app_login_link_button", lang)) <= 20
+    assert len(get_message("app_login_link", lang)) <= 1024
 
 
 @pytest.mark.parametrize("lang", ["fr", "ln", "en"])

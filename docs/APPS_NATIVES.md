@@ -69,7 +69,17 @@ Choix de Ben du 2026-11-25 (planche « Nexis Hub — connexion et accueil ») :
   (iOS et Android). À l'ouverture de l'app (en blanc sur le bleu) et dans les
   boutons qui attendent le serveur (Recevoir le code, envoi des demandes).
   Avec Réduire les animations, une seule icône reste fixe.
-- **Recevoir le code** appelle `sendCode` : l'écran n'avance qu'une fois
+- **WhatsApp et Telegram : un lien, pas de code** (2026-12-29, demande de
+  Ben). L'étape « Ouvrez WhatsApp » appelle `startLink` et ouvre le bot, qui
+  répond par un lien. Le lien rouvre l'app (`nexishub://entrer?t=…` ;
+  Android : `LinkActivity`, iPhone : `onOpenURL`), qui appelle `verifyLink`.
+  La demande en cours (`PendingLink`) reste sur le téléphone : l'app peut être
+  fermée pendant ce temps. Si le serveur n'annonce pas `link_channels`,
+  l'app garde le numéro et le code. Android ouvre le lien sans passer par la
+  page si le serveur donne l'empreinte de la clé de signature
+  (`NEXIS_ANDROID_CERT_SHA256`) ; sur iPhone il faut le compte Apple payant
+  (droit « Associated Domains », pas encore ajouté) ;
+- **Recevoir le code** (SMS) appelle `sendCode` : l'écran n'avance qu'une fois
   l'envoi confirmé et affiche « Cela n'a pas fonctionné… » sinon. En
   démonstration, l'envoi prend 1,5 s pour que l'attente se voie.
 - À faire : le texte « Envoi du code… » demandé par Ben pendant l'attente

@@ -13,6 +13,15 @@ protocol NexisRepository: DiagnosticRepository {
     /// Canaux par lesquels le serveur envoie réellement un code. Un canal
     /// absent n'est pas montré : jamais d'option qui fait semblant.
     var codeChannels: [CodeChannel] { get }
+    /// Canaux dont le bot répond par un lien à toucher, sans numéro ni code à
+    /// taper. Les autres gardent le code.
+    var linkChannels: [CodeChannel] { get }
+    /// La demande de lien en cours sur ce téléphone, même après une fermeture
+    /// de l'app.
+    var pendingLink: PendingLink? { get }
+    /// Pseudo et besoins du profil, lus au serveur à la connexion ; `nil` tant
+    /// qu'aucun profil n'a été lu.
+    var savedChoices: SavedChoices? { get }
     var communes: [String] { get }
     var signupTermsVersion: Date { get }
     /// Version en vigueur des conditions des prestataires.
@@ -38,9 +47,15 @@ protocol NexisRepository: DiagnosticRepository {
     /// Vérifie le code reçu et ouvre la session. Vrai si le compte a déjà un
     /// profil client ; faux s'il reste à s'inscrire.
     func verifyCode(phone: String, code: String) async throws -> Bool
+    /// Prépare une entrée par lien : l'adresse rendue ouvre le bot. Une
+    /// nouvelle demande remplace la précédente.
+    func startLink(channel: CodeChannel, login: Bool) async throws -> LinkRequest
+    /// Ouvre la session avec le lien touché dans la messagerie.
+    func verifyLink(_ token: String) async throws -> LinkEntry
     /// Crée le profil seulement si les conditions en vigueur sont acceptées.
     func registerClient(phone: String, firstName: String, lastName: String,
-                        commune: String, acceptedTermsVersion: Date?) async throws
+                        commune: String, acceptedTermsVersion: Date?,
+                        pseudo: String, services: [String]) async throws
     /// Ferme la session de ce téléphone (serveur compris).
     func signOut() async
     /// Fait vérifier ce téléphone par Apple, si besoin (jamais en
@@ -235,6 +250,15 @@ protocol NexisRepository: DiagnosticRepository {
 
 struct InvalidRequest: Error {}
 
+extension NexisRepository {
+    /// Inscription sans pseudo ni besoins.
+    func registerClient(phone: String, firstName: String, lastName: String,
+                        commune: String, acceptedTermsVersion: Date?) async throws {
+        try await registerClient(phone: phone, firstName: firstName, lastName: lastName, commune: commune,
+                                 acceptedTermsVersion: acceptedTermsVersion, pseudo: "", services: [])
+    }
+}
+
 /// Les parties de l'app qui ont besoin du serveur au-delà du compte
 /// (connexion, profil, catalogue, téléphones, textes juridiques, toujours là).
 enum AppFeature: CaseIterable, Hashable {
@@ -292,6 +316,32 @@ final class DemoRepository: NexisRepository {
     let features = Set(AppFeature.allCases)
 
     let codeChannels: [CodeChannel] = [.whatsapp, .telegram, .sms]
+    let linkChannels: [CodeChannel] = [.whatsapp, .telegram]
+    private(set) var pendingLink: PendingLink?
+    private var choices: [String: SavedChoices] = [:]
+    var savedChoices: SavedChoices? { choices[activePhone] }
+
+    /// Le numéro d'un compte neuf entré par lien, en démonstration.
+    private static let demoNewPhone = "+243990000001"
+    private static let demoLink = "demonstration-sans-messagerie"
+
+    /// Démonstration : aucune messagerie ne s'ouvre ; le lien « arrive » au
+    /// bout d'un moment, comme si la personne l'avait touché.
+    func startLink(channel: CodeChannel, login: Bool) async throws -> LinkRequest {
+        guard linkChannels.contains(channel) else { throw InvalidRequest() }
+        pendingLink = PendingLink(challengeId: "demo", channel: channel, login: login)
+        try await Task.sleep(for: .milliseconds(1500))
+        return LinkRequest(demoToken: Self.demoLink)
+    }
+
+    /// Démonstration : « J'ai déjà un compte » ouvre le compte d'exemple,
+    /// « Commencer » un compte neuf.
+    func verifyLink(_ token: String) async throws -> LinkEntry {
+        guard let pending = pendingLink, token == Self.demoLink else { throw NexisRefusal(code: "login_link_invalid") }
+        pendingLink = nil
+        let phone = pending.login ? Self.samplePhone : Self.demoNewPhone
+        return LinkEntry(phone: phone, hasProfile: openAccount(phone: phone))
+    }
 
     func prepare() async throws {}
 
@@ -340,12 +390,15 @@ final class DemoRepository: NexisRepository {
     }
 
     func registerClient(phone: String, firstName: String, lastName: String,
-                        commune: String, acceptedTermsVersion: Date?) async throws {
+                        commune: String, acceptedTermsVersion: Date?,
+                        pseudo: String, services: [String]) async throws {
         let first = firstName.trimmingCharacters(in: .whitespacesAndNewlines)
         let last = lastName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard phone != Self.samplePhone, registered[phone] == nil,
               !first.isEmpty, !last.isEmpty, communes.contains(commune),
               acceptedTermsVersion == signupTermsVersion else { throw NexisRefusal(code: "signup_refused") }
+        let name = pseudo.trimmingCharacters(in: .whitespacesAndNewlines)
+        choices[phone] = SavedChoices(pseudo: name.isEmpty ? nil : name, services: services)
         registered[phone] = Profile(firstName: first, lastName: last, phone: phone,
                                     commune: commune, termsVersion: acceptedTermsVersion)
         activePhone = phone

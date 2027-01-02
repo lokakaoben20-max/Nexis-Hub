@@ -3,11 +3,12 @@ import UIKit
 import PhotosUI
 
 /// Étapes du parcours d'entrée (maquette « NexisHub, parcours d'entrée »,
-/// choix de Ben du 2026-12-28) : la page « Recevoir mon code », le numéro, le
-/// code, le N validé, puis l'inscription en trois pages. Tout le monde
-/// s'inscrit comme client.
+/// choix de Ben du 2026-12-28) : la page « Recevoir mon code » ; par WhatsApp ou
+/// Telegram, le lien du bot ; par SMS, le numéro et le code ; puis le N validé
+/// et l'inscription. Tout le monde s'inscrit comme client.
 enum EntryStep: Hashable {
     case channel(login: Bool)
+    case link(login: Bool, channel: CodeChannel)
     case phone(login: Bool, channel: CodeChannel)
     case code(phone: String, channel: CodeChannel, login: Bool)
     case validated(phone: String, signedIn: Bool)
@@ -27,6 +28,8 @@ struct WelcomeView: View {
     /// L'ouverture ne joue qu'une fois par lancement de l'app.
     @MainActor private static var openingPlayed = false
     @State private var opening = false
+    /// Le lien du bot vient d'être touché : son étape le vérifie.
+    @State private var linkToken: String?
 
     /// Les pages montrées : elles suivent `path` d'une image, le temps de
     /// choisir le sens du glissement.
@@ -85,11 +88,13 @@ struct WelcomeView: View {
                 }
             }
             .onAppear {
-                if app.capture == nil && !Self.openingPlayed { opening = true }
+                if app.capture == nil && !Self.openingPlayed && linkToken == nil { opening = true }
                 switch app.capture {
                 case "channel": path = [.channel(login: false)]
-                case "phone": path = [.channel(login: false), .phone(login: false, channel: .whatsapp)]
-                case "code": path = [.phone(login: false, channel: .whatsapp), .code(phone: "+243991112222", channel: .whatsapp, login: false)]
+                case "link": path = [.channel(login: false), .link(login: false, channel: .whatsapp)]
+                case "link-expired": path = [.channel(login: false), .link(login: false, channel: .telegram)]
+                case "phone": path = [.channel(login: false), .phone(login: false, channel: .sms)]
+                case "code": path = [.phone(login: false, channel: .sms), .code(phone: "+243991112222", channel: .sms, login: false)]
                 case "validated": path = [.validated(phone: "+243991112222", signedIn: false)]
                 case "signup": path = [.signup(phone: "+243991112222", page: 0)]
                 case "signup-photo":
@@ -106,6 +111,9 @@ struct WelcomeView: View {
                 // Les captures montrent la page tout de suite, sans glissement.
                 shown = path
             }
+            .onChange(of: app.entryToken, initial: true) { _, token in
+                if let token { touched(token) }
+            }
         }
     }
 
@@ -121,6 +129,8 @@ struct WelcomeView: View {
             welcome
         case .channel(let login):
             ChannelView(login: login, path: $path)
+        case .link(let login, let channel):
+            LinkView(login: login, channel: channel, token: $linkToken, path: $path)
         case .phone(let login, let channel):
             PhoneView(login: login, channel: channel, path: $path)
         case .code(let phone, let channel, let login):
@@ -180,6 +190,30 @@ struct WelcomeView: View {
     }
 }
 
+private extension WelcomeView {
+    /// Le lien du bot vient d'être touché : retour à son étape, même si iOS
+    /// avait fermé l'app entre-temps.
+    func touched(_ token: String) {
+        app.entryToken = nil
+        // Déjà entré, en pleine inscription : le lien n'apporte rien.
+        let entered = path.contains {
+            switch $0 {
+            case .validated, .signup: return true
+            default: return false
+            }
+        }
+        guard !entered else { return }
+        Self.openingPlayed = true
+        opening = false
+        if case .link? = path.last {} else {
+            let pending = app.repository.pendingLink
+            let login = pending?.login ?? false
+            path = [.channel(login: login), .link(login: login, channel: pending?.channel ?? .whatsapp)]
+        }
+        linkToken = token
+    }
+}
+
 struct LanguageMenu: View {
     @Environment(AppModel.self) private var app
     var onBrand = false
@@ -217,9 +251,10 @@ struct LanguageMenu: View {
 private struct EntryHeading: View {
     let title: String
     var text: String? = nil
+    var centered = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: centered ? .center : .leading, spacing: 8) {
             Text(title)
                 .font(.title(28, .semibold, relativeTo: .largeTitle))
                 .foregroundStyle(Nexis.ink)
@@ -228,7 +263,8 @@ private struct EntryHeading: View {
                 Text(text).font(.body(15)).foregroundStyle(Nexis.muted).lineSpacing(3)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(centered ? .center : .leading)
+        .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
     }
 }
 
@@ -293,7 +329,7 @@ struct ChannelView: View {
                                 ChannelIcon(channel: item)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.displayName).font(.body(16, .semibold)).foregroundStyle(Nexis.ink)
-                                    Text(item == .sms ? app.t("smsSub") : app.t("botCodeSub"))
+                                    Text(app.t(subtitle(item)))
                                         .font(.body(13, relativeTo: .footnote)).foregroundStyle(Nexis.muted)
                                         .multilineTextAlignment(.leading)
                                 }
@@ -324,7 +360,11 @@ struct ChannelView: View {
         .entryChrome(app.t("receiveMyCode"))
         .safeAreaInset(edge: .bottom) {
             Button(app.t("entryContinue")) {
-                if let picked { path.append(.phone(login: login, channel: picked)) }
+                // Un serveur d'avant le lien garde le numéro et le code.
+                if let picked {
+                    path.append(app.repository.linkChannels.contains(picked)
+                                ? .link(login: login, channel: picked) : .phone(login: login, channel: picked))
+                }
             }
             .nxProminentButton()
             .disabled(picked.map { !channels.contains($0) } ?? true)
@@ -334,6 +374,11 @@ struct ChannelView: View {
         .task { await loadChannels() }
     }
 
+    private func subtitle(_ item: CodeChannel) -> String {
+        if item == .sms { return "smsCodeSub" }
+        return app.repository.linkChannels.contains(item) ? "botLinkSub" : "botCodeSub"
+    }
+
     /// Canaux, communes et CGU en vigueur, avant d'aller plus loin.
     private func loadChannels() async {
         loading = true
@@ -341,6 +386,135 @@ struct ChannelView: View {
         channels = app.repository.codeChannels
         if app.capture == "channel", picked == nil { picked = channels.first }
         loading = false
+    }
+}
+
+// MARK: - Le lien du bot (WhatsApp et Telegram), sans numéro ni code à taper
+
+struct LinkView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.openURL) private var openURL
+    let login: Bool
+    let channel: CodeChannel
+    @Binding var token: String?
+    @Binding var path: [EntryStep]
+    @State private var busy = false
+    @State private var refusal: String?
+    @State private var newPhone: String?
+
+    private var name: [String: String] { ["channel": channel.displayName] }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                ChannelIcon(channel: channel, size: 68).padding(.top, 12)
+                EntryHeading(title: app.t("linkOpenTitle", name),
+                             text: app.t(channel == .telegram ? "linkTelegramIntro" : "linkWhatsappIntro"),
+                             centered: true)
+                VStack(spacing: 8) {
+                    step(1, app.t("openChannel", name))
+                    step(2, app.t(channel == .telegram ? "linkStepShare" : "linkStepSend"))
+                    step(3, app.t("linkStepTap"))
+                }
+                if let refusal {
+                    Text(refusal).font(.body(14)).foregroundStyle(Nexis.danger)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .entryChrome(app.t("linkOpenTitle", name))
+        .safeAreaInset(edge: .bottom) {
+            Button(action: open) { BusyLabel(text: app.t("openChannel", name), busy: busy) }
+                .nxProminentButton()
+                .disabled(busy)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
+        }
+        .onAppear {
+            if app.capture == "link-expired" { refusal = app.t("linkExpired", name) }
+        }
+        .onChange(of: token, initial: true) { takeToken() }
+        .onChange(of: busy) { takeToken() }
+        .alert(app.t("noAccountTitle"), isPresented: Binding(
+            get: { newPhone != nil }, set: { if !$0 { newPhone = nil } }), presenting: newPhone) { phone in
+            Button(app.t("signupCreateProfile")) { path.append(.signup(phone: phone, page: 0)) }
+            Button(app.t("cancel"), role: .cancel) { path.removeLast() }
+        } message: { _ in
+            Text(app.t("linkNoAccountHint", name))
+        }
+    }
+
+    private func step(_ number: Int, _ text: String) -> some View {
+        HStack(spacing: 12) {
+            Text("\(number)")
+                .font(.title(12, .medium)).foregroundStyle(Nexis.ink)
+                .frame(width: 26, height: 26)
+                .overlay(Circle().strokeBorder(Nexis.line, lineWidth: 1.5))
+            Text(text).font(.body(15)).foregroundStyle(Nexis.ink)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .choiceCard()
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Le bot s'ouvre avec le message prêt ; le lien ramène ensuite ici.
+    private func open() {
+        attempt {
+            let request = try await app.repository.startLink(channel: channel, login: login)
+            if let url = request.url { openURL(url) }
+            if let demo = request.demoToken { try await enter(demo) }
+        }
+    }
+
+    private func takeToken() {
+        guard let link = token, !busy else { return }
+        token = nil
+        attempt { try await enter(link) }
+    }
+
+    /// Une demande à la fois ; un refus se lit sous les étapes.
+    private func attempt(_ action: @escaping @MainActor () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        refusal = nil
+        Task {
+            do {
+                try await action()
+            } catch let error as NexisRefusal {
+                refuse(refusalText(error.code))
+            } catch {
+                refuse(app.t("actionFailed"))
+            }
+            busy = false
+        }
+    }
+
+    private func enter(_ link: String) async throws {
+        let entry = try await app.repository.verifyLink(link)
+        if login && !entry.hasProfile {
+            // « J'ai déjà un compte », mais ce numéro n'en a pas.
+            newPhone = entry.phone
+        } else {
+            path.append(.validated(phone: entry.phone, signedIn: entry.hasProfile))
+        }
+    }
+
+    private func refuse(_ text: String) {
+        refusal = text
+        AccessibilityNotification.Announcement(text).post()
+    }
+
+    private func refusalText(_ code: String) -> String {
+        switch code {
+        case "login_link_invalid", "login_link_expired", "code_expired": return app.t("linkExpired", name)
+        case "too_many_attempts", "rate_limited": return app.t("codeTooManyTries")
+        default: return app.t("actionFailed")
+        }
     }
 }
 
@@ -362,8 +536,8 @@ struct PhoneView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                // Aujourd'hui le serveur demande le numéro aussi pour WhatsApp et
-                // Telegram : le bot vérifie que c'est le même que celui du compte.
+                // WhatsApp et Telegram ne passent ici qu'avec un serveur d'avant
+                // le lien : le bot vérifie que ce numéro est celui du compte.
                 EntryHeading(title: login ? app.t("signInTitle") : app.t("yourNumber"),
                              text: bot ? app.t("botNumberIntro", ["channel": channel.displayName]) : app.t("yourNumberIntro"))
                 EntryLabel(text: app.t("phone")).padding(.top, 24)
@@ -447,6 +621,7 @@ extension CodeChannel {
 
 private struct ChannelIcon: View {
     let channel: CodeChannel
+    var size: CGFloat = 46
 
     var body: some View {
         switch channel {
@@ -455,18 +630,18 @@ private struct ChannelIcon: View {
         case .telegram: brand("LogoTelegram")
         case .sms:
             Image(systemName: "text.bubble.fill")
-            .font(.system(size: 20, weight: .semibold))
+            .font(.system(size: size * 0.44, weight: .semibold))
             .foregroundStyle(.white)
-            .frame(width: 46, height: 46)
-            .background(Color(hex: 0x5B6680), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .frame(width: size, height: size)
+            .background(Color(hex: 0x5B6680), in: RoundedRectangle(cornerRadius: size * 0.31, style: .continuous))
             .accessibilityHidden(true)
         }
     }
 
     private func brand(_ name: String) -> some View {
         Image(name).resizable().scaledToFit()
-            .frame(width: 44, height: 44)
-            .frame(width: 46, height: 46)
+            .frame(width: size - 2, height: size - 2)
+            .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
 }
@@ -545,7 +720,7 @@ struct CodeView: View {
                         .font(.body(14, .semibold))
                         .tint(Nexis.accent)
                 }
-                ForEach(app.repository.codeChannels.filter { $0 != channel }, id: \.self) { other in
+                ForEach(app.repository.codeChannels.filter { $0 != channel && !app.repository.linkChannels.contains($0) }, id: \.self) { other in
                     Button(app.t("receiveInstead", ["channel": other.displayName])) { switchTo(other) }
                         .font(.body(14, .semibold))
                         .tint(Nexis.accent)
@@ -599,10 +774,10 @@ struct CodeView: View {
     private var sentText: String {
         let shown = DrcPhone.parse(phone)
         let number = "+243 \(shown.formatted)"
+        if channel == .sms { return app.t("codeSentBySms", ["phone": number]) }
         if app.repository.codeComesFromChannelLink {
             return app.t("codeOpenChannel", ["channel": channel.displayName])
         }
-        if channel == .sms { return app.t("codeSentBySms", ["phone": number]) }
         return app.t("codeSentTo", ["channel": channel.displayName, "phone": number])
     }
 
@@ -725,6 +900,10 @@ struct ValidatedView: View {
             ValidationN(label: app.t("numberVerifiedA11y")) {
                 guard app.capture != "validated" else { return }
                 if signedIn {
+                    // Le pseudo et les besoins du compte, gardés par le serveur.
+                    if let saved = app.repository.savedChoices {
+                        EntryChoices.save(pseudo: saved.pseudo ?? "", services: saved.services)
+                    }
                     app.signIn()
                 } else {
                     // Le N validé ne revient pas au retour : on remplace l'étape.
@@ -1194,9 +1373,9 @@ struct SignupView: View {
                     phone: phone,
                     firstName: draft.firstName.trimmingCharacters(in: .whitespaces),
                     lastName: draft.lastName.trimmingCharacters(in: .whitespaces),
-                    commune: commune, acceptedTermsVersion: repo.signupTermsVersion)
-                // Le pseudo et les besoins restent sur ce téléphone tant que le
-                // serveur ne les garde pas.
+                    commune: commune, acceptedTermsVersion: repo.signupTermsVersion,
+                    pseudo: draft.pseudo, services: draft.services)
+                // Gardés aussi sur ce téléphone, pour l'accueil.
                 EntryChoices.save(pseudo: draft.pseudo, services: draft.services)
                 // La photo part une fois le compte créé. Si elle ne part pas,
                 // elle reste à ajouter depuis le Profil.

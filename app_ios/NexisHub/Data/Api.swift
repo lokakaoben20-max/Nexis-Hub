@@ -465,8 +465,11 @@ struct TokensBody: Decodable {
     let refreshToken: String
     let refreshExpiresAt: Date
     let deviceId: Int
+    /// Le numéro prouvé, rendu seulement à la connexion.
+    let phone: String?
 
     enum CodingKeys: String, CodingKey {
+        case phone
         case accessToken = "access_token"
         case accessExpiresAt = "access_expires_at"
         case refreshToken = "refresh_token"

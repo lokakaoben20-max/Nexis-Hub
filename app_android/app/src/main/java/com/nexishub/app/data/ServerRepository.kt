@@ -9,7 +9,8 @@ import org.json.JSONObject
 
 /** Le dépôt branché au vrai serveur (`/api/app/v1`).
  *
- * Lot 1 : connexion par code (Telegram ou WhatsApp), inscription avec la
+ * Lot 1 : connexion par le lien du bot (Telegram ou WhatsApp) ou par un code
+ * (SMS), inscription avec la
  * case des CGU, profil, catalogue, téléphones et textes juridiques ; puis la
  * cloche des notifications. Tout le reste refuse avec `not_available` et son
  * écran est masqué (`features`) : jamais une donnée fictive à côté d'une
@@ -25,8 +26,15 @@ class ServerRepository(
     /** Firebase configuré dans cette version : le téléphone peut recevoir
      * des notifications push, leur écran de réglages s'affiche. */
     pushReady: Boolean = false,
+    /** Où la demande de lien attend le retour de la messagerie. */
+    private val linkStore: PendingLinkStore = MemoryPendingLinkStore(),
 ) : NexisRepository {
     override var codeChannels: List<CodeChannel> = emptyList()
+        private set
+    override var linkChannels: List<CodeChannel> = emptyList()
+        private set
+    override val pendingLink: PendingLink? get() = linkStore.load()
+    override var savedChoices: SavedChoices? = null
         private set
     override var communes: List<String> = emptyList()
         private set
@@ -59,9 +67,9 @@ class ServerRepository(
 
     override suspend fun prepare() {
         val config = api.get("/config")
-        val channels = readStrings(config, "channels").mapNotNull { name ->
-            CodeChannel.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
-        }
+        val channels = readChannels(config, "channels")
+        // Absent d'un serveur d'avant le lien : tout passe alors par un code.
+        val links = if (config.has("link_channels")) readChannels(config, "link_channels") else emptyList()
         val body = api.get("/catalog")
         val excluded = readStrings(body, "client_excluded_services").toSet()
         val services = parse {
@@ -76,6 +84,7 @@ class ServerRepository(
         val effective = date(terms, "effective_at")
         // Tout ou rien : une liste à moitié chargée ne s'affiche jamais.
         codeChannels = channels
+        linkChannels = links.filter { it in channels }
         communes = readStrings(body, "communes")
         catalog = services
         cgu = version to effective
@@ -131,13 +140,60 @@ class ServerRepository(
         )
         challengeId = null
         api.store(StoredSession.fromTokens(tokens, phone = phone))
-        val me = api.get("/me", authorized = true)
-        return !me.isNull("profile")
+        return readProfile()
+    }
+
+    override suspend fun startLink(channel: CodeChannel, login: Boolean): LinkRequest {
+        // App rouverte par un lien : les canaux n'ont pas encore été lus.
+        if (linkChannels.isEmpty()) prepare()
+        if (channel !in linkChannels) throw NexisRefusal("invalid_request")
+        val body = api.send(
+            "POST", "/auth/challenges",
+            JSONObject()
+                .put("proof", "link")
+                .put("channel", channel.name.lowercase())
+                .put("public_key", api.deviceKey.publicKeyBase64())
+                .put("language", serverLanguage()),
+        )
+        val url = body.optStringOrNull("telegram_link") ?: body.optStringOrNull("whatsapp_link")
+            ?: throw NexisRefusal("unreadable_response")
+        linkStore.save(PendingLink(parse { body.getString("public_id") }, channel, login))
+        return LinkRequest(url)
+    }
+
+    override suspend fun verifyLink(token: String): LinkEntry {
+        val id = linkStore.load()?.challengeId ?: throw NexisRefusal("login_link_invalid")
+        val key = api.deviceKey
+        val tokens = api.send(
+            "POST", "/auth/challenges/$id/verify",
+            JSONObject()
+                .put("link", token)
+                .put("public_key", key.publicKeyBase64())
+                .put("signature", key.sign(SignedMessage.login(id)))
+                .put("platform", "android")
+                .put("label", deviceLabel),
+        )
+        // Le numéro que la messagerie a prouvé : l'app ne l'a jamais demandé.
+        val phone = parse { tokens.getString("phone") }
+        linkStore.save(null)
+        api.store(StoredSession.fromTokens(tokens, phone = phone))
+        return LinkEntry(phone, readProfile())
+    }
+
+    /** Vrai si le compte a son profil client ; garde son pseudo et ses besoins. */
+    private suspend fun readProfile(): Boolean {
+        val profile = api.get("/me", authorized = true).optJSONObject("profile") ?: return false
+        savedChoices = SavedChoices(
+            pseudo = profile.optStringOrNull("pseudo"),
+            services = if (profile.has("needs")) readStrings(profile, "needs").map { it.removePrefix("service_") } else emptyList(),
+        )
+        return true
     }
 
     override suspend fun registerClient(
         phone: String, firstName: String, lastName: String,
         commune: String, acceptedTermsVersion: LocalDate?,
+        pseudo: String, services: List<String>,
     ) {
         // Seule la version en vigueur, montrée à la personne, est envoyée :
         // le serveur refuse toute autre (et tout profil sans case cochée).
@@ -149,11 +205,16 @@ class ServerRepository(
         } else {
             null
         }
-        api.send("PUT", "/me/profile", profileBody(firstName, lastName, commune, terms), authorized = true)
+        val needs = services.map { id -> catalog.firstOrNull { it.id == id }?.serverKey ?: "service_$id" }
+        val body = profileBody(firstName, lastName, commune, terms)
+            .put("pseudo", pseudo.trim()).put("needs", JSONArray(needs))
+        api.send("PUT", "/me/profile", body, authorized = true)
     }
 
     override suspend fun signOut() {
         challengeId = null
+        linkStore.save(null)
+        savedChoices = null
         api.signOut()
     }
 
@@ -498,6 +559,10 @@ class ServerRepository(
 
         fun strings(json: JSONObject): Map<String, String> =
             json.keys().asSequence().associateWith { json.getString(it) }
+
+        fun readChannels(json: JSONObject, key: String): List<CodeChannel> = readStrings(json, key).mapNotNull { name ->
+            CodeChannel.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        }
 
         fun readStrings(json: JSONObject, key: String): List<String> = parse {
             val array = json.getJSONArray(key)

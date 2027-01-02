@@ -127,7 +127,7 @@ class Conversation:
     async def _app_login(self, message: meta.Incoming, state: dict, start: str, lang: str) -> Outcome:
         """Message envoyé depuis le lien de l'app : le backend vérifie le
         jeton, l'identité qui écrit et son numéro (donné par Meta), puis
-        envoie lui-même le code. Rien de plus à dire si tout va bien ; la
+        envoie lui-même le lien (ou le code). Rien de plus à dire si tout va bien ; la
         conversation en cours reste où elle était."""
         try:
             answer = await self.backend.app_login(
@@ -416,6 +416,8 @@ APP_LOGIN_REFUSALS = {
     "phone_mismatch": "app_login_phone_mismatch",
     "phone_conflict": "app_login_phone_conflict",
     "phone_hidden": "app_login_phone_hidden",
+    "phone_uses_sms": "app_login_phone_uses_sms",
+    "rate_limited": "app_login_rate_limited",
     "too_many_attempts": "app_login_locked",
 }
 

@@ -3,10 +3,10 @@ package com.nexishub.app.data
 import android.content.Context
 import androidx.core.content.edit
 
-/** Ce que la personne a dit d'elle à l'inscription et que le serveur ne garde
- * pas encore : son pseudo et les services dont elle a souvent besoin. Gardés
- * sur ce téléphone, dans les réglages privés de l'app, jusqu'à ce que le
- * serveur les prenne (parcours d'entrée, choix de Ben du 2026-12-28). */
+/** Ce que la personne a dit d'elle à l'inscription : son pseudo et les services
+ * dont elle a souvent besoin. Le serveur les garde avec son profil ; ce
+ * téléphone en garde une copie, dans les réglages privés de l'app, relue à
+ * chaque connexion (parcours d'entrée, choix de Ben du 2026-12-28). */
 object EntryChoices {
     private const val PREFS = "nexis"
     private const val PSEUDO = "pseudo"

@@ -15,6 +15,16 @@ final class AppModel {
     /// « fr », « ln » ou « en ». Le français est la langue par défaut.
     var language: String
     var signedIn = false
+    /// Le jeton du lien touché dans la messagerie, en attente du parcours
+    /// d'entrée (WelcomeView). Oublié si la personne est déjà connectée.
+    var entryToken: String?
+
+    /// Ouverte par le lien du bot (« nexishub:// », ou le lien lui-même).
+    func open(link: URL) {
+        guard !signedIn, let token = EntryLink.token(link) else { return }
+        entryToken = token
+    }
+
     var walletCurrency: Currency = .cdf
     var amountsHidden = false
     /// Espace prestataire ouvert (seulement pour un compte prestataire).
@@ -321,6 +331,7 @@ final class AppModel {
 
     func signIn() {
         signedIn = true
+        entryToken = nil
         verifyDevice()
         Task { await loadMyPhoto() }
     }

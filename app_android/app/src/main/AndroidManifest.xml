@@ -75,5 +75,26 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Le lien que le bot envoie (WhatsApp, Telegram). « nexishub:// » :
+             le bouton de la page du lien ; « https:// » : le lien lui-même,
+             quand Android a vérifié que le site est bien à l'app. -->
+        <activity
+            android:name=".LinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nexishub" android:host="entrer" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${entryLinkHost}" android:path="/entrer" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

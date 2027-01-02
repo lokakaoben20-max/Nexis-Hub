@@ -6,8 +6,8 @@ Plan : app-mobile/plan-etape1-connexion-api-2026-11-07.md, sections 5.5 et 5.6.
   backend n'en connaît que la clé publique. Chaque étape sensible (connexion,
   renouvellement) est signée par cette clé : un jeton ou un code volés seuls
   ne suffisent pas.
-- **Connexion** (`sign_in`) : code juste + signature juste, dans une seule
-  transaction : le code est consommé, l'appareil et la session naissent
+- **Connexion** (`sign_in`) : code ou lien juste + signature juste, dans une
+  seule transaction : le code ou le lien est consommé, l'appareil et la session naissent
   ensemble, ou rien ne change.
 - **Délai de 72 heures** : un appareil ajouté à un compte qui existait déjà
   ne fera aucune action d'argent sortante avant 72 h (`money_unlocked_at`,
@@ -91,6 +91,9 @@ class SessionTokens:
     # Téléphone créé par cette connexion (l'alerte « Nouvel appareil », s'il
     # en faut une, est déjà dans la boîte d'envoi : table `notifications`).
     new_device: bool = False
+    # Numéro prouvé du compte, à la connexion seulement : l'app ne l'a pas vu
+    # passer quand la personne est entrée par un lien.
+    phone: str | None = None
 
 
 @dataclass(frozen=True)
@@ -195,9 +198,12 @@ def _new_session(
     return session, access, refresh
 
 
-def _tokens(session: AppSession, access: str, refresh: str, device: Device, new_device: bool = False) -> SessionTokens:
+def _tokens(
+    session: AppSession, access: str, refresh: str, device: Device, new_device: bool = False, phone: str | None = None
+) -> SessionTokens:
     return SessionTokens(
-        access, session.access_expires_at, refresh, session.refresh_expires_at, device.id, device.account_id, new_device
+        access, session.access_expires_at, refresh, session.refresh_expires_at, device.id, device.account_id, new_device,
+        phone,
     )
 
 
@@ -205,7 +211,8 @@ def sign_in(
     db: Session,
     *,
     challenge_public_id: str,
-    code: str,
+    code: str | None = None,
+    link_token: str | None = None,
     public_key: str,
     signature: str,
     platform: str,
@@ -213,8 +220,9 @@ def sign_in(
     label: str | None = None,
     now: datetime | None = None,
 ) -> SessionTokens:
-    """Connexion par code. La signature prouve que la demande vient du
-    téléphone qui détient la clé (celle à laquelle le code est lié)."""
+    """Connexion par code, ou par le lien reçu du bot (l'un des deux). La
+    signature prouve que la demande vient du téléphone qui détient la clé
+    (celle à laquelle le code ou le lien est lié)."""
     now = now or _utcnow()
     if platform not in DEVICE_PLATFORMS:
         raise AuthError("invalid_platform")
@@ -229,9 +237,14 @@ def sign_in(
         # Une clé coupée ne revit jamais : l'app doit en créer une nouvelle.
         raise AuthError("device_revoked", 401)
 
-    verified = app_auth.verify_code(
-        db, public_id=challenge_public_id, code=code, device_key_thumbprint=thumbprint, now=now, commit=False
-    )
+    if link_token is not None:
+        verified = app_auth.verify_link(
+            db, public_id=challenge_public_id, link_token=link_token, device_key_thumbprint=thumbprint, now=now, commit=False
+        )
+    else:
+        verified = app_auth.verify_code(
+            db, public_id=challenge_public_id, code=code or "", device_key_thumbprint=thumbprint, now=now, commit=False
+        )
     if device is not None and device.account_id != verified.account_id:
         db.rollback()
         raise AuthError("device_key_in_use", 409)
@@ -267,7 +280,7 @@ def sign_in(
     )
     _event(db, "signed_in", "accepted", account_id=device.account_id, device_id=device.id, now=now)
     db.commit()
-    return _tokens(session, access, refresh, device, new_device)
+    return _tokens(session, access, refresh, device, new_device, verified.phone)
 
 
 def authenticate(db: Session, access_token: str | None, *, now: datetime | None = None) -> AppPrincipal:

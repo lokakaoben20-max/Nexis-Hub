@@ -121,6 +121,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -163,11 +164,12 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 
 /** Étapes du parcours d'entrée (maquette « NexisHub, parcours d'entrée »,
- * choix de Ben du 2026-12-28) : la page « Recevoir mon code », le numéro, le
- * code, le N validé, puis l'inscription en trois pages. Tout le monde
- * s'inscrit comme client. */
+ * choix de Ben du 2026-12-28) : la page « Recevoir mon code » ; par WhatsApp ou
+ * Telegram, le lien du bot ; par SMS, le numéro et le code ; puis le N validé
+ * et l'inscription. Tout le monde s'inscrit comme client. */
 sealed interface EntryStep {
     data class Channel(val login: Boolean) : EntryStep
+    data class Link(val login: Boolean, val channel: CodeChannel) : EntryStep
     data class Phone(val login: Boolean, val channel: CodeChannel) : EntryStep
     data class Code(val phone: String, val channel: CodeChannel, val login: Boolean) : EntryStep
     data class Validated(val phone: String, val signedIn: Boolean) : EntryStep
@@ -187,10 +189,12 @@ fun EntryFlow(start: Capture?) {
         mutableStateListOf<EntryStep>().apply {
             when (start) {
                 Capture.CHANNEL -> add(EntryStep.Channel(login = false))
-                Capture.PHONE -> add(EntryStep.Phone(login = false, channel = CodeChannel.WHATSAPP))
+                Capture.LINK -> add(EntryStep.Link(login = false, channel = CodeChannel.WHATSAPP))
+                Capture.LINK_EXPIRED -> add(EntryStep.Link(login = false, channel = CodeChannel.TELEGRAM))
+                Capture.PHONE -> add(EntryStep.Phone(login = false, channel = CodeChannel.SMS))
                 Capture.CODE -> {
-                    add(EntryStep.Phone(login = false, channel = CodeChannel.WHATSAPP))
-                    add(EntryStep.Code("+243991112222", CodeChannel.WHATSAPP, login = false))
+                    add(EntryStep.Phone(login = false, channel = CodeChannel.SMS))
+                    add(EntryStep.Code("+243991112222", CodeChannel.SMS, login = false))
                 }
                 Capture.VALIDATED -> add(EntryStep.Validated("+243991112222", signedIn = false))
                 Capture.SIGNUP -> add(EntryStep.Signup("+243991112222"))
@@ -212,6 +216,27 @@ fun EntryFlow(start: Capture?) {
     }
     BackHandler(enabled = stack.isNotEmpty()) { pop() }
     val back: () -> Unit = pop
+    // Le lien du bot vient d'être touché : retour à son étape, même si
+    // Android avait fermé l'app entre-temps.
+    var linkToken by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(app.entryToken) {
+        val token = app.entryToken ?: return@LaunchedEffect
+        app.entryToken = null
+        // Déjà entré, en pleine inscription : le lien n'apporte rien.
+        if (stack.any { it is EntryStep.Validated || it is EntryStep.Signup }) return@LaunchedEffect
+        openingPlayed = true
+        if (stack.lastOrNull() !is EntryStep.Link) {
+            val pending = app.repository.pendingLink
+            val login = pending?.login ?: false
+            stack.clear()
+            lifted = 0
+            signupPage = 0
+            stack.add(EntryStep.Channel(login))
+            stack.add(EntryStep.Link(login, pending?.channel ?: CodeChannel.WHATSAPP))
+        }
+        linkToken = token
+    }
+    val context = LocalContext.current
     val depth = stack.size + if (stack.lastOrNull() is EntryStep.Signup) lifted + signupPage else 0
     val p = LocalPalette.current
     val dark = p == com.nexishub.app.ui.NexisPalette.Dark
@@ -231,7 +256,15 @@ fun EntryFlow(start: Capture?) {
     ) { page ->
     when (val step = page.step) {
         null -> WelcomeScreen(onStart = { stack.add(EntryStep.Channel(login = false)) }, onLogin = { stack.add(EntryStep.Channel(login = true)) })
-        is EntryStep.Channel -> ChannelScreen(step.login, back) { channel -> stack.add(EntryStep.Phone(step.login, channel)) }
+        is EntryStep.Channel -> ChannelScreen(step.login, back) { channel ->
+            // Un serveur d'avant le lien garde le numéro et le code.
+            stack.add(if (channel in app.repository.linkChannels) EntryStep.Link(step.login, channel) else EntryStep.Phone(step.login, channel))
+        }
+        is EntryStep.Link -> LinkScreen(
+            step, linkToken, onTokenTaken = { linkToken = null }, onBack = back,
+            onValidated = { phone, signedIn -> stack.add(EntryStep.Validated(phone, signedIn)) },
+            onSignup = { phone -> stack.add(EntryStep.Signup(phone)) },
+        )
         is EntryStep.Phone -> PhoneScreen(step.login, step.channel, back) { phone, channel -> stack.add(EntryStep.Code(phone, channel, step.login)) }
         is EntryStep.Code -> CodeScreen(
             step, back,
@@ -242,6 +275,8 @@ fun EntryFlow(start: Capture?) {
         is EntryStep.Validated -> ValidationScreen {
             if (app.capture == "validated") return@ValidationScreen
             if (step.signedIn) {
+                // Le pseudo et les besoins du compte, gardés par le serveur.
+                app.repository.savedChoices?.let { EntryChoices.save(context, it.pseudo.orEmpty(), it.services) }
                 app.signIn()
             } else {
                 // Le N validé ne revient pas au retour : on remplace l'étape.
@@ -349,6 +384,8 @@ fun FormScreen(
     onBack: (() -> Unit)?,
     intro: String? = null,
     bottom: @Composable () -> Unit = {},
+    /** Image au-dessus du titre ; le titre et le texte sont alors centrés. */
+    picture: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val app = LocalApp.current
@@ -380,8 +417,12 @@ fun FormScreen(
             Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
         ) {
-            Text(heading, style = title(28, color = p.ink), modifier = Modifier.semantics { this.heading() })
-            if (intro != null) Text(intro, style = body(15, color = p.muted), modifier = Modifier.padding(top = 8.dp))
+            val centered = picture != null
+            val align = if (centered) TextAlign.Center else TextAlign.Start
+            val width = if (centered) Modifier.fillMaxWidth() else Modifier
+            picture?.let { Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 20.dp), contentAlignment = Alignment.Center) { it() } }
+            Text(heading, style = title(28, color = p.ink), textAlign = align, modifier = width.semantics { this.heading() })
+            if (intro != null) Text(intro, style = body(15, color = p.muted), textAlign = align, modifier = width.padding(top = 8.dp))
             content()
         }
     }
@@ -498,7 +539,11 @@ private fun ChannelScreen(login: Boolean, onBack: () -> Unit, onPick: (CodeChann
                         Column(Modifier.weight(1f)) {
                             Text(item.displayName, style = body(16, FontWeight.SemiBold, p.ink))
                             Text(
-                                if (item == CodeChannel.SMS) app.t("smsSub") else app.t("botCodeSub"),
+                                when (item) {
+                                    CodeChannel.SMS -> app.t("smsCodeSub")
+                                    in app.repository.linkChannels -> app.t("botLinkSub")
+                                    else -> app.t("botCodeSub")
+                                },
                                 style = body(13, color = p.muted),
                             )
                         }
@@ -509,6 +554,121 @@ private fun ChannelScreen(login: Boolean, onBack: () -> Unit, onPick: (CodeChann
                 }
             }
         }
+    }
+}
+
+// Le lien du bot (WhatsApp et Telegram), sans numéro ni code à taper
+
+@Composable
+private fun LinkScreen(
+    step: EntryStep.Link, token: String?, onTokenTaken: () -> Unit, onBack: () -> Unit,
+    onValidated: (String, Boolean) -> Unit, onSignup: (String) -> Unit,
+) {
+    val app = LocalApp.current
+    val p = LocalPalette.current
+    val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
+    val name = step.channel.displayName
+    val telegram = step.channel == CodeChannel.TELEGRAM
+    var busy by remember { mutableStateOf(false) }
+    var refusal by remember {
+        mutableStateOf(if (app.capture == "link-expired") app.t("linkExpired", "channel" to name) else null)
+    }
+    var newPhone by rememberSaveable { mutableStateOf<String?>(null) }
+
+    fun refusalText(code: String): String = when (code) {
+        "login_link_invalid", "login_link_expired", "code_expired" -> app.t("linkExpired", "channel" to name)
+        "too_many_attempts", "rate_limited" -> app.t("codeTooManyTries")
+        else -> app.t("actionFailed")
+    }
+
+    /** Une demande à la fois ; un refus se lit sous les étapes. */
+    fun attempt(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        refusal = null
+        scope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NexisRefusal) {
+                refusal = refusalText(e.code)
+            } catch (e: Exception) {
+                refusal = app.t("actionFailed")
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    suspend fun enter(link: String) {
+        val entry = app.repository.verifyLink(link)
+        when {
+            entry.hasProfile -> onValidated(entry.phone, true)
+            // « J'ai déjà un compte », mais ce numéro n'en a pas.
+            step.login -> newPhone = entry.phone
+            else -> onValidated(entry.phone, false)
+        }
+    }
+
+    LaunchedEffect(token, busy) {
+        if (token == null || busy) return@LaunchedEffect
+        onTokenTaken()
+        attempt { enter(token) }
+    }
+
+    FormScreen(
+        heading = app.t("linkOpenTitle", "channel" to name),
+        onBack = onBack,
+        intro = app.t(if (telegram) "linkTelegramIntro" else "linkWhatsappIntro"),
+        picture = {
+            // Le logo officiel, tel quel (packs envoyés par Ben le 2026-12-30).
+            channelLogo(step.channel)?.let { Image(painterResource(it), contentDescription = null, modifier = Modifier.size(66.dp)) }
+        },
+        bottom = {
+            PrimaryButton(app.t("openChannel", "channel" to name), loading = busy, onClick = {
+                attempt {
+                    val request = app.repository.startLink(step.channel, step.login)
+                    request.url?.let { openChannel(uriHandler, it) }
+                    request.demoToken?.let { enter(it) }
+                }
+            })
+        },
+    ) {
+        Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                app.t("openChannel", "channel" to name),
+                app.t(if (telegram) "linkStepShare" else "linkStepSend"),
+                app.t("linkStepTap"),
+            ).forEachIndexed { index, text ->
+                Row(
+                    Modifier.fillMaxWidth().nexisCard(p, 14.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(Modifier.size(26.dp).border(1.5.dp, p.line, CircleShape), contentAlignment = Alignment.Center) {
+                        Text("${index + 1}", style = title(12, color = p.ink))
+                    }
+                    Text(text, style = body(15, color = p.ink))
+                }
+            }
+        }
+        refusal?.let {
+            Text(
+                it, style = body(14, color = Nexis.danger),
+                modifier = Modifier.padding(top = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+    }
+    newPhone?.let { phone ->
+        AlertDialog(
+            onDismissRequest = { newPhone = null },
+            title = { Text(app.t("noAccountTitle")) },
+            text = { Text(app.t("linkNoAccountHint", "channel" to name), style = body(15)) },
+            confirmButton = { TextButton(onClick = { newPhone = null; onSignup(phone) }) { Text(app.t("signupCreateProfile")) } },
+            dismissButton = { TextButton(onClick = { newPhone = null; onBack() }) { Text(app.t("cancel")) } },
+        )
     }
 }
 
@@ -533,8 +693,8 @@ private fun PhoneScreen(login: Boolean, channel: CodeChannel, onBack: () -> Unit
     FormScreen(
         heading = if (login) app.t("signInTitle") else app.t("yourNumber"),
         onBack = onBack,
-        // Aujourd'hui le serveur demande le numéro aussi pour WhatsApp et
-        // Telegram : le bot vérifie que c'est le même que celui du compte.
+        // WhatsApp et Telegram ne passent ici qu'avec un serveur d'avant le
+        // lien : le bot vérifie que ce numéro est celui du compte.
         intro = if (bot) app.t("botNumberIntro", "channel" to channel.displayName) else app.t("yourNumberIntro"),
         bottom = {
             PrimaryButton(
@@ -703,10 +863,10 @@ private fun CodeScreen(step: EntryStep.Code, onBack: () -> Unit, onValidated: (B
     }
 
     val number = "+243 " + DrcPhone.parse(step.phone).formatted
-    val sent = if (app.repository.codeComesFromChannelLink) {
-        app.t("codeOpenChannel", "channel" to channel.displayName)
-    } else if (channel == CodeChannel.SMS) {
+    val sent = if (channel == CodeChannel.SMS) {
         app.t("codeSentBySms", "phone" to number)
+    } else if (app.repository.codeComesFromChannelLink) {
+        app.t("codeOpenChannel", "channel" to channel.displayName)
     } else {
         app.t("codeSentTo", "channel" to channel.displayName, "phone" to number)
     }
@@ -770,7 +930,7 @@ private fun CodeScreen(step: EntryStep.Code, onBack: () -> Unit, onValidated: (B
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onChangeNumber) { Text(app.t("changeLoginNumber"), style = body(14, FontWeight.SemiBold, p.accent)) }
             }
-            app.repository.codeChannels.filter { it != channel }.forEach { other ->
+            app.repository.codeChannels.filter { it != channel && it !in app.repository.linkChannels }.forEach { other ->
                 TextButton(
                     onClick = { send(other, app.t("codeSentToast", "channel" to other.displayName)) },
                     enabled = !resending,
@@ -1014,9 +1174,8 @@ private fun SignupScreen(phone: String, startPage: Int, onBack: () -> Unit, onPa
         failed = false
         scope.launch {
             try {
-                repo.registerClient(phone, firstName.trim(), lastName.trim(), place, repo.signupTermsVersion)
-                // Le pseudo et les besoins restent sur ce téléphone tant que le
-                // serveur ne les garde pas.
+                repo.registerClient(phone, firstName.trim(), lastName.trim(), place, repo.signupTermsVersion, pseudo, chosen.toList())
+                // Gardés aussi sur ce téléphone, pour l'accueil.
                 EntryChoices.save(context, pseudo, chosen.toList())
                 // La photo part une fois le compte créé. Si elle ne part pas,
                 // elle reste à ajouter depuis le Profil.
@@ -1304,7 +1463,7 @@ fun CommuneField(value: String?, communes: List<String>, onPick: (String) -> Uni
 }
 
 /** Ouvre Telegram ou WhatsApp sur le message préparé. Sans l'app ni un
- * navigateur, rien ne s'ouvre : l'écran du code dit où aller. */
+ * navigateur, rien ne s'ouvre : l'écran dit où aller. */
 private fun openChannel(handler: UriHandler, link: String) {
     try {
         handler.openUri(link)

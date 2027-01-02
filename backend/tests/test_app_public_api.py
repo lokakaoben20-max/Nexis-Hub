@@ -162,7 +162,9 @@ def test_a_full_login_gives_tokens_and_no_telegram_identifier(client, env, alert
     database, _ = env
     tokens = login(client, database, Phone())
 
-    assert set(tokens) == {"access_token", "access_expires_at", "refresh_token", "refresh_expires_at", "device_id", "new_device"}
+    assert set(tokens) == {
+        "access_token", "access_expires_at", "refresh_token", "refresh_expires_at", "device_id", "new_device", "phone",
+    }
     assert tokens["new_device"] is True
     assert alerts() == []  # premier téléphone d'un compte tout neuf : aucune alerte
     assert not any("telegram" in key.lower() for key in walk_keys(tokens))

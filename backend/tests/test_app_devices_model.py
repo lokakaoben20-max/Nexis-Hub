@@ -264,7 +264,7 @@ def test_a_challenge_with_a_code_can_be_consumed(db):
     assert row.consumed_at == NOW
 
 
-@pytest.mark.parametrize("field,value", [("purpose", "reset"), ("delivery", "sms"), ("delivery", "email")])
+@pytest.mark.parametrize("field,value", [("purpose", "reset"), ("proof", "mot"), ("delivery", "email")])
 def test_unknown_purposes_and_deliveries_are_refused(db, field, value):
     refused(db, challenge(**{field: value}))
 

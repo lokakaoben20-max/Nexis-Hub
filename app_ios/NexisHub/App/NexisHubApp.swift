@@ -45,7 +45,7 @@ struct NexisHubApp: App {
             // Espace entreprise ouvert d'emblée pour ses écrans.
             if OrgDemo.spaceCaptures.contains(capture) { model.orgSpaceId = 1 }
             if ["maintenance", "wallet-maintenance"].contains(capture) { model.maintenance = true }
-            if !["welcome", "channel", "phone", "code", "validated", "signup", "signup-photo", "signup-commune", "signup-needs"].contains(capture) { model.signIn() }
+            if !["welcome", "channel", "link", "link-expired", "phone", "code", "validated", "signup", "signup-photo", "signup-commune", "signup-needs"].contains(capture) { model.signIn() }
             // Le simulateur n'a pas Face ID : les captures font comme si.
             switch capture {
             case "protect": break
@@ -95,6 +95,7 @@ struct NexisHubApp: App {
                 .tint(Nexis.accent)
                 // Interrupteurs Nexis partout (maquette « Les pièces de l'app NexisHub »).
                 .toggleStyle(NexisToggleStyle())
+                .onOpenURL { app.open(link: $0) }
         }
     }
 }
