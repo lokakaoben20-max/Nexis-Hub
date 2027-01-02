@@ -77,12 +77,14 @@ enum class HomeCard(
     val dark: Color,
     /** Le texte s'arrête avant l'image. */
     val textWidth: Int,
+    /** La boîte à outils laisse la place à « Devenir prestataire ». */
+    val imageSize: Int,
 ) {
     /** Comment l'argent est gardé jusqu'à la fin du travail. */
-    SAFE_PAYMENT("cardPayTitle", "cardPayText", "cardPayAction", R.drawable.carte_cadenas, Color(0xFFFFCB52), Color(0xFFE3B045), 142),
+    SAFE_PAYMENT("cardPayTitle", "cardPayText", "cardPayAction", R.drawable.carte_cadenas, Color(0xFFFFCB52), Color(0xFFE3B045), 142, 140),
 
     /** Proposer son métier, pour qui n'est pas encore prestataire. */
-    TRADE("cardTradeTitle", "cardTradeText", "becomeProvider", R.drawable.carte_outils, Color(0xFFA8E6C4), Color(0xFF82CBA4), 172);
+    TRADE("cardTradeTitle", "cardTradeText", "becomeProvider", R.drawable.carte_outils, Color(0xFFA8E6C4), Color(0xFF82CBA4), 160, 120);
 
     companion object {
         /** Une annonce ne promet que ce qui marche déjà dans cette app. */
@@ -193,7 +195,7 @@ private fun HomeCardView(card: HomeCard, modifier: Modifier, onOpen: () -> Unit)
             Image(
                 painterResource(card.image),
                 contentDescription = null,
-                modifier = Modifier.align(Alignment.BottomEnd).offset(x = 4.dp).padding(bottom = 4.dp).size(140.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).offset(x = 4.dp).padding(bottom = 4.dp).size(card.imageSize.dp),
             )
         }
         val words = if (large) Modifier.fillMaxWidth() else Modifier.widthIn(max = 172.dp)

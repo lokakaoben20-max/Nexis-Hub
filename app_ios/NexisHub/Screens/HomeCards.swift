@@ -22,7 +22,9 @@ enum HomeCard: String, CaseIterable, Identifiable {
         self == .safePayment ? Color(light: 0xFFCB52, dark: 0xE3B045) : Color(light: 0xA8E6C4, dark: 0x82CBA4)
     }
     /// Le texte s'arrête avant l'image.
-    var textWidth: CGFloat { self == .safePayment ? 142 : 172 }
+    var textWidth: CGFloat { self == .safePayment ? 142 : 160 }
+    /// La boîte à outils laisse la place à « Devenir prestataire ».
+    var imageSize: CGFloat { self == .safePayment ? 140 : 120 }
 
     /// Une annonce ne promet que ce qui marche déjà dans cette app.
     static func visible(features: Set<AppFeature>, canBecomeProvider: Bool) -> [HomeCard] {
@@ -79,7 +81,11 @@ struct HomeCards: View {
                     }
                     .accessibilityHidden(true)
                 }
-                .onAppear { if app.capture == "home-cards" { current = cards.last } }
+                .task {
+                    guard app.capture == "home-cards" else { return }
+                    try? await Task.sleep(for: .seconds(1))
+                    current = cards.last
+                }
             }
         }
         .sheet(isPresented: $explaining) {
@@ -129,10 +135,13 @@ private struct HomeCardView: View {
                 Text(app.t(card.titleKey))
                     .font(.title(17))
                     .frame(maxWidth: large ? .infinity : 172, alignment: .leading)
+                    // Deux lignes plutôt qu'un titre coupé.
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(app.t(card.textKey))
                     .font(.body(13, .medium, relativeTo: .subheadline))
                     .frame(maxWidth: large ? .infinity : card.textWidth, alignment: .leading)
-                Spacer(minLength: 4)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
                 Text(app.t(card.actionKey))
                     .font(.body(14, .bold, relativeTo: .subheadline))
                     .foregroundStyle(.white)
@@ -149,7 +158,7 @@ private struct HomeCardView: View {
             .background(alignment: .bottomTrailing) {
                 if !large {
                     Image(card.image).resizable().scaledToFit()
-                        .frame(width: 140, height: 140)
+                        .frame(width: card.imageSize, height: card.imageSize)
                         .padding(.bottom, 4)
                         .offset(x: 4)
                         .accessibilityHidden(true)
