@@ -11,18 +11,18 @@ import androidx.compose.ui.unit.dp
 import com.nexishub.app.R
 
 enum class PictoParcours(@DrawableRes val image: Int) {
-    SUR_PLACE(R.drawable.parcours_sur_place),
-    A_DISTANCE(R.drawable.parcours_a_distance),
-    MAISON(R.drawable.parcours_maison),
-    APPARTEMENT(R.drawable.parcours_appartement),
-    BUREAU(R.drawable.parcours_bureau),
-    COMMERCE(R.drawable.parcours_commerce),
-    SITE_INDUSTRIEL(R.drawable.parcours_site_industriel),
-    ADRESSE(R.drawable.parcours_adresse),
-    DECRIRE(R.drawable.parcours_decrire),
-    PHOTOS(R.drawable.parcours_photos),
-    RECAPITULATIF(R.drawable.parcours_recapitulatif),
-    AUTRE_SPECIALITE(R.drawable.parcours_autre_specialite),
+    SUR_PLACE(R.drawable.parcours_3d_sur_place),
+    A_DISTANCE(R.drawable.parcours_3d_a_distance),
+    MAISON(R.drawable.parcours_3d_maison),
+    APPARTEMENT(R.drawable.parcours_3d_appartement),
+    BUREAU(R.drawable.parcours_3d_bureau),
+    COMMERCE(R.drawable.parcours_3d_commerce),
+    SITE_INDUSTRIEL(R.drawable.parcours_3d_site_industriel),
+    ADRESSE(R.drawable.parcours_3d_adresse),
+    DECRIRE(R.drawable.parcours_3d_decrire),
+    PHOTOS(R.drawable.parcours_3d_photos),
+    RECAPITULATIF(R.drawable.parcours_3d_recapitulatif),
+    AUTRE_SPECIALITE(R.drawable.parcours_3d_autre_specialite),
 }
 
 /** Décoratif : le libellé du contrôle est lu par TalkBack. */

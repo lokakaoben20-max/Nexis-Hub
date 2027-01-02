@@ -225,12 +225,6 @@ struct ServiceTile: View {
     /// qui garde au pictogramme bleu tout son contraste.
     static let roundDark = Color(hex: 0xD9EAFE)
 
-    /// Version sans carré d'un pictogramme du catalogue (rond_*, écrite par
-    /// outils/pictogrammes_ronds.py).
-    static func rond(_ nom: String) -> String {
-        nom.hasPrefix("service_2d_") || nom.hasPrefix("specialite_2d_") ? "rond_" + nom : nom
-    }
-
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @State private var index = 0
@@ -249,7 +243,7 @@ struct ServiceTile: View {
             ? icons[index]
             : (icons.first ?? Pictogrammes.fallback[0])
 
-        let tile = Image(Self.rond(currentIcon))
+        let tile = Image(currentIcon)
             .resizable()
             .renderingMode(.original)
             .scaledToFit()

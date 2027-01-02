@@ -12,8 +12,7 @@ on:
       - "app_mobile/lib/l10n/*.arb"
       - "outils/textes_apps_natives.py"
       - "outils/pictogrammes_apps_natives.py"
-      - "outils/pictogrammes_ouverture.py"
-      - "outils/pictogrammes_ronds.py"
+      - "outils/icones_3d/**"
       - "outils/logo_nexis.py"
       - "docs/marque/**"
       - ".github/workflows/apps-natives.yml"
@@ -49,12 +48,10 @@ jobs:
         run: |
           python outils/textes_apps_natives.py
           git diff --exit-code -- app_ios/NexisHub/Resources/textes.json app_android/app/src/main/assets/textes.json
-      - name: Les pictogrammes de l'ouverture suivent les icônes du catalogue
+      - name: Les pictogrammes 3D sont tous dans les deux apps, identiques
         run: |
           python -m pip install --quiet numpy pillow
-          python outils/pictogrammes_ouverture.py --verifier
-      - name: Les pictogrammes sans carré suivent les icônes du catalogue
-        run: python outils/pictogrammes_ronds.py --verifier
+          python outils/icones_3d/verifier.py
       - name: Le logo des apps, du devis et de la console suit le kit docs/marque
         run: python outils/logo_nexis.py --verifier
       - name: La carte des communes (OpenStreetMap) est la même dans les deux apps

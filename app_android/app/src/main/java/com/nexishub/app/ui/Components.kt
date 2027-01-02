@@ -89,7 +89,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** Pastille ronde du service : le pictogramme bicolore, sans carré, dans un
+/** Pastille ronde du service : le pictogramme 3D, détouré, dans un
  * rond (bleu doux par défaut, blanc sur les pastilles de l'accueil ; choix
  * de Ben du 2026-12-26). Un changement de tour déclenche le défilement des
  * pictogrammes du service et le retour à l'icône principale. */

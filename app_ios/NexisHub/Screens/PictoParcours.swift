@@ -10,7 +10,7 @@ enum PictoParcours: String, CaseIterable {
     case autreSpecialite = "autre_specialite"
 
     func image(size: CGFloat = 32) -> some View {
-        Image(decorative: "parcours_" + rawValue)
+        Image(decorative: "parcours_3d_" + rawValue)
             .resizable()
             .scaledToFit()
             .frame(width: size, height: size)
