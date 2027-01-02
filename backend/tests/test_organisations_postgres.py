@@ -302,3 +302,88 @@ def test_a_removal_at_the_same_time_as_the_acceptance_always_ends_removed(sessio
         member = db.get(organisations.OrganizationMember, member_id)
         assert member.status == "revoked"
         assert organisations.active_member(db, org, ana) is None
+
+
+# --- Dossier (PR 3) ----------------------------------------------------------------
+
+
+@pytest.fixture
+def coffre(tmp_path, monkeypatch):
+    from backend.app import fichiers
+
+    monkeypatch.setenv("FILES_DIR", str(tmp_path / "fichiers"))
+    monkeypatch.setenv("FILES_ENCRYPTION_KEY", fichiers.new_key())
+
+
+def _documents(db, org, rep):
+    from backend.tests.identite_fichiers_de_test import jpeg
+
+    ids = {}
+    for kind in ("rccm", "idnat", "nif"):
+        ids[kind] = organisations.store_document(db, org, actor_account_id=rep, data=jpeg(), now=NOW).id
+        db.commit()
+    return ids
+
+
+def test_two_dossiers_sent_at_once_make_one(sessions, coffre):
+    """Deux envois du même dossier au même instant (deux téléphones, deux
+    clés) : un seul dossier, l'autre refusé, aucun document en double."""
+    with sessions() as db:
+        org, rep = _organization_with_rep(db)
+        docs = _documents(db, org, rep)
+
+    def send(_index):
+        with sessions() as db:
+            organisations.submit_dossier(
+                db, org, actor_account_id=rep, documents=docs, representative_is_manager=True, now=NOW
+            )
+            db.commit()
+            return "sent"
+
+    results = _together(3, send)
+
+    assert results.count("sent") == 1, results
+    assert {result.code for result in results if result != "sent"} <= {"dossier_not_editable", "invalid_files"}
+    with sessions() as db:
+        assert db.scalar(select(func.count()).select_from(organisations.OrganizationSubmission)) == 1
+        assert db.scalar(select(func.count()).select_from(organisations.OrganizationSubmissionFile)) == 3
+
+
+def test_two_decisions_at_once_leave_one(sessions, coffre):
+    """Une personne vérifie, une autre refuse au même instant : une seule
+    décision tient, l'entreprise et le dossier disent la même chose."""
+    with sessions() as db:
+        org, rep = _organization_with_rep(db)
+        docs = _documents(db, org, rep)
+        submission = organisations.submit_dossier(
+            db, org, actor_account_id=rep, documents=docs, representative_is_manager=True, now=NOW
+        )
+        db.commit()
+        submission_id = submission.id
+        reviewers = [profils_de_test.provider(db, 400 + index, f"Équipe {index}").account_id for index in range(2)]
+
+    def act(index):
+        with sessions() as db:
+            if index == 0:
+                organisations.decide_dossier(
+                    db, submission_id=submission_id, reviewer_account_id=reviewers[0], action="approve",
+                    checks={name: True for name in organisations.APPROVAL_CHECKS}, now=NOW,
+                )
+            else:
+                organisations.decide_dossier(
+                    db, submission_id=submission_id, reviewer_account_id=reviewers[1], action="reject",
+                    reason_code="other", now=NOW,
+                )
+            db.commit()
+            return "decided"
+
+    results = _together(2, act)
+
+    assert results.count("decided") == 1, results
+    [other] = [result for result in results if result != "decided"]
+    assert other.code == "organization_submission_not_pending"
+    with sessions() as db:
+        submission = db.get(organisations.OrganizationSubmission, submission_id)
+        organization = db.get(organisations.Organization, org)
+        expected = {"approved": "verified", "rejected": "rejected"}[submission.status]
+        assert organization.status == expected

@@ -41,6 +41,7 @@ from backend.app.models import (
     LEGAL_DOCUMENTS,
     LEGAL_ROLES,
     LEGAL_SURFACES,
+    ORGANIZATION_LEGAL_ROLE,
     LegalAcceptance,
     LegalDocumentVersion,
     NexisAccount,
@@ -58,7 +59,11 @@ REQUIRED_DOCUMENTS = {
     PROVIDER: (CGU, PROVIDER_TERMS),
 }
 assert set(REQUIRED_DOCUMENTS) == set(LEGAL_ROLES)
-assert {key for keys in REQUIRED_DOCUMENTS.values() for key in keys} == set(LEGAL_DOCUMENTS)
+# Conditions des entreprises : acceptées au nom d'une entreprise par son
+# représentant, jamais exigées d'une personne (voir accept_for_organization).
+ORGANIZATION_TERMS = "conditions_entreprises"
+ORGANIZATION_DOCUMENTS = (ORGANIZATION_TERMS,)
+assert {key for keys in REQUIRED_DOCUMENTS.values() for key in keys} | set(ORGANIZATION_DOCUMENTS) == set(LEGAL_DOCUMENTS)
 
 LANGUAGES = ("fr", "ln", "en")
 # Court, sans espace ni « : » : la version voyage dans les boutons Telegram
@@ -372,6 +377,100 @@ def accept(
             surface=surface,
             language=language,
             accepted_at=now,
+        )
+        db.add(row)
+        db.flush()
+        rows.append(row)
+    return rows
+
+
+# --- Entreprises ----------------------------------------------------------------
+
+
+def organization_versions(db: Session, now: datetime | None = None) -> list[LegalDocumentVersion]:
+    """Versions en vigueur qu'une entreprise doit avoir acceptées ; rien de
+    publié : `terms_unavailable`, aucune entreprise ne passe."""
+    versions = []
+    for key in ORGANIZATION_DOCUMENTS:
+        version = current_version(db, key, now)
+        if version is None:
+            raise ConditionsError("terms_unavailable", 503)
+        versions.append(version)
+    return versions
+
+
+def organization_missing(db: Session, organization_account_id: int, now: datetime | None = None) -> list[dict]:
+    """Versions en vigueur des conditions des entreprises que cette entreprise
+    n'a pas acceptées."""
+    return [
+        version_view(version)
+        for version in organization_versions(db, now)
+        if not _accepted(db, organization_account_id, version.id)
+    ]
+
+
+def require_organization(db: Session, organization_account_id: int, now: datetime | None = None) -> None:
+    pending = organization_missing(db, organization_account_id, now)
+    if pending:
+        raise ConditionsError("terms_not_accepted", 409, missing=pending)
+
+
+def accept_for_organization(
+    db: Session,
+    organization_account_id: int,
+    accepted_by_account_id: int,
+    documents,
+    *,
+    surface: str,
+    language: str,
+    now: datetime | None = None,
+) -> list[LegalAcceptance]:
+    """Enregistre la case cochée par le représentant au nom de l'entreprise
+    (sans valider la transaction). L'appelant a vérifié que cette personne
+    représente l'entreprise. Mêmes règles que `accept` : version en vigueur
+    seulement, rien d'enregistré sur un refus, recocher ne crée rien."""
+    now = now or _utcnow()
+    if surface not in LEGAL_SURFACES:
+        raise ConditionsError("invalid_surface", 422)
+    if language not in LANGUAGES:
+        raise ConditionsError("invalid_language", 422)
+    if not isinstance(documents, (list, tuple)) or not documents or len(documents) > len(ORGANIZATION_DOCUMENTS):
+        raise ConditionsError("invalid_terms", 422)
+    targets = []
+    seen = set()
+    for document in documents:
+        key = document.get("document_key") if isinstance(document, dict) else None
+        version = document.get("version") if isinstance(document, dict) else None
+        if key not in ORGANIZATION_DOCUMENTS or key in seen or not isinstance(version, str):
+            raise ConditionsError("invalid_terms", 422)
+        seen.add(key)
+        target = find_version(db, key, version)
+        if target is None:
+            raise ConditionsError("terms_version_not_found", 404)
+        current = current_version(db, key, now)
+        if current is None or current.id != target.id:
+            raise ConditionsError("terms_version_outdated", 409)
+        targets.append(target)
+    if db.get(NexisAccount, organization_account_id, with_for_update=True) is None:
+        raise ConditionsError("account_not_found", 404)
+    rows = []
+    for target in targets:
+        existing = db.scalars(
+            select(LegalAcceptance).where(
+                LegalAcceptance.account_id == organization_account_id, LegalAcceptance.version_id == target.id
+            )
+        ).first()
+        if existing is not None:
+            rows.append(existing)
+            continue
+        row = LegalAcceptance(
+            account_id=organization_account_id,
+            version_id=target.id,
+            role=ORGANIZATION_LEGAL_ROLE,
+            surface=surface,
+            language=language,
+            accepted_at=now,
+            accepted_by_account_id=accepted_by_account_id,
         )
         db.add(row)
         db.flush()

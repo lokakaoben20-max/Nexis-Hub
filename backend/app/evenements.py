@@ -946,6 +946,39 @@ def identity_decided(db: Session, submission) -> None:
         _provider_ready(db, submission.account_id, f"identity:{submission.id}")
 
 
+def organization_submitted(db: Session, organization, submission) -> None:
+    """Dossier d'entreprise à revoir : les admins sont prévenus par sa
+    référence seulement (le dossier s'ouvre dans la console)."""
+    enqueue_admins(
+        db,
+        event_key=f"admin_organization_pending:{submission.id}",
+        message_key="admin_organization_pending",
+        params={"reference": f"ENT-{submission.id:05d}"},
+    )
+
+
+ORGANIZATION_DECISION_MESSAGES = {
+    "approved": "organization_verified",
+    "correction_requested": "organization_correction_requested",
+    "rejected": "organization_rejected",
+}
+
+
+def organization_decided(db: Session, organization, submission, representative) -> None:
+    """Le représentant apprend la décision sur le dossier de l'entreprise ;
+    la raison et le message de l'équipe se lisent dans l'app, jamais dans le
+    message."""
+    if representative is None:
+        return
+    enqueue(
+        db,
+        event_key=f"organization_{submission.status}:{submission.id}",
+        account_id=representative.person_account_id,
+        message_key=ORGANIZATION_DECISION_MESSAGES[submission.status],
+        params={"nom": organization.legal_name},
+    )
+
+
 def _provider_ready(db: Session, account_id: int, cause: str) -> None:
     """Prestataire en attente dont l'identité et la photo de profil sont
     maintenant acceptées : l'équipe peut revoir son profil et l'activer."""

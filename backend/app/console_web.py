@@ -27,11 +27,22 @@ import segno
 from fastapi import APIRouter, Cookie, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy.exc import IntegrityError
 
-from backend.app import console, crud, equipe, fichiers, identite, interrupteurs, ledger, photos_profil, profils
+from backend.app import console, crud, equipe, fichiers, identite, interrupteurs, ledger, organisations, photos_profil, profils
 from backend.app.app_auth import AuthError
 from backend.app import database
-from backend.app.models import IDENTITY_SUBMISSION_STATUSES, Device, IdentitySubmission, NexisAccount, ProfilePhoto, StoredFile
+from backend.app.models import (
+    IDENTITY_SUBMISSION_STATUSES,
+    ORGANIZATION_SUBMISSION_STATUSES,
+    Device,
+    IdentitySubmission,
+    NexisAccount,
+    Organization,
+    OrganizationSubmission,
+    ProfilePhoto,
+    StoredFile,
+)
 
 PREFIX = "/api/console/v1"
 COOKIE = "__Host-nexis_console"
@@ -409,9 +420,9 @@ def read_file(file_id: str, nexis_console: str | None = Cookie(default=None, ali
     with database.SessionLocal() as db:
         _session(db, nexis_console)
         stored = db.get(StoredFile, file_id) if len(file_id) == 32 else None
-        # Une pièce d'identité ou une vidéo ne s'ouvre que par sa route de
-        # dossier, pour un vérificateur, avec une trace de lecture.
-        if stored is None or fichiers.is_identity(stored):
+        # Une pièce d'identité, une vidéo ou un document d'entreprise ne
+        # s'ouvre que par la route de son dossier, avec une trace de lecture.
+        if stored is None or fichiers.journaled_only(stored):
             raise HTTPException(status_code=404, detail={"code": "file_not_found"})
         try:
             data = fichiers.read(stored)
@@ -763,3 +774,140 @@ def cancel_confirmation(
         session = _session(db, nexis_console)
         confirmation = console.cancel_from_console(db, session, confirmation_id)
         return {"confirmation": _confirmation_view(db, confirmation, with_number=False)}
+
+
+# --- Entreprises (backend/app/organisations.py) --------------------------------------
+# Dossier d'une entreprise : RCCM, IDNAT, NIF et pouvoir. Tous les admins de la
+# console le revoient (pas de pièce d'identité dedans) ; chaque ouverture d'un
+# document est inscrite avant qu'il ne parte. Décider ne fait bouger aucun
+# argent : pas de confirmation au téléphone.
+
+ORGANIZATION_LIST_STATUSES = ORGANIZATION_SUBMISSION_STATUSES + ("all",)
+
+
+def _organization_submission_view(db, submission: OrganizationSubmission, *, detail: bool = False) -> dict[str, Any]:
+    organization = db.get(Organization, submission.organization_account_id)
+    files = organisations.submission_files(db, submission.id)
+    view = {
+        "id": submission.id,
+        "reference": f"ENT-{submission.id:05d}",
+        "status": submission.status,
+        "organization": {
+            "id": organization.account_id,
+            "legal_name": organization.legal_name,
+            "legal_form": organization.legal_form,
+            "activity": organization.activity,
+            "rccm": organization.rccm,
+            "idnat": organization.idnat,
+            "nif": organization.nif,
+            "commune": organization.commune,
+            "email": organization.email,
+            "status": organization.status,
+            "created_at": equipe.iso(organization.created_at),
+        },
+        "submitted_at": equipe.iso(submission.submitted_at),
+        "submitted_by": equipe.person_name(db, submission.submitted_by_account_id),
+        "submitted_by_verified": organisations.person_verified(db, submission.submitted_by_account_id),
+        "representative_is_manager": submission.representative_is_manager,
+        "documents": {kind: {"deleted": stored.deleted_at is not None} for kind, stored in files.items()},
+        "decided_at": equipe.iso(submission.decided_at),
+        "decided_by": equipe.person_name(db, submission.decided_by_account_id),
+        "reason_code": submission.reason_code,
+        "message": submission.message,
+    }
+    if detail:
+        kinds = {stored.id: kind for kind, stored in files.items()}
+        view["events"] = [
+            {"at": equipe.iso(event.created_at), "kind": event.kind, "by": equipe.person_name(db, event.actor_account_id)}
+            for event in organisations.events(db, organization.account_id)
+        ]
+        view["reads"] = [
+            {"at": equipe.iso(read.read_at), "kind": kinds.get(read.file_id), "by": equipe.person_name(db, read.reader_account_id)}
+            for read in organisations.file_reads(db, submission.id)
+        ]
+    return view
+
+
+@router.get("/organization-submissions")
+def organization_submissions(
+    status: str = "submitted", limit: int = 50, nexis_console: str | None = Cookie(default=None, alias=COOKIE)
+) -> dict[str, Any]:
+    if status not in ORGANIZATION_LIST_STATUSES:
+        raise HTTPException(status_code=422, detail={"code": "invalid_request"})
+    with database.SessionLocal() as db:
+        _session(db, nexis_console)
+        items = organisations.submissions(db, None if status == "all" else status, limit)
+        return {"submissions": [_organization_submission_view(db, item) for item in items]}
+
+
+@router.get("/organization-submissions/{submission_id}")
+def organization_submission(submission_id: int, nexis_console: str | None = Cookie(default=None, alias=COOKIE)) -> dict[str, Any]:
+    with database.SessionLocal() as db:
+        _session(db, nexis_console)
+        submission = db.get(OrganizationSubmission, submission_id) if 1 <= submission_id <= 2**31 - 1 else None
+        if submission is None:
+            raise HTTPException(status_code=404, detail={"code": "organization_submission_not_found"})
+        return {"submission": _organization_submission_view(db, submission, detail=True)}
+
+
+@router.get("/organization-submissions/{submission_id}/files/{kind}")
+def organization_document(
+    submission_id: int, kind: str, nexis_console: str | None = Cookie(default=None, alias=COOKIE)
+) -> Response:
+    with database.SessionLocal() as db:
+        session = _session(db, nexis_console)
+        if not 1 <= submission_id <= 2**31 - 1:
+            raise HTTPException(status_code=404, detail={"code": "organization_submission_not_found"})
+        try:
+            stored, data = organisations.read_document(
+                db, submission_id=submission_id, kind=kind, reader_account_id=session.account_id
+            )
+        except organisations.OrganizationRefused as error:
+            db.rollback()
+            raise _refusal(error) from error
+        except fichiers.StorageNotConfigured as error:
+            raise HTTPException(status_code=503, detail={"code": "file_storage_unavailable"}) from error
+        logger.info("Console : admin %s ouvre le document %s du dossier d'entreprise %s", session.account_id, kind, submission_id)
+        return Response(
+            content=data,
+            media_type="image/jpeg",
+            headers={**SECURITY_HEADERS, "Content-Security-Policy": "default-src 'none'; sandbox"},
+        )
+
+
+class OrganizationDecisionPayload(BaseModel):
+    action: str = Field(max_length=20)
+    checks: dict[str, bool] = Field(default_factory=dict)
+    reason_code: str | None = Field(default=None, max_length=30)
+    message: str | None = Field(default=None, max_length=organisations.MAX_DECISION_MESSAGE)
+
+
+@router.post("/organization-submissions/{submission_id}/decision")
+async def organization_decision(
+    submission_id: int, request: Request, nexis_console: str | None = Cookie(default=None, alias=COOKIE)
+) -> dict[str, Any]:
+    _check_write(request)
+    payload = _payload(OrganizationDecisionPayload, await request.body())
+    with database.SessionLocal() as db:
+        session = _session(db, nexis_console)
+        if not 1 <= submission_id <= 2**31 - 1:
+            raise HTTPException(status_code=404, detail={"code": "organization_submission_not_found"})
+        try:
+            submission = organisations.decide_dossier(
+                db,
+                submission_id=submission_id,
+                reviewer_account_id=session.account_id,
+                action=payload.action,
+                checks=payload.checks,
+                reason_code=payload.reason_code,
+                message=payload.message,
+            )
+            db.commit()
+        except organisations.OrganizationRefused as error:
+            db.rollback()
+            raise _refusal(error) from error
+        except IntegrityError as error:
+            db.rollback()
+            raise HTTPException(status_code=409, detail={"code": "organization_submission_not_pending"}) from error
+        logger.info("Console : admin %s, dossier d'entreprise %s, %s", session.account_id, submission_id, payload.action)
+        return {"submission": _organization_submission_view(db, submission, detail=True)}

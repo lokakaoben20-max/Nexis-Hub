@@ -146,3 +146,4 @@ def _conditions_hors_sujet(request, monkeypatch):
     from backend.app import conditions
 
     monkeypatch.setattr(conditions, "required_versions", lambda db, role, now=None: [])
+    monkeypatch.setattr(conditions, "organization_versions", lambda db, now=None: [])
