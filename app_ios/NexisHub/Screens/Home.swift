@@ -30,6 +30,9 @@ struct HomeView: View {
                         // de rangée d'actions rapides en double.
                         WalletCard(wallet: wallet) { comingSoon = SheetTitle(app.t("actionWithdraw")) }
                     }
+                    // Les cartes qui défilent ; sans annonce, rien ne reste à leur
+                    // place. Le compte des captures est déjà prestataire : on y montre tout.
+                    if !cards.isEmpty { HomeCards(cards: cards) }
                     // Les services en pastilles de couleur, les plus récents
                     // d'abord : un toucher ouvre la demande (modèles de Ben du 2026-12-25).
                     if app.has(.requests) { ServicePills() }
@@ -95,6 +98,10 @@ struct HomeView: View {
             .liveRefresh { await load() }
         }
         .missionFlow(flow, tab: .home)
+    }
+
+    private var cards: [HomeCard] {
+        HomeCard.visible(features: app.repository.features, canBecomeProvider: app.canBecomeProvider || app.capture != nil)
     }
 
     /// Le titre de l'accueil reprend le nom de l'onglet, sans salutation

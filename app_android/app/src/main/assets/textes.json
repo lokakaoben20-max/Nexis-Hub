@@ -373,6 +373,41 @@
   "fr": "Vous ne trouvez pas votre service ?",
   "ln": "Ozwi mosala na yo te?"
  },
+ "cardPayAction": {
+  "en": "See how",
+  "fr": "Voir comment",
+  "ln": "Tala ndenge nini"
+ },
+ "cardPayDetail": {
+  "en": "You pay in the app and NexisHub sets the money aside. The professional receives it once the mission is done and you have confirmed it.",
+  "fr": "Vous payez dans l'app et NexisHub met l'argent de côté. Le professionnel le reçoit quand la mission est terminée et que vous l'avez confirmée.",
+  "ln": "Ofutaka na app mpe NexisHub ebatelaka mbongo. Mosali azwaka yango tango mosala esili mpe ondimi yango."
+ },
+ "cardPayProblem": {
+  "en": "If something is wrong, report the problem before you confirm.",
+  "fr": "Si quelque chose ne va pas, signalez le problème avant de confirmer.",
+  "ln": "Soki eloko moko ezali malamu te, yebisa likambo yango liboso ya kondima."
+ },
+ "cardPayText": {
+  "en": "Your money waits until the job is done.",
+  "fr": "Votre argent attend la fin du travail.",
+  "ln": "Mbongo na yo ezelaka ete mosala esila."
+ },
+ "cardPayTitle": {
+  "en": "Pay without worry",
+  "fr": "Payez sans crainte",
+  "ln": "Futa na kimya"
+ },
+ "cardTradeText": {
+  "en": "Offer it to clients in your commune.",
+  "fr": "Proposez-le aux clients de votre commune.",
+  "ln": "Lakisa yango na basombi ya commune na yo."
+ },
+ "cardTradeTitle": {
+  "en": "Do you have a trade?",
+  "fr": "Vous avez un métier ?",
+  "ln": "Oyebi mosala moko ?"
+ },
  "changeCurrency": {
   "en": "Change currency",
   "fr": "Changer de devise",
@@ -1298,6 +1333,11 @@
   "en": "Press and hold the button to confirm.",
   "fr": "Gardez le doigt sur le bouton pour confirmer.",
   "ln": "Tika mosapi na bouton mpo na kondima."
+ },
+ "homeCards": {
+  "en": "Announcements",
+  "fr": "Annonces",
+  "ln": "Bayebisi"
  },
  "hoursAgo": {
   "en": "{count} h",

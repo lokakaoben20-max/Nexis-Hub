@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Écrit par outils/cartes_accueil.py depuis carte_cadenas.svg (app iOS). Ne pas modifier ici. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp" android:height="160dp"
+    android:viewportWidth="160" android:viewportHeight="160">
+    <group android:rotation="-14" android:pivotX="60" android:pivotY="88">
+        <path android:fillColor="#0E7A46" android:pathData="M16,62h88a8,8 0 0 1 8,8v40a8,8 0 0 1 -8,8h-88a8,8 0 0 1 -8,-8v-40a8,8 0 0 1 8,-8z"/>
+        <path android:fillColor="#2FB574" android:pathData="M16,58h88a8,8 0 0 1 8,8v40a8,8 0 0 1 -8,8h-88a8,8 0 0 1 -8,-8v-40a8,8 0 0 1 8,-8z"/>
+        <path android:strokeColor="#BFF0D5" android:strokeWidth="2.5" android:pathData="M20,65h80a5,5 0 0 1 5,5v32a5,5 0 0 1 -5,5h-80a5,5 0 0 1 -5,-5v-32a5,5 0 0 1 5,-5z"/>
+        <path android:fillColor="#BFF0D5" android:pathData="M47,86a13,13 0 1 1 26,0a13,13 0 1 1 -26,0z"/>
+        <path android:strokeColor="#0E7A46" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M55 80v12M55 80h9M55 86h7"/>
+    </group>
+    <path android:strokeColor="#021937" android:strokeWidth="13" android:strokeLineCap="round" android:pathData="M72 74V52a26 26 0 0 1 52 0v22"/>
+    <path android:strokeColor="#2B4A78" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M72 70V52a26 26 0 0 1 20-25"/>
+    <path android:fillColor="#0645B8" android:pathData="M68,72h60a18,18 0 0 1 18,18v42a18,18 0 0 1 -18,18h-60a18,18 0 0 1 -18,-18v-42a18,18 0 0 1 18,-18z"/>
+    <path android:fillColor="#0A63F0" android:pathData="M68,66h60a18,18 0 0 1 18,18v42a18,18 0 0 1 -18,18h-60a18,18 0 0 1 -18,-18v-42a18,18 0 0 1 18,-18z"/>
+    <path android:strokeColor="#6FAAFF" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M58 88a14 14 0 0 1 14-14h38"/>
+    <group android:translateX="75" android:translateY="116.5" android:scaleX="0.03467" android:scaleY="0.03467">
+        <path android:fillColor="#FFFFFF" android:pathData="M0.00 -909.37C0.00 -924.91 12.59 -937.5 28.12 -937.50H315.70C325.72 -937.51 334.98 -932.19 340.02 -923.54L551.45 -560.54C559.27 -547.12 554.73 -529.9 541.31 -522.08L331.78 -400.03C323.13 -394.99 317.81 -385.74 317.81 -375.73V159.37C317.81 174.91 305.22 187.5 289.69 187.50H28.12C12.59 187.5 0.00 174.91 0.00 159.37V-909.37Z"/>
+        <path android:fillColor="#A9D3FF" android:pathData="M580.95 -454.03C594.37 -461.84 611.58 -457.3 619.4 -443.89L759.56 -203.27C765.22 -193.53 776.16 -188.11 787.34 -189.50C798.52 -190.89 807.79 -198.82 810.9 -209.65L1014.3 -917.15C1017.77 -929.2 1028.79 -937.5 1041.33 -937.50H1301.40C1310.23 -937.5 1318.56 -933.35 1323.87 -926.29C1329.18 -919.23 1330.87 -910.09 1328.43 -901.60L1021.16 167.15C1017.7 179.2 1006.67 187.5 994.13 187.50H671.48C661.47 187.51 652.21 182.19 647.17 173.54L371.6 -299.55C363.79 -312.98 368.34 -330.19 381.75 -338.00L580.95 -454.03Z"/>
+    </group>
+    <group>
+        <path android:fillColor="#B26A00" android:pathData="M13,142a21,9 0 1 1 42,0a21,9 0 1 1 -42,0z"/>
+        <path android:fillColor="#FFE08A" android:pathData="M13,137a21,9 0 1 1 42,0a21,9 0 1 1 -42,0z"/>
+        <path android:strokeColor="#B26A00" android:strokeWidth="2" android:pathData="M21,137a13,5 0 1 1 26,0a13,5 0 1 1 -26,0z"/>
+    </group>
+</vector>
