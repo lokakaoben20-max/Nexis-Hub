@@ -370,12 +370,21 @@ final class ServerRepository: NexisRepository {
         .autre: 0x5B6475,
     ]
 
+    /// Services du serveur qui n'ont pas de cas dans `Service` : mêmes
+    /// couleurs que la Mini App (SERVICE_ICONS de main.js).
+    private static let colorsById: [String: UInt32] = [
+        "peinture": 0xB4531A, "demenagement": 0x2B6CB0, "electromenager": 0x0E7C86,
+        "montage_et_petites_reparations": 0x8A5A00, "bureautique": 0x3F51B5,
+        "redaction_et_correction": 0x7A3E9D, "creation_web": 0x0B6E99,
+        "montage_et_sous_titrage": 0xB83280,
+    ]
+
     private static func catalogService(_ item: CatalogBody.Item,
                                        specialties: [String: [CatalogBody.Specialty]]) -> CatalogService {
         let id = item.key.hasPrefix("service_") ? String(item.key.dropFirst("service_".count)) : item.key
         let service = Service(rawValue: id)
         return CatalogService(id: id, baseName: item.names["fr"] ?? id,
-                              color: service.flatMap { colors[$0] } ?? 0x5B6475,
+                              color: service.flatMap { colors[$0] } ?? colorsById[id] ?? 0x5B6475,
                               translations: item.names, service: service, serverKey: item.key,
                               specialties: (specialties[item.key] ?? []).compactMap(Self.specialty),
                               category: item.category)

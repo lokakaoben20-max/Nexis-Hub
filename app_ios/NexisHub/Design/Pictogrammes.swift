@@ -65,6 +65,42 @@ enum Pictogrammes {
             "service_2d_demenagement_cle",
             "service_2d_demenagement_camion_remorque",
         ],
+        "bureautique": [
+            "service_2d_bureautique_document",
+            "service_2d_bureautique_tableur",
+            "service_2d_bureautique_dossier",
+            "service_2d_bureautique_presentation",
+        ],
+        "creation_web": [
+            "service_2d_creation_web_navigateur",
+            "service_2d_creation_web_code",
+            "service_2d_creation_web_curseur",
+            "service_2d_creation_web_formulaire",
+        ],
+        "electromenager": [
+            "service_2d_electromenager_refrigerateur",
+            "service_2d_electromenager_cuisiniere",
+            "service_2d_electromenager_micro_ondes",
+            "service_2d_electromenager_fer_a_repasser",
+        ],
+        "montage_et_petites_reparations": [
+            "service_2d_montage_et_petites_reparations_marteau",
+            "service_2d_montage_et_petites_reparations_perceuse",
+            "service_2d_montage_et_petites_reparations_tournevis",
+            "service_2d_montage_et_petites_reparations_metre",
+        ],
+        "montage_et_sous_titrage": [
+            "service_2d_montage_et_sous_titrage_clap",
+            "service_2d_montage_et_sous_titrage_camera",
+            "service_2d_montage_et_sous_titrage_pellicule",
+            "service_2d_montage_et_sous_titrage_sous_titres",
+        ],
+        "redaction_et_correction": [
+            "service_2d_redaction_et_correction_stylo_plume",
+            "service_2d_redaction_et_correction_carnet",
+            "service_2d_redaction_et_correction_enveloppe",
+            "service_2d_redaction_et_correction_micro",
+        ],
     ]
 
     /// Icône d'un service que l'app ne connaît pas encore (publié par le serveur).

@@ -71,6 +71,42 @@ object Pictogrammes {
             R.drawable.rond_service_2d_demenagement_cle,
             R.drawable.rond_service_2d_demenagement_camion_remorque,
         ),
+        "bureautique" to listOf(
+            R.drawable.rond_service_2d_bureautique_document,
+            R.drawable.rond_service_2d_bureautique_tableur,
+            R.drawable.rond_service_2d_bureautique_dossier,
+            R.drawable.rond_service_2d_bureautique_presentation,
+        ),
+        "creation_web" to listOf(
+            R.drawable.rond_service_2d_creation_web_navigateur,
+            R.drawable.rond_service_2d_creation_web_code,
+            R.drawable.rond_service_2d_creation_web_curseur,
+            R.drawable.rond_service_2d_creation_web_formulaire,
+        ),
+        "electromenager" to listOf(
+            R.drawable.rond_service_2d_electromenager_refrigerateur,
+            R.drawable.rond_service_2d_electromenager_cuisiniere,
+            R.drawable.rond_service_2d_electromenager_micro_ondes,
+            R.drawable.rond_service_2d_electromenager_fer_a_repasser,
+        ),
+        "montage_et_petites_reparations" to listOf(
+            R.drawable.rond_service_2d_montage_et_petites_reparations_marteau,
+            R.drawable.rond_service_2d_montage_et_petites_reparations_perceuse,
+            R.drawable.rond_service_2d_montage_et_petites_reparations_tournevis,
+            R.drawable.rond_service_2d_montage_et_petites_reparations_metre,
+        ),
+        "montage_et_sous_titrage" to listOf(
+            R.drawable.rond_service_2d_montage_et_sous_titrage_clap,
+            R.drawable.rond_service_2d_montage_et_sous_titrage_camera,
+            R.drawable.rond_service_2d_montage_et_sous_titrage_pellicule,
+            R.drawable.rond_service_2d_montage_et_sous_titrage_sous_titres,
+        ),
+        "redaction_et_correction" to listOf(
+            R.drawable.rond_service_2d_redaction_et_correction_stylo_plume,
+            R.drawable.rond_service_2d_redaction_et_correction_carnet,
+            R.drawable.rond_service_2d_redaction_et_correction_enveloppe,
+            R.drawable.rond_service_2d_redaction_et_correction_micro,
+        ),
     )
 
     /** Icône d'un service que l'app ne connaît pas encore (publié par le serveur). */

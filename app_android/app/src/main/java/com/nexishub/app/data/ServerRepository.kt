@@ -457,13 +457,26 @@ class ServerRepository(
          * pas une donnée du serveur. */
         const val NEUTRAL = 0xFF5B667AL
 
+        /** Services du serveur qui n'ont pas d'entrée dans [Service] : mêmes
+         * couleurs que la Mini App (SERVICE_ICONS de main.js). */
+        val COLORS_BY_ID: Map<String, Long> = mapOf(
+            "peinture" to 0xFFB4531AL,
+            "demenagement" to 0xFF2B6CB0L,
+            "electromenager" to 0xFF0E7C86L,
+            "montage_et_petites_reparations" to 0xFF8A5A00L,
+            "bureautique" to 0xFF3F51B5L,
+            "redaction_et_correction" to 0xFF7A3E9DL,
+            "creation_web" to 0xFF0B6E99L,
+            "montage_et_sous_titrage" to 0xFFB83280L,
+        )
+
         fun catalogService(item: JSONObject, specialties: JSONArray?): CatalogService {
             val key = item.getString("key")
             val id = key.removePrefix("service_")
             val names = strings(item.getJSONObject("names"))
             val service = Service.entries.firstOrNull { it.name.equals(id, ignoreCase = true) }
             return CatalogService(
-                id = id, baseName = names["fr"] ?: id, color = service?.color ?: NEUTRAL,
+                id = id, baseName = names["fr"] ?: id, color = service?.color ?: COLORS_BY_ID[id] ?: NEUTRAL,
                 translations = names, service = service, serverKey = key,
                 specialties = (0 until (specialties?.length() ?: 0)).mapNotNull { specialty(specialties!!.getJSONObject(it)) },
                 category = if (item.isNull("category")) null else item.optString("category").takeIf { it.isNotBlank() },
